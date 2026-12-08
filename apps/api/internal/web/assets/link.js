@@ -48,18 +48,18 @@ addEventListener('hashchange', () => location.reload());
   function builder({version, document: doc}) {
     const options = group => doc.options[group];
     const find = (group, id) => options(group).find(o => o.id === id);
-    const blankTier = () => ({spongeId: options('sponge')[0].id, fillingIds: [options('filling')[0].id]});
-    let state = {version, sizeId: doc.sizes[0].id, shape: doc.shapes[0], tiers: [blankTier(), blankTier(), blankTier()],
-      frostingId: options('frosting')[0].id, colorId: options('color')[0]?.id || '', finishId: options('finish')[0].id,
-      decorations: [], zoneId: '-', editing: 0, cut: false};
+    // Nothing comes chosen: only picking up, which costs nothing, is the default.
+    const blankTier = () => ({spongeId: '', fillingIds: []});
+    let state = {version, sizeId: '', shape: '', tiers: [blankTier(), blankTier(), blankTier()],
+      frostingId: '', colorId: '', finishId: '', decorations: [], zoneId: '-', editing: 0, cut: false};
     // The choices survive a reload, as long as the catalogue is the same.
     try {
-      const saved = JSON.parse(sessionStorage.getItem('cake'));
+      const saved = JSON.parse(sessionStorage.getItem('cake.v2'));
       if (saved?.version === version) state = saved;
     } catch { /* private mode: start over */ }
 
     const size = () => doc.sizes.find(s => s.id === state.sizeId);
-    const count = () => size().tierWeightsG.length;
+    const count = () => size()?.tierWeightsG.length || 0;
 
     function chips(title, items, selected, pick, swatch) {
       return el('fieldset', {}, el('legend', {}, title), el('div', {className: 'chips'}, ...items.map(([id, label, off]) => {
@@ -83,7 +83,7 @@ addEventListener('hashchange', () => location.reload());
 
     function controls() {
       const n = count();
-      state.editing = Math.min(state.editing, n - 1);
+      state.editing = Math.max(0, Math.min(state.editing, n - 1));
       const tier = state.tiers[state.editing];
       const names = n === 1 ? ['Único'] : n === 2 ? ['De baixo', 'De cima'] : ['De baixo', 'Do meio', 'De cima'];
       const suffix = n > 1 && !doc.singleFlavor ? ` (${names[state.editing].toLowerCase()})` : '';
@@ -134,19 +134,24 @@ addEventListener('hashchange', () => location.reload());
 
     let drawing; // what is on screen, to draw it again enlarged
     function draw() {
+      // Without a size there is only the stand; what is not chosen stays plain.
       const tiers = state.tiers.slice(0, count());
+      const look = (group, id, plain) => find(group, id)?.look || plain;
       drawing = {
-        shape: state.shape, cut: state.cut,
-        color: find('color', state.colorId)?.look || 'ivory',
-        finish: find('finish', state.finishId).look,
-        frosting: find('frosting', state.frostingId).look,
+        shape: state.shape || 'round', cut: state.cut,
+        color: look('color', state.colorId, 'ivory'),
+        finish: look('finish', state.finishId, 'smooth'),
+        frosting: look('frosting', state.frostingId, 'generic'),
         decorations: state.decorations.map(d => find('decoration', d.id).look),
-        tiers: tiers.map(t => ({sponge: find('sponge', t.spongeId).look, fillings: t.fillingIds.map(id => find('filling', id).look)})),
+        tiers: tiers.map(t => ({sponge: look('sponge', t.spongeId, 'generic'), fillings: t.fillingIds.map(id => find('filling', id).look)})),
       };
       Cake.render($('cake'), drawing);
-      $('cake').setAttribute('aria-label', `Bolo ${state.shape === 'round' ? 'redondo' : 'quadrado'}, ${size().name}. ` +
-        tiers.map((t, i) => `Andar ${i + 1}: massa ${find('sponge', t.spongeId).name}, recheio ${t.fillingIds.map(id => find('filling', id).name).join(' e ') || 'não escolhido'}.`).join(' '));
+      const shape = {round: 'redondo', square: 'quadrado'}[state.shape];
+      $('cake').setAttribute('aria-label', !size() ? 'Suporte vazio: escolha o tamanho para ver o bolo.'
+        : `Bolo${shape ? ' ' + shape : ''}, ${size().name}. ` + tiers.map((t, i) =>
+          `Andar ${i + 1}: massa ${find('sponge', t.spongeId)?.name || 'não escolhida'}, recheio ${t.fillingIds.map(id => find('filling', id).name).join(' e ') || 'não escolhido'}.`).join(' '));
       $('cut').setAttribute('aria-pressed', String(state.cut));
+      $('cut').disabled = $('zoom').disabled = !size();
     }
 
     // The price shown is always the server's answer for what is on screen.
@@ -154,6 +159,8 @@ addEventListener('hashchange', () => location.reload());
     function price() {
       clearTimeout(timer);
       request?.abort();
+      // The server needs at least these two to price anything.
+      if (!size() || !state.shape) return blank(!size() ? 'Escolha o tamanho para começar' : 'Agora escolha o formato');
       $('price').classList.add('stale');
       timer = setTimeout(async () => {
         request = new AbortController();
@@ -173,23 +180,32 @@ addEventListener('hashchange', () => location.reload());
       }, 300);
     }
 
+    function blank(next) {
+      $('price').classList.remove('stale');
+      $('price').textContent = next;
+      for (const id of ['facts', 'terms', 'notice']) $(id).textContent = '';
+      $('lines').replaceChildren();
+      $('allergens').textContent = 'Os alergênicos aparecem conforme você escolhe.';
+    }
+
     function show(r) {
       $('price').classList.remove('stale');
       $('price').textContent = r.complete
         ? `${r.terms.mode === 'fixed' ? 'Valor' : 'Estimativa'} ${brl(r.totalCents)}${r.partial ? ' + itens a calcular' : ''}`
-        : 'Falta escolher: ' + r.missing.join(', ');
-      $('facts').textContent = `Cerca de ${(r.weightG / 1000).toLocaleString('pt-BR')} kg, ${r.servings} fatias. Pedir com ${r.leadDays} dias de antecedência.`;
+        : r.missing.length > 2 ? `Faltam ${r.missing.length} escolhas` : 'Falta escolher: ' + r.missing.join(' e ');
+      $('facts').textContent = `Cerca de ${(r.weightG / 1000).toLocaleString('pt-BR')} kg, ${r.servings} fatias. Pedir com ${r.leadDays} dias de antecedência.` + (r.complete ? '' : ` Falta escolher: ${r.missing.join(', ')}.`);
       $('terms').textContent = r.terms.text;
       $('lines').replaceChildren(...r.lines.map(l => el('li', {textContent: `${l.label}: ${l.amountCents == null ? 'a calcular' : brl(l.amountCents)}`})));
       const list = a => a.map(x => ALLERGENS[x]).join(', ');
-      $('allergens').textContent = [r.allergens.contains.length ? `Contém: ${list(r.allergens.contains)}.` : 'Nenhum alergênico da lista foi declarado pela loja.',
+      $('allergens').textContent = [r.allergens.contains.length ? `Contém: ${list(r.allergens.contains)}.` : r.complete ? 'Nenhum alergênico da lista foi declarado pela loja.' : '',
         r.allergens.mayContain.length ? `Pode conter: ${list(r.allergens.mayContain)}.` : '',
-        r.allergens.unknown ? 'Há itens sem informação: pergunte à confeiteira.' : ''].filter(Boolean).join(' ');
+        r.allergens.unknown ? 'Há itens sem informação: pergunte à confeiteira.' : '',
+        r.complete ? '' : 'A lista ainda está incompleta: termine as escolhas.'].filter(Boolean).join(' ');
       $('notice').textContent = r.allergenNotice;
     }
 
     function update() {
-      try { sessionStorage.setItem('cake', JSON.stringify(state)); } catch { /* nothing to keep */ }
+      try { sessionStorage.setItem('cake.v2', JSON.stringify(state)); } catch { /* nothing to keep */ }
       controls();
       draw();
       price();

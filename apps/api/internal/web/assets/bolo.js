@@ -95,7 +95,7 @@ const Cake = (() => {
 
   // Sponge and filling, as seen where the cake is open (or left naked).
   function layers(tier, wall, v, rnd) {
-    const sponge = hue('sponge', v.sponge), fillings = v.fillings.length ? v.fillings.map(f => hue('filling', f)) : ['#F4ECDF'];
+    const sponge = hue('sponge', v.sponge), fillings = v.fillings.length ? v.fillings.map(f => hue('filling', f)) : [shade(sponge, -.1)];
     const phase = rnd() * TAU, wave = (u, at) => Math.sin(u * 23 + phase + at * 31) * .006 + Math.sin(u * 57 + at * 17) * .004;
     const cuts = [0, .27, .365, .635, .73, 1];
     let s = '';
@@ -432,6 +432,11 @@ const Cake = (() => {
   // id keeps gradient names apart when two cakes are on the same page.
   function render(target, v, id = 'cake') {
     const n = v.tiers.length;
+    if (!n) { // nothing chosen yet: the stand waits
+      target.setAttribute('viewBox', '44 196 312 244');
+      target.innerHTML = `<g>${stand(146, id)}</g>`;
+      return;
+    }
     const radii = [[116], [126, 84], [132, 98, 66]][n - 1], heights = [[104], [88, 76], [74, 66, 58]][n - 1];
     let base = GROUND;
     const tiers = radii.map((r, i) => {
