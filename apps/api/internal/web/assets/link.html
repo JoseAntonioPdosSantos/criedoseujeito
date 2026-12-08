@@ -7,13 +7,33 @@
 <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
-<main>
-  <h1 id="shop">Carregando…</h1>
-  <section>
-    <p id="text"></p>
+<main class="builder">
+  <header>
+    <h1 id="shop">Carregando…</h1>
+    <p id="text" class="message"></p>
     <a id="instagram" class="button" target="_blank" rel="noopener noreferrer" hidden></a>
-  </section>
+  </header>
+  <div id="builder" hidden>
+    <div class="stage">
+      <svg id="cake" viewBox="0 0 360 340" role="img"></svg>
+      <p id="price" class="price" aria-live="polite"></p>
+      <div class="chips"><button id="cut" type="button" aria-pressed="false">Ver por dentro</button>
+        <span class="message">Ilustração. O bolo real pode variar.</span></div>
+    </div>
+    <div id="controls"></div>
+    <section aria-live="polite">
+      <h2>Seu bolo</h2>
+      <p id="facts"></p>
+      <p id="terms"></p>
+      <details><summary>Ver o que compõe o preço</summary><ul id="lines"></ul></details>
+      <h2>Alergênicos</h2>
+      <p id="allergens"></p>
+      <p id="notice" class="message"></p>
+    </section>
+    <p class="message">Prévia de teste: escolher data, enviar fotos e fazer o pedido ainda não estão prontos.</p>
+  </div>
 </main>
+<script src="/assets/bolo.js"></script>
 <script src="/assets/link.js"></script>
 </body>
 </html>

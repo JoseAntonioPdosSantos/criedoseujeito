@@ -15,7 +15,8 @@ Especificação: [docs/MeuCake-discovery.md](docs/MeuCake-discovery.md).
 | 4 a 7 | ver o plano na especificação |
 
 As telas atuais são provisórias: o painel da loja em `/painel` e a página que abre
-pelo link do cliente. O configurador do bolo chega na etapa 4.
+pelo link do cliente, que já monta o bolo com desenho e preço. Data, fotos e as
+telas definitivas chegam na etapa 4.
 
 ## Rodando
 
@@ -46,10 +47,15 @@ os alergênicos de cada item comestível; o arquivo fictício vem sem eles de pr
    oficial e o número pode ser bloqueado).
 3. De outro celular, mande "oi" para esse número e escolha a opção 1.
 
-Para o link abrir no celular, os dois precisam estar na mesma rede e o `.env`
-precisa de `MC_ADDR=0.0.0.0:8090` e `MC_PUBLIC_URL=http://IP-DO-COMPUTADOR:8090`.
-Isso expõe a API na rede local sem HTTPS: use só para teste e volte depois.
-O painel continua em `127.0.0.1`.
+O link recebido aponta para `127.0.0.1`: ele só abre no próprio computador. Abrir
+no celular precisa de um endereço **HTTPS** (hospedagem ou túnel) em `MC_PUBLIC_URL`,
+porque o navegador recusa o cookie de sessão em `http` fora do próprio computador.
+
+## Vendo como o cliente
+
+No painel, em **Enviar um link à mão**, gere um link e abra-o no mesmo computador.
+Para ver em tamanho de celular, use F12 e `Ctrl+Shift+M`. O catálogo precisa estar
+publicado. A montagem atual é uma prévia: não tem data, fotos nem envio de pedido.
 
 ## API
 
