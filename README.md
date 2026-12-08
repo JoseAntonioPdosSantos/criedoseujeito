@@ -11,7 +11,7 @@ Especificação: [docs/MeuCake-discovery.md](docs/MeuCake-discovery.md).
 |---|---|
 | 1. Fundação: API em Go, PostgreSQL com RLS, login, configurações da loja | pronta |
 | 2. WhatsApp: QR, menu configurável, link pessoal | pronta no código; falta ler o QR com um celular |
-| 3. Catálogo e preço | próxima, com `docs/product/catalogo-ficticio.json` |
+| 3. Catálogo e preço | pronta com dados fictícios; falta a tabela real |
 | 4 a 7 | ver o plano na especificação |
 
 As telas atuais são provisórias: o painel da loja em `/painel` e a página que abre
@@ -28,6 +28,16 @@ make check   # formatação, vet e todos os testes
 ```
 
 `make shop` mostra a senha gerada uma única vez.
+
+## Catálogo e preços
+
+```bash
+make catalog SLUG=primeiro-pedaco FILE=docs/product/catalogo-ficticio.json
+```
+
+Carrega os **preços fictícios** como rascunho (substitui o rascunho atual). No painel,
+em **Catálogo e preços**, dá para editar e simular. Para publicar é preciso conferir
+os alergênicos de cada item comestível; o arquivo fictício vem sem eles de propósito.
 
 ## Testando o WhatsApp
 
@@ -52,7 +62,10 @@ O painel continua em `127.0.0.1`.
 | `GET /api/v1/shop/menu` · `PUT` | equipe lê; só a dona altera |
 | `GET /api/v1/shop/whatsapp` · `POST .../pair` · `.../logout` | só a dona |
 | `GET/POST /api/v1/shop/links` · `POST .../{id}/revoke` | dona e atendente |
+| `GET /api/v1/shop/catalog` · `POST .../preview` | dona e atendente |
+| `PUT /api/v1/shop/catalog` · `POST .../publish` | só a dona |
 | `POST /api/v1/public/sessions` · `GET /api/v1/public/me` | cliente, pelo link |
+| `GET /api/v1/public/catalog` · `POST /api/v1/public/price-preview` | cliente, pelo link |
 | `GET /healthz` · `GET /readyz` | monitoramento |
 
 ## Isolamento entre lojas

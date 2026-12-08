@@ -40,6 +40,7 @@ type server struct {
 	links    *attendance.Links
 	whatsapp WhatsApp
 	byLink   *identity.Limiter
+	byPrice  *identity.Limiter // price previews of customers
 	pool     *pgxpool.Pool
 	identity *identity.Service
 	log      *slog.Logger
@@ -57,6 +58,7 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, log *slog.Log
 	s := &server{
 		pool: pool, identity: ids, log: log, links: links, whatsapp: wa,
 		byLink:  identity.NewLimiter(60, 15*time.Minute),
+		byPrice: identity.NewLimiter(600, 15*time.Minute),
 		byIP:    identity.NewLimiter(30, 15*time.Minute),
 		byLogin: identity.NewLimiter(5, 15*time.Minute),
 	}
@@ -78,6 +80,12 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, log *slog.Log
 	mux.Handle("GET /api/v1/shop/links", s.staff(s.listLinks, owner, desk))
 	mux.Handle("POST /api/v1/shop/links", s.staff(s.createLink, owner, desk))
 	mux.Handle("POST /api/v1/shop/links/{id}/revoke", s.staff(s.revokeLink, owner, desk))
+	mux.Handle("GET /api/v1/shop/catalog", s.staff(s.getCatalog, owner, desk))
+	mux.Handle("PUT /api/v1/shop/catalog", s.staff(s.putCatalog, owner))
+	mux.Handle("POST /api/v1/shop/catalog/publish", s.staff(s.publishCatalog, owner))
+	mux.Handle("POST /api/v1/shop/catalog/preview", s.staff(s.previewDraft, owner, desk))
+	mux.HandleFunc("GET /api/v1/public/catalog", s.publicCatalog)
+	mux.HandleFunc("POST /api/v1/public/price-preview", s.pricePreview)
 	mux.HandleFunc("POST /api/v1/public/sessions", s.openLink)
 	mux.HandleFunc("GET /api/v1/public/me", s.customerMe)
 	web.Register(mux)

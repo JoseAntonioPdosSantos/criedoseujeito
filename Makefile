@@ -1,7 +1,7 @@
 COMPOSE = docker compose --env-file .env -f infra/compose.yml
 LOAD    = set -a && . ./.env && set +a
 
-.PHONY: env up down migrate run shop test check
+.PHONY: env up down migrate run shop catalog test check
 
 env: ## completa o .env com senhas e chaves aleatórias (não sobrescreve)
 	@sh infra/gen-env.sh .env
@@ -22,6 +22,10 @@ run: migrate
 # make shop SLUG=primeiro-pedaco NAME="Primeiro Pedaço" EMAIL=dona@exemplo.com
 shop: migrate
 	$(LOAD) && cd apps/api && go run ./cmd/meucake create-shop -slug "$(SLUG)" -name "$(NAME)" -email "$(EMAIL)"
+
+# make catalog SLUG=primeiro-pedaco FILE=docs/product/catalogo-ficticio.json
+catalog: migrate
+	$(LOAD) && cd apps/api && go run ./cmd/meucake load-catalog -slug "$(SLUG)" -file "$(abspath $(FILE))"
 
 test: up
 	$(LOAD) && cd apps/api && go test -count=1 ./...

@@ -187,12 +187,16 @@ func (s *server) openLink(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, customer)
 }
 
-func (s *server) customerMe(w http.ResponseWriter, r *http.Request) {
-	var token string
-	if c, err := r.Cookie(customerCookie); err == nil {
-		token = c.Value
+func customerToken(r *http.Request) string {
+	c, err := r.Cookie(customerCookie)
+	if err != nil {
+		return ""
 	}
-	customer, err := s.links.Session(r.Context(), token)
+	return c.Value
+}
+
+func (s *server) customerMe(w http.ResponseWriter, r *http.Request) {
+	customer, err := s.links.Session(r.Context(), customerToken(r))
 	if err != nil {
 		s.linkError(w, r, err)
 		return

@@ -2,8 +2,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,7 +16,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"meucake/api/internal/attendance"
+	"meucake/api/internal/catalog"
 	"meucake/api/internal/chat"
 	"meucake/api/internal/db"
 	"meucake/api/internal/httpapi"
@@ -34,7 +39,7 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("use: meucake serve | migrate | create-shop")
+		return errors.New("use: meucake serve | migrate | create-shop | load-catalog")
 	}
 	switch args[0] {
 	case "serve":
@@ -47,6 +52,8 @@ func run(ctx context.Context, args []string) error {
 		return db.Migrate(ctx, url)
 	case "create-shop":
 		return createShop(ctx, args[1:])
+	case "load-catalog":
+		return loadCatalog(ctx, args[1:])
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }
@@ -154,5 +161,54 @@ func createShop(ctx context.Context, args []string) error {
 	if generated {
 		fmt.Printf("senha gerada (guarde agora, ela não será mostrada de novo): %s\n", password)
 	}
+	return nil
+}
+
+// loadCatalog replaces a shop's draft by the catalogue of a file. It never
+// publishes: that is the confectioner's decision, in the panel.
+func loadCatalog(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("load-catalog", flag.ContinueOnError)
+	slug := flags.String("slug", "", "shop address")
+	file := flags.String("file", "", "catalogue in JSON")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *slug == "" || *file == "" {
+		return errors.New("load-catalog needs -slug and -file")
+	}
+	raw, err := os.ReadFile(*file)
+	if err != nil {
+		return err
+	}
+	var doc catalog.Document
+	strict := json.NewDecoder(bytes.NewReader(raw))
+	strict.DisallowUnknownFields()
+	if err := strict.Decode(&doc); err != nil {
+		return fmt.Errorf("read %s: %w", *file, err)
+	}
+	url, err := env("MC_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	var tenantID string
+	if err := pool.QueryRow(ctx, `SELECT id FROM tenant WHERE slug = $1`, *slug).Scan(&tenantID); err != nil {
+		return fmt.Errorf("shop %q: %w", *slug, err)
+	}
+	if err := db.WithTenant(ctx, pool, tenantID, func(tx pgx.Tx) error {
+		draft, err := catalog.Draft(ctx, tx)
+		if err != nil {
+			return err
+		}
+		_, err = catalog.SaveDraft(ctx, tx, draft.Revision, doc)
+		return err
+	}); err != nil {
+		return err
+	}
+	fmt.Println("rascunho carregado; revise e publique no painel, em Catálogo e preços")
 	return nil
 }

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeuCake — Catálogo e preços</title>
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<main>
+  <h1>Catálogo e preços</h1>
+  <a class="button" href="/painel">Voltar ao painel</a>
+  <div id="editor" hidden>
+    <p id="state"></p>
+    <section><h2>Modelo de preço</h2><div id="policy"></div></section>
+    <section><h2>Tamanhos (andares)</h2><div id="sizes"></div></section>
+    <div id="groups"></div>
+    <section><h2>Entrega por região</h2><div id="zones"></div></section>
+
+    <section>
+      <h2>Simular um preço</h2>
+      <p class="message">Usa o que está salvo no rascunho.</p>
+      <div id="simulator"></div>
+      <button id="simulate">Calcular</button>
+      <pre id="result" role="status" hidden></pre>
+    </section>
+
+    <section id="problems" hidden><h2>Falta para publicar</h2><ul id="problem-list"></ul></section>
+    <div class="bar">
+      <p id="message" class="message" role="status"></p>
+      <button id="save">Salvar rascunho</button>
+      <button id="publish" class="primary">Salvar e publicar</button>
+    </div>
+  </div>
+</main>
+<script src="/assets/catalogo.js"></script>
+</body>
+</html>

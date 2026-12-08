@@ -205,22 +205,33 @@ func (l *Links) Open(ctx context.Context, token string) (string, Customer, error
 }
 
 // Session returns the customer behind a session token.
-func (l *Links) Session(ctx context.Context, session string) (Customer, error) {
+func (l *Links) Session(ctx context.Context, session string) (c Customer, err error) {
+	err = l.Within(ctx, session, func(_ pgx.Tx, found Customer) error {
+		c = found
+		return nil
+	})
+	return c, err
+}
+
+// Within runs fn in the shop of a customer's session, only while the session,
+// the link and the shop are active. The shop comes from the session alone.
+func (l *Links) Within(ctx context.Context, session string, fn func(pgx.Tx, Customer) error) error {
 	var tenantID, linkID string
 	err := l.pool.QueryRow(ctx, `SELECT tenant_id, link_id FROM customer_session WHERE token_hash = $1 AND expires_at > now()`,
 		hash(session)).Scan(&tenantID, &linkID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Customer{}, ErrUnavailable
+		return ErrUnavailable
 	}
 	if err != nil {
-		return Customer{}, err
-	}
-	var c Customer
-	err = db.WithTenant(ctx, l.pool, tenantID, func(tx pgx.Tx) (err error) {
-		c, err = customer(ctx, tx, linkID)
 		return err
+	}
+	return db.WithTenant(ctx, l.pool, tenantID, func(tx pgx.Tx) error {
+		c, err := customer(ctx, tx, linkID)
+		if err != nil {
+			return err
+		}
+		return fn(tx, c)
 	})
-	return c, err
 }
 
 // customer loads the view of a link, only while the link and the shop are on.

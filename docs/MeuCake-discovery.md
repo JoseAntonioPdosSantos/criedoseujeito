@@ -123,7 +123,7 @@ flowchart TD
 |---|---|---|
 | **1. Fundação** ✔ 2026-12-08 | git, CI, API em Go, PostgreSQL com RLS, login, comando que cria a loja | testes loja A × loja B negam acesso |
 | **2. WhatsApp** (código pronto 2026-12-08, falta teste com celular) | QR, menu configurável, link pessoal | cliente de teste recebe o link e o recebe de novo |
-| **3. Catálogo e preço** | andares, opções, os dois modelos de preço | uma tabela real da Primeiro Pedaço calcula certo |
+| **3. Catálogo e preço** (pronta com dados fictícios 2026-12-08; ver `discovery/13`) | andares, opções, os dois modelos de preço | uma tabela real da Primeiro Pedaço calcula certo |
 | **4. Configurador** | desenho do bolo, data, fotos de referência | jornada completa em 360 px |
 | **5. Pedido e agenda** | envio, confirmação, proposta, avisos | sem sobrevenda nem pedido duplicado |
 | **6. Painel e plataforma** | operação diária, Instagram, Super Admin | critérios de aceite de `01` §7 |
@@ -157,6 +157,6 @@ Seguem como recomendação, até você dizer o contrário: campo de alergia do c
 
 ## Índice
 
-`discovery/` 01 produto · 02 domínio · 03 precificação · 04 design · 05 segurança e LGPD · 06 comercial · 07 reconciliação · 08 arquitetura · 09 modelo de dados · 10 frontend · 11 qualidade e revisão · **12 decisões do cliente**
+`discovery/` 01 produto · 02 domínio · 03 precificação · 04 design · 05 segurança e LGPD · 06 comercial · 07 reconciliação · 08 arquitetura · 09 modelo de dados · 10 frontend · 11 qualidade e revisão · **12 decisões do cliente** · 13 catálogo e preço
 
 Os documentos antigos em `product/`, `design/` e `architecture/` não foram alterados e ainda usam "Cake Studio".

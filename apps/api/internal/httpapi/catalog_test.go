@@ -1,0 +1,143 @@
+package httpapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"meucake/api/internal/catalog"
+)
+
+type catalogReply struct {
+	Draft            catalog.Version
+	PublishedVersion int
+	Problems         []string
+}
+
+// reviewed is the fictitious catalogue with the allergens ticked as reviewed,
+// which publication requires.
+func reviewed(t *testing.T) catalog.Document {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../docs/product/catalogo-ficticio.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d catalog.Document
+	if err := json.Unmarshal(raw, &d); err != nil {
+		t.Fatal(err)
+	}
+	for _, options := range d.Options {
+		for i := range options {
+			options[i].Reviewed = true
+		}
+	}
+	return d
+}
+
+func (e *env) catalog(method, path string, body any, c *http.Cookie, want int) catalogReply {
+	e.t.Helper()
+	var raw []byte
+	if body != nil {
+		raw, _ = json.Marshal(body)
+	}
+	w := e.do(method, "/api/v1/shop/catalog"+path, string(raw), c)
+	if w.Code != want {
+		e.t.Fatalf("%s catalog%s: %d %s", method, path, w.Code, w.Body)
+	}
+	var out catalogReply
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return out
+}
+
+const oneTier = `{"sizeId":"um-andar","shape":"round","tiers":[{"spongeId":"baunilha","fillingIds":["brigadeiro"]}],
+	"frostingId":"chantilly","finishId":"liso","decorations":[]`
+
+func TestCatalogAndPrice(t *testing.T) {
+	e := setup(t)
+	a, b := e.login("a@exemplo.test"), e.login("b@exemplo.test")
+	attendant := e.login("atendente@exemplo.test")
+
+	// A new shop starts from the template, which cannot be published as is.
+	first := e.catalog("GET", "", nil, a, 200)
+	if first.Draft.Revision != 0 || first.PublishedVersion != 0 || len(first.Problems) == 0 {
+		t.Fatalf("new shop: %+v", first)
+	}
+
+	doc := reviewed(t)
+	save := map[string]any{"revision": 0, "document": doc}
+	e.catalog("PUT", "", save, attendant, http.StatusForbidden)
+	saved := e.catalog("PUT", "", save, a, 200)
+	if saved.Draft.Revision != 1 || len(saved.Problems) != 0 {
+		t.Fatalf("saved: revision %d, problems %v", saved.Draft.Revision, saved.Problems)
+	}
+	// A second screen still holding the old revision does not overwrite.
+	e.catalog("PUT", "", save, a, http.StatusConflict)
+
+	// The customer of shop A sees nothing until publication.
+	_, token := e.askLink("a", ana)
+	_, _, cookies := e.open(token)
+	customer := cookies[0]
+	price := func(body string) (int, string) {
+		w := e.do("POST", "/api/v1/public/price-preview", body, customer)
+		return w.Code, w.Body.String()
+	}
+	if code, body := price(oneTier + "}"); code != http.StatusNotFound || !strings.Contains(body, "NOT_PUBLISHED") {
+		t.Errorf("before publication: %d %s", code, body)
+	}
+
+	e.catalog("POST", "/publish", map[string]any{"revision": 7}, a, http.StatusConflict)
+	published := e.catalog("POST", "/publish", map[string]any{"revision": 1}, a, 200)
+	if published.PublishedVersion != 1 || published.Draft.Version != 2 || published.Draft.Revision != 0 {
+		t.Fatalf("published: %+v", published)
+	}
+
+	// Anything the browser adds about money or shop is ignored.
+	forged := fmt.Sprintf(`%s,"totalCents":1,"basePerKgCents":1,"weightG":1,"tenantId":%q}`, oneTier, e.ids["b"])
+	code, body := price(forged)
+	if code != 200 || !strings.Contains(body, `"totalCents":12750`) || !strings.Contains(body, `"catalogVersion":1`) {
+		t.Errorf("price: %d %s", code, body)
+	}
+	if code, body := price(strings.Replace(oneTier, "baunilha", "nada", 1) + "}"); code != http.StatusUnprocessableEntity {
+		t.Errorf("unknown option: %d %s", code, body)
+	}
+	if w := e.do("GET", "/api/v1/public/catalog", "", customer); w.Code != 200 || strings.Contains(w.Body.String(), `"basePerKgCents":8500`) {
+		t.Errorf("customer catalogue: %d %s", w.Code, w.Body)
+	}
+	if w := e.do("POST", "/api/v1/public/price-preview", oneTier+"}", nil); w.Code != http.StatusNotFound {
+		t.Errorf("price without a link: %d", w.Code)
+	}
+
+	// A new draft changes nothing for customers until it is published.
+	higher := int64(10000)
+	doc.BasePerKgCents = &higher
+	e.catalog("PUT", "", map[string]any{"revision": 0, "document": doc}, a, 200)
+	if _, body := price(oneTier + "}"); !strings.Contains(body, `"totalCents":12750`) {
+		t.Errorf("draft leaked to the customer: %s", body)
+	}
+	if w := e.do("POST", "/api/v1/shop/catalog/preview", oneTier+"}", a); !strings.Contains(w.Body.String(), `"totalCents":15000`) {
+		t.Errorf("shop preview of the draft: %s", w.Body)
+	}
+	if got := e.catalog("POST", "/publish", map[string]any{"revision": 1}, a, 200); got.PublishedVersion != 2 {
+		t.Errorf("second publication: %+v", got)
+	}
+
+	// Shop B has its own, untouched.
+	if other := e.catalog("GET", "", nil, b, 200); other.PublishedVersion != 0 || other.Draft.Revision != 0 {
+		t.Errorf("shop B sees shop A's catalogue: %+v", other)
+	}
+
+	// Not even the owner of the schema can rewrite a published version.
+	for _, sql := range []string{
+		`UPDATE catalog SET document = '{}' WHERE status = 'PUBLISHED'`,
+		`UPDATE catalog SET document = '{}' WHERE status = 'RETIRED'`,
+		`UPDATE catalog SET status = 'DRAFT' WHERE status = 'RETIRED'`,
+	} {
+		if _, err := e.admin.Exec(context.Background(), sql); err == nil {
+			t.Errorf("allowed: %s", sql)
+		}
+	}
+}
