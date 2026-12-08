@@ -35,6 +35,7 @@
   <header><h1>Primeiro Pedaço</h1><p>Monte seu bolo</p></header>
   <div class="stage">
     <svg id="cake" viewBox="0 0 360 340" role="img"></svg>
+    <p aria-live="polite" style="margin:4px 8px;text-align:center"><strong id="price"></strong><br><span class="note">Preços fictícios, só para demonstração.</span></p>
     <div class="bar">
       <button id="cut" aria-pressed="false">Ver por dentro</button>
       <span class="note">Ilustração. O bolo real pode variar.</span>
@@ -52,6 +53,26 @@
 const SPONGE = {Baunilha:'#EBCB8B', Chocolate:'#6B4030', 'Red velvet':'#9C3440', Cenoura:'#D98B3A'};
 const FILLING = {Brigadeiro:'#43241A', Ninho:'#F3E6BF', Morango:'#D9667A', 'Doce de leite':'#B9793B'};
 const FROSTING = {Marfim:'#F7EEDC', Rosa:'#E8B7BC', Chocolate:'#5A362A', Azul:'#BCD0DC', Verde:'#C3D3B8'};
+
+// PREÇOS FICTÍCIOS, copiados de docs/product/catalogo-ficticio.json (centavos e gramas).
+// No produto o preço é calculado só pelo servidor.
+const PRICES = {
+  perKg:8500,
+  weights:{1:[1500],2:[2300,1200],3:[3000,2000,1000]}, servings:{1:15,2:35,3:60}, assembly:{1:0,2:3000,3:7000},
+  sponge:{Baunilha:0, Chocolate:0, 'Red velvet':1200, Cenoura:500},
+  filling:{Brigadeiro:0, Ninho:600, Morango:1000, 'Doce de leite':400},
+  finish:{Liso:0, Escorrido:2000, Naked:0},
+  deco:{Nenhuma:0, Morangos:3500, Flores:4500, Granulado:1500, Vela:800},
+};
+function estimate(){
+  const weights=PRICES.weights[state.tiers];
+  let cents=PRICES.assembly[state.tiers]+PRICES.finish[state.finish]+PRICES.deco[state.deco];
+  weights.forEach((g,i)=>{const f=state.flavors[i];
+    cents+=Math.round(g*(PRICES.perKg+PRICES.sponge[f.sponge]+PRICES.filling[f.filling])/1000)});
+  const kg=weights.reduce((a,b)=>a+b,0)/1000;
+  document.getElementById('price').textContent=
+    `Estimativa ${(cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})} · ${kg.toLocaleString('pt-BR')} kg · cerca de ${PRICES.servings[state.tiers]} fatias`;
+}
 
 const state = {tiers:2, editing:0, shape:'Redondo', frosting:'Marfim', finish:'Liso', deco:'Morangos', cut:false,
   flavors:[0,1,2].map(()=>({sponge:'Baunilha', filling:'Brigadeiro'}))};
@@ -175,6 +196,7 @@ function render(){
   );
   document.getElementById('cut').setAttribute('aria-pressed',String(state.cut));
   draw();
+  estimate();
 }
 
 document.getElementById('cut').onclick=()=>{state.cut=!state.cut; render()};

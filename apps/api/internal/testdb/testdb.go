@@ -15,7 +15,7 @@ import (
 )
 
 // DB holds the connection strings of a test database, one per role.
-type DB struct{ Admin, Owner, App string }
+type DB struct{ Admin, Owner, App, Chat string }
 
 // New creates the database and drops it when the test ends. It needs the roles
 // of infra/db/init.sh and fails, rather than skips, without a server: a skipped
@@ -29,7 +29,8 @@ func New(t *testing.T) DB {
 	admin := os.Getenv("MC_TEST_ADMIN_DATABASE_URL")
 	owner := os.Getenv("MC_MIGRATE_DATABASE_URL")
 	app := os.Getenv("MC_DATABASE_URL")
-	if admin == "" || owner == "" || app == "" {
+	chat := os.Getenv("MC_CHAT_DATABASE_URL")
+	if admin == "" || owner == "" || app == "" || chat == "" {
 		t.Fatal("no test database configured: run `make test` (or `go test -short` to leave these out)")
 	}
 	conn, err := pgx.Connect(ctx, admin)
@@ -54,7 +55,16 @@ func New(t *testing.T) DB {
 		u.Path = "/" + name
 		return u.String()
 	}
-	d := DB{Admin: in(admin), Owner: in(owner), App: in(app)}
+	d := DB{Admin: in(admin), Owner: in(owner), App: in(app), Chat: in(chat)}
+	// What infra/db/init.sh does for the real database.
+	setup, err := pgx.Connect(ctx, d.Admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer setup.Close(ctx)
+	if _, err := setup.Exec(ctx, "CREATE SCHEMA wa AUTHORIZATION mc_chat"); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Migrate(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}

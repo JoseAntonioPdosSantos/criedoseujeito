@@ -3,11 +3,12 @@ LOAD    = set -a && . ./.env && set +a
 
 .PHONY: env up down migrate run shop test check
 
-env: ## gera .env com senhas aleatórias (não sobrescreve)
-	@test -f .env || sh infra/gen-env.sh > .env
+env: ## completa o .env com senhas e chaves aleatórias (não sobrescreve)
+	@sh infra/gen-env.sh .env
 
 up: env
 	$(COMPOSE) up -d --wait db
+	$(COMPOSE) exec -T db sh /docker-entrypoint-initdb.d/init.sh
 
 down:
 	$(COMPOSE) down

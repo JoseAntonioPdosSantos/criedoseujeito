@@ -1,14 +1,24 @@
 #!/bin/sh
-# Escreve um .env local com senhas aleatórias na saída padrão.
+# Completa o .env local: acrescenta o que faltar, sem mudar o que já existe.
 set -eu
-pw() { od -An -N18 -tx1 /dev/urandom | tr -d ' \n'; }
-super=$(pw); owner=$(pw); app=$(pw)
-cat <<ENV
-MC_PG_SUPER_PASSWORD=$super
-MC_PG_OWNER_PASSWORD=$owner
-MC_PG_APP_PASSWORD=$app
-MC_DATABASE_URL=postgres://mc_app:$app@127.0.0.1:5442/meucake?sslmode=disable
-MC_MIGRATE_DATABASE_URL=postgres://mc_owner:$owner@127.0.0.1:5442/meucake?sslmode=disable
-MC_TEST_ADMIN_DATABASE_URL=postgres://postgres:$super@127.0.0.1:5442/postgres?sslmode=disable
-MC_ADDR=127.0.0.1:8090
-ENV
+file=${1:-.env}
+umask 077
+touch "$file"
+rand() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+get() { sed -n "s/^$1=//p" "$file"; }
+add() { [ -n "$(get "$1")" ] || printf '%s=%s\n' "$1" "$2" >> "$file"; }
+
+add MC_PG_SUPER_PASSWORD "$(rand 18)"
+add MC_PG_OWNER_PASSWORD "$(rand 18)"
+add MC_PG_APP_PASSWORD "$(rand 18)"
+add MC_PG_CHAT_PASSWORD "$(rand 18)"
+db() { echo "postgres://$1:$2@127.0.0.1:5442/$3?sslmode=disable"; }
+add MC_DATABASE_URL "$(db mc_app "$(get MC_PG_APP_PASSWORD)" meucake)"
+add MC_MIGRATE_DATABASE_URL "$(db mc_owner "$(get MC_PG_OWNER_PASSWORD)" meucake)"
+add MC_CHAT_DATABASE_URL "$(db mc_chat "$(get MC_PG_CHAT_PASSWORD)" meucake)"
+add MC_TEST_ADMIN_DATABASE_URL "$(db postgres "$(get MC_PG_SUPER_PASSWORD)" postgres)"
+add MC_ADDR 127.0.0.1:8090
+# Endereço que vai dentro do link do cliente.
+add MC_PUBLIC_URL http://127.0.0.1:8090
+# Cifra os tokens dos links. Se for perdida, os clientes recebem links novos.
+add MC_LINK_KEY "$(rand 32)"

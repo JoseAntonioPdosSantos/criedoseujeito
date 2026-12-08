@@ -14,10 +14,13 @@ import (
 	"syscall"
 	"time"
 
+	"meucake/api/internal/attendance"
+	"meucake/api/internal/chat"
 	"meucake/api/internal/db"
 	"meucake/api/internal/httpapi"
 	"meucake/api/internal/identity"
 	"meucake/api/internal/tenant"
+	"meucake/api/internal/whatsapp"
 )
 
 func main() {
@@ -71,7 +74,32 @@ func serve(ctx context.Context) error {
 	}
 	defer pool.Close()
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	handler, err := httpapi.New(pool, log)
+	chatURL, err := env("MC_CHAT_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	key, err := env("MC_LINK_KEY")
+	if err != nil {
+		return err
+	}
+	publicURL, err := env("MC_PUBLIC_URL")
+	if err != nil {
+		return err
+	}
+	links, err := attendance.New(pool, key, publicURL)
+	if err != nil {
+		return err
+	}
+	// Only one instance of the API may run: it owns the WhatsApp sessions.
+	wa, err := whatsapp.New(ctx, chatURL, pool, chat.New(pool, links).Handle, log)
+	if err != nil {
+		return err
+	}
+	defer wa.Close()
+	if err := wa.Start(ctx); err != nil {
+		return err
+	}
+	handler, err := httpapi.New(pool, links, wa, log)
 	if err != nil {
 		return err
 	}

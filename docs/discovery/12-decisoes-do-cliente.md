@@ -36,6 +36,7 @@ Aproveitado do Vorgan: pareamento por QR, resolução de número oculto (LID), v
 - As tabelas do `whatsmeow` não têm `tenant_id`: ficam em schema separado, com papel de banco próprio, e cada loja é mapeada ao seu dispositivo.
 - Menu editável: saudação, textos, opções, submenus e rodapé. Ações: enviar texto, **enviar link do pedido**, ver status, enviar Instagram, falar com a confeiteira.
 - A loja começa com um modelo pronto.
+- "Ver status" do pedido entra no menu na etapa 5, quando houver pedidos.
 - O número também é usado por uma pessoa: ignorar grupos; pausar o robô quando a loja responder à mão; limitar respostas por contato.
 - Enviar só a quem escreveu primeiro, e só mensagens do próprio pedido. Sem disparo em massa.
 - Se o número não puder ser identificado, não gerar link.

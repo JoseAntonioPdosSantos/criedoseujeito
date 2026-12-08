@@ -10,10 +10,12 @@ Especificação: [docs/MeuCake-discovery.md](docs/MeuCake-discovery.md).
 | Etapa | Situação |
 |---|---|
 | 1. Fundação: API em Go, PostgreSQL com RLS, login, configurações da loja | pronta |
-| 2. WhatsApp: QR, menu configurável, link pessoal | próxima |
-| 3 a 7 | ver o plano na especificação |
+| 2. WhatsApp: QR, menu configurável, link pessoal | pronta no código; falta ler o QR com um celular |
+| 3. Catálogo e preço | próxima, com `docs/product/catalogo-ficticio.json` |
+| 4 a 7 | ver o plano na especificação |
 
-Ainda não há telas: a etapa 1 é só a API.
+As telas atuais são provisórias: o painel da loja em `/painel` e a página que abre
+pelo link do cliente. O configurador do bolo chega na etapa 4.
 
 ## Rodando
 
@@ -27,6 +29,18 @@ make check   # formatação, vet e todos os testes
 
 `make shop` mostra a senha gerada uma única vez.
 
+## Testando o WhatsApp
+
+1. `make shop ...` e `make run`, depois abra <http://127.0.0.1:8090/painel>.
+2. Em **WhatsApp → Conectar**, leia o QR com um **número de teste** (a conexão não é
+   oficial e o número pode ser bloqueado).
+3. De outro celular, mande "oi" para esse número e escolha a opção 1.
+
+Para o link abrir no celular, os dois precisam estar na mesma rede e o `.env`
+precisa de `MC_ADDR=0.0.0.0:8090` e `MC_PUBLIC_URL=http://IP-DO-COMPUTADOR:8090`.
+Isso expõe a API na rede local sem HTTPS: use só para teste e volte depois.
+O painel continua em `127.0.0.1`.
+
 ## API
 
 | Rota | Quem |
@@ -35,6 +49,10 @@ make check   # formatação, vet e todos os testes
 | `POST /api/v1/shop/auth/logout` · `GET /api/v1/shop/me` | sessão |
 | `GET /api/v1/shop/settings` | sessão |
 | `PUT /api/v1/shop/settings` | só a dona |
+| `GET /api/v1/shop/menu` · `PUT` | equipe lê; só a dona altera |
+| `GET /api/v1/shop/whatsapp` · `POST .../pair` · `.../logout` | só a dona |
+| `GET/POST /api/v1/shop/links` · `POST .../{id}/revoke` | dona e atendente |
+| `POST /api/v1/public/sessions` · `GET /api/v1/public/me` | cliente, pelo link |
 | `GET /healthz` · `GET /readyz` | monitoramento |
 
 ## Isolamento entre lojas
@@ -44,11 +62,16 @@ make check   # formatação, vet e todos os testes
 - A API se recusa a subir com um usuário de banco que consiga ignorar a RLS.
 - Tabela nova precisa de RLS ou entrar na lista de exceções de
   `internal/db/db_test.go`, senão o teste falha.
-- Tabelas globais (`tenant`, `app_user`, `membership`, `staff_session`) não têm
-  RLS: toda consulta a elas precisa filtrar a loja.
+- Tabelas globais (`tenant`, `app_user`, `membership`, `staff_session`,
+  `chat_device`, `link_route`, `customer_session`) não têm RLS: toda consulta a
+  elas precisa filtrar a loja.
+- As chaves das sessões do WhatsApp ficam no esquema `wa`, com um usuário de banco
+  próprio, que não lê dados das lojas.
+- Só pode existir **uma instância** da API: ela mantém as sessões do WhatsApp.
 
 ## Antes de publicar na internet
 
 - Definir o proxy: o limite de tentativas de login usa o IP da conexão.
 - HTTPS obrigatório (o cookie de sessão é `Secure`).
-- Backup do banco com restauração testada.
+- Backup do banco com restauração testada (o esquema `wa` guarda credenciais do
+  WhatsApp) e da chave `MC_LINK_KEY`, guardada à parte.

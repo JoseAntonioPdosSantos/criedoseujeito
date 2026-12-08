@@ -12,16 +12,37 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"meucake/api/internal/attendance"
+	"meucake/api/internal/chat"
 	"meucake/api/internal/db"
 	"meucake/api/internal/httpapi"
 	"meucake/api/internal/identity"
 	"meucake/api/internal/tenant"
 	"meucake/api/internal/testdb"
+	"meucake/api/internal/whatsapp"
 )
 
 const password = "senha-de-teste-123"
 
+// fakeWhatsApp records which shop each call was made for.
+type fakeWhatsApp struct{ calls []string }
+
+func (f *fakeWhatsApp) Status(id string) whatsapp.Status {
+	f.calls = append(f.calls, "status "+id)
+	return whatsapp.Status{State: whatsapp.StateDisconnected}
+}
+func (f *fakeWhatsApp) Pair(id string) error {
+	f.calls = append(f.calls, "pair "+id)
+	return nil
+}
+func (f *fakeWhatsApp) Logout(_ context.Context, id string) error {
+	f.calls = append(f.calls, "logout "+id)
+	return nil
+}
+
 type env struct {
+	bot     *chat.Service
+	wa      *fakeWhatsApp
 	t       *testing.T
 	handler http.Handler
 	admin   *pgx.Conn
@@ -38,7 +59,12 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	handler, err := httpapi.New(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	links, err := attendance.New(pool, strings.Repeat("ab", 32), "https://meucake.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wa := &fakeWhatsApp{}
+	handler, err := httpapi.New(pool, links, wa, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +73,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.Close(ctx) })
-	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}}
+	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}, wa: wa, bot: chat.New(pool, links)}
 
 	hash, err := identity.HashPassword(password)
 	if err != nil {

@@ -2,7 +2,7 @@
 
 **Seu bolo. Sua criação. Sua experiência.**
 
-2026-12-07 · Status: **proposta para aprovação**. Etapa 1 implementada.
+2026-12-07 · Status: **proposta para aprovação**. Etapas 1 e 2 implementadas.
 Este é o ponto de entrada; o detalhe está em `discovery/`. Em conflito, vale `discovery/12-decisoes-do-cliente.md`, depois `07-reconciliacao.md`.
 Primeira loja: **Primeiro Pedaço**.
 Nada foi validado com confeiteiras, em aparelhos ou com apoio jurídico. Os diagramas Mermaid não foram renderizados.
@@ -122,7 +122,7 @@ flowchart TD
 | Etapa | Entrega | Pronta quando |
 |---|---|---|
 | **1. Fundação** ✔ 2026-12-08 | git, CI, API em Go, PostgreSQL com RLS, login, comando que cria a loja | testes loja A × loja B negam acesso |
-| **2. WhatsApp** | QR, menu configurável, link pessoal | cliente de teste recebe o link e o recebe de novo |
+| **2. WhatsApp** (código pronto 2026-12-08, falta teste com celular) | QR, menu configurável, link pessoal | cliente de teste recebe o link e o recebe de novo |
 | **3. Catálogo e preço** | andares, opções, os dois modelos de preço | uma tabela real da Primeiro Pedaço calcula certo |
 | **4. Configurador** | desenho do bolo, data, fotos de referência | jornada completa em 360 px |
 | **5. Pedido e agenda** | envio, confirmação, proposta, avisos | sem sobrevenda nem pedido duplicado |
@@ -150,7 +150,7 @@ Testes, gates de CI e definição de pronto: `discovery/11` parte B.
 
 ## 8. O que ainda falta de você
 
-1. Tabela de preços, tamanhos, sabores e regras de antecedência reais da Primeiro Pedaço.
+1. Tabela real da Primeiro Pedaço antes do piloto (até lá, `product/catalogo-ficticio.json`).
 2. Onde hospedar (um servidor seu, como o do Vorgan, ou nuvem).
 
 Seguem como recomendação, até você dizer o contrário: campo de alergia do cliente desligado até parecer jurídico; suspensão por cobrança bloqueia só o que é novo; assinatura cobrada fora da plataforma.

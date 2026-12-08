@@ -1,0 +1,272 @@
+// Package attendance issues the customers' personal links and their sessions.
+package attendance
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"meucake/api/internal/db"
+	"meucake/api/internal/phone"
+)
+
+const (
+	// LinkTTL counts from the last time the link was asked for or opened.
+	LinkTTL    = 30 * 24 * time.Hour
+	SessionTTL = 24 * time.Hour
+)
+
+// ErrUnavailable covers every reason a link cannot be used, so the answer
+// reveals nothing about which one.
+var ErrUnavailable = errors.New("attendance: link unavailable")
+
+type Links struct {
+	pool      *pgxpool.Pool
+	aead      cipher.AEAD
+	publicURL string
+}
+
+// New takes the 32 byte key, in hex, that encrypts the tokens.
+func New(pool *pgxpool.Pool, hexKey, publicURL string) (*Links, error) {
+	key, err := hex.DecodeString(hexKey)
+	if err != nil || len(key) != 32 {
+		return nil, errors.New("attendance: the link key must be 64 hexadecimal characters")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	aead, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		return nil, err
+	}
+	return &Links{pool: pool, aead: aead, publicURL: strings.TrimRight(publicURL, "/")}, nil
+}
+
+// Ensure returns the person's link in the shop of the transaction, creating a
+// new one when there is none or it expired or was revoked. e164 must be a
+// number the caller has reason to trust.
+func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name string) (string, error) {
+	var slug string
+	if err := tx.QueryRow(ctx, `SELECT slug FROM tenant WHERE id = current_tenant_id()`).Scan(&slug); err != nil {
+		return "", err
+	}
+	name = clip(strings.TrimSpace(name), 80)
+
+	// Two requests for the same person wait for each other.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, tenantID+e164); err != nil {
+		return "", err
+	}
+	var id, stored string
+	var enc []byte
+	var usable bool
+	err := tx.QueryRow(ctx, `
+		SELECT id, phone, token_enc, revoked_at IS NULL AND expires_at > now()
+		FROM customer_link WHERE phone = ANY($1) ORDER BY (phone = $2) DESC LIMIT 1`,
+		phone.Variants(e164), e164).Scan(&id, &stored, &enc, &usable)
+	exists := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+
+	if exists && usable {
+		// A token that cannot be decrypted (the key changed) is replaced.
+		if token, err := l.aead.Open(nil, nil, enc, aad(tenantID, stored)); err == nil {
+			_, err := tx.Exec(ctx, `
+				UPDATE customer_link SET expires_at = now() + $2::interval, name = coalesce(nullif($3, ''), name)
+				WHERE id = $1`, id, LinkTTL, name)
+			return l.url(slug, string(token)), err
+		}
+	}
+
+	token := newToken()
+	if !exists {
+		stored = e164
+		err = tx.QueryRow(ctx, `
+			INSERT INTO customer_link (tenant_id, phone, name, token_enc, expires_at)
+			VALUES (current_tenant_id(), $1, $2, $3, now() + $4::interval) RETURNING id`,
+			stored, name, l.aead.Seal(nil, nil, []byte(token), aad(tenantID, stored)), LinkTTL).Scan(&id)
+	} else {
+		// Replacing the token also ends the sessions opened with the old one.
+		if err := drop(ctx, tx, id); err != nil {
+			return "", err
+		}
+		_, err = tx.Exec(ctx, `
+			UPDATE customer_link SET token_enc = $2, expires_at = now() + $3::interval, revoked_at = NULL,
+			  name = coalesce(nullif($4, ''), name)
+			WHERE id = $1`, id, l.aead.Seal(nil, nil, []byte(token), aad(tenantID, stored)), LinkTTL, name)
+	}
+	if err != nil {
+		return "", err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO link_route (token_hash, tenant_id, link_id) VALUES ($1, current_tenant_id(), $2)`,
+		hash(token), id)
+	return l.url(slug, token), err
+}
+
+// drop removes the route and the sessions of a link. Both tables are global,
+// hence the explicit tenant filter.
+func drop(ctx context.Context, tx pgx.Tx, linkID string) error {
+	for _, table := range []string{"link_route", "customer_session"} {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE tenant_id = current_tenant_id() AND link_id = $1`, linkID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Link is what the shop sees; the token is never listed.
+type Link struct {
+	ID         string     `json:"id"`
+	Phone      string     `json:"phone"`
+	Name       string     `json:"name"`
+	ExpiresAt  time.Time  `json:"expiresAt"`
+	RevokedAt  *time.Time `json:"revokedAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt"`
+}
+
+func (l *Links) List(ctx context.Context, tx pgx.Tx) ([]Link, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT id, phone, name, expires_at, revoked_at, last_used_at
+		FROM customer_link ORDER BY created_at DESC LIMIT 200`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Link])
+}
+
+// Revoke ends a link of the transaction's shop.
+func (l *Links) Revoke(ctx context.Context, tx pgx.Tx, id string) error {
+	tag, err := tx.Exec(ctx, `UPDATE customer_link SET revoked_at = now() WHERE id::text = $1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUnavailable
+	}
+	return drop(ctx, tx, id)
+}
+
+// Customer is what a session may see.
+type Customer struct {
+	Name           string `json:"name"`
+	ShopName       string `json:"shopName"`
+	InstagramURL   string `json:"instagramUrl"`
+	InstagramLabel string `json:"instagramLabel"`
+}
+
+// Open exchanges a link token for a session.
+func (l *Links) Open(ctx context.Context, token string) (string, Customer, error) {
+	var tenantID, linkID string
+	err := l.pool.QueryRow(ctx, `SELECT tenant_id, link_id FROM link_route WHERE token_hash = $1`, hash(token)).
+		Scan(&tenantID, &linkID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", Customer{}, ErrUnavailable
+	}
+	if err != nil {
+		return "", Customer{}, err
+	}
+	session := newToken()
+	var c Customer
+	err = db.WithTenant(ctx, l.pool, tenantID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE customer_link SET last_used_at = now(), expires_at = now() + $2::interval
+			WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()`, linkID, LinkTTL)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrUnavailable
+		}
+		if c, err = customer(ctx, tx, linkID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO customer_session (token_hash, tenant_id, link_id, expires_at)
+			VALUES ($1, current_tenant_id(), $2, now() + $3::interval)`, hash(session), linkID, SessionTTL)
+		return err
+	})
+	if err != nil {
+		return "", Customer{}, err
+	}
+	return session, c, nil
+}
+
+// Session returns the customer behind a session token.
+func (l *Links) Session(ctx context.Context, session string) (Customer, error) {
+	var tenantID, linkID string
+	err := l.pool.QueryRow(ctx, `SELECT tenant_id, link_id FROM customer_session WHERE token_hash = $1 AND expires_at > now()`,
+		hash(session)).Scan(&tenantID, &linkID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Customer{}, ErrUnavailable
+	}
+	if err != nil {
+		return Customer{}, err
+	}
+	var c Customer
+	err = db.WithTenant(ctx, l.pool, tenantID, func(tx pgx.Tx) (err error) {
+		c, err = customer(ctx, tx, linkID)
+		return err
+	})
+	return c, err
+}
+
+// customer loads the view of a link, only while the link and the shop are on.
+func customer(ctx context.Context, tx pgx.Tx, linkID string) (Customer, error) {
+	var c Customer
+	var instagram string
+	var enabled bool
+	err := tx.QueryRow(ctx, `
+		SELECT l.name, t.display_name, coalesce(p.instagram_username, ''), coalesce(p.instagram_enabled, false),
+		       coalesce(p.instagram_label, '')
+		FROM customer_link l
+		JOIN tenant t ON t.id = l.tenant_id
+		LEFT JOIN store_profile p ON p.tenant_id = l.tenant_id
+		WHERE l.id = $1 AND l.revoked_at IS NULL AND l.expires_at > now() AND t.status = 'ATIVA'`, linkID).
+		Scan(&c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, ErrUnavailable
+	}
+	if enabled {
+		c.InstagramURL = "https://www.instagram.com/" + instagram + "/"
+	}
+	return c, err
+}
+
+func (l *Links) url(slug, token string) string {
+	return fmt.Sprintf("%s/%s/a#%s", l.publicURL, slug, token)
+}
+
+// aad ties a ciphertext to its shop and phone, so it cannot be moved.
+func aad(tenantID, e164 string) []byte { return []byte(tenantID + "|" + e164) }
+
+func newToken() string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func hash(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+func clip(s string, max int) string {
+	s = strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), "")
+	if utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	return string([]rune(s)[:max])
+}

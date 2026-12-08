@@ -7,6 +7,7 @@ services:
       POSTGRES_PASSWORD: ${MC_PG_SUPER_PASSWORD:?rode make env}
       MC_OWNER_PASSWORD: ${MC_PG_OWNER_PASSWORD:?rode make env}
       MC_APP_PASSWORD: ${MC_PG_APP_PASSWORD:?rode make env}
+      MC_CHAT_PASSWORD: ${MC_PG_CHAT_PASSWORD:?rode make env}
     ports:
       - "127.0.0.1:5442:5432"
     volumes:

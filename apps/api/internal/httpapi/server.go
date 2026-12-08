@@ -16,9 +16,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"meucake/api/internal/attendance"
 	"meucake/api/internal/db"
 	"meucake/api/internal/identity"
 	"meucake/api/internal/tenant"
+	"meucake/api/internal/web"
+	"meucake/api/internal/whatsapp"
 )
 
 const (
@@ -26,7 +29,17 @@ const (
 	maxBody       = 64 << 10
 )
 
+// WhatsApp is the part of the session manager the API drives.
+type WhatsApp interface {
+	Status(tenantID string) whatsapp.Status
+	Pair(tenantID string) error
+	Logout(ctx context.Context, tenantID string) error
+}
+
 type server struct {
+	links    *attendance.Links
+	whatsapp WhatsApp
+	byLink   *identity.Limiter
 	pool     *pgxpool.Pool
 	identity *identity.Service
 	log      *slog.Logger
@@ -36,13 +49,14 @@ type server struct {
 }
 
 // New builds the API handler.
-func New(pool *pgxpool.Pool, log *slog.Logger) (http.Handler, error) {
+func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, log *slog.Logger) (http.Handler, error) {
 	ids, err := identity.New(pool)
 	if err != nil {
 		return nil, err
 	}
 	s := &server{
-		pool: pool, identity: ids, log: log,
+		pool: pool, identity: ids, log: log, links: links, whatsapp: wa,
+		byLink:  identity.NewLimiter(60, 15*time.Minute),
 		byIP:    identity.NewLimiter(30, 15*time.Minute),
 		byLogin: identity.NewLimiter(5, 15*time.Minute),
 	}
@@ -54,6 +68,19 @@ func New(pool *pgxpool.Pool, log *slog.Logger) (http.Handler, error) {
 	mux.Handle("GET /api/v1/shop/me", s.staff(s.me))
 	mux.Handle("GET /api/v1/shop/settings", s.staff(s.getSettings))
 	mux.Handle("PUT /api/v1/shop/settings", s.staff(s.putSettings, identity.RoleOwner))
+
+	owner, desk := identity.RoleOwner, identity.RoleAttendant
+	mux.Handle("GET /api/v1/shop/menu", s.staff(s.getMenu, owner, desk))
+	mux.Handle("PUT /api/v1/shop/menu", s.staff(s.putMenu, owner))
+	mux.Handle("GET /api/v1/shop/whatsapp", s.staff(s.whatsappStatus, owner))
+	mux.Handle("POST /api/v1/shop/whatsapp/pair", s.staff(s.whatsappPair, owner))
+	mux.Handle("POST /api/v1/shop/whatsapp/logout", s.staff(s.whatsappLogout, owner))
+	mux.Handle("GET /api/v1/shop/links", s.staff(s.listLinks, owner, desk))
+	mux.Handle("POST /api/v1/shop/links", s.staff(s.createLink, owner, desk))
+	mux.Handle("POST /api/v1/shop/links/{id}/revoke", s.staff(s.revokeLink, owner, desk))
+	mux.HandleFunc("POST /api/v1/public/sessions", s.openLink)
+	mux.HandleFunc("GET /api/v1/public/me", s.customerMe)
+	web.Register(mux)
 
 	// Rejects state-changing requests coming from another site (CSRF).
 	cop := http.NewCrossOriginProtection()
@@ -157,10 +184,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	// RemoteAddr is the proxy's address once one is in front; trusting a
 	// forwarded header is a deployment decision still to be made.
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
+	ip := clientIP(r)
 	key := ip + "|" + strings.ToLower(strings.TrimSpace(body.Email))
 	if !s.byIP.Allow(ip) || !s.byLogin.Allow(key) {
 		w.Header().Set("Retry-After", "900")
@@ -179,6 +203,14 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	s.byLogin.Reset(key)
 	setCookie(w, token, int(identity.SessionTTL.Seconds()))
 	writeJSON(w, http.StatusOK, me(p))
+}
+
+func clientIP(r *http.Request) string {
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return ip
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request, _ identity.Principal) {

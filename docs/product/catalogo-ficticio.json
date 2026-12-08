@@ -1,0 +1,20 @@
+{
+  "aviso": "DADOS FICTÍCIOS para desenvolvimento. Não são preços, pesos, prazos nem rendimentos reais da Primeiro Pedaço.",
+  "loja": "primeiro-pedaco",
+  "unidades": { "dinheiro": "centavos de BRL", "peso": "gramas" },
+  "politica": { "modo": "variacao_por_peso", "tolerancia_percentual": 10, "validade_cotacao_horas": 48 },
+  "preco_base_por_kg": 8500,
+  "formatos": ["redondo", "quadrado"],
+  "configuracoes_de_andares": [
+    { "andares": 1, "pesos_g": [1500], "porcoes": 15, "montagem": 0, "antecedencia_dias": 3, "pontos": 1 },
+    { "andares": 2, "pesos_g": [2300, 1200], "porcoes": 35, "montagem": 3000, "antecedencia_dias": 5, "pontos": 2 },
+    { "andares": 3, "pesos_g": [3000, 2000, 1000], "porcoes": 60, "montagem": 7000, "antecedencia_dias": 7, "pontos": 3 }
+  ],
+  "massas_adicional_por_kg": { "Baunilha": 0, "Chocolate": 0, "Red velvet": 1200, "Cenoura": 500 },
+  "recheios_adicional_por_kg": { "Brigadeiro": 0, "Ninho": 600, "Morango": 1000, "Doce de leite": 400 },
+  "acabamentos_fixo": { "Liso": 0, "Escorrido": 2000, "Naked": 0 },
+  "decoracoes_fixo": { "Nenhuma": 0, "Morangos": 3500, "Flores": 4500, "Granulado": 1500, "Vela": 800 },
+  "entrega_por_regiao": { "Centro": 1500, "Bairros próximos": 2500, "Outras regiões": "sob consulta" },
+  "agenda": { "pontos_por_dia": 6, "pre_reserva_horas": 48, "dias_abertos": ["terça", "quarta", "quinta", "sexta", "sábado"] },
+  "alergenicos": "Não preenchidos de propósito: precisam ser declarados e revisados pela confeiteira."
+}

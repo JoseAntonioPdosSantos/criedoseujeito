@@ -1,0 +1,209 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"meucake/api/internal/attendance"
+	"meucake/api/internal/chat"
+	"meucake/api/internal/db"
+	"meucake/api/internal/identity"
+	"meucake/api/internal/tenant"
+)
+
+const customerCookie = "__Host-mc_customer"
+
+// shopTx runs fn in the shop of the session, recording action when given.
+func (s *server) shopTx(r *http.Request, p identity.Principal, action string, fn func(pgx.Tx) error) error {
+	return db.WithTenant(r.Context(), s.pool, p.TenantID, func(tx pgx.Tx) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		if action == "" {
+			return nil
+		}
+		_, err := tx.Exec(r.Context(), `
+			INSERT INTO audit_log (tenant_id, actor_id, action, request_id)
+			VALUES (current_tenant_id(), $1, $2, $3)`, p.UserID, action, info(r).id)
+		return err
+	})
+}
+
+type menuBody struct {
+	Enabled bool      `json:"enabled"`
+	Menu    chat.Menu `json:"menu"`
+}
+
+func (s *server) getMenu(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var out menuBody
+	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
+		out.Enabled, out.Menu, err = chat.Config(r.Context(), tx)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) putMenu(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in menuBody
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Menu.Triggers == nil {
+		in.Menu.Triggers = []string{}
+	}
+	if err := in.Menu.Validate(); err != nil {
+		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Menu inválido",
+			map[string]string{"field": "menu", "message": err.Error()})
+		return
+	}
+	err := s.shopTx(r, p, "MENU_UPDATED", func(tx pgx.Tx) error {
+		return chat.SaveConfig(r.Context(), tx, in.Enabled, in.Menu)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, in)
+}
+
+func (s *server) whatsappStatus(w http.ResponseWriter, _ *http.Request, p identity.Principal) {
+	writeJSON(w, http.StatusOK, s.whatsapp.Status(p.TenantID))
+}
+
+func (s *server) whatsappPair(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	if err := s.shopTx(r, p, "WHATSAPP_PAIR", func(pgx.Tx) error { return nil }); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.whatsapp.Pair(p.TenantID); err != nil {
+		s.log.Warn("pair", "requestId", info(r).id, "error", err)
+		problem(w, r, http.StatusBadGateway, "UNAVAILABLE", "Não foi possível falar com o WhatsApp")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.whatsapp.Status(p.TenantID))
+}
+
+func (s *server) whatsappLogout(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	if err := s.whatsapp.Logout(r.Context(), p.TenantID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.shopTx(r, p, "WHATSAPP_LOGOUT", func(pgx.Tx) error { return nil }); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) listLinks(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var items []attendance.Link
+	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
+		items, err = s.links.List(r.Context(), tx)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// createLink is the fallback for when the bot is off: the shop types the
+// number and sends the link by hand.
+func (s *server) createLink(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Phone string `json:"phone"`
+		Name  string `json:"name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	number, err := tenant.NormalizeWhatsapp(in.Phone)
+	if err != nil || number == "" {
+		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Informe o WhatsApp do cliente com DDD")
+		return
+	}
+	var link string
+	err = s.shopTx(r, p, "LINK_CREATED", func(tx pgx.Tx) (err error) {
+		link, err = s.links.Ensure(r.Context(), tx, p.TenantID, number, in.Name)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"url":         link,
+		"whatsappUrl": "https://wa.me/" + strings.TrimPrefix(number, "+") + "?text=" + url.QueryEscape("Monte seu bolo por aqui: "+link),
+	})
+}
+
+func (s *server) revokeLink(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	err := s.shopTx(r, p, "LINK_REVOKED", func(tx pgx.Tx) error {
+		return s.links.Revoke(r.Context(), tx, r.PathValue("id"))
+	})
+	if errors.Is(err, attendance.ErrUnavailable) {
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Link não encontrado")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// openLink exchanges the token of a customer's link for a session.
+func (s *server) openLink(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Token string `json:"token"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if !s.byLink.Allow(clientIP(r)) {
+		w.Header().Set("Retry-After", "900")
+		problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
+		return
+	}
+	session, customer, err := s.links.Open(r.Context(), in.Token)
+	if err != nil {
+		s.linkError(w, r, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: customerCookie, Value: session, Path: "/", MaxAge: int(attendance.SessionTTL / time.Second),
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	})
+	writeJSON(w, http.StatusOK, customer)
+}
+
+func (s *server) customerMe(w http.ResponseWriter, r *http.Request) {
+	var token string
+	if c, err := r.Cookie(customerCookie); err == nil {
+		token = c.Value
+	}
+	customer, err := s.links.Session(r.Context(), token)
+	if err != nil {
+		s.linkError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, customer)
+}
+
+func (s *server) linkError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, attendance.ErrUnavailable) {
+		problem(w, r, http.StatusNotFound, "LINK_UNAVAILABLE", "Este link não está mais ativo")
+		return
+	}
+	s.fail(w, r, err)
+}
