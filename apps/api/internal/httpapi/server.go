@@ -1,0 +1,293 @@
+// Package httpapi exposes the HTTP API.
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"mime"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"meucake/api/internal/db"
+	"meucake/api/internal/identity"
+	"meucake/api/internal/tenant"
+)
+
+const (
+	sessionCookie = "__Host-mc_shop"
+	maxBody       = 64 << 10
+)
+
+type server struct {
+	pool     *pgxpool.Pool
+	identity *identity.Service
+	log      *slog.Logger
+	// Failed logins are limited per address, and per address and email.
+	byIP    *identity.Limiter
+	byLogin *identity.Limiter
+}
+
+// New builds the API handler.
+func New(pool *pgxpool.Pool, log *slog.Logger) (http.Handler, error) {
+	ids, err := identity.New(pool)
+	if err != nil {
+		return nil, err
+	}
+	s := &server{
+		pool: pool, identity: ids, log: log,
+		byIP:    identity.NewLimiter(30, 15*time.Minute),
+		byLogin: identity.NewLimiter(5, 15*time.Minute),
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	mux.HandleFunc("GET /readyz", s.ready)
+	mux.HandleFunc("POST /api/v1/shop/auth/login", s.login)
+	mux.Handle("POST /api/v1/shop/auth/logout", s.staff(s.logout))
+	mux.Handle("GET /api/v1/shop/me", s.staff(s.me))
+	mux.Handle("GET /api/v1/shop/settings", s.staff(s.getSettings))
+	mux.Handle("PUT /api/v1/shop/settings", s.staff(s.putSettings, identity.RoleOwner))
+
+	// Rejects state-changing requests coming from another site (CSRF).
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		problem(w, r, http.StatusForbidden, "FORBIDDEN", "Origem não permitida")
+	}))
+	return s.observe(cop.Handler(mux)), nil
+}
+
+type ctxKey int
+
+const requestKey ctxKey = 0
+
+// requestInfo is filled along the request and logged at the end.
+type requestInfo struct{ id, tenantID, userID string }
+
+func info(r *http.Request) *requestInfo {
+	if i, ok := r.Context().Value(requestKey).(*requestInfo); ok {
+		return i
+	}
+	return &requestInfo{}
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+// observe adds the request id and security headers, recovers panics and logs
+// one line per request. Bodies, cookies and query strings are never logged.
+func (s *server) observe(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		i := &requestInfo{id: "req_" + rand.Text()}
+		r = r.WithContext(context.WithValue(r.Context(), requestKey, i))
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		h := sw.Header()
+		h.Set("X-Request-Id", i.id)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cache-Control", "no-store")
+		defer func() {
+			if v := recover(); v != nil {
+				s.log.Error("panic", "requestId", i.id, "panic", v)
+				problem(sw, r, http.StatusInternalServerError, "INTERNAL", "Erro interno")
+			}
+			s.log.Info("request", "requestId", i.id, "method", r.Method, "route", r.Pattern,
+				"status", sw.status, "tenantId", i.tenantID, "userId", i.userID, "ms", time.Since(start).Milliseconds())
+		}()
+		next.ServeHTTP(sw, r)
+	})
+}
+
+// staff requires a session and, when roles are given, one of them.
+func (s *server) staff(next func(http.ResponseWriter, *http.Request, identity.Principal), roles ...identity.Role) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, err := s.identity.Authenticate(r.Context(), sessionToken(r))
+		if errors.Is(err, identity.ErrNoSession) {
+			problem(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Entre novamente")
+			return
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		i := info(r)
+		i.tenantID, i.userID = p.TenantID, p.UserID
+		allowed := len(roles) == 0
+		for _, role := range roles {
+			allowed = allowed || p.Role == role
+		}
+		if !allowed {
+			problem(w, r, http.StatusForbidden, "FORBIDDEN", "Seu perfil não permite esta ação")
+			return
+		}
+		next(w, r, p)
+	})
+}
+
+func (s *server) ready(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.pool.Ping(ctx); err != nil {
+		problem(w, r, http.StatusServiceUnavailable, "UNAVAILABLE", "Banco indisponível")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) login(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	// RemoteAddr is the proxy's address once one is in front; trusting a
+	// forwarded header is a deployment decision still to be made.
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		ip = r.RemoteAddr
+	}
+	key := ip + "|" + strings.ToLower(strings.TrimSpace(body.Email))
+	if !s.byIP.Allow(ip) || !s.byLogin.Allow(key) {
+		w.Header().Set("Retry-After", "900")
+		problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
+		return
+	}
+	token, p, err := s.identity.Login(r.Context(), body.Email, body.Password)
+	if errors.Is(err, identity.ErrCredentials) {
+		problem(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "E-mail ou senha incorretos")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.byLogin.Reset(key)
+	setCookie(w, token, int(identity.SessionTTL.Seconds()))
+	writeJSON(w, http.StatusOK, me(p))
+}
+
+func (s *server) logout(w http.ResponseWriter, r *http.Request, _ identity.Principal) {
+	if err := s.identity.Logout(r.Context(), sessionToken(r)); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	setCookie(w, "", -1)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func me(p identity.Principal) map[string]any {
+	return map[string]any{"email": p.Email, "role": p.Role}
+}
+
+func (s *server) me(w http.ResponseWriter, _ *http.Request, p identity.Principal) {
+	writeJSON(w, http.StatusOK, me(p))
+}
+
+func (s *server) getSettings(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var out tenant.Settings
+	err := db.WithTenant(r.Context(), s.pool, p.TenantID, func(tx pgx.Tx) (err error) {
+		out, err = tenant.Get(r.Context(), tx)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) putSettings(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in, out tenant.Settings
+	if !decode(w, r, &in) {
+		return
+	}
+	err := db.WithTenant(r.Context(), s.pool, p.TenantID, func(tx pgx.Tx) (err error) {
+		if err := tenant.Update(r.Context(), tx, in); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(r.Context(), `
+			INSERT INTO audit_log (tenant_id, actor_id, action, request_id)
+			VALUES (current_tenant_id(), $1, 'SETTINGS_UPDATED', $2)`, p.UserID, info(r).id); err != nil {
+			return err
+		}
+		out, err = tenant.Get(r.Context(), tx)
+		return err
+	})
+	var field *tenant.FieldError
+	if errors.As(err, &field) {
+		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Dados inválidos",
+			map[string]string{"field": field.Field, "message": field.Message})
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func sessionToken(r *http.Request) string {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+func setCookie(w http.ResponseWriter, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: value, Path: "/", MaxAge: maxAge,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// decode reads a JSON body. Unknown fields are ignored, so a tenant id sent by
+// the browser has nowhere to go.
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
+		problem(w, r, http.StatusUnsupportedMediaType, "VALIDATION_ERROR", "Envie application/json")
+		return false
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo inválido")
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// problem answers with application/problem+json (docs/discovery/08 §9).
+func problem(w http.ResponseWriter, r *http.Request, status int, code, title string, details ...map[string]string) {
+	body := map[string]any{"type": "about:blank", "title": title, "status": status, "code": code, "requestId": info(r).id}
+	if len(details) > 0 {
+		body["errors"] = details
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	s.log.Error("request failed", "requestId", info(r).id, "error", err)
+	problem(w, r, http.StatusInternalServerError, "INTERNAL", "Erro interno")
+}

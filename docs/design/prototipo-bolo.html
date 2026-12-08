@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primeiro Pedaço — protótipo do bolo</title>
+<!-- Protótipo de ilustração (descartável, não é código do produto).
+     Desenho 100% gerado por SVG no navegador: sem imagens, bibliotecas ou rede. -->
+<style>
+  :root{--bg:#FBF7F0;--surface:#FFFDF9;--sunken:#F4ECDF;--ink:#2E1E17;--muted:#6B574C;--action:#9E4A52;--tint:#F6E4E2;--control:#8C776A}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+  main{max-width:460px;margin:0 auto;padding-bottom:32px}
+  header{padding:12px 16px}
+  h1{margin:0;font:600 24px/1.2 Georgia,serif}
+  header p,.note{margin:2px 0 0;color:var(--muted);font-size:14px}
+  .stage{position:sticky;top:0;background:var(--sunken);padding:4px 8px 8px;z-index:1}
+  svg{display:block;width:100%;height:42vh;min-height:240px}
+  .bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  fieldset{border:0;margin:16px 16px 0;padding:0}
+  legend{font-weight:600;padding:0;margin-bottom:8px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  button,.file{min-height:44px;padding:8px 14px;border:1px solid var(--control);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+  button[aria-pressed=true]{border:2px solid var(--action);background:var(--tint);font-weight:600}
+  :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .dot{width:18px;height:18px;border-radius:50%;border:1px solid var(--control)}
+  #photo{max-width:100%;border-radius:12px;margin-top:8px;display:none}
+  #cake>g{animation:in .28s ease-out}
+  @keyframes in{from{opacity:.3;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){#cake>g{animation:none}}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Primeiro Pedaço</h1><p>Monte seu bolo</p></header>
+  <div class="stage">
+    <svg id="cake" viewBox="0 0 360 340" role="img"></svg>
+    <div class="bar">
+      <button id="cut" aria-pressed="false">Ver por dentro</button>
+      <span class="note">Ilustração. O bolo real pode variar.</span>
+    </div>
+  </div>
+  <div id="controls"></div>
+  <fieldset>
+    <legend>Foto de referência</legend>
+    <label class="file">Escolher foto<input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
+    <p class="note">Neste protótipo a foto fica só no seu aparelho.</p>
+    <img id="photo" alt="Sua foto de referência">
+  </fieldset>
+</main>
+<script>
+const SPONGE = {Baunilha:'#EBCB8B', Chocolate:'#6B4030', 'Red velvet':'#9C3440', Cenoura:'#D98B3A'};
+const FILLING = {Brigadeiro:'#43241A', Ninho:'#F3E6BF', Morango:'#D9667A', 'Doce de leite':'#B9793B'};
+const FROSTING = {Marfim:'#F7EEDC', Rosa:'#E8B7BC', Chocolate:'#5A362A', Azul:'#BCD0DC', Verde:'#C3D3B8'};
+
+const state = {tiers:2, editing:0, shape:'Redondo', frosting:'Marfim', finish:'Liso', deco:'Morangos', cut:false,
+  flavors:[0,1,2].map(()=>({sponge:'Baunilha', filling:'Brigadeiro'}))};
+
+const shade = (hex,f) => '#'+[1,3,5].map(i=>{
+  const c=parseInt(hex.slice(i,i+2),16), v=f<0?c*(1+f):c+(255-c)*f;
+  return Math.round(v).toString(16).padStart(2,'0')}).join('');
+
+// Geometria de cada andar, de baixo (0) para cima.
+function layout(){
+  const widths={1:[110],2:[120,82],3:[128,94,62]}[state.tiers];
+  const h={1:96,2:76,3:62}[state.tiers];
+  let y=290;
+  return widths.map((rx,i)=>{const t={i,cx:180,rx,ry:rx*.24,h,y}; y-=h; return t});
+}
+// Altura da borda superior frontal em x (curva no redondo, reta no quadrado).
+const edge = (t,x) => t.y-t.h + (state.shape==='Redondo' ? t.ry*Math.sqrt(Math.max(0,1-((x-t.cx)/t.rx)**2)) : 0);
+
+function topPath(t){
+  const {cx,rx,ry}=t, top=t.y-t.h;
+  return state.shape==='Redondo'
+    ? `M${cx-rx} ${top}a${rx} ${ry} 0 1 0 ${rx*2} 0a${rx} ${ry} 0 1 0 ${-rx*2} 0Z`
+    : `M${cx-rx} ${top}H${cx+rx}L${cx+rx*.84} ${top-ry*1.3}H${cx-rx*.84}Z`;
+}
+function sidePath(t){
+  const {cx,rx,ry,y}=t, top=y-t.h;
+  return state.shape==='Redondo'
+    ? `M${cx-rx} ${top}V${y}A${rx} ${ry} 0 0 0 ${cx+rx} ${y}V${top}Z`
+    : `M${cx-rx} ${top}H${cx+rx}V${y}H${cx-rx}Z`;
+}
+// Faixa horizontal que acompanha a curva do bolo.
+function band(t,from,to){
+  const {cx,rx,ry}=t, r=state.shape==='Redondo';
+  return r ? `M${cx-rx} ${from}A${rx} ${ry} 0 0 0 ${cx+rx} ${from}V${to}A${rx} ${ry} 0 0 1 ${cx-rx} ${to}Z`
+           : `M${cx-rx} ${from}H${cx+rx}V${to}H${cx-rx}Z`;
+}
+
+function outside(t){
+  const color=FROSTING[state.frosting], f=state.flavors[t.i];
+  let s=`<path d="${sidePath(t)}" fill="${color}"/>`;
+  if(state.finish==='Naked'){
+    const step=t.h/5;
+    for(let k=0;k<5;k++) s+=`<path d="${band(t,t.y-t.h+k*step,t.y-t.h+(k+1)*step)}" fill="${k%2?FILLING[f.filling]:SPONGE[f.sponge]}" opacity=".85"/>`;
+  }
+  s+=`<path d="${sidePath(t)}" fill="url(#vol)"/><path d="${topPath(t)}" fill="${shade(color,.18)}" stroke="${shade(color,-.12)}"/>`;
+  if(state.finish==='Escorrido'){
+    const c=state.frosting==='Chocolate'?'#F3E6BF':'#43241A', n=40;
+    let d=`M${t.cx-t.rx} ${edge(t,t.cx-t.rx)}`;
+    for(let k=0;k<=n;k++){const x=t.cx-t.rx+k*2*t.rx/n; d+=`L${x} ${edge(t,x)}`}
+    for(let k=n;k>=0;k--){const x=t.cx-t.rx+k*2*t.rx/n, drop=k%4===2?[24,14,30,18][(k>>2)%4]:6; d+=`Q${x+t.rx/n} ${edge(t,x)+drop*1.35} ${x} ${edge(t,x)+5}`}
+    s+=`<path d="${d}Z" fill="${c}"/><path d="${topPath(t)}" fill="${c}"/>`;
+  }
+  return s;
+}
+
+function inside(t){
+  const color=FROSTING[state.frosting], f=state.flavors[t.i];
+  const x=t.cx-t.rx, w=t.rx*2, top=t.y-t.h, skin=state.finish==='Naked'?2:7;
+  let s=`<rect x="${x}" y="${top}" width="${w}" height="${t.h}" rx="3" fill="${color}" stroke="${shade(color,-.2)}"/>`;
+  const parts=[3,1,3,1,3], total=11, avail=t.h-skin*2;
+  let y=top+skin;
+  parts.forEach((p,k)=>{const h=avail*p/total;
+    s+=`<rect x="${x+skin}" y="${y}" width="${w-skin*2}" height="${h}" fill="${k%2?FILLING[f.filling]:SPONGE[f.sponge]}"/>`; y+=h});
+  return s;
+}
+
+function decoration(t){
+  if(state.deco==='Nenhuma') return '';
+  const top=t.y-t.h, spots=[];
+  // No corte não há tampo visível: a decoração fica apoiada na borda.
+  for(let k=0;k<9;k++){
+    const a=(k/9)*Math.PI*2;
+    spots.push(state.cut ? [t.cx-t.rx*.8+k*t.rx*.2, top-4] : [t.cx+Math.cos(a)*t.rx*.7, top-(state.shape==='Redondo'?0:t.ry*.65)+Math.sin(a)*t.ry*.62]);
+  }
+  spots.sort((a,b)=>a[1]-b[1]);
+  if(state.deco==='Vela') return `<rect x="${t.cx-4}" y="${top-38}" width="8" height="36" rx="2" fill="#9E4A52"/><path d="M${t.cx} ${top-54}q9 11 0 16q-9-5 0-16" fill="#F2A93B"/>`;
+  return spots.map(([x,y],k)=>{
+    if(state.deco==='Morangos') return `<path d="M${x} ${y+4}c-9-6-11-14-5-17 3-2 5 0 5 0s2-2 5 0c6 3 4 11-5 17Z" fill="#C4384B"/><path d="M${x-5} ${y-13}l5 3 5-3-5-2Z" fill="#4C7A45"/>`;
+    if(state.deco==='Flores') return [0,1,2,3,4].map(p=>`<circle cx="${x+Math.cos(p*1.257)*5}" cy="${y-5+Math.sin(p*1.257)*4}" r="4" fill="${k%2?'#F4D3D7':'#FFFDF9'}" stroke="#9E4A52" stroke-width=".5"/>`).join('')+`<circle cx="${x}" cy="${y-5}" r="2.5" fill="#B08D4F"/>`;
+    return [0,1,2,3,4,5].map(p=>`<rect x="${x-12+((p*7+k*5)%22)}" y="${y-5+((p*3+k)%7)}" width="6" height="2.4" rx="1.2" transform="rotate(${(p*47+k*31)%180} ${x} ${y})" fill="${['#9E4A52','#B08D4F','#4C7A45','#2F5675'][(p+k)%4]}"/>`).join('');
+  }).join('');
+}
+
+function draw(){
+  const tiers=layout(), svg=document.getElementById('cake');
+  svg.setAttribute('aria-label',`Bolo ${state.shape.toLowerCase()} de ${state.tiers} andar(es), cobertura ${state.frosting.toLowerCase()}, acabamento ${state.finish.toLowerCase()}, decoração ${state.deco.toLowerCase()}. `+
+    tiers.map(t=>`Andar ${t.i+1}: massa ${state.flavors[t.i].sponge}, recheio ${state.flavors[t.i].filling}.`).join(' '));
+  svg.innerHTML=`<defs><linearGradient id="vol"><stop offset="0" stop-color="#2E1E17" stop-opacity=".22"/><stop offset=".35" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#2E1E17" stop-opacity=".28"/></linearGradient></defs>
+    <ellipse cx="180" cy="300" rx="162" ry="30" fill="#FFFDF9" stroke="#E4D8C8"/><g>${tiers.map(t=>state.cut?inside(t):outside(t)).join('')}${decoration(tiers[tiers.length-1])}</g>`;
+}
+
+function group(title, options, current, pick, swatches){
+  const set=document.createElement('fieldset');
+  set.innerHTML=`<legend>${title}</legend><div class="chips"></div>`;
+  options.forEach(o=>{
+    const b=document.createElement('button');
+    b.type='button'; b.setAttribute('aria-pressed',String(o===current)); b.dataset.key=title+o;
+    b.innerHTML=(swatches?`<span class="dot" style="background:${swatches[o]}"></span>`:'')+o;
+    b.onclick=()=>{pick(o); render(); document.querySelector(`[data-key="${title+o}"]`)?.focus()};
+    set.lastChild.append(b);
+  });
+  return set;
+}
+
+function render(){
+  const names=['Base','Meio','Topo'].slice(0,state.tiers);
+  if(state.tiers===2) names[1]='Topo';
+  if(state.tiers===1) names[0]='Único';
+  state.editing=Math.min(state.editing,state.tiers-1);
+  const f=state.flavors[state.editing], suffix=state.tiers>1?` — andar ${names[state.editing].toLowerCase()}`:'';
+  const c=document.getElementById('controls');
+  c.replaceChildren(
+    group('Andares',['1','2','3'],String(state.tiers),v=>state.tiers=+v),
+    group('Formato',['Redondo','Quadrado'],state.shape,v=>state.shape=v),
+    ...(state.tiers>1?[group('Sabores de qual andar?',names,names[state.editing],v=>state.editing=names.indexOf(v))]:[]),
+    group('Massa'+suffix,Object.keys(SPONGE),f.sponge,v=>{f.sponge=v;state.cut=true},SPONGE),
+    group('Recheio'+suffix,Object.keys(FILLING),f.filling,v=>{f.filling=v;state.cut=true},FILLING),
+    group('Cor da cobertura',Object.keys(FROSTING),state.frosting,v=>{state.frosting=v;state.cut=false},FROSTING),
+    group('Acabamento',['Liso','Escorrido','Naked'],state.finish,v=>{state.finish=v;state.cut=false}),
+    group('Decoração',['Nenhuma','Morangos','Flores','Granulado','Vela'],state.deco,v=>{state.deco=v;state.cut=false}),
+  );
+  document.getElementById('cut').setAttribute('aria-pressed',String(state.cut));
+  draw();
+}
+
+document.getElementById('cut').onclick=()=>{state.cut=!state.cut; render()};
+document.getElementById('file').onchange=e=>{
+  const file=e.target.files[0], img=document.getElementById('photo');
+  if(!file) return;
+  URL.revokeObjectURL(img.src); img.src=URL.createObjectURL(file); img.style.display='block';
+};
+render();
+</script>
+</body>
+</html>

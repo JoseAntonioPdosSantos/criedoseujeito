@@ -1,0 +1,21 @@
+# Ambiente local. As senhas vêm do .env da raiz, gerado por `make env`.
+name: meucake
+services:
+  db:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_PASSWORD: ${MC_PG_SUPER_PASSWORD:?rode make env}
+      MC_OWNER_PASSWORD: ${MC_PG_OWNER_PASSWORD:?rode make env}
+      MC_APP_PASSWORD: ${MC_PG_APP_PASSWORD:?rode make env}
+    ports:
+      - "127.0.0.1:5442:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./db/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d meucake"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  db:

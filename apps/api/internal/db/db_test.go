@@ -1,0 +1,166 @@
+package db_test
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"meucake/api/internal/db"
+	"meucake/api/internal/identity"
+	"meucake/api/internal/tenant"
+	"meucake/api/internal/testdb"
+)
+
+// twoShops creates shops A and B and returns their ids.
+func twoShops(t *testing.T, d testdb.DB) (a, b string) {
+	t.Helper()
+	ctx := context.Background()
+	hash, err := identity.HashPassword("senha-de-teste-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, d.Admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	ids := map[string]string{}
+	for _, slug := range []string{"loja-a", "loja-b"} {
+		if err := tenant.CreateShop(ctx, d.Owner, slug, slug, slug+"@exemplo.test", hash); err != nil {
+			t.Fatal(err)
+		}
+		var id string
+		if err := conn.QueryRow(ctx, `SELECT id FROM tenant WHERE slug = $1`, slug).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids[slug] = id
+	}
+	return ids["loja-a"], ids["loja-b"]
+}
+
+func TestRowLevelSecurity(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	a, b := twoShops(t, d)
+
+	// One connection, so a setting that leaked would be seen.
+	cfg, err := pgxpool.ParseConfig(d.App)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+
+	visible := func(q pgx.Tx) (ids []string) {
+		t.Helper()
+		rows, err := q.Query(ctx, `SELECT tenant_id::text FROM store_profile`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ids
+	}
+	inA := func(fn func(pgx.Tx) error) error { return db.WithTenant(ctx, pool, a, fn) }
+
+	if err := inA(func(tx pgx.Tx) error {
+		if got := visible(tx); !slices.Equal(got, []string{a}) {
+			t.Errorf("in shop A, visible profiles = %v, want only %s", got, a)
+		}
+		tag, err := tx.Exec(ctx, `UPDATE store_profile SET city = 'invadida' WHERE tenant_id = $1`, b)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 0 {
+			t.Errorf("shop A changed %d rows of shop B", tag.RowsAffected())
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, sql := range map[string]string{
+		"insert for another shop":    `INSERT INTO audit_log (tenant_id, action) VALUES ($1, 'X')`,
+		"move a row to another shop": `UPDATE store_profile SET tenant_id = $1`,
+	} {
+		err := inA(func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, sql, b)
+			return err
+		})
+		if err == nil {
+			t.Errorf("%s was allowed", name)
+		}
+	}
+
+	// After those transactions the same connection has no tenant left.
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if got := visible(tx); len(got) != 0 {
+			t.Errorf("without a tenant, visible profiles = %v, want none", got)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Every table must either force row level security or be listed here on
+// purpose; a new table that is neither fails the build.
+func TestEveryTableIsClassified(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, d.Admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+
+	global := []string{"app_user", "membership", "schema_migration", "staff_session", "tenant"}
+	rows, err := conn.Query(ctx, `
+		SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+		  AND NOT (c.relrowsecurity AND c.relforcerowsecurity
+		           AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))
+		ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, global) {
+		t.Errorf("tables without forced row level security = %v, want exactly %v", got, global)
+	}
+}
+
+func TestOpenRefusesPrivilegedRoles(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	for name, url := range map[string]string{"superuser": d.Admin, "schema owner": d.Owner} {
+		if pool, err := db.Open(ctx, url); err == nil {
+			pool.Close()
+			t.Errorf("Open accepted the %s", name)
+		}
+	}
+	pool, err := db.Open(ctx, d.App)
+	if err != nil {
+		t.Fatalf("Open refused the runtime role: %v", err)
+	}
+	pool.Close()
+}
+
+func TestMigrateTwice(t *testing.T) {
+	d := testdb.New(t)
+	if err := db.Migrate(context.Background(), d.Owner); err != nil {
+		t.Fatal(err)
+	}
+}
