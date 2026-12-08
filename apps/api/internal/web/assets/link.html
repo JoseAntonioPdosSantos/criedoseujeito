@@ -15,11 +15,16 @@
   </header>
   <div id="builder" hidden>
     <div class="stage">
-      <svg id="cake" viewBox="0 0 360 340" role="img"></svg>
+      <svg id="cake" viewBox="0 0 400 400" role="img"></svg>
       <p id="price" class="price" aria-live="polite"></p>
       <div class="chips"><button id="cut" type="button" aria-pressed="false">Ver por dentro</button>
-        <span class="message">Ilustração. O bolo real pode variar.</span></div>
+        <button id="zoom" type="button">Ampliar</button></div>
     </div>
+    <p class="message caption">Ilustração. O bolo real pode variar.</p>
+    <dialog id="viewer" aria-label="Bolo ampliado">
+      <svg id="big" role="img"></svg>
+      <form method="dialog"><button>Fechar</button></form>
+    </dialog>
     <div id="controls"></div>
     <section aria-live="polite">
       <h2>Seu bolo</h2>

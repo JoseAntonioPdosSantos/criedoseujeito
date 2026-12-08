@@ -132,15 +132,18 @@ addEventListener('hashchange', () => location.reload());
       $('controls').replaceChildren(...parts);
     }
 
+    let drawing; // what is on screen, to draw it again enlarged
     function draw() {
       const tiers = state.tiers.slice(0, count());
-      $('cake').innerHTML = Cake.svg({
+      drawing = {
         shape: state.shape, cut: state.cut,
         color: find('color', state.colorId)?.look || 'ivory',
         finish: find('finish', state.finishId).look,
+        frosting: find('frosting', state.frostingId).look,
         decorations: state.decorations.map(d => find('decoration', d.id).look),
         tiers: tiers.map(t => ({sponge: find('sponge', t.spongeId).look, fillings: t.fillingIds.map(id => find('filling', id).look)})),
-      });
+      };
+      Cake.render($('cake'), drawing);
       $('cake').setAttribute('aria-label', `Bolo ${state.shape === 'round' ? 'redondo' : 'quadrado'}, ${size().name}. ` +
         tiers.map((t, i) => `Andar ${i + 1}: massa ${find('sponge', t.spongeId).name}, recheio ${t.fillingIds.map(id => find('filling', id).name).join(' e ') || 'não escolhido'}.`).join(' '));
       $('cut').setAttribute('aria-pressed', String(state.cut));
@@ -192,6 +195,11 @@ addEventListener('hashchange', () => location.reload());
       price();
     }
     $('cut').onclick = () => { state.cut = !state.cut; update(); };
+    $('zoom').onclick = $('cake').onclick = () => {
+      Cake.render($('big'), drawing, 'big');
+      $('big').setAttribute('aria-label', $('cake').getAttribute('aria-label'));
+      $('viewer').showModal();
+    };
     $('text').textContent = $('text').textContent.trim();
     $('builder').hidden = false;
     update();
