@@ -1,34 +1,15 @@
-'use strict';
-// Drawing only: it receives the platform's look keys, never prices or text typed
-// by the shop, so nothing from the catalogue becomes markup.
-const COLORS = {
-  sponge: {generic: '#DDB985', vanilla: '#EDCB85', chocolate: '#6A3D2B', 'red-velvet': '#9B2F3D', carrot: '#D68A35'},
-  filling: {generic: '#EBD7AE', brigadeiro: '#3E2016', 'milk-powder': '#F7EBC4', strawberry: '#CF4D66', 'dulce-de-leche': '#B5712F'},
-  color: {ivory: '#F6ECD9', rose: '#EBBBC0', cocoa: '#5E392B', blue: '#BDD2DF', green: '#C4D4B8'},
-};
+// SVG renderer: shown first, and whenever 3D is not available.
+import {COLORS, CUT_FROM, CUT_TO, HEIGHTS, LAYERS, RADII, dripColor, footprint as floorPlan, hue, random, shade} from './shared';
 
 // The cake is a stack of prisms over one footprint (circle or rounded square),
 // seen slightly from above: a point (x, z) of the floor plan at height y lands on
 // (CX + x, y + z * K). Shapes, cut, drip and decorations all follow from that.
-const Cake = (() => {
+export const Cake = (() => {
   const CX = 200, GROUND = 330, K = .3, TAU = Math.PI * 2, RAD = Math.PI / 180;
   const LIGHT = [-.5, .866];          // from the front, to the left
-  const CUT_FROM = 42 * RAD, CUT_TO = 138 * RAD; // the missing slice faces the viewer
 
-  const hue = (group, key) => COLORS[group][key] || COLORS[group].generic || COLORS[group].ivory;
-  const shade = (hex, f) => '#' + [1, 3, 5].map(i => {
-    const c = parseInt(hex.slice(i, i + 2), 16), v = f < 0 ? c * (1 + f) : c + (255 - c) * f;
-    return Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0');
-  }).join('');
   const n1 = v => Math.round(v * 10) / 10;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  // Seeded, so the texture does not jump around at every choice.
-  const random = seed => () => {
-    seed = (seed + 0x6D2B79F5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 
   const poly = pts => 'M' + pts.map(p => `${n1(p[0])} ${n1(p[1])}`).join('L') + 'Z';
   const line = pts => 'M' + pts.map(p => `${n1(p[0])} ${n1(p[1])}`).join('L');
@@ -39,11 +20,7 @@ const Cake = (() => {
   // --- geometry -----------------------------------------------------------
 
   function footprint(shape, r) {
-    const round = shape === 'round', side = r * .8, turn = 27 * RAD, p = 12;
-    const at = a => {
-      const rho = round ? r : side / (Math.abs(Math.cos(a - turn)) ** p + Math.abs(Math.sin(a - turn)) ** p) ** (1 / p);
-      return [rho * Math.cos(a), rho * Math.sin(a)];
-    };
+    const at = floorPlan(shape, r);
     // Angles of the silhouette: everything between them, through the front, is visible.
     let right = 0, left = Math.PI;
     for (let d = -80; d <= 80; d++) if (at(d * RAD)[0] > at(right)[0]) right = d * RAD;
@@ -427,7 +404,42 @@ const Cake = (() => {
 
   // --- assembly -----------------------------------------------------------
 
-  // v: {shape, cut, color, finish, frosting, decorations: [look],
+  // The same cake taken apart: every layer lifted, frosting on top of each tier.
+  function takenApart(target, v, radii, heights, id) {
+    const rnd = random(11), gap = v.tiers.length > 2 ? 9 : 13;
+    let y = GROUND, s = '', last;
+    v.tiers.forEach((tier, i) => {
+      const fp = footprint(v.shape, radii[i]), sponge = hue('sponge', tier.sponge);
+      const slabs = LAYERS.slice(1).map((end, k) => {
+        const chosen = tier.fillings[(k >> 1) % (tier.fillings.length || 1)];
+        const color = k % 2 ? (chosen ? hue('filling', chosen) : shade(sponge, -.12)) : sponge;
+        return {h: (end - LAYERS[k]) * heights[i], color, crumb: !(k % 2)};
+      });
+      slabs.push({h: 7, color: v.finish === 'drip' ? v.dripColor : hue('color', v.color), crumb: false});
+      s += `<defs>${lighting({fp}, `${id}${i}-lit`, 0)}</defs>`;
+      for (const slab of slabs) {
+        const t = {fp, h: slab.h, base: y, r: radii[i]}, wall = outerWall(fp, fp.left, fp.right);
+        s += fill(band(t, wall, 0, 1), slab.color) + fill(band(t, wall, 0, 1), `url(#${id}${i}-lit)`);
+        s += fill(poly(arc(fp, 0, TAU).map(p => project(t, p, 1))), shade(slab.color, .16));
+        if (slab.crumb) {
+          let holes = '';
+          for (let k = 0; k < 90; k++) {
+            const a = rnd() * TAU, reach = Math.sqrt(rnd()) * .94, [x, z] = fp.at(a);
+            const [px, py] = project(t, [x * reach, z * reach], 1);
+            holes += dot(px, py, .5 + rnd() * 1.4, .4 + rnd() * .7);
+          }
+          s += fill(holes, shade(slab.color, -.22), ' opacity=".5"');
+        }
+        y -= slab.h + gap;
+      }
+      last = {fp, h: 7, base: y + 7 + gap, r: radii[i]};
+      y -= gap;
+    });
+    s += decorations([last], v, id).standing;
+    return {markup: s, top: y};
+  }
+
+  // v: {shape, mode, color, finish, frosting, decorations: [look],
   //     tiers: [{sponge, fillings: [look]}]}, bottom tier first.
   // id keeps gradient names apart when two cakes are on the same page.
   function render(target, v, id = 'cake') {
@@ -437,19 +449,26 @@ const Cake = (() => {
       target.innerHTML = `<g>${stand(146, id)}</g>`;
       return;
     }
-    const radii = [[116], [126, 84], [132, 98, 66]][n - 1], heights = [[104], [88, 76], [74, 66, 58]][n - 1];
+    const radii = RADII[n - 1], heights = HEIGHTS[n - 1];
     let base = GROUND;
     const tiers = radii.map((r, i) => {
       const t = {r, h: heights[i], base, fp: footprint(v.shape, r)};
       base -= t.h;
       return t;
     });
-    const look = {...v, dripColor: v.color === 'cocoa' ? '#F4E4B8' : '#47231A'};
+    const look = {...v, cut: v.mode === 'cut', dripColor: dripColor(v.color)};
     const plate = radii[0] + 30;
 
     let s = `<defs><linearGradient id="${id}-floor" x1="0" y1="0" x2="0" y2="1"><stop offset=".6" stop-color="#3A1E14" stop-opacity="0"/><stop offset="1" stop-color="#3A1E14" stop-opacity=".16"/></linearGradient>${decorationDefs(id)}</defs>`;
     s += stand(plate, id);
     s += fill(poly(arc(tiers[0].fp, 0, TAU).map(([x, z]) => project(tiers[0], [x * 1.04 + 4, z * 1.04], 0))), '#3A1E14', ' opacity=".13"');
+    if (v.mode === 'layers') {
+      const apart = takenApart(target, look, radii, heights, id);
+      const floor = GROUND + plate * (K + .02) + 66;
+      target.setAttribute('viewBox', `${CX - plate - 8} ${n1(apart.top - 40)} ${(plate + 8) * 2} ${n1(floor - apart.top + 40)}`);
+      target.innerHTML = `<g>${s}${apart.markup}</g>`;
+      return;
+    }
     const deco = decorations(tiers, look, id);
     tiers.forEach((tier, i) => {
       if (i) s += ledgeShadow(tiers[i - 1], tier);

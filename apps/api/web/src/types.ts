@@ -1,0 +1,21 @@
+// Shapes of the public API. Prices never come in the catalogue.
+export interface Option {
+  id: string; name: string; look: string; charge: string;
+  included?: number; maxQuantity?: number;
+}
+export interface Size { id: string; name: string; servings: number; tierWeightsG: number[]; }
+export interface Zone { id: string; name: string; }
+export type Group = 'sponge' | 'filling' | 'frosting' | 'color' | 'finish' | 'decoration';
+export interface Catalog {
+  shapes: string[]; singleFlavor: boolean; maxFillings: number; maxDecorations: number;
+  sizes: Size[]; options: Partial<Record<Group, Option[]>>; zones: Zone[] | null;
+}
+export interface Customer { shopName: string; name?: string; instagramUrl?: string; instagramLabel?: string; }
+export interface Quote {
+  catalogVersion: number; complete: boolean; partial: boolean; missing: string[];
+  totalCents: number; weightG: number; servings: number; leadDays: number;
+  terms: { mode: string; text: string };
+  lines: { label: string; amountCents: number | null }[];
+  allergens: { contains: string[]; mayContain: string[]; unknown: boolean };
+  allergenNotice: string;
+}

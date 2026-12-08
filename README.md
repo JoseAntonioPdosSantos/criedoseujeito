@@ -14,9 +14,9 @@ Especificação: [docs/MeuCake-discovery.md](docs/MeuCake-discovery.md).
 | 3. Catálogo e preço | pronta com dados fictícios; falta a tabela real |
 | 4 a 7 | ver o plano na especificação |
 
-As telas atuais são provisórias: o painel da loja em `/painel` e a página que abre
-pelo link do cliente, que já monta o bolo com desenho e preço. Data, fotos e as
-telas definitivas chegam na etapa 4.
+A página do cliente já tem o visual definitivo em cinco etapas, com o bolo em 3D
+(falta aprová-lo em celulares reais) e o desenho de reserva. Data, fotos e envio do
+pedido ainda não existem. O painel da loja continua provisório.
 
 ## Rodando
 
@@ -40,6 +40,18 @@ Carrega os **preços fictícios** como rascunho (substitui o rascunho atual). No
 em **Catálogo e preços**, dá para editar e simular. Para publicar é preciso conferir
 os alergênicos de cada item comestível; o arquivo fictício vem sem eles de propósito.
 
+## Página do cliente
+
+O código fica em `apps/api/web` (TypeScript, three.js) e o resultado, **versionado**,
+em `apps/api/internal/web/assets/app`: `go build` não depende de ferramentas de front.
+
+```bash
+make web   # depois de mudar o código: compila e confere os tipos (precisa do bun 1.1.43)
+make e2e   # testes de navegador (Node 20+ e Google Chrome), com banco próprio
+```
+
+Mais detalhes em `docs/decisions/0005-pagina-do-cliente-e-3d.md`.
+
 ## Testando o WhatsApp
 
 1. `make shop ...` e `make run`, depois abra <http://127.0.0.1:8090/painel>.
@@ -55,7 +67,7 @@ porque o navegador recusa o cookie de sessão em `http` fora do próprio computa
 
 No painel, em **Enviar um link à mão**, gere um link e abra-o no mesmo computador.
 Para ver em tamanho de celular, use F12 e `Ctrl+Shift+M`. O catálogo precisa estar
-publicado. A montagem atual é uma prévia: não tem data, fotos nem envio de pedido.
+publicado. Ainda não há data, fotos nem envio de pedido.
 
 ## API
 

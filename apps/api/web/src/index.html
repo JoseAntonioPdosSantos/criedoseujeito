@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FAF6EF">
+<title>Monte seu bolo</title>
+<link rel="stylesheet" href="/assets/app/{{css}}">
+</head>
+<body>
+<header class="top">
+  <h1 id="shop">Carregando…</h1>
+  <a id="instagram" target="_blank" rel="noopener noreferrer" hidden></a>
+</header>
+<p id="message" class="message" aria-live="polite"></p>
+
+<main id="app" hidden>
+  <section id="preview" aria-label="Prévia do bolo">
+    <div id="scene">
+      <div id="viewport" role="img" data-renderer="svg">
+        <svg id="cake" viewBox="0 0 400 400"></svg>
+      </div>
+      <div class="tools left">
+        <button id="left" type="button" aria-label="Girar para a esquerda" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.5 10a8 8 0 1 1 .6 6"/></svg></button>
+        <button id="right" type="button" aria-label="Girar para a direita" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5M19.5 10a8 8 0 1 0-.6 6"/></svg></button>
+        <button id="closer" type="button" aria-label="Aproximar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button id="farther" type="button" aria-label="Afastar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      </div>
+      <div class="tools right">
+        <button id="toggle3d" type="button" aria-pressed="false" aria-label="Vista em 3D" hidden>3D</button>
+        <button id="enlarge" type="button" aria-label="Ampliar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      </div>
+      <fieldset class="views">
+        <legend class="sr">Como ver o bolo</legend>
+        <label><input type="radio" name="view" value="whole"><span>Inteiro</span></label>
+        <label><input type="radio" name="view" value="cut"><span>Corte</span></label>
+        <label><input type="radio" name="view" value="layers"><span>Camadas</span></label>
+      </fieldset>
+    </div>
+    <p class="caption">Ilustração. O bolo real pode variar.</p>
+  </section>
+
+  <section id="builder">
+    <nav aria-label="Etapas"><ol id="steps"></ol></nav>
+    <div id="panel"></div>
+    <div class="bar">
+      <div class="totals">
+        <button id="price" type="button" aria-describedby="price-hint">
+          <span aria-live="polite"><small id="price-label"></small><strong id="price-value"></strong></span>
+        </button>
+        <span id="price-hint" class="sr">Ver o que compõe o preço</span>
+        <div>
+          <button id="allergens" type="button" class="link">Alergênicos</button>
+          <button id="retry" type="button" class="link" hidden>Tentar de novo</button>
+        </div>
+      </div>
+      <button id="back" type="button">Voltar</button>
+      <button id="next" type="button" class="primary">Continuar</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="viewer" aria-label="Bolo ampliado">
+  <div id="viewer-body"></div>
+  <form method="dialog"><button>Fechar</button></form>
+</dialog>
+<dialog id="sheet" aria-label="Detalhes">
+  <div id="sheet-body"></div>
+  <form method="dialog"><button>Fechar</button></form>
+</dialog>
+<script type="module" src="/assets/app/{{js}}"></script>
+</body>
+</html>

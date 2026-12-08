@@ -1,38 +1,78 @@
-// Package web serves the provisional screens: the shop's panel (WhatsApp, menu
-// and links) and the page behind a customer's link. The Next.js app replaces
-// them later.
+// Package web serves the screens: the customer's page (built from apps/api/web
+// into assets/app) and the shop's provisional panel.
 package web
 
 import (
+	"bytes"
+	"compress/gzip"
 	"embed"
+	"io/fs"
 	"net/http"
+	"path"
+	"strings"
 )
 
 //go:embed assets
 var assets embed.FS
 
+var contentTypes = map[string]string{
+	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+	".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
+}
+
 // Register adds the pages to the mux.
 func Register(mux *http.ServeMux) {
-	page := func(file, contentType string) http.HandlerFunc {
+	// Everything is compressed once, at start.
+	page := func(file, cache string) http.HandlerFunc {
 		body, err := assets.ReadFile("assets/" + file)
 		if err != nil {
 			panic(err)
 		}
-		return func(w http.ResponseWriter, _ *http.Request) {
+		var packed []byte
+		if ext := path.Ext(file); ext != ".woff2" {
+			var buf bytes.Buffer
+			zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+			_, _ = zw.Write(body)
+			_ = zw.Close()
+			packed = buf.Bytes()
+		}
+		contentType := contentTypes[path.Ext(file)]
+		return func(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()
-			h.Set("Content-Type", contentType+"; charset=utf-8")
+			h.Set("Content-Type", contentType)
 			h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 			h.Set("Referrer-Policy", "no-referrer")
 			h.Set("X-Robots-Tag", "noindex, nofollow")
+			if cache != "" {
+				h.Set("Cache-Control", cache)
+			}
+			if packed != nil {
+				h.Add("Vary", "Accept-Encoding")
+				if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+					h.Set("Content-Encoding", "gzip")
+					_, _ = w.Write(packed)
+					return
+				}
+			}
 			_, _ = w.Write(body)
 		}
 	}
-	mux.HandleFunc("GET /painel", page("painel.html", "text/html"))
-	mux.HandleFunc("GET /painel/catalogo", page("catalogo.html", "text/html"))
-	mux.HandleFunc("GET /assets/catalogo.js", page("catalogo.js", "text/javascript"))
-	mux.HandleFunc("GET /{slug}/a", page("link.html", "text/html"))
-	mux.HandleFunc("GET /assets/painel.js", page("painel.js", "text/javascript"))
-	mux.HandleFunc("GET /assets/bolo.js", page("bolo.js", "text/javascript"))
-	mux.HandleFunc("GET /assets/link.js", page("link.js", "text/javascript"))
-	mux.HandleFunc("GET /assets/app.css", page("app.css", "text/css"))
+	mux.HandleFunc("GET /painel", page("painel.html", ""))
+	mux.HandleFunc("GET /painel/catalogo", page("catalogo.html", ""))
+	mux.HandleFunc("GET /assets/catalogo.js", page("catalogo.js", ""))
+	mux.HandleFunc("GET /assets/painel.js", page("painel.js", ""))
+	mux.HandleFunc("GET /assets/app.css", page("app.css", ""))
+	mux.HandleFunc("GET /{slug}/a", page("app/index.html", ""))
+
+	// Built files carry a hash in their names. Each gets its own route: a
+	// wildcard under /assets would clash with /{slug}/a.
+	files, err := fs.ReadDir(assets, "assets/app")
+	if err != nil {
+		panic(err)
+	}
+	for _, f := range files {
+		if f.Name() != "index.html" {
+			mux.HandleFunc("GET /assets/app/"+f.Name(), page("app/"+f.Name(), "public, max-age=31536000, immutable"))
+		}
+	}
 }

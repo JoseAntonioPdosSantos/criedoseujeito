@@ -172,3 +172,17 @@ continua como padrão.**
 | 5 | Mostrar o acréscimo de cada opção | Não agora: hoje os preços por opção não vão ao navegador, e mudar isso altera a API e a política comercial |
 
 Também preciso saber **quais aparelhos reais** podem ser usados no teste do 3D.
+
+## 8. Execução (2026-12-08)
+
+| Fase | Situação |
+|---|---|
+| 0 | Feita: D1 a D5 corrigidos, com testes |
+| 1 | Feita |
+| 2 | Feita |
+| 3 | **Construída, portão ainda não avaliado:** falta testar em celular real e ouvir confeiteiras |
+| 4 | Feita antes do resultado do portão, a pedido; o 3D pode ser desligado sem perder nada |
+| 5 | **Parcial:** só Chrome de computador, simulando telas; faltam aparelhos, Safari e os navegadores internos do WhatsApp e do Instagram |
+
+Medido: código 3D com 155 KB comprimidos (meta de 200). Quadros por segundo e tempo até o primeiro
+quadro **não foram medidos** em aparelho real. A integração contínua nunca rodou: não há remoto.

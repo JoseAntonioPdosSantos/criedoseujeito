@@ -1,7 +1,8 @@
 COMPOSE = docker compose --env-file .env -f infra/compose.yml
 LOAD    = set -a && . ./.env && set +a
 
-.PHONY: env up down migrate run shop catalog test check
+.PHONY: env up down migrate run shop catalog test check web e2e
+BUN = $(shell command -v bun || echo $(HOME)/.bun/bin/bun)
 
 env: ## completa o .env com senhas e chaves aleatórias (não sobrescreve)
 	@sh infra/gen-env.sh .env
@@ -33,3 +34,9 @@ test: up
 check: up
 	cd apps/api && test -z "$$(gofmt -l .)" && go vet ./...
 	$(LOAD) && cd apps/api && go test -count=1 -race ./...
+
+web: ## recompila a página do cliente (o resultado é versionado)
+	cd apps/api/web && $(BUN) install --frozen-lockfile && $(BUN) build.ts && $(BUN) --bun node_modules/typescript/bin/tsc --noEmit
+
+e2e: up ## testes de navegador, com servidor e banco próprios
+	sh apps/api/web/e2e/run.sh
