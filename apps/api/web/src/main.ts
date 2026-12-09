@@ -1,20 +1,18 @@
-// The customer's page: five free steps around one configuration.
+// The customer's page: six free steps around one configuration, ending in an
+// order.
 import {blank, clampQuantity, describe, find, options, restore, selection, size, tierCount, TIER_NAMES, visual, type State} from './state';
 import {pricer, type Pricing} from './pricing';
 import {createStage} from './stage';
+import {$, brl, el} from './dom';
+import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
+import {myOrders, send, STATUS, type Contact, type SentOrder} from './order';
 import {COLORS, type Mode} from './render/shared';
 import type {Catalog, Customer, Group, Option, Quote} from './types';
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...children: (Node | string)[]) {
-  const node = Object.assign(document.createElement(tag), props) as HTMLElementTagNameMap[K];
-  node.append(...children);
-  return node;
-}
-const brl = (cents: number) => (cents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
 const ALLERGENS: Record<string, string> = {gluten: 'glúten', leite: 'leite', lactose: 'lactose', ovos: 'ovos', soja: 'soja',
   amendoim: 'amendoim', castanhas: 'castanhas e nozes', peixes: 'peixes', crustaceos: 'crustáceos', latex: 'látex'};
-const STEPS = ['Tamanho', 'Sabores', 'Cobertura', 'Decoração', 'Revisão'];
+const STEPS = ['Data', 'Tamanho', 'Sabores', 'Cobertura', 'Decoração', 'Revisão'];
+const [DATE, SIZE, FLAVOURS, COATING, DECORATION, REVIEW] = STEPS.keys();
 const slug = location.pathname.split('/')[1];
 
 // Opening another link in a page already open only changes the fragment.
@@ -61,20 +59,28 @@ async function open() {
     }
     const menu: { version: number; document: Catalog } = await json('/api/v1/public/catalog');
     $('message').textContent = customer.name ? `Olá, ${customer.name}! Vamos montar seu bolo.` : 'Olá! Vamos montar seu bolo.';
-    builder(menu.version, menu.document);
+    builder(menu.version, menu.document, customer.name || '', await myOrders());
   } catch (e) {
     stop((e as Error).message);
   }
 }
 
-function builder(version: number, doc: Catalog) {
-  const key = `cake.v3:${slug}`;
+function builder(version: number, doc: Catalog, name: string, orders: SentOrder[]) {
+  const key = `cake.v4:${slug}`;
   let saved: string | null = null;
   try { saved = sessionStorage.getItem(key); } catch { /* private mode */ }
   let state: State = restore(saved, version, doc);
-  let view: Mode = state.step === 1 ? 'cut' : 'whole';
+  let view: Mode = state.step === FLAVOURS ? 'cut' : 'whole';
   let pricing: Pricing = {status: 'loading'};
   let asked = '';
+  let agenda: Agenda = {status: 'loading'};
+  let month = '';
+  // Personal data stays in memory only: nothing of it is kept in the browser.
+  const contact: Contact = {name, address: '', cakeMessage: '', notes: '', accepted: false};
+  let accepted = ''; // the cake that was accepted
+  let trouble = ''; // why the last attempt to send failed
+  let sending = false;
+  let sent: SentOrder | undefined;
 
   const box = $('viewport');
   const stage = createStage(box, document.getElementById('cake') as unknown as SVGSVGElement, {
@@ -91,6 +97,18 @@ function builder(version: number, doc: Catalog) {
     () => location.reload(),
     () => stop('LINK_UNAVAILABLE'),
   );
+
+  const dates = agendaLoader(
+    next => {
+      agenda = next;
+      if (state.step === DATE || state.step === REVIEW) refresh();
+      paintSteps();
+    },
+    () => stop('LINK_UNAVAILABLE'),
+  );
+
+  // True while the wanted date is known to take this cake.
+  const dateFits = () => agenda.status === 'ok' && agenda.days.includes(state.day) && agenda.windows.includes(state.window);
 
   function askPrice(again = false) {
     const body = selection(doc, state);
@@ -113,22 +131,28 @@ function builder(version: number, doc: Catalog) {
     $<HTMLButtonElement>('enlarge').disabled = !size(doc, state);
   }
 
-  // Applies a change and keeps the focus where the person was.
-  function change(apply: () => void) {
+  // Repaints the step and keeps the focus where the person was.
+  function refresh() {
     const focused = document.activeElement?.id;
+    paintPanel();
+    if (focused) $(focused)?.focus({preventScroll: true});
+  }
+
+  // Applies a change.
+  function change(apply: () => void) {
     apply();
     try { sessionStorage.setItem(key, JSON.stringify(state)); } catch { /* nothing to keep */ }
     paintSteps();
-    paintPanel();
+    refresh();
     paintCake();
     askPrice();
-    if (focused) $(focused)?.focus({preventScroll: true});
+    dates.ask(selection(doc, state));
   }
 
   function go(step: number) {
     change(() => {
       state.step = step;
-      view = step === 1 ? 'cut' : 'whole';
+      view = step === FLAVOURS ? 'cut' : 'whole';
     });
     const heading = $('step-title');
     heading.focus({preventScroll: true});
@@ -139,6 +163,7 @@ function builder(version: number, doc: Catalog) {
   const complete = (step: number): boolean => {
     const tiers = state.tiers.slice(0, tierCount(doc, state));
     return [
+      dateFits(),
       !!size(doc, state) && !!state.shape,
       tiers.length > 0 && tiers.every(t => t.spongeId && t.fillingIds.length),
       !!state.frostingId && !!state.finishId,
@@ -148,6 +173,7 @@ function builder(version: number, doc: Catalog) {
   };
 
   function paintSteps() {
+    $('app').dataset.step = String(state.step);
     $('steps').replaceChildren(...STEPS.map((name, i) => {
       const button = el('button', {type: 'button', id: `step-${i}`, onclick: () => go(i)},
         el('span', {className: 'number', textContent: complete(i) ? '✓' : String(i + 1)}), el('span', {textContent: name}));
@@ -157,6 +183,8 @@ function builder(version: number, doc: Catalog) {
     }));
     $<HTMLButtonElement>('back').hidden = state.step === 0;
     $<HTMLButtonElement>('next').hidden = state.step === STEPS.length - 1;
+    $('steps').parentElement!.hidden = !!sent;
+    document.querySelector<HTMLElement>('.bar')!.hidden = !!sent;
   }
 
   interface Choice { value: string; name: string; note?: string; swatch?: string; checked: boolean; disabled?: boolean; }
@@ -190,6 +218,49 @@ function builder(version: number, doc: Catalog) {
   // Flavours of the tier being edited, or of every tier in single-flavour shops.
   const edit = (apply: (t: State['tiers'][number]) => void) =>
     (doc.singleFlavor ? state.tiers : [state.tiers[state.editing]]).forEach(apply);
+
+  function receiving() {
+    if (!doc.zones?.length) return [];
+    return [choices('Como receber', 'zone', false, [
+      {value: '-', name: 'Vou retirar', checked: state.zoneId === '-'},
+      ...doc.zones.map(z => ({value: z.id, name: 'Entrega: ' + z.name, checked: z.id === state.zoneId})),
+    ], id => { state.zoneId = id; })];
+  }
+
+  function pastOrders() {
+    if (!orders.length) return [];
+    return [el('details', {className: 'orders'}, el('summary', {textContent: `Seus pedidos (${orders.length})`}),
+      el('ul', {className: 'lines'}, ...orders.map(o => el('li', {},
+        el('span', {textContent: `${o.protocol} · ${longDay(o.day)}` + (o.note ? ` — ${o.note}` : '')}),
+        el('span', {textContent: STATUS[o.status] || o.status})))))];
+  }
+
+  function dateStep() {
+    const parts: HTMLElement[] = [...pastOrders(), ...receiving()];
+    if (trouble) parts.unshift(el('p', {className: 'warning', role: 'alert', textContent: trouble}));
+    if (agenda.status === 'loading') parts.push(el('p', {className: 'hint', textContent: 'Consultando a agenda…'}));
+    else if (agenda.status === 'error') {
+      parts.push(el('p', {textContent: 'Não foi possível consultar a agenda.'}),
+        el('button', {type: 'button', className: 'link', textContent: 'Tentar de novo',
+          onclick: () => dates.ask(selection(doc, state), true)}));
+    } else if (!agenda.open) {
+      parts.push(el('p', {textContent: 'A confeitaria ainda não abriu a agenda. Você já pode montar o bolo e ver o preço.'}));
+    } else if (!agenda.days.length) {
+      parts.push(el('p', {textContent: 'Não há datas livres para este bolo. Fale com a confeitaria ou escolha um tamanho menor.'}));
+    } else {
+      if (state.day && !agenda.days.includes(state.day)) {
+        parts.push(el('p', {className: 'warning', textContent: `${longDay(state.day)} não está disponível para este bolo. Escolha outro dia.`}));
+      }
+      parts.push(
+        calendar(agenda.days, state.day, month,
+          day => change(() => { state.day = day; trouble = ''; }),
+          to => { month = to; refresh(); }),
+        choices('Horário', 'window', false, agenda.windows.map(w => ({value: w, name: timeRange(w), checked: w === state.window})),
+          w => { state.window = w; trouble = ''; }),
+        el('p', {className: 'hint', textContent: 'A data só fica reservada quando você envia o pedido.'}));
+    }
+    return parts;
+  }
 
   function sizeStep() {
     return [
@@ -268,41 +339,126 @@ function builder(version: number, doc: Catalog) {
   }
 
   const needSize = () => el('p', {}, 'Primeiro escolha o tamanho. ',
-    el('button', {type: 'button', className: 'link', textContent: 'Ir para o tamanho', onclick: () => go(0)}));
+    el('button', {type: 'button', className: 'link', textContent: 'Ir para o tamanho', onclick: () => go(SIZE)}));
 
   function reviewStep() {
     const names = (group: Group, ids: string[]) => ids.map(id => find(doc, group, id)?.name).filter(Boolean).join(' e ');
     const tiers = state.tiers.slice(0, tierCount(doc, state)), titles = TIER_NAMES(tiers.length || 1);
+    const zone = doc.zones?.find(z => z.id === state.zoneId);
     const rows: [string, string, number][] = [
-      ['Tamanho', [size(doc, state)?.name, {round: 'redondo', square: 'quadrado'}[state.shape as 'round']].filter(Boolean).join(', '), 0],
+      ['Data', state.day && state.window ? `${longDay(state.day)}, ${timeRange(state.window)}` : '', DATE],
+      ['Receber', zone ? 'Entrega: ' + zone.name : 'Vou retirar', DATE],
+      ['Tamanho', [size(doc, state)?.name, {round: 'redondo', square: 'quadrado'}[state.shape as 'round']].filter(Boolean).join(', '), SIZE],
       ...tiers.map((t, i): [string, string, number] => [tiers.length > 1 ? `Andar ${titles[i].toLowerCase()}` : 'Sabor',
-        [names('sponge', [t.spongeId]), names('filling', t.fillingIds)].filter(Boolean).join(' com '), 1]),
-      ['Cobertura', [names('frosting', [state.frostingId]), names('color', [state.colorId]), names('finish', [state.finishId])].filter(Boolean).join(', '), 2],
-      ['Decoração', state.decorations.map(d => find(doc, 'decoration', d.id)!.name + (d.quantity > 1 ? ` × ${d.quantity}` : '')).join(', ') || 'Nenhuma', 3],
+        [names('sponge', [t.spongeId]), names('filling', t.fillingIds)].filter(Boolean).join(' com '), FLAVOURS]),
+      ['Cobertura', [names('frosting', [state.frostingId]), names('color', [state.colorId]), names('finish', [state.finishId])].filter(Boolean).join(', '), COATING],
+      ['Decoração', state.decorations.map(d => find(doc, 'decoration', d.id)!.name + (d.quantity > 1 ? ` × ${d.quantity}` : '')).join(', ') || 'Nenhuma', DECORATION],
     ];
     const summary = el('dl', {className: 'summary'}, ...rows.flatMap(([term, value, step]) => [
       el('dt', {textContent: term}),
       el('dd', {}, el('span', {textContent: value || 'A escolher'}),
         el('button', {type: 'button', className: 'link', onclick: () => go(step)}, 'Alterar', el('span', {className: 'sr', textContent: ` ${term}`}))),
     ]));
-    const parts: HTMLElement[] = [summary];
-    if (doc.zones?.length) {
-      parts.push(choices('Como receber', 'zone', false, [
-        {value: '-', name: 'Vou retirar', checked: state.zoneId === '-'},
-        ...doc.zones.map(z => ({value: z.id, name: 'Entrega: ' + z.name, checked: z.id === state.zoneId})),
-      ], id => { state.zoneId = id; }));
-    }
-    parts.push(el('div', {id: 'quote'}),
-      el('p', {className: 'notice', textContent: 'Prévia de teste: escolher data, enviar fotos e fazer o pedido ainda não estão disponíveis.'}),
+    return [summary, el('div', {id: 'quote'}), ...checkout(),
       el('button', {type: 'button', className: 'link', textContent: 'Começar de novo',
-        onclick: () => { change(() => { state = blank(version); view = 'whole'; }); }}));
-    return parts;
+        onclick: () => change(() => { state = blank(version); view = 'whole'; trouble = ''; })})];
+  }
+
+  // What is still missing before the order can go.
+  function missing(): string[] {
+    const quote = current();
+    return [
+      !dateFits() ? 'a data e o horário' : '',
+      !quote ? (size(doc, state) && state.shape ? 'o preço' : 'o tamanho e o formato') : quote.missing.join(', '),
+      !contact.name.trim() ? 'seu nome' : '',
+      state.zoneId !== '-' && !contact.address.trim() ? 'o endereço de entrega' : '',
+      accepted !== JSON.stringify(selection(doc, state)) ? 'marcar que leu o valor e os alergênicos' : '',
+    ].filter(Boolean);
+  }
+
+  function field(id: keyof Contact, label: string, max: number, props: Record<string, unknown> = {}) {
+    const input = el(max > 100 ? 'textarea' : 'input', {id: `contact-${id}`, value: contact[id] as string, maxLength: max, ...props});
+    input.oninput = () => { (contact as any)[id] = input.value; };
+    return el('label', {className: 'field'}, label, input);
+  }
+
+  function checkout(): HTMLElement[] {
+    if (agenda.status === 'ok' && !agenda.open) {
+      return [el('p', {className: 'notice', textContent: 'Esta confeitaria ainda não recebe pedidos por aqui. Fale com ela pelo WhatsApp.'})];
+    }
+    const cake = JSON.stringify(selection(doc, state));
+    const check = el('input', {type: 'checkbox', id: 'accept', checked: accepted === cake,
+      onchange: () => { accepted = check.checked ? cake : ''; }});
+    return [
+      el('h3', {textContent: 'Seu pedido'}),
+      field('name', 'Seu nome', 80, {autocomplete: 'name'}),
+      ...(state.zoneId !== '-' ? [field('address', 'Endereço de entrega', 300, {autocomplete: 'street-address'})] : []),
+      field('cakeMessage', 'Frase no bolo (opcional)', 60),
+      field('notes', 'Observações (opcional)', 500),
+      el('p', {className: 'hint', textContent: 'Tem alergia ou restrição? Fale direto com a confeiteira antes de pedir.'}),
+      el('label', {className: 'option accept'}, check, el('span', {textContent: 'Li o resumo, o valor e os alergênicos deste bolo.'})),
+      el('p', {id: 'trouble', className: 'warning', role: 'alert', textContent: trouble}),
+      el('button', {type: 'button', id: 'send', className: 'primary wide', disabled: sending,
+        textContent: sending ? 'Enviando…' : 'Enviar pedido', onclick: submit}),
+      el('p', {className: 'notice', textContent: 'Sem pagamento agora. O pedido só vale depois que a confeitaria confirmar.'}),
+    ];
+  }
+
+  async function submit() {
+    const left = missing(), quote = current();
+    if (left.length || !quote) {
+      trouble = `Falta: ${left.join('; ')}.`;
+      return refresh();
+    }
+    sending = true;
+    trouble = '';
+    refresh();
+    const outcome = await send({
+      selection: selection(doc, state), catalogVersion: version, day: state.day, window: state.window,
+      name: contact.name, address: state.zoneId === '-' ? '' : contact.address, cakeMessage: contact.cakeMessage, notes: contact.notes,
+      totalCents: quote.totalCents, ceilingCents: quote.terms.ceilingCents, accepted: true,
+    });
+    sending = false;
+    if (outcome.ok) {
+      sent = outcome.order;
+      orders = [sent, ...orders.filter(o => o.protocol !== sent!.protocol)];
+      try { sessionStorage.removeItem(key); } catch { /* nothing kept */ }
+      paintSteps();
+      paintPanel();
+      $('step-title').focus();
+      return;
+    }
+    trouble = outcome.message;
+    if (outcome.code === 'LINK_UNAVAILABLE') return stop(outcome.code);
+    if (outcome.code === 'CATALOG_CHANGED') return location.reload();
+    if (outcome.code === 'PRICE_CHANGED') askPrice(true);
+    if (outcome.code === 'SLOT_UNAVAILABLE') {
+      dates.ask(selection(doc, state), true);
+      return go(DATE); // the reason shows there
+    }
+    refresh();
+  }
+
+  function doneScreen(order: SentOrder) {
+    return [
+      el('p', {}, 'Protocolo ', el('strong', {className: 'protocol', textContent: order.protocol})),
+      el('p', {textContent: `Para ${longDay(order.day)}, ${timeRange(order.window)}.`}),
+      el('p', {textContent: `Estimativa: ${brl(order.totalCents)}${order.partial ? ' + itens a calcular' : ''}.`}),
+      el('p', {className: 'warning', textContent: 'Ainda não está confirmado. A confeitaria vai responder pelo WhatsApp.'}),
+      el('button', {type: 'button', textContent: 'Montar outro bolo', onclick: () => {
+        sent = undefined;
+        accepted = '';
+        change(() => { state = blank(version); view = 'whole'; });
+        dates.ask(selection(doc, state), true);
+      }}),
+    ];
   }
 
   function paintPanel() {
-    const content = [sizeStep, flavourStep, coatingStep, decorationStep, reviewStep][state.step]();
+    const content = sent ? doneScreen(sent) : [dateStep, sizeStep, flavourStep, coatingStep, decorationStep, reviewStep][state.step]();
     const title = el('h2', {id: 'step-title', tabIndex: -1,
-      textContent: ['Tamanho e formato', 'Massa e recheio', 'Cobertura e acabamento', 'Decoração', 'Revise seu bolo'][state.step]});
+      textContent: sent ? 'Pedido enviado'
+        : ['Quando você quer o bolo?', 'Tamanho e formato', 'Massa e recheio', 'Cobertura e acabamento', 'Decoração', 'Revise seu bolo'][state.step]});
     $('panel').replaceChildren(title, ...content);
     paintQuote();
   }
@@ -402,6 +558,7 @@ function builder(version: number, doc: Catalog) {
   stage.start();
   paintCake();
   askPrice();
+  dates.ask(selection(doc, state));
 }
 
 void open();

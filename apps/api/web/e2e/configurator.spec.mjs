@@ -18,7 +18,8 @@ test.afterEach(() => expect(problems).toEqual([]));
 async function open(page, {renderer = 'svg'} = {}) {
   await page.addInitScript(kind => localStorage.setItem('cake.renderer', kind), renderer);
   await page.goto(link);
-  await expect(page.getByRole('heading', {name: 'Tamanho e formato'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Quando você quer o bolo?'})).toBeVisible();
+  await step(page, /Tamanho/).click();
 }
 const radio = (page, name) => page.getByRole('radio', {name});
 const box = (page, name) => page.getByRole('checkbox', {name});
@@ -41,7 +42,7 @@ test('starts with nothing chosen and removes the token from the address', async 
   expect(page.url()).not.toContain('#');
   await expect(page.locator('#panel input:checked')).toHaveCount(0);
   await expect(price(page)).toHaveText('Escolha o tamanho para começar');
-  await step(page, /Revisão/).click();
+  await step(page, /Data/).click();
   await expect(radio(page, 'Vou retirar')).toBeChecked();
   await expect(page.locator('#panel input:checked')).toHaveCount(1);
 });
@@ -97,7 +98,9 @@ test('never shows the allergens of another cake when the price fails', async ({p
   await step(page, /Revisão/).click();
   await expect(page.locator('#quote')).toContainText('Contém: leite.');
   await page.route('**/price-preview', route => route.abort());
+  await step(page, /Data/).click();
   await radio(page, /Centro/).check();
+  await step(page, /Revisão/).click();
   await expect(price(page)).toHaveText('Preço indisponível');
   await expect(page.locator('#quote')).toContainText('Não foi possível confirmar os alergênicos');
   await expect(page.locator('#quote')).not.toContainText('Contém:');
@@ -126,12 +129,92 @@ test('a draft with unknown choices is cleaned, and kept per shop', async ({page}
   await open(page);
   await oneTier(page);
   await page.evaluate(() => {
-    const draft = JSON.parse(sessionStorage.getItem('cake.v3:tela'));
+    const draft = JSON.parse(sessionStorage.getItem('cake.v4:tela'));
     Object.assign(draft, {frostingId: 'x', decorations: [{id: 'x', quantity: 9}], tiers: [{spongeId: 'x', fillingIds: ['x']}]});
-    sessionStorage.setItem('cake.v3:tela', JSON.stringify(draft));
+    sessionStorage.setItem('cake.v4:tela', JSON.stringify(draft));
   });
   await page.reload();
   await expect(price(page)).toContainText('Faltam');
+});
+
+async function chooseDate(page) {
+  await step(page, /Data/).click();
+  await page.locator('.day input:enabled').first().check();
+  await radio(page, '09:00 às 12:00').check();
+}
+
+test('sends an order once and shows it afterwards', async ({page}) => {
+  await open(page);
+  await oneTier(page);
+  await step(page, /Revisão/).click();
+  await page.getByRole('button', {name: 'Enviar pedido'}).click();
+  await expect(page.locator('#trouble')).toContainText('a data e o horário');
+  await chooseDate(page);
+  await step(page, /Revisão/).click();
+  await expect(price(page)).toContainText('127,50');
+  await page.getByLabel('Seu nome').fill('Cliente Teste');
+  await page.getByLabel('Frase no bolo (opcional)').fill('Parabéns');
+  await page.getByRole('checkbox', {name: /Li o resumo/}).check();
+  const {violations} = await new AxeBuilder({page}).analyze();
+  expect(violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id)).toEqual([]);
+
+  // The answer is lost on the way: sending again must not make a second order.
+  const keys = [];
+  await page.route('**/public/orders', async route => {
+    keys.push(route.request().headers()['idempotency-key']);
+    await route.fetch();
+    await route.abort();
+  }, {times: 1});
+  await page.getByRole('button', {name: 'Enviar pedido'}).click();
+  await expect(page.locator('#trouble')).toContainText('não será duplicado');
+  await page.getByRole('button', {name: 'Enviar pedido'}).click();
+  await expect(page.getByRole('heading', {name: 'Pedido enviado'})).toBeVisible();
+  await expect(page.getByText('Ainda não está confirmado')).toBeVisible();
+  const protocol = await page.locator('.protocol').textContent();
+
+  await page.reload();
+  await page.getByText('Seus pedidos (1)').click();
+  await expect(page.locator('.orders')).toContainText(protocol);
+  await expect(page.locator('.orders')).toContainText('aguardando a confeitaria');
+  // Nothing personal stays in the browser.
+  const kept = await page.evaluate(() => JSON.stringify([{...sessionStorage}, {...localStorage}]));
+  expect(kept).not.toMatch(/Cliente Teste|Parabéns/);
+});
+
+test('screenshots of the new steps', async ({page}) => {
+  test.skip(!process.env.SHOTS);
+  await open(page);
+  await oneTier(page);
+  await chooseDate(page);
+  await page.screenshot({path: `${process.env.SHOTS}/data.png`, fullPage: true});
+  await page.setViewportSize({width: 320, height: 568});
+  await page.screenshot({path: `${process.env.SHOTS}/data-320.png`});
+  await page.setViewportSize({width: 390, height: 844});
+  await step(page, /Revisão/).click();
+  await expect(price(page)).toContainText('127,50');
+  await page.screenshot({path: `${process.env.SHOTS}/revisao.png`, fullPage: true});
+});
+
+test('the shop sees the order, confirms it and keeps its agenda', async ({page}) => {
+  await page.goto('/painel');
+  await page.getByLabel('E-mail').fill('tela@exemplo.test');
+  await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.getByRole('button', {name: 'Entrar'}).click();
+  await page.getByRole('link', {name: 'Pedidos e agenda'}).click();
+  const order = page.locator('fieldset.order').first();
+  await expect(order).toContainText('Aguardando sua resposta');
+  await expect(order).toContainText('Frase no bolo: Parabéns');
+  await expect(order).toContainText('Contém: leite');
+  await order.getByRole('button', {name: 'Confirmar'}).click();
+  await expect(page.locator('#orders')).toContainText('Confirmado');
+  // No WhatsApp is connected here, so the message is offered by hand.
+  await expect(page.getByRole('link', {name: 'enviar à mão'})).toHaveAttribute('href', /^https:\/\/wa\.me\/5581900000001\?text=/);
+  await page.getByLabel(/Datas fechadas/).fill('24/12/2030');
+  await page.getByRole('button', {name: 'Salvar agenda'}).click();
+  await expect(page.locator('#message')).toHaveText('Agenda salva.');
+  await expect(page.getByLabel(/Datas fechadas/)).toHaveValue('24/12/2030');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/painel.png`, fullPage: true});
 });
 
 test('shows a dead link as such', async ({page}) => {
@@ -156,6 +239,7 @@ test('the drawing has the three views', async ({page}) => {
 test('3D loads under the content policy, draws on demand and can be left', async ({page}) => {
   await page.goto(link);
   await expect(page.locator('#viewport')).toHaveAttribute('data-ready', '3d', {timeout: 30_000});
+  await step(page, /Tamanho/).click();
   await oneTier(page);
   for (const view of ['Corte', 'Camadas', 'Inteiro']) await radio(page, view).check();
   await page.getByRole('button', {name: 'Girar para a direita'}).click();
@@ -198,7 +282,7 @@ test('works without WebGL', async ({page}) => {
 test('has no serious accessibility violations in any step', async ({page}) => {
   await open(page);
   await oneTier(page);
-  for (const name of [/Tamanho/, /Sabores/, /Cobertura/, /Decoração/, /Revisão/]) {
+  for (const name of [/Data/, /Tamanho/, /Sabores/, /Cobertura/, /Decoração/, /Revisão/]) {
     await step(page, name).click();
     await expect(price(page)).toContainText('127,50');
     const {violations} = await new AxeBuilder({page}).analyze();
@@ -211,7 +295,7 @@ test('fits narrow and wide screens', async ({page}) => {
   await oneTier(page);
   for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1440, 900], [844, 390]]) {
     await page.setViewportSize({width, height});
-    for (const name of [/Sabores/, /Revisão/]) {
+    for (const name of [/Data/, /Sabores/, /Revisão/]) {
       await step(page, name).click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width);
     }

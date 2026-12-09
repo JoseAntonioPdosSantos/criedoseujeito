@@ -165,6 +165,9 @@ type Customer struct {
 	ShopName       string `json:"shopName"`
 	InstagramURL   string `json:"instagramUrl"`
 	InstagramLabel string `json:"instagramLabel"`
+	// Used by the server only: which link this is and whose number.
+	LinkID string `json:"-"`
+	Phone  string `json:"-"`
 }
 
 // Open exchanges a link token for a session.
@@ -240,13 +243,13 @@ func customer(ctx context.Context, tx pgx.Tx, linkID string) (Customer, error) {
 	var instagram string
 	var enabled bool
 	err := tx.QueryRow(ctx, `
-		SELECT l.name, t.display_name, coalesce(p.instagram_username, ''), coalesce(p.instagram_enabled, false),
+		SELECT l.id, l.phone, l.name, t.display_name, coalesce(p.instagram_username, ''), coalesce(p.instagram_enabled, false),
 		       coalesce(p.instagram_label, '')
 		FROM customer_link l
 		JOIN tenant t ON t.id = l.tenant_id
 		LEFT JOIN store_profile p ON p.tenant_id = l.tenant_id
 		WHERE l.id = $1 AND l.revoked_at IS NULL AND l.expires_at > now() AND t.status = 'ATIVA'`, linkID).
-		Scan(&c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel)
+		Scan(&c.LinkID, &c.Phone, &c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrUnavailable
 	}

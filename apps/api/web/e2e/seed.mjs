@@ -15,5 +15,6 @@ for (const group of Object.values(draft.document.options)) {
 }
 ({draft} = await call('PUT', '/catalog', {revision: draft.revision, document: draft.document}));
 await call('POST', '/catalog/publish', {revision: draft.revision});
+await call('PUT', '/schedule', {capacity: [20, 20, 20, 20, 20, 20, 20], windows: ['09:00-12:00', '14:00-18:00'], horizonDays: 45, holdHours: 48});
 const link = await call('POST', '/links', {phone: '(81) 90000-0001', name: 'Cliente Teste'});
 console.log(new URL(link.url).pathname + new URL(link.url).hash);

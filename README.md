@@ -12,11 +12,13 @@ Especificação: [docs/MeuCake-discovery.md](docs/MeuCake-discovery.md).
 | 1. Fundação: API em Go, PostgreSQL com RLS, login, configurações da loja | pronta |
 | 2. WhatsApp: QR, menu configurável, link pessoal | pronta no código; falta ler o QR com um celular |
 | 3. Catálogo e preço | pronta com dados fictícios; falta a tabela real |
-| 4 a 7 | ver o plano na especificação |
+| 4. Configurador: desenho, data, fotos | desenho e data prontos; faltam as fotos |
+| 5. Pedido e agenda | envio, confirmação e recusa prontos; faltam proposta e estados de produção |
+| 6 e 7 | ver o plano na especificação |
 
-A página do cliente já tem o visual definitivo em cinco etapas, com o bolo em 3D
-(falta aprová-lo em celulares reais) e o desenho de reserva. Data, fotos e envio do
-pedido ainda não existem. O painel da loja continua provisório.
+A página do cliente tem seis etapas (data, tamanho, sabores, cobertura, decoração e
+revisão), com bolo em 3D e desenho de reserva, e envia o pedido. O painel da loja
+continua provisório.
 
 ## Rodando
 
@@ -67,7 +69,13 @@ porque o navegador recusa o cookie de sessão em `http` fora do próprio computa
 
 No painel, em **Enviar um link à mão**, gere um link e abra-o no mesmo computador.
 Para ver em tamanho de celular, use F12 e `Ctrl+Shift+M`. O catálogo precisa estar
-publicado. Ainda não há data, fotos nem envio de pedido.
+publicado.
+
+## Recebendo pedidos
+
+No painel, em **Pedidos e agenda**, confira a agenda e toque em **Salvar agenda**: sem
+isso o cliente monta o bolo, mas não envia. Os pedidos aparecem na mesma tela para
+confirmar ou recusar. Detalhes em `docs/decisions/0006-pedido-e-agenda.md`.
 
 ## API
 
@@ -84,6 +92,9 @@ publicado. Ainda não há data, fotos nem envio de pedido.
 | `PUT /api/v1/shop/catalog` · `POST .../publish` | só a dona |
 | `POST /api/v1/public/sessions` · `GET /api/v1/public/me` | cliente, pelo link |
 | `GET /api/v1/public/catalog` · `POST /api/v1/public/price-preview` | cliente, pelo link |
+| `POST /api/v1/public/availability` · `GET/POST /api/v1/public/orders` | cliente, pelo link |
+| `GET /api/v1/shop/orders` · `POST .../{id}/decision` | dona e atendente |
+| `GET /api/v1/shop/schedule` · `PUT` | equipe lê; só a dona altera |
 | `GET /healthz` · `GET /readyz` | monitoramento |
 
 ## Isolamento entre lojas

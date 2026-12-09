@@ -124,8 +124,8 @@ flowchart TD
 | **1. Fundação** ✔ 2026-12-08 | git, CI, API em Go, PostgreSQL com RLS, login, comando que cria a loja | testes loja A × loja B negam acesso |
 | **2. WhatsApp** (código pronto 2026-12-08, falta teste com celular) | QR, menu configurável, link pessoal | cliente de teste recebe o link e o recebe de novo |
 | **3. Catálogo e preço** (pronta com dados fictícios 2026-12-08; ver `discovery/13`) | andares, opções, os dois modelos de preço | uma tabela real da Primeiro Pedaço calcula certo |
-| **4. Configurador** | desenho do bolo, data, fotos de referência | jornada completa em 360 px |
-| **5. Pedido e agenda** | envio, confirmação, proposta, avisos | sem sobrevenda nem pedido duplicado |
+| **4. Configurador** (desenho e data prontos 2026-12-08, faltam as fotos) | desenho do bolo, data, fotos de referência | jornada completa em 360 px |
+| **5. Pedido e agenda** (envio, confirmação e avisos 2026-12-08; ver decisão 0006) | envio, confirmação, proposta, avisos | sem sobrevenda nem pedido duplicado |
 | **6. Painel e plataforma** | operação diária, Instagram, Super Admin | critérios de aceite de `01` §7 |
 | **7. Piloto** | hospedagem, privacidade, backup | restauração testada; textos revisados |
 

@@ -14,7 +14,7 @@ export interface Customer { shopName: string; name?: string; instagramUrl?: stri
 export interface Quote {
   catalogVersion: number; complete: boolean; partial: boolean; missing: string[];
   totalCents: number; weightG: number; servings: number; leadDays: number;
-  terms: { mode: string; text: string };
+  terms: { mode: string; text: string; ceilingCents: number };
   lines: { label: string; amountCents: number | null }[];
   allergens: { contains: string[]; mayContain: string[]; unknown: boolean };
   allergenNotice: string;

@@ -63,7 +63,7 @@ button.link{border:0;padding:8px 0;color:var(--action);text-decoration:underline
 
 #builder{padding:0 16px}
 #steps{display:flex;list-style:none;margin:8px -16px 0;padding:0 12px;overflow-x:auto;gap:2px;justify-content:space-between}
-#steps button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;border-radius:8px;padding:4px;font-size:12px;color:var(--muted);min-width:60px}
+#steps button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;border-radius:8px;padding:4px 2px;font-size:12px;color:var(--muted);min-width:56px}
 #steps .number{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1px solid var(--control);font-size:13px}
 #steps [aria-current=step]{color:var(--ink);font-weight:700}
 #steps [aria-current=step] .number{background:var(--action);border-color:var(--action);color:var(--ivory)}
@@ -94,6 +94,31 @@ legend{font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:upperc
 .lines li{display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-bottom:1px solid var(--line)}
 .lines li span:last-child{white-space:nowrap}
 
+.warning{color:var(--action);font-weight:500;margin:8px 0}
+.warning:empty{margin:0}
+.calendar .month{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.calendar .month button{width:44px;padding:0;font-size:22px;line-height:1}
+.calendar .month strong{display:block;font-weight:500}
+.calendar .month strong::first-letter{text-transform:uppercase}
+.summary button{flex:none;white-space:nowrap}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center;max-width:420px;margin:4px auto 0}
+.weekday{font-size:12px;color:var(--muted)}
+.day{position:relative;display:block}
+.day input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.day span{display:grid;place-items:center;height:44px;border-radius:10px;border:1px solid var(--line);background:#FFFDF8}
+.day input:disabled+span{border-color:transparent;background:transparent;color:#9C8B80;text-decoration:line-through}
+.day input:disabled{cursor:default}
+.day input:checked+span{background:var(--action);border-color:var(--action);color:var(--ivory);font-weight:700}
+.day input:focus-visible+span{outline:2px solid var(--ink);outline-offset:1px}
+.orders{margin:8px 0;border-block:1px solid var(--line)}
+.orders summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:500}
+.field{display:block;margin-top:12px;font-size:14px;color:var(--muted)}
+.field input,.field textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;border:1px solid var(--control);border-radius:12px;background:#FFFDF8;color:var(--ink);font:16px var(--sans)}
+.field textarea{min-height:80px;resize:vertical}
+.option.accept{margin-top:12px;border:0}
+button.wide{width:100%;min-height:52px;font-size:17px}
+.protocol{font-size:28px;letter-spacing:.12em}
+
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:3;display:flex;align-items:center;gap:8px;padding:8px 16px calc(8px + env(safe-area-inset-bottom));background:var(--ivory);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(57,39,32,.07)}
 .totals{flex:1;min-width:0}
 .totals>div{display:flex;gap:16px}
@@ -116,9 +141,13 @@ dialog form{text-align:center;margin-top:12px}
 #viewer form{margin-top:0}
 
 @media (max-width:359px){
-  #steps button{min-width:52px;font-size:11px}
+  #steps button{min-width:46px;font-size:10px}
   .bar{gap:4px;padding-inline:8px}
   .bar>button{padding-inline:12px}
+}
+/* choosing the date there is no cake to look at yet */
+@media (max-width:1023px){
+  #app[data-step="0"] #preview{display:none}
 }
 /* little height: the preview scrolls away instead of covering the choices */
 @media (max-height:560px) and (max-width:1023px){

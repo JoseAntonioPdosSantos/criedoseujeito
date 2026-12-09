@@ -1,0 +1,252 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"meucake/api/internal/attendance"
+	"meucake/api/internal/catalog"
+	"meucake/api/internal/identity"
+	"meucake/api/internal/ordering"
+	"meucake/api/internal/pricing"
+	"meucake/api/internal/scheduling"
+)
+
+type scheduleBody struct {
+	Open     bool                `json:"open"` // false: never saved, no orders
+	Settings scheduling.Settings `json:"settings"`
+}
+
+func (s *server) getSchedule(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	out := scheduleBody{Open: true}
+	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
+		out.Settings, err = scheduling.Get(r.Context(), tx)
+		if errors.Is(err, scheduling.ErrNotSet) {
+			out = scheduleBody{Settings: scheduling.Suggestion()}
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) putSchedule(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in scheduling.Settings
+	if !decode(w, r, &in) {
+		return
+	}
+	settings, err := in.Normalize()
+	if err != nil {
+		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Agenda inválida",
+			map[string]string{"field": "schedule", "message": err.Error()})
+		return
+	}
+	if err := s.shopTx(r, p, "SCHEDULE_UPDATED", func(tx pgx.Tx) error {
+		return scheduling.Save(r.Context(), tx, settings)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, scheduleBody{Open: true, Settings: settings})
+}
+
+func (s *server) listOrders(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var out struct {
+		Orders []ordering.Order `json:"orders"`
+	}
+	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
+		out.Orders, err = ordering.Recent(r.Context(), tx, time.Now())
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) decideOrder(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in ordering.Decision
+	if !decode(w, r, &in) {
+		return
+	}
+	var out struct {
+		Order ordering.Order `json:"order"`
+		// Notified says the customer was told on WhatsApp.
+		Notified bool   `json:"notified"`
+		Message  string `json:"message"`
+	}
+	var shop string
+	err := s.shopTx(r, p, "ORDER_DECIDED", func(tx pgx.Tx) (err error) {
+		if shop, err = shopName(r.Context(), tx); err != nil {
+			return err
+		}
+		out.Order, err = ordering.Decide(r.Context(), tx, r.PathValue("id"), p.UserID, in, time.Now())
+		return err
+	})
+	if err != nil {
+		s.orderError(w, r, err)
+		return
+	}
+	out.Message = ordering.Message(shop, out.Order)
+	out.Notified = s.notify(r, p.TenantID, out.Order.Contact.Phone, out.Message)
+	writeJSON(w, http.StatusOK, out)
+}
+
+func shopName(ctx context.Context, tx pgx.Tx) (name string, err error) {
+	err = tx.QueryRow(ctx, `SELECT display_name FROM tenant WHERE id = current_tenant_id()`).Scan(&name)
+	return name, err
+}
+
+// notify tells the customer after the change was saved. A failure never undoes
+// it: the panel offers to send the message by hand.
+func (s *server) notify(r *http.Request, tenantID, phone, text string) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 8*time.Second)
+	defer cancel()
+	if err := s.whatsapp.Send(ctx, tenantID, phone, text); err != nil {
+		s.log.Warn("order notice not sent", "requestId", info(r).id, "tenantId", tenantID, "error", err)
+		return false
+	}
+	return true
+}
+
+// availability lists the days for the cake being built.
+func (s *server) availability(w http.ResponseWriter, r *http.Request) {
+	var in pricing.Selection
+	if !decode(w, r, &in) {
+		return
+	}
+	token := customerToken(r)
+	if !s.byPrice.Allow(token) {
+		w.Header().Set("Retry-After", "900")
+		problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas consultas. Aguarde alguns minutos.")
+		return
+	}
+	out := struct {
+		Open    bool     `json:"open"` // false: the shop takes no orders yet
+		Days    []string `json:"days"`
+		Windows []string `json:"windows"`
+	}{Open: true}
+	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, _ attendance.Customer) error {
+		v, err := catalog.Published(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		out.Days, out.Windows, err = ordering.Availability(r.Context(), tx, &v.Document, in, time.Now())
+		if errors.Is(err, scheduling.ErrNotSet) {
+			out.Open, out.Days, out.Windows = false, []string{}, []string{}
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		s.orderError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// customerOrder is what the customer sees of an order of their own.
+type customerOrder struct {
+	Protocol   string `json:"protocol"`
+	Status     string `json:"status"`
+	Day        string `json:"day"`
+	Window     string `json:"window"`
+	TotalCents int64  `json:"totalCents"`
+	Partial    bool   `json:"partial"`
+	Note       string `json:"note"`
+}
+
+func forCustomer(o ordering.Order) customerOrder {
+	return customerOrder{o.Protocol, o.Status, o.Day, o.Window, o.TotalCents, o.Partial, o.Note}
+}
+
+func (s *server) customerOrders(w http.ResponseWriter, r *http.Request) {
+	out := struct {
+		Orders []customerOrder `json:"orders"`
+	}{[]customerOrder{}}
+	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
+		orders, err := ordering.OfLink(r.Context(), tx, c.LinkID, time.Now())
+		for _, o := range orders {
+			out.Orders = append(out.Orders, forCustomer(o))
+		}
+		return err
+	})
+	if err != nil {
+		s.orderError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
+	var in ordering.Request
+	if !decode(w, r, &in) {
+		return
+	}
+	token := customerToken(r)
+	if !s.byOrder.Allow(token) {
+		w.Header().Set("Retry-After", "900")
+		problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
+		return
+	}
+	var order ordering.Order
+	var created bool
+	var customer attendance.Customer
+	var tenantID string
+	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) (err error) {
+		customer = c
+		if err := tx.QueryRow(r.Context(), `SELECT current_tenant_id()`).Scan(&tenantID); err != nil {
+			return err
+		}
+		order, created, err = ordering.Submit(r.Context(), tx, c.LinkID, c.Phone, r.Header.Get("Idempotency-Key"), in, time.Now())
+		return err
+	})
+	if err != nil {
+		s.orderError(w, r, err)
+		return
+	}
+	info(r).tenantID = tenantID
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+		// Also warns the owner of the number if someone else used the link.
+		s.notify(r, tenantID, customer.Phone, ordering.Message(customer.ShopName, order))
+	}
+	writeJSON(w, status, forCustomer(order))
+}
+
+func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
+	var field *ordering.FieldError
+	switch {
+	case errors.As(err, &field):
+		problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", field.Message,
+			map[string]string{"field": field.Field, "message": field.Message})
+	case errors.Is(err, ordering.ErrCatalogChanged):
+		problem(w, r, http.StatusConflict, "CATALOG_CHANGED", "A confeitaria atualizou o cardápio. Revise seu bolo.")
+	case errors.Is(err, ordering.ErrPriceChanged):
+		problem(w, r, http.StatusConflict, "PRICE_CHANGED", "O valor mudou. Confira antes de enviar.")
+	case errors.Is(err, ordering.ErrUnavailable), errors.Is(err, scheduling.ErrNotSet):
+		problem(w, r, http.StatusConflict, "SLOT_UNAVAILABLE", "Essa data não está mais disponível. Escolha outra.")
+	case errors.Is(err, ordering.ErrTooMany):
+		problem(w, r, http.StatusConflict, "TOO_MANY_ORDERS", "Você já tem pedidos aguardando resposta. Fale com a confeitaria.")
+	case errors.Is(err, ordering.ErrKeyReused):
+		problem(w, r, http.StatusConflict, "IDEMPOTENCY_KEY_REUSED", "Recarregue a página e envie de novo.")
+	case errors.Is(err, ordering.ErrNotFound):
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Pedido não encontrado")
+	case errors.Is(err, ordering.ErrState):
+		problem(w, r, http.StatusConflict, "INVALID_STATE", "O pedido já mudou de situação. Atualize a lista.")
+	case errors.Is(err, ordering.ErrAgreement):
+		problem(w, r, http.StatusConflict, "VALUE_NOT_AGREED", "Combine com o cliente o valor dos itens a calcular e marque a confirmação.")
+	default:
+		s.catalogError(w, r, err)
+	}
+}

@@ -370,22 +370,55 @@ func (m *Manager) answer(ctx context.Context, s *session, j job) error {
 		return err
 	}
 	for _, text := range replies {
-		id := s.client.GenerateMessageID()
-		m.mu.Lock()
-		for old, at := range s.sent {
-			if time.Since(at) > time.Hour {
-				delete(s.sent, old)
-			}
-		}
-		s.sent[id] = time.Now()
-		m.mu.Unlock()
-		_, err := s.client.SendMessage(ctx, j.chat, &waE2E.Message{Conversation: proto.String(text)},
-			whatsmeow.SendRequestExtra{ID: id})
-		if err != nil {
-			return errors.Join(errors.New("send failed"), err)
+		if err := m.send(ctx, s, j.chat, text); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// send remembers the id of what the robot sends, so its own message is not
+// taken for the shop typing.
+func (m *Manager) send(ctx context.Context, s *session, to types.JID, text string) error {
+	id := s.client.GenerateMessageID()
+	m.mu.Lock()
+	for old, at := range s.sent {
+		if time.Since(at) > time.Hour {
+			delete(s.sent, old)
+		}
+	}
+	s.sent[id] = time.Now()
+	m.mu.Unlock()
+	if _, err := s.client.SendMessage(ctx, to, &waE2E.Message{Conversation: proto.String(text)},
+		whatsmeow.SendRequestExtra{ID: id}); err != nil {
+		return errors.Join(errors.New("send failed"), err)
+	}
+	return nil
+}
+
+// ErrNotConnected means the shop's WhatsApp cannot send right now.
+var ErrNotConnected = errors.New("whatsapp: not connected")
+
+// Send delivers a message about a customer's own order. phone is in E.164; the
+// number is looked up so that Brazil's optional ninth digit does not matter.
+func (m *Manager) Send(ctx context.Context, tenantID, phone, text string) error {
+	if m.Status(tenantID).State != StateConnected {
+		return ErrNotConnected
+	}
+	m.mu.Lock()
+	s := m.sessions[tenantID]
+	m.mu.Unlock()
+	if s == nil {
+		return ErrNotConnected
+	}
+	found, err := s.client.IsOnWhatsApp(ctx, []string{phone})
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 || !found[0].IsIn {
+		return errors.New("whatsapp: number not found")
+	}
+	return m.send(ctx, s, found[0].JID, text)
 }
 
 // phoneOf returns the number behind the first JID that has one, resolving the

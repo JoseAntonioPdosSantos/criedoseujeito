@@ -9,6 +9,7 @@ export interface State {
   frostingId: string; colorId: string; finishId: string;
   decorations: { id: string; quantity: number }[];
   zoneId: string; // '-' means picking up
+  day: string; window: string; // wanted date and time
   step: number; editing: number;
 }
 
@@ -17,7 +18,7 @@ const blankTier = (): Tier => ({spongeId: '', fillingIds: []});
 // Nothing comes chosen: only picking up, which costs nothing, is the default.
 export const blank = (version: number): State => ({
   version, sizeId: '', shape: '', tiers: [blankTier(), blankTier(), blankTier()],
-  frostingId: '', colorId: '', finishId: '', decorations: [], zoneId: '-', step: 0, editing: 0,
+  frostingId: '', colorId: '', finishId: '', decorations: [], zoneId: '-', day: '', window: '', step: 0, editing: 0,
 });
 
 export const options = (doc: Catalog, group: Group): Option[] => doc.options[group] || [];
@@ -49,7 +50,9 @@ export function restore(raw: string | null, version: number, doc: Catalog): Stat
       .slice(0, doc.maxDecorations)
       .map((d: any) => ({id: d.id, quantity: clampQuantity(find(doc, 'decoration', d.id)!, d.quantity)})),
     zoneId: zone,
-    step: Number.isInteger(saved.step) ? Math.min(4, Math.max(0, saved.step)) : 0,
+    day: /^\d{4}-\d{2}-\d{2}$/.test(saved.day) ? saved.day : '',
+    window: typeof saved.window === 'string' ? saved.window : '',
+    step: Number.isInteger(saved.step) ? Math.min(5, Math.max(0, saved.step)) : 0,
     editing: Number.isInteger(saved.editing) ? Math.min(2, Math.max(0, saved.editing)) : 0,
   };
 }

@@ -25,8 +25,19 @@ import (
 const password = "senha-de-teste-123"
 
 // fakeWhatsApp records which shop each call was made for.
-type fakeWhatsApp struct{ calls []string }
+type fakeWhatsApp struct {
+	calls []string
+	sent  []string // "phone: text"
+	down  bool
+}
 
+func (f *fakeWhatsApp) Send(_ context.Context, id, phone, text string) error {
+	if f.down {
+		return whatsapp.ErrNotConnected
+	}
+	f.sent = append(f.sent, id+" "+phone+": "+text)
+	return nil
+}
 func (f *fakeWhatsApp) Status(id string) whatsapp.Status {
 	f.calls = append(f.calls, "status "+id)
 	return whatsapp.Status{State: whatsapp.StateDisconnected}
