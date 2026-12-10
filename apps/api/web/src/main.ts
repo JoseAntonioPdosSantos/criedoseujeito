@@ -11,8 +11,8 @@ import type {Catalog, Customer, Group, Option, Quote} from './types';
 
 const ALLERGENS: Record<string, string> = {gluten: 'glúten', leite: 'leite', lactose: 'lactose', ovos: 'ovos', soja: 'soja',
   amendoim: 'amendoim', castanhas: 'castanhas e nozes', peixes: 'peixes', crustaceos: 'crustáceos', latex: 'látex'};
-const STEPS = ['Data', 'Tamanho', 'Sabores', 'Cobertura', 'Decoração', 'Revisão'];
-const [DATE, SIZE, FLAVOURS, COATING, DECORATION, REVIEW] = STEPS.keys();
+const STEPS = ['Tamanho', 'Sabores', 'Cobertura', 'Decoração', 'Data', 'Revisão'];
+const [SIZE, FLAVOURS, COATING, DECORATION, DATE, REVIEW] = STEPS.keys();
 const slug = location.pathname.split('/')[1];
 
 // Opening another link in a page already open only changes the fragment.
@@ -66,7 +66,7 @@ async function open() {
 }
 
 function builder(version: number, doc: Catalog, name: string, orders: SentOrder[]) {
-  const key = `cake.v4:${slug}`;
+  const key = `cake.v6:${slug}`;
   let saved: string | null = null;
   try { saved = sessionStorage.getItem(key); } catch { /* private mode */ }
   let state: State = restore(saved, version, doc);
@@ -163,11 +163,11 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   const complete = (step: number): boolean => {
     const tiers = state.tiers.slice(0, tierCount(doc, state));
     return [
-      dateFits(),
       !!size(doc, state) && !!state.shape,
       tiers.length > 0 && tiers.every(t => t.spongeId && t.fillingIds.length),
       !!state.frostingId && !!state.finishId,
       state.decorations.length > 0,
+      dateFits(),
       false,
     ][step];
   };
@@ -182,7 +182,16 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       return el('li', {}, button);
     }));
     $<HTMLButtonElement>('back').hidden = state.step === 0;
-    $<HTMLButtonElement>('next').hidden = state.step === STEPS.length - 1;
+    const last = state.step === STEPS.length - 1, next = $<HTMLButtonElement>('next');
+    if (last && !sending) {
+      next.replaceChildren(el('span', {className: 'long', textContent: 'Finalizar pedido e enviar'}),
+        el('span', {className: 'short', textContent: 'Finalizar e enviar', 'aria-hidden': 'true'}));
+      next.setAttribute('aria-label', 'Finalizar pedido e enviar');
+    } else {
+      next.removeAttribute('aria-label');
+      next.textContent = sending ? 'Enviando…' : 'Continuar';
+    }
+    next.disabled = sending;
     $('steps').parentElement!.hidden = !!sent;
     document.querySelector<HTMLElement>('.bar')!.hidden = !!sent;
   }
@@ -236,7 +245,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   }
 
   function dateStep() {
-    const parts: HTMLElement[] = [...pastOrders(), ...receiving()];
+    const parts: HTMLElement[] = [...receiving()];
     if (trouble) parts.unshift(el('p', {className: 'warning', role: 'alert', textContent: trouble}));
     if (agenda.status === 'loading') parts.push(el('p', {className: 'hint', textContent: 'Consultando a agenda…'}));
     else if (agenda.status === 'error') {
@@ -244,7 +253,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
         el('button', {type: 'button', className: 'link', textContent: 'Tentar de novo',
           onclick: () => dates.ask(selection(doc, state), true)}));
     } else if (!agenda.open) {
-      parts.push(el('p', {textContent: 'A confeitaria ainda não abriu a agenda. Você já pode montar o bolo e ver o preço.'}));
+      parts.push(el('p', {className: 'notice', textContent: 'Esta confeitaria ainda não recebe pedidos por aqui. Fale com ela pelo WhatsApp.'}));
     } else if (!agenda.days.length) {
       parts.push(el('p', {textContent: 'Não há datas livres para este bolo. Fale com a confeitaria ou escolha um tamanho menor.'}));
     } else {
@@ -264,9 +273,14 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
 
   function sizeStep() {
     return [
+      ...pastOrders(),
       choices('Tamanho', 'size', false, doc.sizes.map(s => ({
         value: s.id, name: s.name, note: `${s.servings} fatias`, checked: s.id === state.sizeId,
-      })), id => { state.sizeId = id; }),
+      })), id => {
+        state.sizeId = id;
+        // Round is the usual shape: picking a size starts with it, still changeable.
+        if (!state.shape && doc.shapes.includes('round')) state.shape = 'round';
+      }),
       choices('Formato', 'shape', false, doc.shapes.map(s => ({
         value: s, name: s === 'round' ? 'Redondo' : 'Quadrado', checked: s === state.shape,
       })), s => { state.shape = s; }),
@@ -368,7 +382,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   function missing(): string[] {
     const quote = current();
     return [
-      !dateFits() ? 'a data e o horário' : '',
+      agenda.status === 'ok' && !agenda.open ? 'a confeitaria ainda não abriu a agenda de pedidos' : !dateFits() ? 'a data e o horário' : '',
       !quote ? (size(doc, state) && state.shape ? 'o preço' : 'o tamanho e o formato') : quote.missing.join(', '),
       !contact.name.trim() ? 'seu nome' : '',
       state.zoneId !== '-' && !contact.address.trim() ? 'o endereço de entrega' : '',
@@ -383,12 +397,13 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   }
 
   function checkout(): HTMLElement[] {
-    if (agenda.status === 'ok' && !agenda.open) {
-      return [el('p', {className: 'notice', textContent: 'Esta confeitaria ainda não recebe pedidos por aqui. Fale com ela pelo WhatsApp.'})];
-    }
     const cake = JSON.stringify(selection(doc, state));
     const check = el('input', {type: 'checkbox', id: 'accept', checked: accepted === cake,
       onchange: () => { accepted = check.checked ? cake : ''; }});
+    if (agenda.status === 'ok' && !agenda.open) {
+      return [el('p', {className: 'notice', textContent: 'Esta confeitaria ainda não recebe pedidos por aqui. Fale com ela pelo WhatsApp.'}),
+        el('p', {id: 'trouble', className: 'warning', role: 'alert', textContent: trouble})];
+    }
     return [
       el('h3', {textContent: 'Seu pedido'}),
       field('name', 'Seu nome', 80, {autocomplete: 'name'}),
@@ -398,8 +413,6 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       el('p', {className: 'hint', textContent: 'Tem alergia ou restrição? Fale direto com a confeiteira antes de pedir.'}),
       el('label', {className: 'option accept'}, check, el('span', {textContent: 'Li o resumo, o valor e os alergênicos deste bolo.'})),
       el('p', {id: 'trouble', className: 'warning', role: 'alert', textContent: trouble}),
-      el('button', {type: 'button', id: 'send', className: 'primary wide', disabled: sending,
-        textContent: sending ? 'Enviando…' : 'Enviar pedido', onclick: submit}),
       el('p', {className: 'notice', textContent: 'Sem pagamento agora. O pedido só vale depois que a confeitaria confirmar.'}),
     ];
   }
@@ -408,10 +421,12 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     const left = missing(), quote = current();
     if (left.length || !quote) {
       trouble = `Falta: ${left.join('; ')}.`;
-      return refresh();
+      refresh();
+      return document.getElementById('trouble')?.scrollIntoView({block: 'center', behavior: 'auto'});
     }
     sending = true;
     trouble = '';
+    paintSteps();
     refresh();
     const outcome = await send({
       selection: selection(doc, state), catalogVersion: version, day: state.day, window: state.window,
@@ -419,6 +434,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       totalCents: quote.totalCents, ceilingCents: quote.terms.ceilingCents, accepted: true,
     });
     sending = false;
+    paintSteps();
     if (outcome.ok) {
       sent = outcome.order;
       orders = [sent, ...orders.filter(o => o.protocol !== sent!.protocol)];
@@ -432,6 +448,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     if (outcome.code === 'LINK_UNAVAILABLE') return stop(outcome.code);
     if (outcome.code === 'CATALOG_CHANGED') return location.reload();
     if (outcome.code === 'PRICE_CHANGED') askPrice(true);
+    if (outcome.code !== 'SLOT_UNAVAILABLE') setTimeout(() => document.getElementById('trouble')?.scrollIntoView({block: 'center'}));
     if (outcome.code === 'SLOT_UNAVAILABLE') {
       dates.ask(selection(doc, state), true);
       return go(DATE); // the reason shows there
@@ -441,7 +458,11 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
 
   function doneScreen(order: SentOrder) {
     return [
-      el('p', {}, 'Protocolo ', el('strong', {className: 'protocol', textContent: order.protocol})),
+      el('div', {className: 'success', role: 'status'},
+        el('span', {className: 'tick', 'aria-hidden': 'true', textContent: '✓'}),
+        el('p', {textContent: 'Recebemos o seu pedido. Guarde o número:'}),
+        el('p', {className: 'number-label', textContent: 'Número do pedido'}),
+        el('strong', {className: 'protocol', textContent: order.protocol})),
       el('p', {textContent: `Para ${longDay(order.day)}, ${timeRange(order.window)}.`}),
       el('p', {textContent: `Estimativa: ${brl(order.totalCents)}${order.partial ? ' + itens a calcular' : ''}.`}),
       el('p', {className: 'warning', textContent: 'Ainda não está confirmado. A confeitaria vai responder pelo WhatsApp.'}),
@@ -455,10 +476,10 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   }
 
   function paintPanel() {
-    const content = sent ? doneScreen(sent) : [dateStep, sizeStep, flavourStep, coatingStep, decorationStep, reviewStep][state.step]();
+    const content = sent ? doneScreen(sent) : [sizeStep, flavourStep, coatingStep, decorationStep, dateStep, reviewStep][state.step]();
     const title = el('h2', {id: 'step-title', tabIndex: -1,
-      textContent: sent ? 'Pedido enviado'
-        : ['Quando você quer o bolo?', 'Tamanho e formato', 'Massa e recheio', 'Cobertura e acabamento', 'Decoração', 'Revise seu bolo'][state.step]});
+      textContent: sent ? 'Pedido enviado com sucesso!'
+        : ['Tamanho e formato', 'Massa e recheio', 'Cobertura e acabamento', 'Decoração', 'Data e entrega', 'Revise e envie o pedido'][state.step]});
     $('panel').replaceChildren(title, ...content);
     paintQuote();
   }
@@ -544,7 +565,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   $('closer').onclick = () => stage.zoom(1.25);
   $('farther').onclick = () => stage.zoom(.8);
   $('back').onclick = () => go(state.step - 1);
-  $('next').onclick = () => go(state.step + 1);
+  $('next').onclick = () => (state.step === STEPS.length - 1 ? submit() : go(state.step + 1));
   $('price').onclick = () => sheet('price');
   $('allergens').onclick = () => sheet('allergens');
   $('retry').onclick = () => askPrice(true);

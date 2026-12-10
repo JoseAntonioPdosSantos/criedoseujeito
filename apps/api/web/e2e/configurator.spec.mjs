@@ -18,8 +18,7 @@ test.afterEach(() => expect(problems).toEqual([]));
 async function open(page, {renderer = 'svg'} = {}) {
   await page.addInitScript(kind => localStorage.setItem('cake.renderer', kind), renderer);
   await page.goto(link);
-  await expect(page.getByRole('heading', {name: 'Quando você quer o bolo?'})).toBeVisible();
-  await step(page, /Tamanho/).click();
+  await expect(page.getByRole('heading', {name: 'Tamanho e formato'})).toBeVisible();
 }
 const radio = (page, name) => page.getByRole('radio', {name});
 const box = (page, name) => page.getByRole('checkbox', {name});
@@ -50,7 +49,13 @@ test('starts with nothing chosen and removes the token from the address', async 
 test('prices the cake from the server and keeps the choices after reload', async ({page}) => {
   await open(page);
   await radio(page, /^1 andar/).check();
-  await expect(price(page)).toHaveText('Agora escolha o formato');
+  await expect(radio(page, 'Redondo')).toBeChecked();
+  await radio(page, 'Quadrado').check();
+  await expect(radio(page, 'Quadrado')).toBeChecked();
+  await radio(page, /^2 andares/).check();
+  await expect(radio(page, 'Quadrado')).toBeChecked();
+  await radio(page, /^1 andar/).check();
+  await radio(page, 'Redondo').check();
   await oneTier(page);
   await expect(price(page)).toContainText('127,50');
   await page.reload();
@@ -129,9 +134,9 @@ test('a draft with unknown choices is cleaned, and kept per shop', async ({page}
   await open(page);
   await oneTier(page);
   await page.evaluate(() => {
-    const draft = JSON.parse(sessionStorage.getItem('cake.v4:tela'));
+    const draft = JSON.parse(sessionStorage.getItem('cake.v6:tela'));
     Object.assign(draft, {frostingId: 'x', decorations: [{id: 'x', quantity: 9}], tiers: [{spongeId: 'x', fillingIds: ['x']}]});
-    sessionStorage.setItem('cake.v4:tela', JSON.stringify(draft));
+    sessionStorage.setItem('cake.v6:tela', JSON.stringify(draft));
   });
   await page.reload();
   await expect(price(page)).toContainText('Faltam');
@@ -147,7 +152,8 @@ test('sends an order once and shows it afterwards', async ({page}) => {
   await open(page);
   await oneTier(page);
   await step(page, /Revisão/).click();
-  await page.getByRole('button', {name: 'Enviar pedido'}).click();
+  await expect(page.getByRole('button', {name: 'Continuar'})).toBeHidden();
+  await page.getByRole('button', {name: 'Finalizar pedido e enviar'}).click();
   await expect(page.locator('#trouble')).toContainText('a data e o horário');
   await chooseDate(page);
   await step(page, /Revisão/).click();
@@ -165,10 +171,10 @@ test('sends an order once and shows it afterwards', async ({page}) => {
     await route.fetch();
     await route.abort();
   }, {times: 1});
-  await page.getByRole('button', {name: 'Enviar pedido'}).click();
+  await page.getByRole('button', {name: 'Finalizar pedido e enviar'}).click();
   await expect(page.locator('#trouble')).toContainText('não será duplicado');
-  await page.getByRole('button', {name: 'Enviar pedido'}).click();
-  await expect(page.getByRole('heading', {name: 'Pedido enviado'})).toBeVisible();
+  await page.getByRole('button', {name: 'Finalizar pedido e enviar'}).click();
+  await expect(page.getByRole('heading', {name: 'Pedido enviado com sucesso!'})).toBeVisible();
   await expect(page.getByText('Ainda não está confirmado')).toBeVisible();
   const protocol = await page.locator('.protocol').textContent();
 
@@ -193,6 +199,8 @@ test('screenshots of the new steps', async ({page}) => {
   await step(page, /Revisão/).click();
   await expect(price(page)).toContainText('127,50');
   await page.screenshot({path: `${process.env.SHOTS}/revisao.png`, fullPage: true});
+  await page.setViewportSize({width: 320, height: 568});
+  await page.screenshot({path: `${process.env.SHOTS}/revisao-320.png`});
 });
 
 test('the shop sees the order, confirms it and keeps its agenda', async ({page}) => {
@@ -215,6 +223,17 @@ test('the shop sees the order, confirms it and keeps its agenda', async ({page})
   await expect(page.getByLabel(/Datas fechadas/)).toHaveValue('24/12/2030');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/painel.png`, fullPage: true});
+});
+
+test('explains why it cannot send when the shop has no agenda yet', async ({page}) => {
+  await page.route('**/public/availability', route => route.fulfill({json: {open: false, days: [], windows: []}}));
+  await open(page);
+  await oneTier(page);
+  await step(page, /Revisão/).click();
+  await expect(price(page)).toContainText('127,50');
+  await expect(page.getByText('ainda não recebe pedidos por aqui')).toBeVisible();
+  await page.getByRole('button', {name: 'Finalizar pedido e enviar'}).click();
+  await expect(page.locator('#trouble')).toContainText('ainda não abriu a agenda');
 });
 
 test('shows a dead link as such', async ({page}) => {

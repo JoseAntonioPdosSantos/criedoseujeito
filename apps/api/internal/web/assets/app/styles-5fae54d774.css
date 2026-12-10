@@ -118,6 +118,10 @@ legend{font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:upperc
 .option.accept{margin-top:12px;border:0}
 button.wide{width:100%;min-height:52px;font-size:17px}
 .protocol{font-size:28px;letter-spacing:.12em}
+.success{text-align:center;padding:20px 16px;border:1px solid var(--line,#d9cbb8);border-radius:16px;margin-bottom:12px}
+.success p{margin:6px 0}
+.success .tick{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#2f6b4a;color:#fff;font-size:24px}
+.success .number-label{font-size:13px;opacity:.75;margin-top:14px}
 
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:3;display:flex;align-items:center;gap:8px;padding:8px 16px calc(8px + env(safe-area-inset-bottom));background:var(--ivory);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(57,39,32,.07)}
 .totals{flex:1;min-width:0}
@@ -145,10 +149,6 @@ dialog form{text-align:center;margin-top:12px}
   .bar{gap:4px;padding-inline:8px}
   .bar>button{padding-inline:12px}
 }
-/* choosing the date there is no cake to look at yet */
-@media (max-width:1023px){
-  #app[data-step="0"] #preview{display:none}
-}
 /* little height: the preview scrolls away instead of covering the choices */
 @media (max-height:560px) and (max-width:1023px){
   #preview{position:static}
@@ -166,4 +166,25 @@ dialog form{text-align:center;margin-top:12px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
+}
+/* The bar keeps one shape on every step: text is clamped, buttons have fixed widths. */
+.bar{gap:8px}
+.bar .totals{flex:1 1 0;min-width:0;height:68px;overflow:hidden}
+#price small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#price strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:16px;line-height:1.15;overflow-wrap:anywhere}
+#price[data-status=fresh] strong{font-size:18px}
+#price{max-width:100%}
+.bar #allergens,.bar #retry{white-space:nowrap}
+.bar>button{flex:none;height:48px;min-height:48px;padding:4px 10px;font-size:14px;line-height:1.15}
+.bar #back{width:76px}
+.bar #next{width:136px}
+@media (max-width:359px){
+  .bar #back{width:64px}
+  .bar #next{width:116px}
+}
+#next .short{display:none}
+@media (max-width:359px){
+  #next .long{display:none}
+  #next .short{display:inline}
+  .bar #next{width:120px}
 }
