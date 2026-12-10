@@ -32,8 +32,10 @@ const (
 	Cancelled = "CANCELADO"
 )
 
-// maxWaiting keeps one link from filling the agenda.
-const maxWaiting = 3
+// MaxWaiting keeps one link from filling the agenda with orders nobody answered.
+// Zero means no limit, as while the product is being tested; the server sets
+// it from MC_MAX_WAITING (3 is the intended value).
+var MaxWaiting = 0
 
 var (
 	ErrCatalogChanged = errors.New("ordering: the catalogue changed")
@@ -108,6 +110,7 @@ type Order struct {
 	Snapshot      Snapshot       `json:"snapshot"`
 	Contact       Contact        `json:"contact"`
 	Photos        []photos.Photo `json:"photos"`
+	Erased        bool           `json:"erased"` // the personal data was erased
 }
 
 // Availability lists the days that take the cake being built. While there is
@@ -220,7 +223,7 @@ func Submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 		linkID, Sent, now).Scan(&waiting); err != nil {
 		return o, false, err
 	}
-	if waiting >= maxWaiting {
+	if MaxWaiting > 0 && waiting >= MaxWaiting {
 		return o, false, ErrTooMany
 	}
 
@@ -391,7 +394,7 @@ func protocol() string {
 const selectOrder = `
 	SELECT o.id, o.protocol, o.status, o.day::text, o.time_window, o.total_cents, o.floor_cents, o.ceiling_cents,
 	       o.partial, o.hold_expires_at, o.created_at, o.decision_note, o.snapshot,
-	       p.contact_name, p.phone, p.address, p.cake_message, p.notes
+	       p.contact_name, p.phone, p.address, p.cake_message, p.notes, p.erased_at IS NOT NULL
 	FROM customer_order o JOIN order_pii p ON p.order_id = o.id `
 
 func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...any) ([]Order, error) {
@@ -411,7 +414,7 @@ func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...a
 		var snapshot []byte
 		if err := rows.Scan(&o.ID, &o.Protocol, &o.Status, &o.Day, &o.Window, &o.TotalCents, &o.FloorCents, &o.CeilingCents,
 			&o.Partial, &o.HoldExpiresAt, &o.CreatedAt, &o.Note, &snapshot,
-			&o.Contact.Name, &o.Contact.Phone, &o.Contact.Address, &o.Contact.CakeMessage, &o.Contact.Notes); err != nil {
+			&o.Contact.Name, &o.Contact.Phone, &o.Contact.Address, &o.Contact.CakeMessage, &o.Contact.Notes, &o.Erased); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(snapshot, &o.Snapshot); err != nil {

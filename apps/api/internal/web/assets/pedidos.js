@@ -52,7 +52,7 @@ function card(o) {
     el('legend', {}, `${brDay(o.day)} ${o.window} · ${o.protocol}`),
     el('p', {}, el('strong', {textContent: STATUS[o.status] || o.status}),
       o.status === 'ENVIADO' ? ` — responda até ${instant(o.holdExpiresAt)}` : ''),
-    el('p', {}, `${o.contact.name} · ${o.contact.phone}`),
+    el('p', {textContent: o.erased ? 'Dados pessoais apagados' : `${o.contact.name} · ${o.contact.phone}`}),
     el('ul', {}, ...lines.map(text => el('li', {textContent: text}))),
     ...(o.photos.length ? [el('p', {textContent: `Fotos de referência (${o.photos.length})`}),
       el('div', {className: 'photos'}, ...o.photos.map((p, i) => {
@@ -61,8 +61,8 @@ function card(o) {
           el('img', {src: url, alt: `Foto de referência ${i + 1} do pedido ${o.protocol}`, loading: 'lazy', width: 96, height: 96}));
       }))] : []),
     el('p', {textContent: value + (o.partial ? ' + itens a calcular' : '')}),
-    el('a', {className: 'button', href: `https://wa.me/${o.contact.phone.replace(/\D/g, '')}`,
-      target: '_blank', rel: 'noopener noreferrer', textContent: 'Conversar no WhatsApp'}));
+    ...(o.erased ? [] : [el('a', {className: 'button', href: `https://wa.me/${o.contact.phone.replace(/\D/g, '')}`,
+      target: '_blank', rel: 'noopener noreferrer', textContent: 'Conversar no WhatsApp'})]));
   if (o.note) box.append(el('p', {textContent: `Seu recado: ${o.note}`}));
   if (o.status !== 'ENVIADO' && o.status !== 'CONFIRMADO') return box;
 
@@ -103,6 +103,33 @@ async function loadOrders() {
   $('orders').replaceChildren(...(orders.length ? orders.map(card) : [el('p', {textContent: 'Nenhum pedido ainda.'})]));
 }
 
+async function loadCustomers() {
+  const {items} = await api('GET', '/links');
+  const people = items.filter(l => !l.erasedAt);
+  $('customers').replaceChildren(...(people.length ? people.map(l => {
+    const label = `${l.name || 'Sem nome'} · ${l.phone}`;
+    const button = el('button', {type: 'button', textContent: 'Apagar dados', onclick: guard(async () => {
+      // It cannot be undone: a second tap confirms.
+      if (button.textContent === 'Apagar dados') {
+        button.textContent = 'Tocar de novo para apagar tudo';
+        return;
+      }
+      button.disabled = true;
+      try {
+        const r = await api('POST', `/links/${l.id}/erase`);
+        await Promise.all([loadCustomers(), loadOrders()]);
+        say(`Dados apagados: ${r.orders} pedido(s), ${r.photos} foto(s).`);
+        $('message').scrollIntoView({block: 'center'});
+      } catch (e) {
+        button.disabled = false;
+        button.textContent = 'Apagar dados';
+        throw e;
+      }
+    })});
+    return el('p', {className: 'customer'}, el('span', {textContent: label + ' '}), button);
+  }) : [el('p', {textContent: 'Nenhum cliente com dados guardados.'})]));
+}
+
 async function loadAgenda() {
   const {open, settings} = await api('GET', '/schedule');
   $('closed').hidden = open;
@@ -132,7 +159,8 @@ $('reload').onclick = guard(async () => { await loadOrders(); say('Lista atualiz
 
 guard(async () => {
   const me = await api('GET', '/me');
-  await Promise.all([loadOrders(), loadAgenda()]);
+  await Promise.all([loadOrders(), loadAgenda(), loadCustomers()]);
+  if (me.role !== 'OWNER') $('privacy').hidden = true;
   if (me.role !== 'OWNER') $('save').hidden = true;
   $('panel').hidden = false;
 })();

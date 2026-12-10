@@ -135,11 +135,12 @@ type Link struct {
 	ExpiresAt  time.Time  `json:"expiresAt"`
 	RevokedAt  *time.Time `json:"revokedAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
+	ErasedAt   *time.Time `json:"erasedAt"` // the person's data was erased
 }
 
 func (l *Links) List(ctx context.Context, tx pgx.Tx) ([]Link, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id, phone, name, expires_at, revoked_at, last_used_at
+		SELECT id, phone, name, expires_at, revoked_at, last_used_at, erased_at
 		FROM customer_link ORDER BY created_at DESC LIMIT 200`)
 	if err != nil {
 		return nil, err

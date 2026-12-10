@@ -229,6 +229,12 @@ test('the shop sees the order, confirms it and keeps its agenda', async ({page})
   await expect(page.locator('#orders')).toContainText('Confirmado');
   // No WhatsApp is connected here, so the message is offered by hand.
   await expect(page.getByRole('link', {name: 'enviar à mão'})).toHaveAttribute('href', /^https:\/\/wa\.me\/5581900000001\?text=/);
+  // Erasing a customer's data asks twice, and waits while their order is in progress.
+  const person = page.locator('.customer').first();
+  await person.getByRole('button', {name: 'Apagar dados'}).click();
+  await person.getByRole('button', {name: /Tocar de novo/}).click();
+  await expect(page.locator('#message')).toContainText('pedido em andamento');
+  await expect(person).toContainText('Cliente Teste');
   await page.getByLabel(/Datas fechadas/).fill('24/12/2030');
   await page.getByRole('button', {name: 'Salvar agenda'}).click();
   await expect(page.locator('#message')).toHaveText('Agenda salva.');

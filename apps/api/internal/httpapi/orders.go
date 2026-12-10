@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"meucake/api/internal/ordering"
 	"meucake/api/internal/photos"
 	"meucake/api/internal/pricing"
+	"meucake/api/internal/retention"
 	"meucake/api/internal/scheduling"
 )
 
@@ -239,7 +241,8 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ordering.ErrUnavailable), errors.Is(err, scheduling.ErrNotSet):
 		problem(w, r, http.StatusConflict, "SLOT_UNAVAILABLE", "Essa data não está mais disponível. Escolha outra.")
 	case errors.Is(err, ordering.ErrTooMany):
-		problem(w, r, http.StatusConflict, "TOO_MANY_ORDERS", "Você já tem pedidos aguardando resposta. Fale com a confeitaria.")
+		problem(w, r, http.StatusConflict, "TOO_MANY_ORDERS", fmt.Sprintf(
+			"Você já tem %d pedidos aguardando resposta da confeitaria. Quando ela responder a um deles, você poderá enviar outro.", ordering.MaxWaiting))
 	case errors.Is(err, ordering.ErrKeyReused):
 		problem(w, r, http.StatusConflict, "IDEMPOTENCY_KEY_REUSED", "Recarregue a página e envie de novo.")
 	case errors.Is(err, photos.ErrTooMany):
@@ -250,6 +253,10 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusUnprocessableEntity, "INVALID_IMAGE", "Não foi possível usar esta foto. Envie uma imagem JPEG ou PNG.")
 	case errors.Is(err, ordering.ErrNotFound):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Pedido não encontrado")
+	case errors.Is(err, retention.ErrNotFound):
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Cliente não encontrado")
+	case errors.Is(err, retention.ErrInProgress):
+		problem(w, r, http.StatusConflict, "CUSTOMER_HAS_ORDERS", "Este cliente tem pedido em andamento. Conclua, recuse ou cancele antes de apagar os dados.")
 	case errors.Is(err, ordering.ErrState):
 		problem(w, r, http.StatusConflict, "INVALID_STATE", "O pedido já mudou de situação. Atualize a lista.")
 	case errors.Is(err, ordering.ErrAgreement):
@@ -314,4 +321,21 @@ func (s *server) orderPhoto(w http.ResponseWriter, r *http.Request, p identity.P
 	h.Set("Cache-Control", "private, no-store")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Write(data)
+}
+
+// eraseCustomer empties everything personal about one customer, at their
+// request. The orders stay as history, with nobody's name on them.
+func (s *server) eraseCustomer(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var report retention.Report
+	var gone []retention.Gone
+	err := s.shopTx(r, p, "CUSTOMER_ERASED", func(tx pgx.Tx) (err error) {
+		report, gone, err = retention.EraseCustomer(r.Context(), tx, r.PathValue("id"), time.Now())
+		return err
+	})
+	if err != nil {
+		s.orderError(w, r, err)
+		return
+	}
+	retention.Delete(s.store, gone) // only now that the change is saved
+	writeJSON(w, http.StatusOK, report)
 }

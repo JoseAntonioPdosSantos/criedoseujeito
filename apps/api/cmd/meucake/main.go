@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -24,7 +25,9 @@ import (
 	"meucake/api/internal/db"
 	"meucake/api/internal/httpapi"
 	"meucake/api/internal/identity"
+	"meucake/api/internal/ordering"
 	"meucake/api/internal/photos"
+	"meucake/api/internal/retention"
 	"meucake/api/internal/tenant"
 	"meucake/api/internal/whatsapp"
 )
@@ -116,6 +119,16 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Orders a link may have waiting for an answer; unset means no limit.
+	if v := os.Getenv("MC_MAX_WAITING"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return errors.New("MC_MAX_WAITING must be a number, 0 for no limit")
+		}
+		ordering.MaxWaiting = n
+	}
+	// Time limits on personal data: now, and every few hours.
+	go retention.Run(ctx, pool, store, log, 6*time.Hour)
 	handler, err := httpapi.New(pool, links, wa, store, log)
 	if err != nil {
 		return err

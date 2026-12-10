@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"meucake/api/internal/attendance"
 	"meucake/api/internal/chat"
@@ -59,6 +60,9 @@ type env struct {
 	handler http.Handler
 	admin   *pgx.Conn
 	ids     map[string]string
+	pool    *pgxpool.Pool
+	store   *photos.Store
+	dir     string // where the pictures are kept
 }
 
 // setup creates shops A and B, each with an owner, and an attendant in A.
@@ -76,7 +80,8 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	wa := &fakeWhatsApp{}
-	store, err := photos.NewStore(t.TempDir())
+	dir := t.TempDir()
+	store, err := photos.NewStore(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +94,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.Close(ctx) })
-	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}, wa: wa, bot: chat.New(pool, links)}
+	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}, wa: wa, bot: chat.New(pool, links), pool: pool, store: store, dir: dir}
 
 	hash, err := identity.HashPassword(password)
 	if err != nil {

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
+	"time"
 )
 
 // Store keeps the pictures in a private folder: one folder per shop, one file
@@ -69,4 +71,34 @@ func (s *Store) Remove(tenantID, id string) {
 	if p, err := s.path(tenantID, id); err == nil {
 		os.Remove(p)
 	}
+}
+
+// File is a picture found on disk.
+type File struct {
+	ID      string
+	ModTime time.Time
+}
+
+// List returns the pictures kept for one shop.
+func (s *Store) List(tenantID string) ([]File, error) {
+	if !safe.MatchString(tenantID) {
+		return nil, errors.New("photos: invalid name")
+	}
+	entries, err := os.ReadDir(filepath.Join(s.dir, tenantID))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []File
+	for _, e := range entries {
+		id, ok := strings.CutSuffix(e.Name(), ".jpg")
+		info, err := e.Info()
+		if !ok || err != nil || !safe.MatchString(id) {
+			continue
+		}
+		out = append(out, File{id, info.ModTime()})
+	}
+	return out, nil
 }

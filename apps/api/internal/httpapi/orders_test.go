@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"meucake/api/internal/ordering"
 	"net/http"
 	"strings"
 	"sync"
@@ -267,5 +268,36 @@ func TestPendingValueNeedsAgreement(t *testing.T) {
 	}
 	if out := decide(`{"action":"confirm","agreed":true}`); !strings.Contains(out, `"notified":false`) || !strings.Contains(out, "CONFIRMADO") {
 		t.Errorf("confirm: %s", out)
+	}
+}
+
+func TestWaitingLimitIsOptional(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	e.publish(a, 6)
+	customer := e.customerOf("a", ana)
+	total, ceiling := e.price(customer)
+	days := e.days(customer, oneTier+"}").Days
+	send := func(i int) orderReply {
+		body := strings.Replace(orderBody(days[i], total, ""), fmt.Sprintf(`"ceilingCents":%d`, total*11/10),
+			fmt.Sprintf(`"ceilingCents":%d`, ceiling), 1)
+		_, out := e.submit(customer, fmt.Sprintf("chave-de-envio-%04d", i), body)
+		return out
+	}
+	// Without a limit, any number of orders may wait.
+	for i := 0; i < 5; i++ {
+		if out := send(i); out.Protocol == "" {
+			t.Fatalf("order %d refused without a limit: %+v", i, out)
+		}
+	}
+	// With the limit on (the intended setting), the fourth one is refused.
+	ordering.MaxWaiting = 3
+	t.Cleanup(func() { ordering.MaxWaiting = 0 })
+	w := e.do("POST", "/api/v1/public/orders", strings.Replace(orderBody(days[5], total, ""), fmt.Sprintf(`"ceilingCents":%d`, total*11/10), fmt.Sprintf(`"ceilingCents":%d`, ceiling), 1), customer, "Idempotency-Key", "chave-de-envio-0099")
+	if !strings.Contains(w.Body.String(), "TOO_MANY_ORDERS") || !strings.Contains(w.Body.String(), "Você já tem 3 pedidos") {
+		t.Errorf("limit on: %s", w.Body)
+	}
+	if out := send(5); out.Code != "TOO_MANY_ORDERS" {
+		t.Errorf("limit on: %+v", out)
 	}
 }

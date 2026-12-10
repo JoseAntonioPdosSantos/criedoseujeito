@@ -22,10 +22,11 @@
 - A vaga é contada **no dia da entrega**, não nos dias de preparo.
 - Não há pedido para o mesmo dia.
 - Os mesmos horários valem para todos os dias, para retirada e entrega.
-- Até 3 pedidos aguardando resposta por link.
+- Até 3 pedidos aguardando resposta por link. **Desligado durante os testes**: sem limite por
+  padrão; para ligar, defina `MC_MAX_WAITING=3` antes de iniciar o servidor (0 ou vazio = sem limite).
 - Fuso de Brasília.
 
 ## Ficou para depois (fotos de referência: ver 0007)
 
 Proposta de alteração com aceite, estados de produção, peso final, fila de
-reenvio de avisos, retenção e eliminação de dados pessoais (obrigatória antes do piloto).
+reenvio de avisos, retenção e eliminação de dados pessoais (feitas na decisão 0008).

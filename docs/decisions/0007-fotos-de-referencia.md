@@ -29,9 +29,7 @@ mente. Uma foto anexada ao pedido mostra. Receber arquivo de desconhecido exige 
 
 ## Ficou para depois
 
-- **Retenção e apagamento**: as fotos de pedidos recusados, expirados ou antigos ainda não têm
-  prazo para sair do disco. Foto de pessoa é dado pessoal. É pré-requisito do piloto e deve
-  apagar arquivo e linha junto com os dados do pedido.
+- **Retenção e apagamento**: resolvidos na decisão 0008 (as fotos saem junto com os dados do pedido).
 - Armazenamento em nuvem (S3) quando houver hospedagem; hoje é disco local.
 - Foto não enviada na hora (conexão ruim) não tem fila de reenvio.
 - Rotação por EXIF só é corrigida pelo navegador; o servidor, ao receber JPEG cru de celular,
