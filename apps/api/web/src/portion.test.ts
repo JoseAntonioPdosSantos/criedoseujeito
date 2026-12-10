@@ -27,6 +27,10 @@ test('smallest size that is enough, and what is missing when none is', () => {
   expect(big.size).toBeUndefined();
   expect(big.short).toBe(15);
 });
+test('says so when even the smallest size is far more than needed', () => {
+  expect(advise({...blankPlan(), guests: 4}, sizes)!.roomy).toBe(true);
+  expect(advise({...blankPlan(), guests: 10}, sizes)!.roomy).toBe(false);
+});
 test('no guests, no advice; a bad draft is not trusted', () => {
   expect(advise(blankPlan(), sizes)).toBeUndefined();
   expect(restorePlan({guests: -4, party: 'x', slice: 9, kids: 'yes'})).toEqual(blankPlan());

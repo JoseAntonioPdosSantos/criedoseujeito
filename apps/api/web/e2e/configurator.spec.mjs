@@ -52,6 +52,9 @@ test('guides the size by the number of guests', async ({page}) => {
   await open(page);
   const result = page.locator('#helper-result');
   await expect(result).toContainText('Informe o número de pessoas');
+  await page.locator('#guests').fill('4');
+  await expect(result).toContainText('vai sobrar bastante');
+  await expect(radio(page, /^1 andar/)).toHaveAccessibleName(/Menor que serve/);
   await page.locator('#guests').fill('10');
   await expect(result).toContainText('10 pessoas × 100 g = cerca de 1 kg');
   await expect(result).toContainText('1 andar');

@@ -36,6 +36,7 @@ export interface Advice {
   size?: Size; // the smallest size that is enough
   spare: number; // slices left over in that size
   short: number; // slices missing even in the biggest size
+  roomy: boolean; // even the smallest enough size is much more than needed
 }
 
 export function advise(p: Plan, sizes: Size[]): Advice | undefined {
@@ -49,6 +50,7 @@ export function advise(p: Plan, sizes: Size[]): Advice | undefined {
     grams, perGuest: each, kg: Math.ceil(grams / 500) / 2, slices, size,
     spare: size ? size.servings - slices : 0,
     short: size || !biggest ? 0 : slices - biggest.servings,
+    roomy: !!size && size.servings > 2 * slices + 2,
   };
 }
 

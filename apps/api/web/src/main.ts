@@ -295,7 +295,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       if (!label) continue;
       label.dataset.suggested = advice?.size?.id === s.id ? '1' : '';
       const small = label.querySelector('small');
-      if (small) small.textContent = (label.dataset.suggested ? 'Sugerido · ' : '') + sizeNote(s);
+      if (small) small.textContent = (label.dataset.suggested ? (advice?.roomy ? 'Menor que serve · ' : 'Sugerido · ') : '') + sizeNote(s);
     }
   }
 
@@ -310,7 +310,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     return [
       ...pastOrders(),
       helper.node,
-      choices('Tamanho', 'size', false, doc.sizes.map(s => ({
+      choices('Tamanho', 'size', false, [...doc.sizes].sort((a, b) => a.servings - b.servings).map(s => ({
         value: s.id, name: s.name, note: sizeNote(s), checked: s.id === state.sizeId,
       })), pickSize),
       choices('Formato', 'shape', false, doc.shapes.map(s => ({
