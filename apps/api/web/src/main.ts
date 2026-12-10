@@ -3,6 +3,7 @@
 import {blank, clampQuantity, describe, find, options, restore, selection, size, tierCount, TIER_NAMES, visual, type State} from './state';
 import {pricer, type Pricing} from './pricing';
 import {createHelper} from './helper';
+import {advise, perGuest, SLICE_G} from './portion';
 import {createStage} from './stage';
 import {$, brl, el} from './dom';
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
@@ -276,19 +277,41 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     if (!state.shape && doc.shapes.includes('round')) state.shape = 'round';
   }
 
+  const kgOf = (s: Catalog['sizes'][number]) => s.tierWeightsG.reduce((a, b) => a + b, 0) / 1000;
+
+  // What each size says about itself; with a guest count it also says how many
+  // people it feeds at the portion chosen in the guide.
+  function sizeNote(s: Catalog['sizes'][number]) {
+    const parts = [`${kgOf(s).toLocaleString('pt-BR')} kg`, `${s.servings} fatias`];
+    if (state.plan.guests) parts.push(`serve cerca de ${Math.floor((s.servings * SLICE_G) / perGuest(state.plan))} pessoas`);
+    return parts.join(' · ');
+  }
+
+  // Updated in place as the guide changes, so the list never disagrees with it.
+  function markSizes() {
+    const advice = advise(state.plan, doc.sizes);
+    for (const s of doc.sizes) {
+      const label = document.getElementById(`size-${s.id}`)?.closest('label');
+      if (!label) continue;
+      label.dataset.suggested = advice?.size?.id === s.id ? '1' : '';
+      const small = label.querySelector('small');
+      if (small) small.textContent = (label.dataset.suggested ? 'Sugerido · ' : '') + sizeNote(s);
+    }
+  }
+
   // Built once: it updates itself in place so its animation is not restarted.
   const helper = createHelper(doc.sizes, () => state.plan,
-    () => { try { sessionStorage.setItem(key, JSON.stringify(state)); } catch { /* nothing to keep */ } },
+    () => { try { sessionStorage.setItem(key, JSON.stringify(state)); } catch { /* nothing to keep */ } markSizes(); },
     id => change(() => pickSize(id)), () => state.sizeId);
 
   function sizeStep() {
     helper.update();
+    queueMicrotask(markSizes);
     return [
       ...pastOrders(),
       helper.node,
       choices('Tamanho', 'size', false, doc.sizes.map(s => ({
-        value: s.id, name: s.name, note: `${s.servings} fatias · cerca de ${(s.tierWeightsG.reduce((a, b) => a + b, 0) / 1000).toLocaleString('pt-BR')} kg`,
-        checked: s.id === state.sizeId,
+        value: s.id, name: s.name, note: sizeNote(s), checked: s.id === state.sizeId,
       })), pickSize),
       choices('Formato', 'shape', false, doc.shapes.map(s => ({
         value: s, name: s === 'round' ? 'Redondo' : 'Quadrado', checked: s === state.shape,

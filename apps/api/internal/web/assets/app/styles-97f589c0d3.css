@@ -230,3 +230,6 @@ dialog form{text-align:center;margin-top:12px}
 .helper .adjust{margin-top:12px}
 .helper .adjust summary{min-height:44px;display:flex;align-items:center;color:var(--action);font-weight:500;cursor:pointer}
 .helper .kids{padding-left:0}
+
+.option[data-suggested="1"]{background:var(--chosen)}
+.option[data-suggested="1"] small{color:var(--action);font-weight:700}

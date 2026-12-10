@@ -59,11 +59,15 @@ test('guides the size by the number of guests', async ({page}) => {
   await page.locator('#quick-30').click();
   await expect(page.locator('#guests')).toHaveValue('30');
   await expect(result).toContainText('cerca de 3 kg');
-  await expect(result).toContainText('2 andares');
+  await expect(result).toContainText('2 andares, bolo de 3,5 kg');
+  // the list of sizes follows the guide
+  await expect(radio(page, /^2 andares/)).toHaveAccessibleName(/Sugerido · 3,5 kg · 35 fatias · serve cerca de 35 pessoas/);
+  await expect(radio(page, /^1 andar/)).toHaveAccessibleName(/1,5 kg · 15 fatias · serve cerca de 15 pessoas/);
   // other sweets on the table, children and a bigger slice move the portion
   await page.locator('#adjust summary').click();
   await page.getByText('Só o bolo').click();
   await expect(result).toContainText('30 pessoas × 150 g');
+  await expect(radio(page, /^1 andar/)).toHaveAccessibleName(/serve cerca de 10 pessoas/);
   await page.getByText('A maioria são crianças').click();
   await expect(result).toContainText('× 120 g');
   await page.getByText('Mesa farta').click();

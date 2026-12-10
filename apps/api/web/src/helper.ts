@@ -100,7 +100,8 @@ export function createHelper(sizes: Size[], plan: () => Plan, save: () => void, 
     }
     const conta = `${p.guests} ${p.guests === 1 ? 'pessoa' : 'pessoas'} × ${perGuest(p)} g = cerca de ${kg(a.kg)} kg de bolo pronto.`;
     if (a.size) {
-      result.textContent = `${conta} Sugestão: ${a.size.name} (${a.size.servings} fatias)${a.spare ? `, com ${a.spare} de folga para repetir` : ''}.`;
+      const total = a.size.tierWeightsG.reduce((x, y) => x + y, 0) / 1000;
+      result.textContent = `${conta} Sugestão: ${a.size.name}, bolo de ${kg(total)} kg (${a.size.servings} fatias)${a.spare ? `, com ${a.spare} de folga para repetir` : ''}.`;
       use.hidden = false;
       use.disabled = chosen() === a.size.id;
       use.textContent = use.disabled ? `${a.size.name} já escolhido ✓` : `Escolher ${a.size.name}`;
