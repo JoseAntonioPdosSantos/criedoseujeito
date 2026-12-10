@@ -11,47 +11,6 @@
  "singleFlavor": false,
  "maxFillings": 2,
  "maxDecorations": 3,
- "sizes": [
-  {
-   "id": "um-andar",
-   "name": "1 andar",
-   "active": true,
-   "tierWeightsG": [
-    1500
-   ],
-   "servings": 15,
-   "assemblyCents": 0,
-   "leadDays": 3,
-   "points": 1
-  },
-  {
-   "id": "dois-andares",
-   "name": "2 andares",
-   "active": true,
-   "tierWeightsG": [
-    2300,
-    1200
-   ],
-   "servings": 35,
-   "assemblyCents": 3000,
-   "leadDays": 5,
-   "points": 2
-  },
-  {
-   "id": "tres-andares",
-   "name": "3 andares",
-   "active": true,
-   "tierWeightsG": [
-    3000,
-    2000,
-    1000
-   ],
-   "servings": 60,
-   "assemblyCents": 7000,
-   "leadDays": 7,
-   "points": 3
-  }
- ],
  "options": {
   "sponge": [
    {
@@ -362,5 +321,71 @@
    "feeCents": null
   }
  ],
- "allergenNote": ""
+ "allergenNote": "",
+ "sizing": {
+  "stepG": 500,
+  "minG": 1000,
+  "maxG": 6000,
+  "tiers": [
+   {
+    "count": 1,
+    "active": true,
+    "minG": 1000,
+    "splitBps": [
+     10000
+    ],
+    "assemblyCents": 0,
+    "extraLeadDays": 0,
+    "extraPoints": 0
+   },
+   {
+    "count": 2,
+    "active": true,
+    "minG": 2500,
+    "splitBps": [
+     6000,
+     4000
+    ],
+    "assemblyCents": 3000,
+    "extraLeadDays": 0,
+    "extraPoints": 0
+   },
+   {
+    "count": 3,
+    "active": true,
+    "minG": 4500,
+    "splitBps": [
+     5000,
+     3000,
+     2000
+    ],
+    "assemblyCents": 7000,
+    "extraLeadDays": 0,
+    "extraPoints": 0
+   }
+  ],
+  "bands": [
+   {
+    "upToG": 2000,
+    "leadDays": 3,
+    "points": 1
+   },
+   {
+    "upToG": 4000,
+    "leadDays": 5,
+    "points": 2
+   },
+   {
+    "upToG": 6000,
+    "leadDays": 7,
+    "points": 3
+   }
+  ]
+ },
+ "portion": {
+  "sliceG": 100,
+  "onlyG": 150,
+  "sweetsG": 100,
+  "feastG": 60
+ }
 }

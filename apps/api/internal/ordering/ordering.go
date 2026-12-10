@@ -114,24 +114,22 @@ type Order struct {
 }
 
 // Availability lists the days that take the cake being built. While there is
-// no size and shape yet, the smallest the shop sells stands in.
+// no weight, tiers and shape yet, the quickest the shop sells stands in.
 func Availability(ctx context.Context, tx pgx.Tx, doc *catalog.Document, s pricing.Selection, now time.Time) (days, windows []string, err error) {
 	agenda, err := scheduling.Get(ctx, tx)
 	if err != nil {
 		return nil, nil, err
 	}
 	need, lead := 1, -1
-	if s.SizeID != "" && s.Shape != "" {
+	if s.WeightG > 0 && s.TierCount > 0 && s.Shape != "" {
 		quote, err := pricing.Compute(doc, s)
 		if err != nil {
 			return nil, nil, err
 		}
 		need, lead = quote.Points, quote.LeadDays
 	} else {
-		for _, size := range doc.Sizes {
-			if size.Active && (lead < 0 || size.LeadDays < lead) {
-				lead = size.LeadDays
-			}
+		if len(doc.Sizing.Bands) > 0 {
+			lead = doc.Sizing.Bands[0].LeadDays
 		}
 	}
 	first, last := agenda.Range(lead, now)
@@ -341,10 +339,13 @@ func describe(d *catalog.Document, s pricing.Selection) Snapshot {
 			out.Items = append(out.Items, Item{label, value})
 		}
 	}
-	for _, size := range d.Sizes {
-		if size.ID == s.SizeID {
-			add("Tamanho", size.Name+", "+map[string]string{"round": "redondo", "square": "quadrado"}[s.Shape])
+	if s.WeightG > 0 && s.TierCount > 0 {
+		tiers := strconv.Itoa(s.TierCount) + " andares"
+		if s.TierCount == 1 {
+			tiers = "1 andar"
 		}
+		kg := strings.Replace(strconv.FormatFloat(float64(s.WeightG)/1000, 'f', -1, 64), ".", ",", 1)
+		add("Tamanho", kg+" kg, "+tiers+", "+map[string]string{"round": "redondo", "square": "quadrado"}[s.Shape])
 	}
 	for i, tier := range s.Tiers {
 		label := "Sabor"

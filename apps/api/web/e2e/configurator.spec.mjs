@@ -27,8 +27,20 @@ const box = (page, name) => page.getByRole('checkbox', {name});
 const step = (page, name) => page.locator('#steps').getByRole('button', {name});
 const price = page => page.locator('#price-value');
 
+// Weight and tiers are chosen apart: the stepper moves in half kilos.
+async function size(page, grams, tiers) {
+  await radio(page, tiers === 1 ? /^1 andar/ : new RegExp(`^${tiers} andares`)).check();
+  const want = `${(grams / 1000).toLocaleString('pt-BR')} kg`;
+  const grams_ = async () => {
+    const text = await page.locator('#weight').textContent();
+    return /\d/.test(text) ? Math.round(parseFloat(text.replace(',', '.')) * 1000) : 0;
+  };
+  for (let i = 0; i < 30 && (await grams_()) !== grams; i++) await page.locator((await grams_()) > grams ? '#weight-less' : '#weight-more').click();
+  await expect(page.locator('#weight')).toHaveText(want);
+}
+
 async function oneTier(page) {
-  await radio(page, /^1 andar/).check();
+  await size(page, 1500, 1);
   await radio(page, 'Redondo').check();
   await step(page, /Sabores/).click();
   await radio(page, /Chocolate/).check();
@@ -41,22 +53,104 @@ async function oneTier(page) {
 test('starts with nothing chosen and removes the token from the address', async ({page}) => {
   await open(page);
   expect(page.url()).not.toContain('#');
-  await expect(page.locator('#panel input:checked')).toHaveCount(0);
+  await expect(page.locator('#panel fieldset:not(.mini) input:checked')).toHaveCount(0);
   await expect(price(page)).toHaveText('Escolha o tamanho para começar');
   await step(page, /Data/).click();
   await expect(radio(page, 'Vou retirar')).toBeChecked();
   await expect(page.locator('#panel input:checked')).toHaveCount(1);
 });
 
+test('guides the weight by the number of guests', async ({page}) => {
+  await open(page);
+  // folded until the customer wants it
+  await expect(page.locator('#guests')).toBeHidden();
+  await page.locator('#helper > summary').click();
+  await expect(page.locator('#guests')).toBeVisible();
+  const result = page.locator('#helper-result');
+  await expect(result).toContainText('Informe o número de pessoas');
+  await page.locator('#guests').fill('4');
+  await expect(result).toContainText('O menor bolo desta confeitaria é de 1 kg');
+  await page.locator('#guests').fill('10');
+  await expect(result).toContainText('10 pessoas × 100 g = 1 kg de bolo pronto');
+  await expect(result).toContainText('Sugestão: 1 kg');
+  await expect(page.locator('#plates .plate')).toHaveCount(10);
+  await page.locator('#quick-30').click();
+  await expect(page.locator('#guests')).toHaveValue('30');
+  await expect(result).toContainText('Sugestão: 3 kg');
+  // other sweets on the table, children and a smaller slice move the portion
+  await page.locator('#adjust summary').click();
+  await page.getByText('Só o bolo').click();
+  await expect(result).toContainText('30 pessoas × 150 g = 4,5 kg');
+  await page.getByText('A maioria são crianças').click();
+  await expect(result).toContainText('× 120 g');
+  await expect(result).toContainText('Sugestão: 4 kg');
+  await page.getByText('Mesa farta').click();
+  await page.getByText('Pequena').click();
+  await expect(result).toContainText('× 38 g');
+  await expect(result).toContainText('Sugestão: 1,5 kg');
+  // nothing is chosen until the customer says so
+  await expect(page.locator('#weight')).toHaveText('Escolha');
+  await page.locator('#guests-more').click();
+  await expect(page.locator('#guests')).toHaveValue('31');
+  await page.getByText('Só o bolo').click();
+  await page.getByText('Generosa').click();
+  await page.locator('#quick-80').click();
+  await expect(result).toContainText('Passa do maior bolo');
+  await expect(page.locator('#use-size')).toHaveText('Usar 6 kg');
+  await page.locator('#guests').fill('30');
+  await page.getByText('Bolo e docinhos').click();
+  await page.locator('label.option', {hasText: /^Normal/}).click();
+  await page.getByText('A maioria são crianças').click();
+  await page.locator('#use-size').click();
+  await expect(page.locator('#weight')).toHaveText('3 kg');
+  await expect(radio(page, /^1 andar/)).toBeChecked();
+  await expect(radio(page, 'Redondo')).toBeChecked();
+  await expect(page.locator('#weight-hint')).toContainText('3 kg serve cerca de 30 pessoas');
+  await expect(page.locator('#weight-hint')).toContainText('o que a calculadora sugeriu');
+  await expect(page.locator('#use-size')).toBeDisabled();
+  await page.reload();
+  await expect(page.locator('#guests')).toHaveValue('30');
+  await expect(page.locator('#weight')).toHaveText('3 kg');
+  const results = await new AxeBuilder({page}).analyze();
+  expect(results.violations.map(v => v.id)).toEqual([]);
+});
+
+test('weight and tiers are chosen apart, inside the shop limits', async ({page}) => {
+  await open(page);
+  await expect(page.locator('#weight')).toHaveText('Escolha');
+  await expect(page.locator('#weight-less')).toBeDisabled();
+  await page.locator('#weight-more').click();
+  await expect(page.locator('#weight')).toHaveText('1 kg');
+  await expect(page.locator('#weight-less')).toBeDisabled();
+  await page.locator('#weight-more').click();
+  await expect(page.locator('#weight')).toHaveText('1,5 kg');
+  await page.locator('#weight-less').click();
+  await expect(page.locator('#weight')).toHaveText('1 kg');
+  // a bigger number of tiers needs a minimum weight: the weight follows, with a notice
+  await radio(page, /^2 andares/).check();
+  await expect(page.locator('#weight')).toHaveText('2,5 kg');
+  await expect(page.getByText('Para 2 andares o mínimo é 2,5 kg')).toBeVisible();
+  await expect(page.locator('#weight-less')).toBeDisabled();
+  await radio(page, /^1 andar/).check();
+  await expect(page.locator('#weight-less')).toBeEnabled();
+  // the same 1 tier cake can be heavy: kilos do not decide the tiers
+  for (let i = 0; i < 20; i++) if (await page.locator('#weight-more').isEnabled()) await page.locator('#weight-more').click();
+  await expect(page.locator('#weight')).toHaveText('6 kg');
+  await expect(radio(page, /^1 andar/)).toBeChecked();
+  await expect(page.locator('#weight-more')).toBeDisabled();
+  await radio(page, 'Redondo').check();
+  await expect(price(page)).toContainText('Faltam');
+});
+
 test('prices the cake from the server and keeps the choices after reload', async ({page}) => {
   await open(page);
-  await radio(page, /^1 andar/).check();
+  await size(page, 1500, 1);
   await expect(radio(page, 'Redondo')).toBeChecked();
   await radio(page, 'Quadrado').check();
   await expect(radio(page, 'Quadrado')).toBeChecked();
-  await radio(page, /^2 andares/).check();
+  await size(page, 3500, 2);
   await expect(radio(page, 'Quadrado')).toBeChecked();
-  await radio(page, /^1 andar/).check();
+  await size(page, 1500, 1);
   await radio(page, 'Redondo').check();
   await oneTier(page);
   await expect(price(page)).toContainText('127,50');
@@ -67,7 +161,7 @@ test('prices the cake from the server and keeps the choices after reload', async
 
 test('two tiers keep their own flavours', async ({page}) => {
   await open(page);
-  await radio(page, /^2 andares/).check();
+  await size(page, 3500, 2);
   await radio(page, 'Quadrado').check();
   await step(page, /Sabores/).click();
   await radio(page, /Chocolate/).check();
@@ -83,7 +177,7 @@ test('two tiers keep their own flavours', async ({page}) => {
 
 test('limits fillings and explains why', async ({page}) => {
   await open(page);
-  await radio(page, /^1 andar/).check();
+  await size(page, 1500, 1);
   await step(page, /Sabores/).click();
   await box(page, /Brigadeiro/).check();
   await box(page, /Morango/).check();
@@ -121,14 +215,14 @@ test('never shows the allergens of another cake when the price fails', async ({p
 
 test('reloads when the shop publishes again and refuses an old choice', async ({page}) => {
   await open(page);
-  await radio(page, /^1 andar/).check();
+  await size(page, 1500, 1);
   await page.route('**/price-preview', route => route.fulfill({status: 422, contentType: 'application/json', body: '{"code":"INVALID_CHOICE"}'}), {times: 1});
   await page.route('**/public/catalog', async route => {
     const response = await route.fetch(), body = await response.json();
     await route.fulfill({response, json: {...body, version: body.version + 1}});
   }, {times: 1});
   const reloaded = page.waitForEvent('load');
-  await radio(page, 'Redondo').check();
+  await radio(page, 'Quadrado').check();
   await reloaded;
 });
 
@@ -136,9 +230,9 @@ test('a draft with unknown choices is cleaned, and kept per shop', async ({page}
   await open(page);
   await oneTier(page);
   await page.evaluate(() => {
-    const draft = JSON.parse(sessionStorage.getItem('cake.v6:tela'));
+    const draft = JSON.parse(sessionStorage.getItem('cake.v7:tela'));
     Object.assign(draft, {frostingId: 'x', decorations: [{id: 'x', quantity: 9}], tiers: [{spongeId: 'x', fillingIds: ['x']}]});
-    sessionStorage.setItem('cake.v6:tela', JSON.stringify(draft));
+    sessionStorage.setItem('cake.v7:tela', JSON.stringify(draft));
   });
   await page.reload();
   await expect(price(page)).toContainText('Faltam');

@@ -89,6 +89,8 @@ function listWithAdd(list, view, label, blank) {
 const remover = remove => el('button', {type: 'button', textContent: 'Remover', onclick: remove});
 
 function policy() {
+  // Old drafts have no portion yet: the guide's usual one is shown and saved.
+  doc.portion = Object.assign({sliceG: 100, onlyG: 150, sweetsG: 100, feastG: 60}, doc.portion);
   const tolerance = el('div', {}, number('Variação de peso aceita (%)', doc.policy, 'toleranceBps', 100));
   const hide = () => { tolerance.hidden = doc.policy.mode !== 'by_weight'; };
   hide();
@@ -101,20 +103,49 @@ function policy() {
     check('Mesmo sabor em todos os andares', doc.singleFlavor, on => { doc.singleFlavor = on; }),
     number('Recheios por andar (1 ou 2)', doc, 'maxFillings'),
     number('Decorações por bolo (0 a 3)', doc, 'maxDecorations'),
-    text('Complemento do aviso de alergênicos', doc, 'allergenNote', 500));
+    text('Complemento do aviso de alergênicos', doc, 'allergenNote', 500),
+    el('p', {className: 'message'}, 'Porção do guia de tamanho (só orienta o cliente, não muda o preço)'),
+    number('Gramas de bolo em cada fatia dos tamanhos', doc.portion, 'sliceG'),
+    number('Gramas por convidado quando o bolo é a única sobremesa', doc.portion, 'onlyG'),
+    number('Gramas por convidado com docinhos na mesa', doc.portion, 'sweetsG'),
+    number('Gramas por convidado em mesa farta', doc.portion, 'feastG'));
 }
 
-function sizeView(size, remove) {
-  const weights = field('Quilos de cada andar, de baixo para cima (ex.: 2,3 + 1,2)', el('input', {
-    value: size.tierWeightsG.map(g => String(g / 1000).replace('.', ',')).join(' + '),
+// Weights are typed in kilos and kept in grams.
+const kilos = g => String(g / 1000).replace('.', ',');
+function weight(label, obj, key) {
+  return field(label, el('input', {inputMode: 'decimal', value: kilos(obj[key]),
+    oninput: e => { obj[key] = Math.round(Number(e.target.value.replace(',', '.')) * 1000) || 0; changed(); }}));
+}
+
+function tierRuleView(r) {
+  const split = field('Como o peso se divide, de baixo para cima, em % (ex.: 60 + 40)', el('input', {
+    value: r.splitBps.map(b => b / 100).join(' + '),
     oninput: e => {
-      size.tierWeightsG = e.target.value.split('+').map(w => Math.round(Number(w.trim().replace(',', '.')) * 1000) || 0);
+      r.splitBps = e.target.value.split('+').map(x => Math.round(Number(x.trim().replace(',', '.')) * 100) || 0);
       changed();
     }}));
-  return item(size.name, size.active, check('Oferecido', size.active, on => { size.active = on; }),
-    text('Nome', size, 'name'), weights, number('Fatias', size, 'servings'),
-    money('Montagem (R$)', size, 'assemblyCents'), money('Preço fechado deste tamanho (vazio = usa o quilo)', size, 'priceCents'),
-    number('Antecedência (dias)', size, 'leadDays'), number('Pontos de produção', size, 'points'), remover(remove));
+  return item(r.count === 1 ? '1 andar' : r.count + ' andares', r.active,
+    check('Oferecido', r.active, on => { r.active = on; }),
+    weight('Peso mínimo com esta quantidade de andares (kg)', r, 'minG'), split,
+    money('Montagem (R$)', r, 'assemblyCents'),
+    number('Dias extras de antecedência', r, 'extraLeadDays'), number('Pontos extras de produção', r, 'extraPoints'));
+}
+
+function bandView(band, remove) {
+  return item('Até ' + kilos(band.upToG) + ' kg', true, weight('Até (kg)', band, 'upToG'),
+    number('Antecedência (dias)', band, 'leadDays'), number('Pontos de produção', band, 'points'), remover(remove));
+}
+
+function sizing() {
+  const s = doc.sizing;
+  $('sizes').replaceChildren(
+    el('p', {className: 'message'}, 'O cliente escolhe os quilos e os andares separadamente. Os quilos andam de passo em passo, entre o mínimo e o máximo.'),
+    weight('Passo (kg)', s, 'stepG'), weight('Menor bolo (kg)', s, 'minG'), weight('Maior bolo (kg)', s, 'maxG'),
+    el('h3', {}, 'Andares'), ...s.tiers.map(tierRuleView),
+    el('h3', {}, 'Prazo e produção por peso'),
+    el('p', {className: 'message'}, 'Cada faixa vale até o peso indicado. A última deve chegar ao maior bolo.'),
+    listWithAdd(s.bands, bandView, '+ Faixa', () => ({upToG: s.maxG, leadDays: 3, points: 1})));
 }
 
 function optionView(group, charges) {
@@ -147,7 +178,7 @@ function zoneView(zone, remove) {
 }
 
 function simulator() {
-  const choice = {sizeId: '', shape: doc.shapes[0] || 'round', spongeId: '', fillingId: '', frostingId: '', finishId: '', decorationId: '', zoneId: '-'};
+  const choice = {weightG: 0, tierCount: 0, shape: doc.shapes[0] || 'round', spongeId: '', fillingId: '', frostingId: '', finishId: '', decorationId: '', zoneId: '-'};
   const names = list => [['', '—'], ...list.filter(x => x.active).map(x => [x.id, x.name])];
   const pick = (label, key, entries) => {
     const input = el('select', {onchange: e => { choice[key] = e.target.value; }},
@@ -156,7 +187,12 @@ function simulator() {
     if (key === 'decorationId' || key === 'zoneId') input.value = choice[key] = entries[0][0];
     return field(label, input);
   };
-  $('simulator').replaceChildren(pick('Tamanho', 'sizeId', names(doc.sizes)),
+  const tiers = doc.sizing.tiers.filter(r => r.active).map(r => [String(r.count), r.count === 1 ? '1 andar' : r.count + ' andares']);
+  const kg = field('Peso (kg)', el('input', {inputMode: 'decimal', value: kilos(doc.sizing.minG), oninput: e => {
+    choice.weightG = Math.round(Number(e.target.value.replace(',', '.')) * 1000) || 0;
+  }}));
+  choice.weightG = doc.sizing.minG;
+  $('simulator').replaceChildren(kg, pick('Andares', 'tierCount', tiers),
     pick('Massa (todos os andares)', 'spongeId', names(doc.options.sponge)),
     pick('Recheio (todos os andares)', 'fillingId', names(doc.options.filling)),
     pick('Cobertura', 'frostingId', names(doc.options.frosting)),
@@ -166,15 +202,14 @@ function simulator() {
   $('simulate').onclick = guard(async () => {
     $('result').hidden = true;
     if (dirty) throw new Error('Salve o rascunho antes de simular.');
-    const size = doc.sizes.find(s => s.id === choice.sizeId);
     const deco = doc.options.decoration.find(d => d.id === choice.decorationId);
-    const r = await api('POST', '/catalog/preview', {sizeId: choice.sizeId, shape: choice.shape,
-      tiers: (size?.tierWeightsG || []).map(() => ({spongeId: choice.spongeId, fillingIds: choice.fillingId ? [choice.fillingId] : []})),
+    const r = await api('POST', '/catalog/preview', {weightG: choice.weightG, tierCount: Number(choice.tierCount), shape: choice.shape,
+      tiers: Array.from({length: Number(choice.tierCount)}, () => ({spongeId: choice.spongeId, fillingIds: choice.fillingId ? [choice.fillingId] : []})),
       frostingId: choice.frostingId, finishId: choice.finishId,
       decorations: deco ? [{id: deco.id, quantity: Math.max(1, deco.maxQuantity || 1)}] : [],
       delivery: choice.zoneId !== '-', zoneId: choice.zoneId === '-' ? '' : choice.zoneId});
     $('result').textContent = [...r.lines.map(l => `${l.label}: ${l.amountCents == null ? 'a calcular' : 'R$ ' + reais(l.amountCents)}`),
-      `Total: R$ ${reais(r.totalCents)}`, `${r.weightG / 1000} kg · ${r.servings} fatias · ${r.leadDays} dias de antecedência`, '',
+      `Total: R$ ${reais(r.totalCents)}`, `${kilos(r.weightG)} kg · ${r.servings} fatias · ${r.leadDays} dias de antecedência`, '',
       r.terms.text].join('\n').replace(/(\d)\.(\d+ kg)/, '$1,$2');
     $('result').hidden = false;
   });
@@ -187,8 +222,7 @@ function render(data) {
   const published = data.publishedVersion ? `Os clientes veem a versão ${data.publishedVersion}.` : 'Nada publicado ainda: os clientes não veem preços.';
   $('state').textContent = published + (revision ? ` Há um rascunho (versão ${data.draft.version}) para publicar.` : '');
   policy();
-  $('sizes').replaceChildren(listWithAdd(doc.sizes, sizeView, '+ Tamanho', () =>
-    ({id: newID(), name: 'Novo tamanho', active: true, tierWeightsG: [1000], servings: 10, assemblyCents: 0, leadDays: 3, points: 1})));
+  sizing();
   $('groups').replaceChildren(...GROUPS.map(([key, title, charges]) => el('section', {}, el('h2', {}, title),
     listWithAdd(doc.options[key], optionView(key, charges), '+ Opção', () =>
       ({id: newID(), name: 'Nova opção', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: null,

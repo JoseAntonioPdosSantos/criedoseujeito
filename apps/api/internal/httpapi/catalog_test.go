@@ -53,7 +53,7 @@ func (e *env) catalog(method, path string, body any, c *http.Cookie, want int) c
 	return out
 }
 
-const oneTier = `{"sizeId":"um-andar","shape":"round","tiers":[{"spongeId":"baunilha","fillingIds":["brigadeiro"]}],
+const oneTier = `{"weightG":1500,"tierCount":1,"shape":"round","tiers":[{"spongeId":"baunilha","fillingIds":["brigadeiro"]}],
 	"frostingId":"chantilly","finishId":"liso","decorations":[]`
 
 func TestCatalogAndPrice(t *testing.T) {
@@ -96,13 +96,19 @@ func TestCatalogAndPrice(t *testing.T) {
 	}
 
 	// Anything the browser adds about money or shop is ignored.
-	forged := fmt.Sprintf(`%s,"totalCents":1,"basePerKgCents":1,"weightG":1,"tenantId":%q}`, oneTier, e.ids["b"])
+	forged := fmt.Sprintf(`%s,"totalCents":1,"basePerKgCents":1,"tenantId":%q}`, oneTier, e.ids["b"])
 	code, body := price(forged)
 	if code != 200 || !strings.Contains(body, `"totalCents":12750`) || !strings.Contains(body, `"catalogVersion":1`) {
 		t.Errorf("price: %d %s", code, body)
 	}
 	if code, body := price(strings.Replace(oneTier, "baunilha", "nada", 1) + "}"); code != http.StatusUnprocessableEntity {
 		t.Errorf("unknown option: %d %s", code, body)
+	}
+	// The weight is the customer's choice, but only inside what the shop sells.
+	for _, bad := range []string{`"weightG":1250`, `"weightG":99000`, `"weightG":500`} {
+		if code, body := price(strings.Replace(oneTier, `"weightG":1500`, bad, 1) + "}"); code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d %s", bad, code, body)
+		}
 	}
 	if w := e.do("GET", "/api/v1/public/catalog", "", customer); w.Code != 200 || strings.Contains(w.Body.String(), `"basePerKgCents":8500`) {
 		t.Errorf("customer catalogue: %d %s", w.Code, w.Body)
@@ -140,4 +146,31 @@ func TestCatalogAndPrice(t *testing.T) {
 			t.Errorf("allowed: %s", sql)
 		}
 	}
+}
+
+func TestPortionOfTheShopReachesCustomers(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	doc := reviewed(t)
+	doc.Portion = catalog.Portion{SliceG: 120, OnlyG: 180, SweetsG: 120, FeastG: 70}
+	e.catalog("PUT", "", map[string]any{"revision": 0, "document": doc}, a, 200)
+	e.catalog("POST", "/publish", map[string]any{"revision": 1}, a, 200)
+	_, token := e.askLink("a", ana)
+	_, _, cookies := e.open(token)
+	w := e.do("GET", "/api/v1/public/catalog", "", cookies[0])
+	if !strings.Contains(w.Body.String(), `"portion":{"sliceG":120,"onlyG":180,"sweetsG":120,"feastG":70}`) {
+		t.Errorf("portion not offered: %s", w.Body)
+	}
+
+	// A portion that makes no sense is refused before it reaches anyone.
+	doc.Portion.FeastG = 200
+	w = e.do("PUT", "/api/v1/shop/catalog", mustJSON(map[string]any{"revision": 0, "document": doc}), a)
+	if w.Code < 400 || w.Code >= 500 {
+		t.Errorf("bad portion: %d %s", w.Code, w.Body)
+	}
+}
+
+func mustJSON(v any) string {
+	raw, _ := json.Marshal(v)
+	return string(raw)
 }

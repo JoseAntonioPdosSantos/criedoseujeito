@@ -21,7 +21,8 @@ const CrossContact = "Alergênicos declarados pela confeitaria. Pode haver conta
 // Selection is what the customer chose. It carries ids only: no price, weight
 // or shop comes from the browser.
 type Selection struct {
-	SizeID      string `json:"sizeId"`
+	WeightG     int    `json:"weightG"`   // finished cake, in steps the shop sets
+	TierCount   int    `json:"tierCount"` // how many tiers
 	Shape       string `json:"shape"`
 	Tiers       []Tier `json:"tiers"` // bottom first
 	FrostingID  string `json:"frostingId"`
@@ -117,46 +118,47 @@ func Compute(d *catalog.Document, s Selection) (Result, error) {
 		EngineVersion: EngineVersion, Currency: "BRL", Lines: []Line{}, Missing: []string{},
 		AllergenNotice: strings.TrimSpace(CrossContact + " " + d.AllergenNote),
 	}
-	i := slices.IndexFunc(d.Sizes, func(x catalog.Size) bool { return x.ID == s.SizeID && x.Active })
-	if i < 0 {
-		return r, invalid("sizeId", "escolha um tamanho disponível")
+	rule, ok := d.Sizing.Rule(s.TierCount)
+	if !ok {
+		return r, invalid("tierCount", "escolha uma quantidade de andares disponível")
 	}
-	size := d.Sizes[i]
+	if !d.Sizing.Allowed(s.WeightG, s.TierCount) {
+		return r, invalid("weightG", "escolha um peso disponível para essa quantidade de andares")
+	}
 	if !slices.Contains(d.Shapes, s.Shape) {
 		return r, invalid("shape", "escolha um formato disponível")
 	}
-	if len(s.Tiers) > len(size.TierWeightsG) {
-		return r, invalid("tiers", "há mais andares que no tamanho escolhido")
+	if len(s.Tiers) > s.TierCount {
+		return r, invalid("tiers", "há mais andares que o escolhido")
 	}
-	for _, g := range size.TierWeightsG {
-		r.WeightG += g
+	weights := rule.Split(s.WeightG)
+	r.WeightG = s.WeightG
+	if d.Portion.SliceG > 0 {
+		r.Servings = s.WeightG / d.Portion.SliceG
 	}
-	r.Servings, r.LeadDays = size.Servings, size.LeadDays
-	b := &builder{d: d, r: &r, points: size.Points}
+	band := d.Sizing.Band(s.WeightG)
+	r.LeadDays = band.LeadDays + rule.ExtraLeadDays
+	b := &builder{d: d, r: &r, points: band.Points + rule.ExtraPoints}
 
-	// Base: one fixed value, or the price per kilogram of each tier.
-	switch {
-	case size.PriceCents != nil:
-		b.fixed("BASE", "Bolo "+size.Name, *size.PriceCents)
-	case d.BasePerKgCents != nil:
-		for t, g := range size.TierWeightsG {
-			b.perKg("BASE", tierLabel("Bolo", t, len(size.TierWeightsG)), *d.BasePerKgCents, g)
-		}
-	default:
-		return r, invalid("sizeId", "este tamanho está sem preço")
+	// Base: the price per kilogram of each tier.
+	if d.BasePerKgCents == nil {
+		return r, invalid("weightG", "a confeitaria ainda não definiu o preço por quilo")
 	}
-	if size.AssemblyCents > 0 {
-		b.fixed("ASSEMBLY", "Montagem", size.AssemblyCents)
+	for t, g := range weights {
+		b.perKg("BASE", tierLabel("Bolo", t, len(weights)), *d.BasePerKgCents, g)
+	}
+	if rule.AssemblyCents > 0 {
+		b.fixed("ASSEMBLY", "Montagem", rule.AssemblyCents)
 	}
 
 	var first *Tier
-	for t, weight := range size.TierWeightsG {
+	for t, weight := range weights {
 		var tier Tier
 		if t < len(s.Tiers) {
 			tier = s.Tiers[t]
 		}
 		var used []catalog.Option
-		n := len(size.TierWeightsG)
+		n := len(weights)
 		if tier.SpongeID == "" {
 			b.missing(tierLabel("massa", t, n))
 		} else {

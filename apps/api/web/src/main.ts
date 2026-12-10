@@ -1,7 +1,10 @@
 // The customer's page: six free steps around one configuration, ending in an
 // order.
-import {blank, clampQuantity, describe, find, options, restore, selection, size, tierCount, TIER_NAMES, visual, type State} from './state';
+import {blank, clampQuantity, describe, find, options, restore, selection, sized, tierCount, TIER_NAMES, visual, type State} from './state';
+import {kgText, minFor, tiersFor, tiersText} from './sizing';
 import {pricer, type Pricing} from './pricing';
+import {createHelper} from './helper';
+import {advise, perGuest} from './portion';
 import {createStage} from './stage';
 import {$, brl, el} from './dom';
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
@@ -67,7 +70,7 @@ async function open() {
 }
 
 function builder(version: number, doc: Catalog, name: string, orders: SentOrder[]) {
-  const key = `cake.v6:${slug}`;
+  const key = `cake.v7:${slug}`;
   let saved: string | null = null;
   try { saved = sessionStorage.getItem(key); } catch { /* private mode */ }
   let state: State = restore(saved, version, doc);
@@ -120,7 +123,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     if (signature === asked && !again) return;
     asked = signature;
     // The server needs at least these two to price anything.
-    if (!size(doc, state)) return price.idle('Escolha o tamanho para começar');
+    if (!sized(state)) return price.idle('Escolha o tamanho para começar');
     if (!state.shape) return price.idle('Agora escolha o formato');
     price.ask(body, version);
   }
@@ -130,9 +133,9 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     box.setAttribute('aria-label', describe(doc, state, view));
     for (const radio of document.querySelectorAll<HTMLInputElement>('input[name=view]')) {
       radio.checked = radio.value === view;
-      radio.disabled = !size(doc, state);
+      radio.disabled = !sized(state);
     }
-    $<HTMLButtonElement>('enlarge').disabled = !size(doc, state);
+    $<HTMLButtonElement>('enlarge').disabled = !sized(state);
   }
 
   // Repaints the step and keeps the focus where the person was.
@@ -167,7 +170,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   const complete = (step: number): boolean => {
     const tiers = state.tiers.slice(0, tierCount(doc, state));
     return [
-      !!size(doc, state) && !!state.shape,
+      !!sized(state) && !!state.shape,
       tiers.length > 0 && tiers.every(t => t.spongeId && t.fillingIds.length),
       !!state.frostingId && !!state.finishId,
       state.decorations.length > 0,
@@ -269,16 +272,86 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     return parts;
   }
 
+  // The weight moves by the step the shop sets, inside its limits. Choosing a
+  // number of tiers heavier than the weight raises the weight, and says so.
+  let sizeNotice = '';
+  const floor = () => minFor(doc, state.tierCount);
+  function setWeight(grams: number) {
+    state.weightG = Math.max(floor(), Math.min(doc.sizing.maxG, grams));
+    sizeNotice = '';
+  }
+  function setTiers(count: number) {
+    state.tierCount = count;
+    sizeNotice = '';
+    if (state.weightG && state.weightG < floor()) {
+      state.weightG = floor();
+      sizeNotice = `Para ${tiersText(count)} o mínimo é ${kgText(floor())}: ajustamos o peso.`;
+    }
+    defaultShape();
+  }
+  // Round is the usual shape: picking a size starts with it, still changeable.
+  function defaultShape() {
+    if (!state.shape && doc.shapes.includes('round')) state.shape = 'round';
+  }
+  // From the calculator: the weight, and one tier if none was chosen yet.
+  function useWeight(grams: number) {
+    if (!state.tierCount) state.tierCount = tiersFor(doc, grams);
+    state.weightG = Math.max(minFor(doc, state.tierCount), grams);
+    sizeNotice = '';
+    defaultShape();
+  }
+
+  const peopleAt = (grams: number) => Math.floor(grams / perGuest(state.plan, doc.portion));
+
+  // Said under the weight; it follows the calculator without redrawing the step.
+  function weightHint() {
+    const advice = advise(state.plan, doc.sizing, doc.portion);
+    const parts = [`De ${kgText(floor())} a ${kgText(doc.sizing.maxG)}, de ${kgText(doc.sizing.stepG)} em ${kgText(doc.sizing.stepG)}.`];
+    if (state.weightG && state.plan.guests) {
+      parts.push(`${kgText(state.weightG)} serve cerca de ${peopleAt(state.weightG)} pessoas.`);
+      if (advice && !advice.over && advice.weightG === state.weightG) parts.push('É o que a calculadora sugeriu.');
+    } else if (state.weightG) {
+      parts.push(`Serve cerca de ${Math.floor(state.weightG / doc.portion.sliceG)} fatias.`);
+    }
+    return parts.join(' ');
+  }
+  function markWeight() {
+    const hint = document.getElementById('weight-hint');
+    if (hint) hint.textContent = weightHint();
+  }
+
+  // Built once: it updates itself in place so its animation is not restarted.
+  const helper = createHelper(doc.sizing, doc.portion, () => state.plan,
+    () => { try { sessionStorage.setItem(key, JSON.stringify(state)); } catch { /* nothing to keep */ } markWeight(); },
+    grams => change(() => useWeight(grams)), () => state.weightG);
+
+  function weightField() {
+    const {stepG, maxG} = doc.sizing;
+    const less = el('button', {type: 'button', id: 'weight-less', textContent: '−', ariaLabel: 'Meio quilo a menos',
+      disabled: !state.weightG || state.weightG - stepG < floor(), onclick: () => change(() => setWeight(state.weightG - stepG))});
+    const more = el('button', {type: 'button', id: 'weight-more', textContent: '+', ariaLabel: 'Meio quilo a mais',
+      disabled: state.weightG >= maxG, onclick: () => change(() => setWeight(state.weightG ? state.weightG + stepG : floor()))});
+    less.ariaLabel = `${kgText(stepG)} a menos`;
+    more.ariaLabel = `${kgText(stepG)} a mais`;
+    const shown = el('output', {id: 'weight', textContent: state.weightG ? kgText(state.weightG) : 'Escolha'});
+    shown.setAttribute('aria-live', 'polite');
+    return el('fieldset', {className: 'weight'}, el('legend', {textContent: 'Quantos quilos?'}),
+      el('div', {className: 'stepper'}, less, shown, more),
+      el('p', {className: 'hint', id: 'weight-hint', textContent: weightHint()}),
+      ...(sizeNotice ? [el('p', {className: 'warning', textContent: sizeNotice})] : []));
+  }
+
   function sizeStep() {
+    helper.update();
     return [
       ...pastOrders(),
-      choices('Tamanho', 'size', false, doc.sizes.map(s => ({
-        value: s.id, name: s.name, note: `${s.servings} fatias`, checked: s.id === state.sizeId,
-      })), id => {
-        state.sizeId = id;
-        // Round is the usual shape: picking a size starts with it, still changeable.
-        if (!state.shape && doc.shapes.includes('round')) state.shape = 'round';
-      }),
+      helper.node,
+      weightField(),
+      choices('Quantos andares?', 'tiers', false, doc.sizing.tiers.map(r => ({
+        value: String(r.count), name: tiersText(r.count),
+        note: minFor(doc, r.count) > doc.sizing.minG ? `a partir de ${kgText(minFor(doc, r.count))}` : '',
+        checked: r.count === state.tierCount,
+      })), n => setTiers(Number(n))),
       choices('Formato', 'shape', false, doc.shapes.map(s => ({
         value: s, name: s === 'round' ? 'Redondo' : 'Quadrado', checked: s === state.shape,
       })), s => { state.shape = s; }),
@@ -360,7 +433,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     const rows: [string, string, number][] = [
       ['Data', state.day && state.window ? `${longDay(state.day)}, ${timeRange(state.window)}` : '', DATE],
       ['Receber', zone ? 'Entrega: ' + zone.name : 'Vou retirar', DATE],
-      ['Tamanho', [size(doc, state)?.name, {round: 'redondo', square: 'quadrado'}[state.shape as 'round']].filter(Boolean).join(', '), SIZE],
+      ['Tamanho', [sized(state) ? `${kgText(state.weightG)}, ${tiersText(state.tierCount)}` : '', {round: 'redondo', square: 'quadrado'}[state.shape as 'round']].filter(Boolean).join(', '), SIZE],
       ...tiers.map((t, i): [string, string, number] => [tiers.length > 1 ? `Andar ${titles[i].toLowerCase()}` : 'Sabor',
         [names('sponge', [t.spongeId]), names('filling', t.fillingIds)].filter(Boolean).join(' com '), FLAVOURS]),
       ['Cobertura', [names('frosting', [state.frostingId]), names('color', [state.colorId]), names('finish', [state.finishId])].filter(Boolean).join(', '), COATING],
@@ -381,7 +454,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     const quote = current();
     return [
       agenda.status === 'ok' && !agenda.open ? 'a confeitaria ainda não abriu a agenda de pedidos' : !dateFits() ? 'a data e o horário' : '',
-      !quote ? (size(doc, state) && state.shape ? 'o preço' : 'o tamanho e o formato') : quote.missing.join(', '),
+      !quote ? (sized(state) && state.shape ? 'o preço' : 'o tamanho e o formato') : quote.missing.join(', '),
       uploading ? 'esperar o envio das fotos' : '',
       !contact.name.trim() ? 'seu nome' : '',
       state.zoneId !== '-' && !contact.address.trim() ? 'o endereço de entrega' : '',
@@ -588,7 +661,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   }
 
   function enlarge() {
-    if (!size(doc, state)) return;
+    if (!sized(state)) return;
     const dialog = $<HTMLDialogElement>('viewer');
     $('viewer-body').append($('scene'));
     dialog.showModal();
