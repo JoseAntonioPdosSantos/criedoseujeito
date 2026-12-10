@@ -51,8 +51,9 @@ export function createHelper(sizing: Sizing, rules: Portion, plan: () => Plan, s
   const party = radios('Que outras sobremesas haverá?', 'party', PARTIES, p => p.party, (p, v) => { p.party = v; });
   const slice = radios('Como é a fatia?', 'slice', SLICES, p => p.slice, (p, v) => { p.slice = v; });
 
-  const node = el('section', {className: 'helper', id: 'helper'},
-    el('h3', {textContent: 'Não sabe o tamanho? Conte as pessoas'}),
+  // Closed at first: the guide is there for whoever wants it.
+  const node = el('details', {className: 'helper', id: 'helper'},
+    el('summary', {textContent: 'Não sabe quantos quilos? Conte as pessoas'}),
     el('p', {className: 'hint', textContent: 'Diga quantas pessoas vão comer e mostramos o tamanho que costuma bastar.'}),
     el('div', {className: 'guests'}, less, el('label', {className: 'sr', htmlFor: 'guests', textContent: 'Quantas pessoas vão comer bolo'}), input, more),
     el('div', {className: 'quick'}, ...QUICK.map(n => el('button', {type: 'button', textContent: String(n), id: `quick-${n}`,

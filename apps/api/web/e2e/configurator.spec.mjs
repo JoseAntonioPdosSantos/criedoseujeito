@@ -62,6 +62,10 @@ test('starts with nothing chosen and removes the token from the address', async 
 
 test('guides the weight by the number of guests', async ({page}) => {
   await open(page);
+  // folded until the customer wants it
+  await expect(page.locator('#guests')).toBeHidden();
+  await page.locator('#helper > summary').click();
+  await expect(page.locator('#guests')).toBeVisible();
   const result = page.locator('#helper-result');
   await expect(result).toContainText('Informe o número de pessoas');
   await page.locator('#guests').fill('4');

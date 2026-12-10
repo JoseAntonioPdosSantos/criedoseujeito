@@ -239,3 +239,10 @@ dialog form{text-align:center;margin-top:12px}
 .weight .stepper button{width:52px;height:52px;padding:0;font-size:26px;line-height:1}
 .weight output{min-width:120px;text-align:center;font:700 28px var(--sans);color:var(--ink)}
 .weight .hint{margin:6px 0 0}
+
+.helper>summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-weight:700;color:var(--ink);list-style:none}
+.helper>summary::-webkit-details-marker{display:none}
+.helper>summary::after{content:'';width:10px;height:10px;border-right:2px solid var(--action);border-bottom:2px solid var(--action);transform:rotate(45deg);transition:transform .2s var(--ease);flex:none;margin-right:4px}
+.helper[open]>summary::after{transform:rotate(-135deg)}
+.helper>summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:8px}
+.helper:not([open]){padding-block:4px}
