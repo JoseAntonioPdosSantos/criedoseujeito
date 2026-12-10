@@ -3,15 +3,15 @@
 // restarting at every touch.
 import {$, el} from './dom';
 import {advise, MAX_GUESTS, PARTIES, perGuest, SLICES, type Plan} from './portion';
-import type {Portion, Size} from './types';
+import {kgText} from './sizing';
+import type {Portion, Sizing} from './types';
 
 const SHOWN = 60; // plates drawn; more would only be noise
 const QUICK = [10, 20, 30, 50, 80];
-const kg = (n: number) => n.toLocaleString('pt-BR');
 
 export interface Helper { node: HTMLElement; update(): void; }
 
-export function createHelper(sizes: Size[], rules: Portion, plan: () => Plan, save: () => void, pick: (id: string) => void, chosen: () => string): Helper {
+export function createHelper(sizing: Sizing, rules: Portion, plan: () => Plan, save: () => void, pick: (weightG: number) => void, chosen: () => number): Helper {
   const input = el('input', {type: 'number', id: 'guests', min: '1', max: String(MAX_GUESTS), inputMode: 'numeric',
     placeholder: '0'}) as HTMLInputElement;
   input.setAttribute('aria-describedby', 'helper-result');
@@ -51,7 +51,6 @@ export function createHelper(sizes: Size[], rules: Portion, plan: () => Plan, sa
   const party = radios('Que outras sobremesas haverá?', 'party', PARTIES, p => p.party, (p, v) => { p.party = v; });
   const slice = radios('Como é a fatia?', 'slice', SLICES, p => p.slice, (p, v) => { p.slice = v; });
 
-  const ordered = [...sizes].sort((a, b) => a.servings - b.servings);
   const node = el('section', {className: 'helper', id: 'helper'},
     el('h3', {textContent: 'Não sabe o tamanho? Conte as pessoas'}),
     el('p', {className: 'hint', textContent: 'Diga quantas pessoas vão comer e mostramos o tamanho que costuma bastar.'}),
@@ -82,40 +81,34 @@ export function createHelper(sizes: Size[], rules: Portion, plan: () => Plan, sa
     extra.textContent = p.guests > SHOWN ? `+${p.guests - SHOWN}` : '';
     if (extra.textContent) plates.append(extra); else extra.remove();
 
-    const a = advise(p, sizes, rules);
-    const top = Math.max(ordered[ordered.length - 1]?.servings || 1, a?.slices || 0);
-    fill.style.width = `${a ? Math.min(100, (a.slices / top) * 100) : 0}%`;
-    fill.dataset.over = a && !a.size ? '1' : '';
-    ticks.replaceChildren(...ordered.map(s => {
-      const tick = el('span', {className: 'tick', textContent: s.name});
-      tick.style.left = `${(s.servings / top) * 100}%`;
-      if (a?.size?.id === s.id) tick.dataset.pick = '1';
+    const a = advise(p, sizing, rules);
+    const mark = a ? Math.min(100, (a.weightG / sizing.maxG) * 100) : 0;
+    fill.style.width = `${a ? Math.min(100, (Math.min(a.grams, sizing.maxG) / sizing.maxG) * 100) : 0}%`;
+    fill.dataset.over = a?.over ? '1' : '';
+    ticks.replaceChildren(...(a ? [(() => {
+      const tick = el('span', {className: 'tick', textContent: kgText(a.weightG)});
+      tick.style.left = `${mark}%`;
+      tick.dataset.pick = '1';
       return tick;
-    }));
+    })()] : []));
 
     if (!a) {
       result.textContent = 'Informe o número de pessoas para ver a sugestão.';
       use.hidden = true;
       return;
     }
-    const conta = `${p.guests} ${p.guests === 1 ? 'pessoa' : 'pessoas'} × ${perGuest(p, rules)} g = cerca de ${kg(a.kg)} kg de bolo pronto.`;
-    if (a.size) {
-      const total = a.size.tierWeightsG.reduce((x, y) => x + y, 0) / 1000;
-      result.textContent = a.roomy
-        ? `${conta} O menor bolo desta confeitaria que serve é o ${a.size.name}, de ${kg(total)} kg: vai sobrar bastante (${a.spare} fatias). Se preferir um bolo menor, fale com a confeitaria.`
-        : `${conta} Sugestão: ${a.size.name}, bolo de ${kg(total)} kg (${a.size.servings} fatias)${a.spare ? `, com ${a.spare} de folga para repetir` : ''}.`;
-      if (a.tight) {
-        const t = a.tight, tkg = t.tierWeightsG.reduce((x, y) => x + y, 0) / 1000;
-        result.textContent += ` Mais justo: ${t.name} (${kg(tkg)} kg, ${t.servings} fatias) deixa ${a.slices - t.servings} ${a.slices - t.servings === 1 ? 'fatia' : 'fatias'} a menos que o previsto.`;
-      }
-      use.hidden = false;
-      use.disabled = chosen() === a.size.id;
-      use.textContent = use.disabled ? `${a.size.name} já escolhido ✓` : `Escolher ${a.size.name}`;
-      use.onclick = () => pick(a.size!.id);
+    const conta = `${p.guests} ${p.guests === 1 ? 'pessoa' : 'pessoas'} × ${perGuest(p, rules)} g = ${kgText(a.grams)} de bolo pronto.`;
+    if (a.over) {
+      result.textContent = `${conta} Passa do maior bolo da confeitaria (${kgText(sizing.maxG)}), que dá ${a.short} fatias a menos: peça o maior e fale com a confeitaria sobre um bolo extra.`;
+    } else if (a.roomy) {
+      result.textContent = `${conta} O menor bolo desta confeitaria é de ${kgText(a.weightG)}, mais do que o necessário: vai sobrar bastante.`;
     } else {
-      result.textContent = `${conta} Passa do maior tamanho em ${a.short} fatias: escolha o maior e fale com a confeitaria sobre um bolo extra.`;
-      use.hidden = true;
+      result.textContent = `${conta} Sugestão: ${kgText(a.weightG)}${a.spare ? `, com ${a.spare} ${a.spare === 1 ? 'fatia' : 'fatias'} de folga para repetir` : ''}.`;
     }
+    use.hidden = false;
+    use.disabled = chosen() === a.weightG;
+    use.textContent = use.disabled ? `${kgText(a.weightG)} já escolhido ✓` : `Usar ${kgText(a.weightG)}`;
+    use.onclick = () => pick(a.weightG);
   }
   update();
   return {node, update};

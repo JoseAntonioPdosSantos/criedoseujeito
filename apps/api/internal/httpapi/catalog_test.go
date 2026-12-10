@@ -53,7 +53,7 @@ func (e *env) catalog(method, path string, body any, c *http.Cookie, want int) c
 	return out
 }
 
-const oneTier = `{"sizeId":"um-andar","shape":"round","tiers":[{"spongeId":"baunilha","fillingIds":["brigadeiro"]}],
+const oneTier = `{"weightG":1500,"tierCount":1,"shape":"round","tiers":[{"spongeId":"baunilha","fillingIds":["brigadeiro"]}],
 	"frostingId":"chantilly","finishId":"liso","decorations":[]`
 
 func TestCatalogAndPrice(t *testing.T) {
@@ -96,13 +96,19 @@ func TestCatalogAndPrice(t *testing.T) {
 	}
 
 	// Anything the browser adds about money or shop is ignored.
-	forged := fmt.Sprintf(`%s,"totalCents":1,"basePerKgCents":1,"weightG":1,"tenantId":%q}`, oneTier, e.ids["b"])
+	forged := fmt.Sprintf(`%s,"totalCents":1,"basePerKgCents":1,"tenantId":%q}`, oneTier, e.ids["b"])
 	code, body := price(forged)
 	if code != 200 || !strings.Contains(body, `"totalCents":12750`) || !strings.Contains(body, `"catalogVersion":1`) {
 		t.Errorf("price: %d %s", code, body)
 	}
 	if code, body := price(strings.Replace(oneTier, "baunilha", "nada", 1) + "}"); code != http.StatusUnprocessableEntity {
 		t.Errorf("unknown option: %d %s", code, body)
+	}
+	// The weight is the customer's choice, but only inside what the shop sells.
+	for _, bad := range []string{`"weightG":1250`, `"weightG":99000`, `"weightG":500`} {
+		if code, body := price(strings.Replace(oneTier, `"weightG":1500`, bad, 1) + "}"); code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d %s", bad, code, body)
+		}
 	}
 	if w := e.do("GET", "/api/v1/public/catalog", "", customer); w.Code != 200 || strings.Contains(w.Body.String(), `"basePerKgCents":8500`) {
 		t.Errorf("customer catalogue: %d %s", w.Code, w.Body)

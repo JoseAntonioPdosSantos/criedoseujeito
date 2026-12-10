@@ -3,10 +3,11 @@
 import type {Catalog, Group, Option} from './types';
 import type {Mode, Spec} from './render/shared';
 import {blankPlan, restorePlan, type Plan} from './portion';
+import {allowed, kgText, tiersText} from './sizing';
 
 export interface Tier { spongeId: string; fillingIds: string[]; }
 export interface State {
-  version: number; sizeId: string; shape: string; tiers: Tier[];
+  version: number; weightG: number; tierCount: number; shape: string; tiers: Tier[];
   frostingId: string; colorId: string; finishId: string;
   decorations: { id: string; quantity: number }[];
   zoneId: string; // '-' means picking up
@@ -19,14 +20,15 @@ const blankTier = (): Tier => ({spongeId: '', fillingIds: []});
 
 // Nothing comes chosen: only picking up, which costs nothing, is the default.
 export const blank = (version: number): State => ({
-  version, sizeId: '', shape: '', tiers: [blankTier(), blankTier(), blankTier()],
+  version, weightG: 0, tierCount: 0, shape: '', tiers: [blankTier(), blankTier(), blankTier()],
   frostingId: '', colorId: '', finishId: '', decorations: [], zoneId: '-', day: '', window: '', step: 0, editing: 0, plan: blankPlan(),
 });
 
 export const options = (doc: Catalog, group: Group): Option[] => doc.options[group] || [];
 export const find = (doc: Catalog, group: Group, id: string) => options(doc, group).find(o => o.id === id);
-export const size = (doc: Catalog, s: State) => doc.sizes.find(x => x.id === s.sizeId);
-export const tierCount = (doc: Catalog, s: State) => size(doc, s)?.tierWeightsG.length || 0;
+// Size is weight and tiers together: both must be chosen.
+export const sized = (s: State) => s.weightG > 0 && s.tierCount > 0;
+export const tierCount = (_doc: Catalog, s: State) => s.tierCount;
 
 // A saved draft is only trusted as far as the catalogue confirms it.
 export function restore(raw: string | null, version: number, doc: Catalog): State {
@@ -39,7 +41,7 @@ export function restore(raw: string | null, version: number, doc: Catalog): Stat
   const seen = new Set<string>();
   return {
     version,
-    sizeId: doc.sizes.some(x => x.id === saved.sizeId) ? saved.sizeId : '',
+    ...(allowed(doc, saved.weightG, saved.tierCount) ? {weightG: saved.weightG, tierCount: saved.tierCount} : {weightG: 0, tierCount: 0}),
     shape: doc.shapes.includes(saved.shape) ? saved.shape : '',
     tiers: fresh.tiers.map((_, i) => ({
       spongeId: known('sponge', saved.tiers?.[i]?.spongeId),
@@ -65,7 +67,7 @@ export const clampQuantity = (o: Option, value: unknown) =>
 
 // What the server is asked to price.
 export const selection = (doc: Catalog, s: State) => ({
-  sizeId: s.sizeId, shape: s.shape, tiers: s.tiers.slice(0, tierCount(doc, s)),
+  weightG: s.weightG, tierCount: s.tierCount, shape: s.shape, tiers: s.tiers.slice(0, tierCount(doc, s)),
   frostingId: s.frostingId, colorId: s.colorId, finishId: s.finishId, decorations: s.decorations,
   delivery: s.zoneId !== '-', zoneId: s.zoneId === '-' ? '' : s.zoneId,
 });
@@ -89,11 +91,10 @@ export function visual(doc: Catalog, s: State): Spec {
 export const TIER_NAMES = (n: number) => (n === 1 ? ['Único'] : n === 2 ? ['De baixo', 'De cima'] : ['De baixo', 'Do meio', 'De cima']);
 
 export function describe(doc: Catalog, s: State, mode: Mode): string {
-  const chosen = size(doc, s);
-  if (!chosen) return 'Suporte vazio: escolha o tamanho para ver o bolo.';
+  if (!sized(s)) return 'Suporte vazio: escolha o tamanho para ver o bolo.';
   const name = (group: Group, id: string) => find(doc, group, id)?.name;
   const shape = {round: ' redondo', square: ' quadrado'}[s.shape as 'round' | 'square'] || '';
-  const parts = [`Bolo${shape}, ${chosen.name}, vista ${{whole: 'inteira', cut: 'em corte', layers: 'em camadas'}[mode]}.`];
+  const parts = [`Bolo${shape}, ${kgText(s.weightG)} em ${tiersText(s.tierCount)}, vista ${{whole: 'inteira', cut: 'em corte', layers: 'em camadas'}[mode]}.`];
   s.tiers.slice(0, tierCount(doc, s)).forEach((t, i) => parts.push(
     `Andar ${i + 1}: massa ${name('sponge', t.spongeId) || 'não escolhida'}, recheio ${t.fillingIds.map(id => name('filling', id)).join(' e ') || 'não escolhido'}.`));
   for (const [label, group, id] of [['Cobertura', 'frosting', s.frostingId], ['Cor', 'color', s.colorId], ['Acabamento', 'finish', s.finishId]] as const) {

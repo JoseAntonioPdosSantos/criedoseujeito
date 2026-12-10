@@ -89,7 +89,7 @@ type Document struct {
 	SingleFlavor   bool                `json:"singleFlavor"`
 	MaxFillings    int                 `json:"maxFillings"`
 	MaxDecorations int                 `json:"maxDecorations"`
-	Sizes          []Size              `json:"sizes"`
+	Sizing         Sizing              `json:"sizing"`
 	Options        map[string][]Option `json:"options"`
 	Zones          []Zone              `json:"zones"`
 	AllergenNote   string              `json:"allergenNote"`
@@ -100,21 +100,6 @@ type Document struct {
 type Policy struct {
 	Mode         string `json:"mode"`
 	ToleranceBps int    `json:"toleranceBps"` // 1000 is 10%
-}
-
-// Size is one combination of tiers the shop offers, bottom tier first. Weight,
-// servings, lead time and points are declared by the shop, never derived.
-type Size struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Active        bool   `json:"active"`
-	TierWeightsG  []int  `json:"tierWeightsG"`
-	Servings      int    `json:"servings"`
-	AssemblyCents int64  `json:"assemblyCents"`
-	// PriceCents replaces the price per kilogram by a fixed base.
-	PriceCents *int64 `json:"priceCents,omitempty"`
-	LeadDays   int    `json:"leadDays"`
-	Points     int    `json:"points"`
 }
 
 // Option is one choice of a group.
@@ -209,8 +194,19 @@ func (d *Document) Normalize() {
 	if d.Shapes == nil {
 		d.Shapes = []string{}
 	}
-	if d.Sizes == nil {
-		d.Sizes = []Size{}
+	if d.Sizing.StepG == 0 && len(d.Sizing.Tiers) == 0 {
+		d.Sizing = DefaultSizing() // catalogues saved before weights were free
+	}
+	if d.Sizing.Tiers == nil {
+		d.Sizing.Tiers = []TierRule{}
+	}
+	if d.Sizing.Bands == nil {
+		d.Sizing.Bands = []Band{}
+	}
+	for i := range d.Sizing.Tiers {
+		if d.Sizing.Tiers[i].SplitBps == nil {
+			d.Sizing.Tiers[i].SplitBps = []int{}
+		}
 	}
 	if d.Zones == nil {
 		d.Zones = []Zone{}
@@ -263,23 +259,11 @@ func (d *Document) Valid() error {
 		p.add("porção por convidado: mesa farta ≤ bolo e docinhos ≤ só o bolo")
 	}
 
-	if len(d.Sizes) > 30 || len(d.Zones) > 40 {
-		p.add("limite de 30 tamanhos e 40 regiões")
+	if len(d.Zones) > 40 {
+		p.add("limite de 40 regiões")
 	}
+	d.Sizing.valid(&p)
 	seen := map[string]bool{}
-	for _, s := range d.Sizes {
-		what := "tamanho " + s.Name
-		p.item(what, s.ID, s.Name, seen)
-		p.between(what+", andares", len(s.TierWeightsG), 1, maxTiers)
-		for _, g := range s.TierWeightsG {
-			p.between(what+", gramas por andar", g, 100, 30_000)
-		}
-		p.between(what+", porções", s.Servings, 1, 1000)
-		p.between(what+", dias de antecedência", s.LeadDays, 0, 365)
-		p.between(what+", pontos de produção", s.Points, 1, 100)
-		p.money(what+", montagem", &s.AssemblyCents)
-		p.money(what+", preço fechado", s.PriceCents)
-	}
 
 	for key := range d.Options {
 		if !slices.ContainsFunc(Groups, func(g Group) bool { return g.Key == key }) {
@@ -332,18 +316,17 @@ func (d *Document) Publishable() error {
 	if len(d.Shapes) == 0 {
 		p.add("escolha pelo menos um formato")
 	}
+	if d.BasePerKgCents == nil {
+		p.add("falta o preço por quilo")
+	}
 	active := 0
-	for _, s := range d.Sizes {
-		if !s.Active {
-			continue
-		}
-		active++
-		if s.PriceCents == nil && d.BasePerKgCents == nil {
-			p.add("tamanho %s: falta o preço (por quilo ou fechado)", s.Name)
+	for _, r := range d.Sizing.Tiers {
+		if r.Active && d.Sizing.MaxG >= max(d.Sizing.MinG, r.MinG) {
+			active++
 		}
 	}
 	if active == 0 {
-		p.add("ative pelo menos um tamanho")
+		p.add("ative pelo menos uma opção de andares")
 	}
 	for _, g := range Groups {
 		count := 0
@@ -374,12 +357,15 @@ func (d *Document) Offered() Document {
 		MaxFillings: d.MaxFillings, MaxDecorations: d.MaxDecorations,
 		Options: map[string][]Option{}, AllergenNote: d.AllergenNote, Portion: d.Portion,
 	}
-	for _, s := range d.Sizes {
-		if s.Active {
-			s.PriceCents, s.AssemblyCents, s.Points = nil, 0, 0
-			out.Sizes = append(out.Sizes, s)
+	out.Sizing = d.Sizing
+	out.Sizing.Tiers = nil
+	for _, r := range d.Sizing.Tiers {
+		if r.Active {
+			r.AssemblyCents, r.ExtraLeadDays, r.ExtraPoints = 0, 0, 0
+			out.Sizing.Tiers = append(out.Sizing.Tiers, r)
 		}
 	}
+	out.Sizing.Bands = nil // production figures stay with the shop
 	for _, g := range Groups {
 		for _, o := range d.Options[g.Key] {
 			if o.Active {
@@ -407,10 +393,7 @@ func Template() Document {
 	d := Document{
 		Policy: Policy{Mode: ByWeight, ToleranceBps: 1000},
 		Shapes: []string{"round", "square"}, MaxFillings: 1, MaxDecorations: 2,
-		Sizes: []Size{
-			{ID: "um-andar", Name: "1 andar", Active: true, TierWeightsG: []int{1500}, Servings: 15, LeadDays: 3, Points: 1},
-			{ID: "dois-andares", Name: "2 andares", Active: true, TierWeightsG: []int{2300, 1200}, Servings: 35, LeadDays: 5, Points: 2},
-		},
+		Sizing: DefaultSizing(),
 		Options: map[string][]Option{
 			Sponge:   {opt("baunilha", "Baunilha", "vanilla", PerKg, true), opt("chocolate", "Chocolate", "chocolate", PerKg, true)},
 			Filling:  {opt("brigadeiro", "Brigadeiro", "brigadeiro", PerKg, true), opt("doce-de-leite", "Doce de leite", "dulce-de-leche", PerKg, true)},
