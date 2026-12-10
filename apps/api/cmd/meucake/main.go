@@ -24,6 +24,7 @@ import (
 	"meucake/api/internal/db"
 	"meucake/api/internal/httpapi"
 	"meucake/api/internal/identity"
+	"meucake/api/internal/photos"
 	"meucake/api/internal/tenant"
 	"meucake/api/internal/whatsapp"
 )
@@ -106,7 +107,16 @@ func serve(ctx context.Context) error {
 	if err := wa.Start(ctx); err != nil {
 		return err
 	}
-	handler, err := httpapi.New(pool, links, wa, log)
+	// Customers' pictures stay in a private folder, outside the web root.
+	uploads := os.Getenv("MC_UPLOAD_DIR")
+	if uploads == "" {
+		uploads = "data/uploads"
+	}
+	store, err := photos.NewStore(uploads)
+	if err != nil {
+		return err
+	}
+	handler, err := httpapi.New(pool, links, wa, store, log)
 	if err != nil {
 		return err
 	}

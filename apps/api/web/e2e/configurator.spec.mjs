@@ -20,6 +20,8 @@ async function open(page, {renderer = 'svg'} = {}) {
   await page.goto(link);
   await expect(page.getByRole('heading', {name: 'Tamanho e formato'})).toBeVisible();
 }
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const image = name => ({name, mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64')});
 const radio = (page, name) => page.getByRole('radio', {name});
 const box = (page, name) => page.getByRole('checkbox', {name});
 const step = (page, name) => page.locator('#steps').getByRole('button', {name});
@@ -160,6 +162,13 @@ test('sends an order once and shows it afterwards', async ({page}) => {
   await expect(price(page)).toContainText('127,50');
   await page.getByLabel('Seu nome').fill('Cliente Teste');
   await page.getByLabel('Frase no bolo (opcional)').fill('Parabéns');
+  // Reference photos: a file that is not a picture is explained, a picture can be taken back.
+  await page.setInputFiles('#photo-input', [{name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('olá')}]);
+  await expect(page.locator('.photos-field .warning')).toContainText('Não foi possível usar esta foto');
+  await page.setInputFiles('#photo-input', [image('a.png'), image('b.png')]);
+  await expect(page.locator('.thumbs img')).toHaveCount(2);
+  await page.getByRole('button', {name: 'Remover foto 2'}).click();
+  await expect(page.locator('.thumbs img')).toHaveCount(1);
   await page.getByRole('checkbox', {name: /Li o resumo/}).check();
   const {violations} = await new AxeBuilder({page}).analyze();
   expect(violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id)).toEqual([]);
@@ -212,6 +221,9 @@ test('the shop sees the order, confirms it and keeps its agenda', async ({page})
   const order = page.locator('fieldset.order').first();
   await expect(order).toContainText('Aguardando sua resposta');
   await expect(order).toContainText('Frase no bolo: Parabéns');
+  const photo = order.getByRole('img', {name: /Foto de referência 1/});
+  await expect(photo).toBeVisible();
+  expect(await photo.evaluate(img => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   await expect(order).toContainText('Contém: leite');
   await order.getByRole('button', {name: 'Confirmar'}).click();
   await expect(page.locator('#orders')).toContainText('Confirmado');

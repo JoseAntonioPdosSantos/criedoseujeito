@@ -25,7 +25,7 @@
 - Até 3 pedidos aguardando resposta por link.
 - Fuso de Brasília.
 
-## Ficou para depois
+## Ficou para depois (fotos de referência: ver 0007)
 
-Fotos de referência, proposta de alteração com aceite, estados de produção, peso final, fila de
+Proposta de alteração com aceite, estados de produção, peso final, fila de
 reenvio de avisos, retenção e eliminação de dados pessoais (obrigatória antes do piloto).

@@ -5,6 +5,7 @@ import {pricer, type Pricing} from './pricing';
 import {createStage} from './stage';
 import {$, brl, el} from './dom';
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
+import {discard, MAX as MAX_PHOTOS, upload, type Picture} from './photos';
 import {myOrders, send, STATUS, type Contact, type SentOrder} from './order';
 import {COLORS, type Mode} from './render/shared';
 import type {Catalog, Customer, Group, Option, Quote} from './types';
@@ -80,6 +81,9 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   let accepted = ''; // the cake that was accepted
   let trouble = ''; // why the last attempt to send failed
   let sending = false;
+  let pictures: Picture[] = []; // sent to the server, waiting for the order
+  let uploading = 0;
+  let photoTrouble = '';
   let sent: SentOrder | undefined;
 
   const box = $('viewport');
@@ -384,6 +388,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     return [
       agenda.status === 'ok' && !agenda.open ? 'a confeitaria ainda não abriu a agenda de pedidos' : !dateFits() ? 'a data e o horário' : '',
       !quote ? (size(doc, state) && state.shape ? 'o preço' : 'o tamanho e o formato') : quote.missing.join(', '),
+      uploading ? 'esperar o envio das fotos' : '',
       !contact.name.trim() ? 'seu nome' : '',
       state.zoneId !== '-' && !contact.address.trim() ? 'o endereço de entrega' : '',
       accepted !== JSON.stringify(selection(doc, state)) ? 'marcar que leu o valor e os alergênicos' : '',
@@ -394,6 +399,41 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     const input = el(max > 100 ? 'textarea' : 'input', {id: `contact-${id}`, value: contact[id] as string, maxLength: max, ...props});
     input.oninput = () => { (contact as any)[id] = input.value; };
     return el('label', {className: 'field'}, label, input);
+  }
+
+  async function addPhotos(files: File[]) {
+    const room = MAX_PHOTOS - pictures.length - uploading;
+    photoTrouble = files.length > room ? `No máximo ${MAX_PHOTOS} fotos por pedido.` : '';
+    for (const file of files.slice(0, room)) {
+      uploading++;
+      refresh();
+      const result = await upload(file);
+      uploading--;
+      if (result.ok) pictures.push(result.picture); else photoTrouble = result.message;
+      refresh();
+    }
+    refresh();
+  }
+
+  // One input for the whole visit: repainting the panel while the phone's
+  // picker is open must not lose the choice.
+  const photoInput = el('input', {type: 'file', id: 'photo-input', accept: 'image/*', multiple: true, hidden: true,
+    onchange: () => { const files = [...(photoInput.files || [])]; photoInput.value = ''; void addPhotos(files); }});
+
+  function photoSection(): HTMLElement[] {
+    const full = pictures.length + uploading >= MAX_PHOTOS;
+    return [
+      el('fieldset', {className: 'photos-field'}, el('legend', {textContent: 'Foto de referência (opcional)'}),
+        el('p', {className: 'hint', textContent: `Até ${MAX_PHOTOS} fotos do bolo que você imagina. Servem de inspiração: o bolo final pode variar.`}),
+        el('ul', {className: 'thumbs'}, ...pictures.map((p, i) => el('li', {},
+          p.preview ? el('img', {src: p.preview, alt: `Foto de referência ${i + 1}`, width: 72, height: 72}) : el('span', {textContent: `Foto ${i + 1}`}),
+          el('button', {type: 'button', className: 'link', onclick: () => { void discard(p.id); pictures = pictures.filter(x => x !== p); photoTrouble = ''; refresh(); }},
+            'Remover', el('span', {className: 'sr', textContent: ` foto ${i + 1}`}))))),
+        photoInput,
+        el('button', {type: 'button', id: 'photo-add', disabled: full, textContent: uploading ? 'Enviando foto…' : 'Adicionar foto',
+          onclick: () => photoInput.click()}),
+        el('p', {className: 'warning', role: 'alert', textContent: photoTrouble})),
+    ];
   }
 
   function checkout(): HTMLElement[] {
@@ -410,6 +450,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       ...(state.zoneId !== '-' ? [field('address', 'Endereço de entrega', 300, {autocomplete: 'street-address'})] : []),
       field('cakeMessage', 'Frase no bolo (opcional)', 60),
       field('notes', 'Observações (opcional)', 500),
+      ...photoSection(),
       el('p', {className: 'hint', textContent: 'Tem alergia ou restrição? Fale direto com a confeiteira antes de pedir.'}),
       el('label', {className: 'option accept'}, check, el('span', {textContent: 'Li o resumo, o valor e os alergênicos deste bolo.'})),
       el('p', {id: 'trouble', className: 'warning', role: 'alert', textContent: trouble}),
@@ -432,11 +473,13 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       selection: selection(doc, state), catalogVersion: version, day: state.day, window: state.window,
       name: contact.name, address: state.zoneId === '-' ? '' : contact.address, cakeMessage: contact.cakeMessage, notes: contact.notes,
       totalCents: quote.totalCents, ceilingCents: quote.terms.ceilingCents, accepted: true,
+      photoIds: pictures.map(p => p.id),
     });
     sending = false;
     paintSteps();
     if (outcome.ok) {
       sent = outcome.order;
+      pictures = [];
       orders = [sent, ...orders.filter(o => o.protocol !== sent!.protocol)];
       try { sessionStorage.removeItem(key); } catch { /* nothing kept */ }
       paintSteps();
@@ -445,6 +488,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       return;
     }
     trouble = outcome.message;
+    if (outcome.code === 'VALIDATION_ERROR' && /foto/i.test(outcome.message)) pictures = []; // they are no longer on the server
     if (outcome.code === 'LINK_UNAVAILABLE') return stop(outcome.code);
     if (outcome.code === 'CATALOG_CHANGED') return location.reload();
     if (outcome.code === 'PRICE_CHANGED') askPrice(true);

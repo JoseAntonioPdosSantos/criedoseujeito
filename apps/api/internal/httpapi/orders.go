@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"meucake/api/internal/catalog"
 	"meucake/api/internal/identity"
 	"meucake/api/internal/ordering"
+	"meucake/api/internal/photos"
 	"meucake/api/internal/pricing"
 	"meucake/api/internal/scheduling"
 )
@@ -240,6 +242,12 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusConflict, "TOO_MANY_ORDERS", "Você já tem pedidos aguardando resposta. Fale com a confeitaria.")
 	case errors.Is(err, ordering.ErrKeyReused):
 		problem(w, r, http.StatusConflict, "IDEMPOTENCY_KEY_REUSED", "Recarregue a página e envie de novo.")
+	case errors.Is(err, photos.ErrTooMany):
+		problem(w, r, http.StatusConflict, "TOO_MANY_PHOTOS", "No máximo 3 fotos por pedido.")
+	case errors.Is(err, photos.ErrNotFound):
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Foto não encontrada")
+	case errors.Is(err, photos.ErrImage):
+		problem(w, r, http.StatusUnprocessableEntity, "INVALID_IMAGE", "Não foi possível usar esta foto. Envie uma imagem JPEG ou PNG.")
 	case errors.Is(err, ordering.ErrNotFound):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Pedido não encontrado")
 	case errors.Is(err, ordering.ErrState):
@@ -249,4 +257,61 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		s.catalogError(w, r, err)
 	}
+}
+
+// uploadPhoto takes one picture as the body of the request. It is checked and
+// written again before anything is kept.
+func (s *server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
+	token := customerToken(r)
+	if !s.byPhoto.Allow(token) {
+		w.Header().Set("Retry-After", "900")
+		problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas fotos enviadas. Aguarde alguns minutos.")
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, photos.MaxUpload))
+	if err != nil {
+		problem(w, r, http.StatusRequestEntityTooLarge, "TOO_LARGE", "A foto é grande demais (máximo 8 MB).")
+		return
+	}
+	var out photos.Photo
+	err = s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) (err error) {
+		out, err = photos.Add(r.Context(), tx, s.store, c.LinkID, data)
+		return err
+	})
+	if err != nil {
+		s.orderError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, out)
+}
+
+func (s *server) deletePhoto(w http.ResponseWriter, r *http.Request) {
+	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
+		return photos.Remove(r.Context(), tx, s.store, c.LinkID, r.PathValue("id"))
+	})
+	if err != nil {
+		s.orderError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// orderPhoto shows a picture to the shop it belongs to. It is never public:
+// the shop is the one of the session, whatever the address says.
+func (s *server) orderPhoto(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var data []byte
+	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
+		data, err = photos.Open(r.Context(), tx, s.store, r.PathValue("id"), r.PathValue("photo"))
+		return err
+	})
+	if err != nil {
+		s.orderError(w, r, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "image/jpeg")
+	h.Set("Content-Disposition", "inline")
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Write(data)
 }

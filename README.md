@@ -12,7 +12,7 @@ Especificação: [docs/MeuCake-discovery.md](docs/MeuCake-discovery.md).
 | 1. Fundação: API em Go, PostgreSQL com RLS, login, configurações da loja | pronta |
 | 2. WhatsApp: QR, menu configurável, link pessoal | pronta no código; falta ler o QR com um celular |
 | 3. Catálogo e preço | pronta com dados fictícios; falta a tabela real |
-| 4. Configurador: desenho, data, fotos | desenho e data prontos; faltam as fotos |
+| 4. Configurador: desenho, data, fotos | prontos (fotos: ver decisão 0007) |
 | 5. Pedido e agenda | envio, confirmação e recusa prontos; faltam proposta e estados de produção |
 | 6 e 7 | ver o plano na especificação |
 
@@ -77,6 +77,10 @@ No painel, em **Pedidos e agenda**, confira a agenda e toque em **Salvar agenda*
 isso o cliente monta o bolo, mas não envia. Os pedidos aparecem na mesma tela para
 confirmar ou recusar. Detalhes em `docs/decisions/0006-pedido-e-agenda.md`.
 
+O cliente pode anexar até 3 fotos de referência. Elas ficam na pasta privada `MC_UPLOAD_DIR`
+(padrão `data/uploads`, fora do git) e só a loja do pedido as abre. Veja
+`docs/decisions/0007-fotos-de-referencia.md`. Faça cópia dessa pasta junto com o banco.
+
 ## API
 
 | Rota | Quem |
@@ -93,7 +97,8 @@ confirmar ou recusar. Detalhes em `docs/decisions/0006-pedido-e-agenda.md`.
 | `POST /api/v1/public/sessions` · `GET /api/v1/public/me` | cliente, pelo link |
 | `GET /api/v1/public/catalog` · `POST /api/v1/public/price-preview` | cliente, pelo link |
 | `POST /api/v1/public/availability` · `GET/POST /api/v1/public/orders` | cliente, pelo link |
-| `GET /api/v1/shop/orders` · `POST .../{id}/decision` | dona e atendente |
+| `POST /api/v1/public/photos` · `DELETE .../photos/{id}` | cliente, pelo link |
+| `GET /api/v1/shop/orders` · `POST .../{id}/decision` · `GET .../{id}/photos/{foto}` | dona e atendente |
 | `GET /api/v1/shop/schedule` · `PUT` | equipe lê; só a dona altera |
 | `GET /healthz` · `GET /readyz` | monitoramento |
 

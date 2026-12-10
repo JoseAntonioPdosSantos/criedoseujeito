@@ -188,3 +188,7 @@ dialog form{text-align:center;margin-top:12px}
   #next .short{display:inline}
   .bar #next{width:120px}
 }
+
+.photos-field .thumbs{list-style:none;margin:8px 0;padding:0;display:flex;flex-wrap:wrap;gap:12px}
+.photos-field .thumbs li{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.photos-field .thumbs img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}

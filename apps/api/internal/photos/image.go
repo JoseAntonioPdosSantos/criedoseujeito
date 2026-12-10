@@ -1,0 +1,80 @@
+// Package photos receives the reference pictures of customers. A picture sent
+// by a stranger is never kept as it came: it is checked by what it contains,
+// decoded, shrunk and written again, which drops its metadata (location,
+// camera, thumbnails) and anything hidden in the file.
+package photos
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/color"
+	"image/jpeg"
+	_ "image/png" // registers the decoder
+)
+
+const (
+	// MaxUpload is the largest file accepted from the browser.
+	MaxUpload = 8 << 20
+	// MaxEdge is the longest side of the stored picture.
+	MaxEdge = 1600
+	// maxPixels refuses pictures that would need too much memory to open.
+	maxPixels = 40_000_000
+	quality   = 85
+)
+
+// ErrImage means the file is not a usable JPEG or PNG picture.
+var ErrImage = errors.New("photos: not a usable picture")
+
+// Process returns the picture as a clean JPEG no larger than MaxEdge.
+func Process(data []byte) (out []byte, width, height int, err error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (format != "jpeg" && format != "png") {
+		return nil, 0, 0, ErrImage
+	}
+	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels {
+		return nil, 0, 0, ErrImage
+	}
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, 0, ErrImage
+	}
+	dst := shrink(src)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, 0, 0, err
+	}
+	b := dst.Bounds()
+	return buf.Bytes(), b.Dx(), b.Dy(), nil
+}
+
+// shrink averages the source over each destination pixel and lays it on
+// white, so a transparent picture does not turn black.
+func shrink(src image.Image) *image.RGBA {
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	dw, dh := w, h
+	if long := max(w, h); long > MaxEdge {
+		dw, dh = max(1, w*MaxEdge/long), max(1, h*MaxEdge/long)
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
+	for y := 0; y < dh; y++ {
+		y0, y1 := y*h/dh, max((y+1)*h/dh, y*h/dh+1)
+		for x := 0; x < dw; x++ {
+			x0, x1 := x*w/dw, max((x+1)*w/dw, x*w/dw+1)
+			var r, g, bl, n uint64
+			for sy := y0; sy < y1; sy++ {
+				for sx := x0; sx < x1; sx++ {
+					cr, cg, cb, ca := src.At(b.Min.X+sx, b.Min.Y+sy).RGBA()
+					// Premultiplied: what is missing of the opacity is white.
+					r += uint64(cr + (0xffff - ca))
+					g += uint64(cg + (0xffff - ca))
+					bl += uint64(cb + (0xffff - ca))
+					n++
+				}
+			}
+			dst.SetRGBA(x, y, color.RGBA{uint8(r / n >> 8), uint8(g / n >> 8), uint8(bl / n >> 8), 0xff})
+		}
+	}
+	return dst
+}

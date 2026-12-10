@@ -19,6 +19,7 @@ import (
 	"meucake/api/internal/attendance"
 	"meucake/api/internal/db"
 	"meucake/api/internal/identity"
+	"meucake/api/internal/photos"
 	"meucake/api/internal/tenant"
 	"meucake/api/internal/web"
 	"meucake/api/internal/whatsapp"
@@ -43,6 +44,8 @@ type server struct {
 	byLink   *identity.Limiter
 	byPrice  *identity.Limiter // price previews of customers
 	byOrder  *identity.Limiter // submissions of customers
+	byPhoto  *identity.Limiter // pictures sent by customers
+	store    *photos.Store
 	pool     *pgxpool.Pool
 	identity *identity.Service
 	log      *slog.Logger
@@ -52,16 +55,17 @@ type server struct {
 }
 
 // New builds the API handler.
-func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, log *slog.Logger) (http.Handler, error) {
+func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos.Store, log *slog.Logger) (http.Handler, error) {
 	ids, err := identity.New(pool)
 	if err != nil {
 		return nil, err
 	}
 	s := &server{
-		pool: pool, identity: ids, log: log, links: links, whatsapp: wa,
+		pool: pool, identity: ids, log: log, links: links, whatsapp: wa, store: store,
 		byLink:  identity.NewLimiter(60, 15*time.Minute),
 		byPrice: identity.NewLimiter(600, 15*time.Minute),
 		byOrder: identity.NewLimiter(20, 15*time.Minute),
+		byPhoto: identity.NewLimiter(12, 15*time.Minute),
 		byIP:    identity.NewLimiter(30, 15*time.Minute),
 		byLogin: identity.NewLimiter(5, 15*time.Minute),
 	}
@@ -91,6 +95,9 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, log *slog.Log
 	mux.Handle("PUT /api/v1/shop/schedule", s.staff(s.putSchedule, owner))
 	mux.Handle("GET /api/v1/shop/orders", s.staff(s.listOrders, owner, desk))
 	mux.Handle("POST /api/v1/shop/orders/{id}/decision", s.staff(s.decideOrder, owner, desk))
+	mux.Handle("GET /api/v1/shop/orders/{id}/photos/{photo}", s.staff(s.orderPhoto, owner, desk))
+	mux.HandleFunc("POST /api/v1/public/photos", s.uploadPhoto)
+	mux.HandleFunc("DELETE /api/v1/public/photos/{id}", s.deletePhoto)
 	mux.HandleFunc("POST /api/v1/public/availability", s.availability)
 	mux.HandleFunc("POST /api/v1/public/orders", s.submitOrder)
 	mux.HandleFunc("GET /api/v1/public/orders", s.customerOrders)

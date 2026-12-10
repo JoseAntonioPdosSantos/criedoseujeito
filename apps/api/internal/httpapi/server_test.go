@@ -17,6 +17,7 @@ import (
 	"meucake/api/internal/db"
 	"meucake/api/internal/httpapi"
 	"meucake/api/internal/identity"
+	"meucake/api/internal/photos"
 	"meucake/api/internal/tenant"
 	"meucake/api/internal/testdb"
 	"meucake/api/internal/whatsapp"
@@ -75,7 +76,11 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	wa := &fakeWhatsApp{}
-	handler, err := httpapi.New(pool, links, wa, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	store, err := photos.NewStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := httpapi.New(pool, links, wa, store, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

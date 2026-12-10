@@ -21,6 +21,7 @@ sql -d mc_e2e -c "CREATE SCHEMA wa AUTHORIZATION mc_chat"
 MC_DATABASE_URL=$(db "$MC_DATABASE_URL") MC_MIGRATE_DATABASE_URL=$(db "$MC_MIGRATE_DATABASE_URL")
 MC_CHAT_DATABASE_URL=$(db "$MC_CHAT_DATABASE_URL")
 export MC_DATABASE_URL MC_MIGRATE_DATABASE_URL MC_CHAT_DATABASE_URL
+export MC_UPLOAD_DIR=$work/uploads
 export MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWORD=senha-de-teste-e2e
 
 (cd apps/api && go build -o "$work/meucake" ./cmd/meucake)

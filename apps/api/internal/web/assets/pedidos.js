@@ -54,6 +54,12 @@ function card(o) {
       o.status === 'ENVIADO' ? ` — responda até ${instant(o.holdExpiresAt)}` : ''),
     el('p', {}, `${o.contact.name} · ${o.contact.phone}`),
     el('ul', {}, ...lines.map(text => el('li', {textContent: text}))),
+    ...(o.photos.length ? [el('p', {textContent: `Fotos de referência (${o.photos.length})`}),
+      el('div', {className: 'photos'}, ...o.photos.map((p, i) => {
+        const url = `/api/v1/shop/orders/${o.id}/photos/${p.id}`;
+        return el('a', {href: url, target: '_blank', rel: 'noopener noreferrer'},
+          el('img', {src: url, alt: `Foto de referência ${i + 1} do pedido ${o.protocol}`, loading: 'lazy', width: 96, height: 96}));
+      }))] : []),
     el('p', {textContent: value + (o.partial ? ' + itens a calcular' : '')}),
     el('a', {className: 'button', href: `https://wa.me/${o.contact.phone.replace(/\D/g, '')}`,
       target: '_blank', rel: 'noopener noreferrer', textContent: 'Conversar no WhatsApp'}));

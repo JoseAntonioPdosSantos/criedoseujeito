@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"meucake/api/internal/catalog"
+	"meucake/api/internal/photos"
 	"meucake/api/internal/pricing"
 	"meucake/api/internal/scheduling"
 )
@@ -64,6 +65,7 @@ type Request struct {
 	TotalCents     int64             `json:"totalCents"`
 	CeilingCents   int64             `json:"ceilingCents"`
 	Accepted       bool              `json:"accepted"`
+	PhotoIDs       []string          `json:"photoIds"`
 }
 
 // Item is one line of what was chosen, in the words of that day.
@@ -91,20 +93,21 @@ type Contact struct {
 }
 
 type Order struct {
-	ID            string    `json:"id"`
-	Protocol      string    `json:"protocol"`
-	Status        string    `json:"status"`
-	Day           string    `json:"day"`
-	Window        string    `json:"window"`
-	TotalCents    int64     `json:"totalCents"`
-	FloorCents    int64     `json:"floorCents"`
-	CeilingCents  int64     `json:"ceilingCents"`
-	Partial       bool      `json:"partial"`
-	HoldExpiresAt time.Time `json:"holdExpiresAt"`
-	CreatedAt     time.Time `json:"createdAt"`
-	Note          string    `json:"note"`
-	Snapshot      Snapshot  `json:"snapshot"`
-	Contact       Contact   `json:"contact"`
+	ID            string         `json:"id"`
+	Protocol      string         `json:"protocol"`
+	Status        string         `json:"status"`
+	Day           string         `json:"day"`
+	Window        string         `json:"window"`
+	TotalCents    int64          `json:"totalCents"`
+	FloorCents    int64          `json:"floorCents"`
+	CeilingCents  int64          `json:"ceilingCents"`
+	Partial       bool           `json:"partial"`
+	HoldExpiresAt time.Time      `json:"holdExpiresAt"`
+	CreatedAt     time.Time      `json:"createdAt"`
+	Note          string         `json:"note"`
+	Snapshot      Snapshot       `json:"snapshot"`
+	Contact       Contact        `json:"contact"`
+	Photos        []photos.Photo `json:"photos"`
 }
 
 // Availability lists the days that take the cake being built. While there is
@@ -269,6 +272,15 @@ func Submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 		id, contact.Name, contact.Phone, contact.Address, contact.CakeMessage, contact.Notes); err != nil {
 		return o, false, err
 	}
+	if err := photos.Attach(ctx, tx, linkID, id, req.PhotoIDs); err != nil {
+		if errors.Is(err, photos.ErrTooMany) {
+			return o, false, &FieldError{"photoIds", "no máximo 3 fotos por pedido"}
+		}
+		if errors.Is(err, photos.ErrNotFound) {
+			return o, false, &FieldError{"photoIds", "uma das fotos não está mais disponível; envie de novo"}
+		}
+		return o, false, err
+	}
 	// The customer follows the order by the same link until after the day.
 	if _, err := tx.Exec(ctx, `UPDATE customer_link SET expires_at = greatest(expires_at, $2) WHERE id = $1`,
 		linkID, day.AddDate(0, 0, 7)); err != nil {
@@ -405,9 +417,26 @@ func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...a
 		if err := json.Unmarshal(snapshot, &o.Snapshot); err != nil {
 			return nil, err
 		}
+		o.Photos = []photos.Photo{}
 		orders = append(orders, o)
 	}
-	return orders, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(orders))
+	for i, o := range orders {
+		ids[i] = o.ID
+	}
+	found, err := photos.OfOrders(ctx, tx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range orders {
+		if p := found[orders[i].ID]; p != nil {
+			orders[i].Photos = p
+		}
+	}
+	return orders, nil
 }
 
 // Get reads one order of the transaction's shop.
