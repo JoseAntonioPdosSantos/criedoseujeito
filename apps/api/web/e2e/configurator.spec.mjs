@@ -41,11 +41,55 @@ async function oneTier(page) {
 test('starts with nothing chosen and removes the token from the address', async ({page}) => {
   await open(page);
   expect(page.url()).not.toContain('#');
-  await expect(page.locator('#panel input:checked')).toHaveCount(0);
+  await expect(page.locator('#panel fieldset:not(.mini) input:checked')).toHaveCount(0);
   await expect(price(page)).toHaveText('Escolha o tamanho para começar');
   await step(page, /Data/).click();
   await expect(radio(page, 'Vou retirar')).toBeChecked();
   await expect(page.locator('#panel input:checked')).toHaveCount(1);
+});
+
+test('guides the size by the number of guests', async ({page}) => {
+  await open(page);
+  const result = page.locator('#helper-result');
+  await expect(result).toContainText('Informe o número de pessoas');
+  await page.locator('#guests').fill('10');
+  await expect(result).toContainText('10 pessoas × 100 g = cerca de 1 kg');
+  await expect(result).toContainText('1 andar');
+  await expect(page.locator('#plates .plate')).toHaveCount(10);
+  await page.locator('#quick-30').click();
+  await expect(page.locator('#guests')).toHaveValue('30');
+  await expect(result).toContainText('cerca de 3 kg');
+  await expect(result).toContainText('2 andares');
+  // other sweets on the table, children and a bigger slice move the portion
+  await page.locator('#adjust summary').click();
+  await page.getByText('Só o bolo').click();
+  await expect(result).toContainText('30 pessoas × 150 g');
+  await page.getByText('A maioria são crianças').click();
+  await expect(result).toContainText('× 120 g');
+  await page.getByText('Mesa farta').click();
+  await page.getByText('Pequena').click();
+  await expect(result).toContainText('× 38 g');
+  // nothing is chosen until the customer says so
+  await expect(radio(page, /^2 andares/)).not.toBeChecked();
+  await page.locator('#guests-more').click();
+  await expect(page.locator('#guests')).toHaveValue('31');
+  await page.getByText('Só o bolo').click();
+  await page.getByText('Generosa').click();
+  await page.locator('#quick-80').click();
+  await expect(result).toContainText('Passa do maior tamanho');
+  await expect(page.locator('#use-size')).toBeHidden();
+  await page.locator('#guests').fill('30');
+  await page.getByText('Bolo e docinhos').click();
+  await page.locator('label.option', {hasText: /^Normal/}).click();
+  await page.getByText('A maioria são crianças').click();
+  await page.locator('#use-size').click();
+  await expect(radio(page, /^2 andares/)).toBeChecked();
+  await expect(radio(page, 'Redondo')).toBeChecked();
+  await expect(page.locator('#use-size')).toBeDisabled();
+  await page.reload();
+  await expect(page.locator('#guests')).toHaveValue('30');
+  const results = await new AxeBuilder({page}).analyze();
+  expect(results.violations.map(v => v.id)).toEqual([]);
 });
 
 test('prices the cake from the server and keeps the choices after reload', async ({page}) => {

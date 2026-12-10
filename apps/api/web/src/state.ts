@@ -2,6 +2,7 @@
 // price and summary. Prices are never kept here.
 import type {Catalog, Group, Option} from './types';
 import type {Mode, Spec} from './render/shared';
+import {blankPlan, restorePlan, type Plan} from './portion';
 
 export interface Tier { spongeId: string; fillingIds: string[]; }
 export interface State {
@@ -11,6 +12,7 @@ export interface State {
   zoneId: string; // '-' means picking up
   day: string; window: string; // wanted date and time
   step: number; editing: number;
+  plan: Plan; // the guide to choosing a size: never sent anywhere
 }
 
 const blankTier = (): Tier => ({spongeId: '', fillingIds: []});
@@ -18,7 +20,7 @@ const blankTier = (): Tier => ({spongeId: '', fillingIds: []});
 // Nothing comes chosen: only picking up, which costs nothing, is the default.
 export const blank = (version: number): State => ({
   version, sizeId: '', shape: '', tiers: [blankTier(), blankTier(), blankTier()],
-  frostingId: '', colorId: '', finishId: '', decorations: [], zoneId: '-', day: '', window: '', step: 0, editing: 0,
+  frostingId: '', colorId: '', finishId: '', decorations: [], zoneId: '-', day: '', window: '', step: 0, editing: 0, plan: blankPlan(),
 });
 
 export const options = (doc: Catalog, group: Group): Option[] => doc.options[group] || [];
@@ -54,6 +56,7 @@ export function restore(raw: string | null, version: number, doc: Catalog): Stat
     window: typeof saved.window === 'string' ? saved.window : '',
     step: Number.isInteger(saved.step) ? Math.min(5, Math.max(0, saved.step)) : 0,
     editing: Number.isInteger(saved.editing) ? Math.min(2, Math.max(0, saved.editing)) : 0,
+    plan: restorePlan(saved.plan),
   };
 }
 
