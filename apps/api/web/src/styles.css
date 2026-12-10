@@ -167,20 +167,26 @@ dialog form{text-align:center;margin-top:12px}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
-/* The bar keeps one shape on every step: text is clamped, buttons have fixed widths. */
-.bar{gap:8px}
-.bar .totals{flex:1 1 0;min-width:0;height:68px;overflow:hidden}
-#price small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#price strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:16px;line-height:1.15;overflow-wrap:anywhere}
-#price[data-status=fresh] strong{font-size:18px}
-#price{max-width:100%}
+/* The bar keeps one shape on every step and takes little room: small type,
+   text clamped, buttons of fixed width. */
+.bar{gap:8px;padding:6px 12px calc(6px + env(safe-area-inset-bottom))}
+.bar .totals{flex:1 1 0;min-width:0;height:54px;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+.totals>div{gap:12px;align-items:center}
+.totals .link{min-height:24px;padding:0;font-size:12px;line-height:1.2}
+#price{display:block;min-height:0;padding:0;max-width:100%}
+#price span{display:flex;flex-direction:column;line-height:1.1}
+#price small{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#price strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;line-height:1.15;overflow-wrap:anywhere}
+#price[data-status=fresh] strong{font-size:16px}
 .bar #allergens,.bar #retry{white-space:nowrap}
-.bar>button{flex:none;height:48px;min-height:48px;padding:4px 10px;font-size:14px;line-height:1.15}
-.bar #back{width:76px}
-.bar #next{width:136px}
+.bar>button{flex:none;height:44px;min-height:44px;padding:2px 8px;font-size:13px;line-height:1.1}
+.bar #back{width:68px}
+.bar #next{width:112px}
 @media (max-width:359px){
-  .bar #back{width:64px}
-  .bar #next{width:116px}
+  .bar{gap:6px;padding-inline:8px}
+  .bar #back{width:60px}
+  .bar #next{width:100px}
+}
 }
 
 .photos-field .thumbs{list-style:none;margin:8px 0;padding:0;display:flex;flex-wrap:wrap;gap:12px}
