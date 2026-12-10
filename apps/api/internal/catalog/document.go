@@ -68,6 +68,18 @@ var Looks = map[string][]string{
 // Allergens is the platform's controlled list.
 var Allergens = []string{"gluten", "leite", "lactose", "ovos", "soja", "amendoim", "castanhas", "peixes", "crustaceos", "latex"}
 
+// Portion is how the shop thinks of a serving. It only feeds the customer's
+// size guide, a suggestion: no price comes from it.
+type Portion struct {
+	SliceG  int `json:"sliceG"`  // grams of finished cake in one "fatia" of a size
+	OnlyG   int `json:"onlyG"`   // per guest when the cake is the only dessert
+	SweetsG int `json:"sweetsG"` // per guest with sweets on the table
+	FeastG  int `json:"feastG"`  // per guest when there are many desserts
+}
+
+// DefaultPortion is the usual rule of thumb of 100 g a guest.
+var DefaultPortion = Portion{SliceG: 100, OnlyG: 150, SweetsG: 100, FeastG: 60}
+
 // Document is a whole catalogue. A draft may be incomplete; a published one
 // passed Publishable.
 type Document struct {
@@ -81,6 +93,7 @@ type Document struct {
 	Options        map[string][]Option `json:"options"`
 	Zones          []Zone              `json:"zones"`
 	AllergenNote   string              `json:"allergenNote"`
+	Portion        Portion             `json:"portion"`
 }
 
 // Policy is the shop's price model.
@@ -182,6 +195,17 @@ func (p *problems) item(what, id, name string, seen map[string]bool) {
 
 // Normalize fills empty collections, so the JSON never carries null lists.
 func (d *Document) Normalize() {
+	for _, f := range []struct {
+		got *int
+		def int
+	}{
+		{&d.Portion.SliceG, DefaultPortion.SliceG}, {&d.Portion.OnlyG, DefaultPortion.OnlyG},
+		{&d.Portion.SweetsG, DefaultPortion.SweetsG}, {&d.Portion.FeastG, DefaultPortion.FeastG},
+	} {
+		if *f.got == 0 {
+			*f.got = f.def
+		}
+	}
 	if d.Shapes == nil {
 		d.Shapes = []string{}
 	}
@@ -227,6 +251,16 @@ func (d *Document) Valid() error {
 	p.between("decorações por bolo", d.MaxDecorations, 0, 3)
 	if utf8.RuneCountInString(d.AllergenNote) > 500 {
 		p.add("aviso de alergênicos com mais de 500 letras")
+	}
+
+	d.Normalize()
+	pt := d.Portion
+	p.between("gramas de uma fatia", pt.SliceG, 30, 400)
+	p.between("gramas por convidado, só o bolo", pt.OnlyG, 20, 500)
+	p.between("gramas por convidado, bolo e docinhos", pt.SweetsG, 20, 500)
+	p.between("gramas por convidado, mesa farta", pt.FeastG, 20, 500)
+	if pt.FeastG > pt.SweetsG || pt.SweetsG > pt.OnlyG {
+		p.add("porção por convidado: mesa farta ≤ bolo e docinhos ≤ só o bolo")
 	}
 
 	if len(d.Sizes) > 30 || len(d.Zones) > 40 {
@@ -338,7 +372,7 @@ func (d *Document) Offered() Document {
 	out := Document{
 		Policy: d.Policy, Shapes: d.Shapes, SingleFlavor: d.SingleFlavor,
 		MaxFillings: d.MaxFillings, MaxDecorations: d.MaxDecorations,
-		Options: map[string][]Option{}, AllergenNote: d.AllergenNote,
+		Options: map[string][]Option{}, AllergenNote: d.AllergenNote, Portion: d.Portion,
 	}
 	for _, s := range d.Sizes {
 		if s.Active {

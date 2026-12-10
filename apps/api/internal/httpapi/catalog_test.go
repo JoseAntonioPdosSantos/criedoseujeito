@@ -141,3 +141,30 @@ func TestCatalogAndPrice(t *testing.T) {
 		}
 	}
 }
+
+func TestPortionOfTheShopReachesCustomers(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	doc := reviewed(t)
+	doc.Portion = catalog.Portion{SliceG: 120, OnlyG: 180, SweetsG: 120, FeastG: 70}
+	e.catalog("PUT", "", map[string]any{"revision": 0, "document": doc}, a, 200)
+	e.catalog("POST", "/publish", map[string]any{"revision": 1}, a, 200)
+	_, token := e.askLink("a", ana)
+	_, _, cookies := e.open(token)
+	w := e.do("GET", "/api/v1/public/catalog", "", cookies[0])
+	if !strings.Contains(w.Body.String(), `"portion":{"sliceG":120,"onlyG":180,"sweetsG":120,"feastG":70}`) {
+		t.Errorf("portion not offered: %s", w.Body)
+	}
+
+	// A portion that makes no sense is refused before it reaches anyone.
+	doc.Portion.FeastG = 200
+	w = e.do("PUT", "/api/v1/shop/catalog", mustJSON(map[string]any{"revision": 0, "document": doc}), a)
+	if w.Code < 400 || w.Code >= 500 {
+		t.Errorf("bad portion: %d %s", w.Code, w.Body)
+	}
+}
+
+func mustJSON(v any) string {
+	raw, _ := json.Marshal(v)
+	return string(raw)
+}

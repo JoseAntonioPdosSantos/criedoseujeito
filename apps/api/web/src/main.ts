@@ -3,7 +3,7 @@
 import {blank, clampQuantity, describe, find, options, restore, selection, size, tierCount, TIER_NAMES, visual, type State} from './state';
 import {pricer, type Pricing} from './pricing';
 import {createHelper} from './helper';
-import {advise, perGuest, SLICE_G} from './portion';
+import {advise, perGuest} from './portion';
 import {createStage} from './stage';
 import {$, brl, el} from './dom';
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
@@ -283,24 +283,24 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   // people it feeds at the portion chosen in the guide.
   function sizeNote(s: Catalog['sizes'][number]) {
     const parts = [`${kgOf(s).toLocaleString('pt-BR')} kg`, `${s.servings} fatias`];
-    if (state.plan.guests) parts.push(`serve cerca de ${Math.floor((s.servings * SLICE_G) / perGuest(state.plan))} pessoas`);
+    if (state.plan.guests) parts.push(`serve cerca de ${Math.floor((s.servings * doc.portion.sliceG) / perGuest(state.plan, doc.portion))} pessoas`);
     return parts.join(' · ');
   }
 
   // Updated in place as the guide changes, so the list never disagrees with it.
   function markSizes() {
-    const advice = advise(state.plan, doc.sizes);
+    const advice = advise(state.plan, doc.sizes, doc.portion);
     for (const s of doc.sizes) {
       const label = document.getElementById(`size-${s.id}`)?.closest('label');
       if (!label) continue;
-      label.dataset.suggested = advice?.size?.id === s.id ? '1' : '';
+      label.dataset.suggested = advice?.size?.id === s.id || advice?.tight?.id === s.id ? '1' : '';
       const small = label.querySelector('small');
-      if (small) small.textContent = (label.dataset.suggested ? (advice?.roomy ? 'Menor que serve · ' : 'Sugerido · ') : '') + sizeNote(s);
+      if (small) small.textContent = (!label.dataset.suggested ? '' : advice?.tight?.id === s.id ? 'Mais justo · ' : advice?.roomy ? 'Menor que serve · ' : 'Sugerido · ') + sizeNote(s);
     }
   }
 
   // Built once: it updates itself in place so its animation is not restarted.
-  const helper = createHelper(doc.sizes, () => state.plan,
+  const helper = createHelper(doc.sizes, doc.portion, () => state.plan,
     () => { try { sessionStorage.setItem(key, JSON.stringify(state)); } catch { /* nothing to keep */ } markSizes(); },
     id => change(() => pickSize(id)), () => state.sizeId);
 

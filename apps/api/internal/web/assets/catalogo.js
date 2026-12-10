@@ -89,6 +89,8 @@ function listWithAdd(list, view, label, blank) {
 const remover = remove => el('button', {type: 'button', textContent: 'Remover', onclick: remove});
 
 function policy() {
+  // Old drafts have no portion yet: the guide's usual one is shown and saved.
+  doc.portion = Object.assign({sliceG: 100, onlyG: 150, sweetsG: 100, feastG: 60}, doc.portion);
   const tolerance = el('div', {}, number('Variação de peso aceita (%)', doc.policy, 'toleranceBps', 100));
   const hide = () => { tolerance.hidden = doc.policy.mode !== 'by_weight'; };
   hide();
@@ -101,7 +103,12 @@ function policy() {
     check('Mesmo sabor em todos os andares', doc.singleFlavor, on => { doc.singleFlavor = on; }),
     number('Recheios por andar (1 ou 2)', doc, 'maxFillings'),
     number('Decorações por bolo (0 a 3)', doc, 'maxDecorations'),
-    text('Complemento do aviso de alergênicos', doc, 'allergenNote', 500));
+    text('Complemento do aviso de alergênicos', doc, 'allergenNote', 500),
+    el('p', {className: 'message'}, 'Porção do guia de tamanho (só orienta o cliente, não muda o preço)'),
+    number('Gramas de bolo em cada fatia dos tamanhos', doc.portion, 'sliceG'),
+    number('Gramas por convidado quando o bolo é a única sobremesa', doc.portion, 'onlyG'),
+    number('Gramas por convidado com docinhos na mesa', doc.portion, 'sweetsG'),
+    number('Gramas por convidado em mesa farta', doc.portion, 'feastG'));
 }
 
 function sizeView(size, remove) {

@@ -31,6 +31,18 @@ test('says so when even the smallest size is far more than needed', () => {
   expect(advise({...blankPlan(), guests: 4}, sizes)!.roomy).toBe(true);
   expect(advise({...blankPlan(), guests: 10}, sizes)!.roomy).toBe(false);
 });
+test('shows the tight option when a smaller size is only a little short', () => {
+  const three = [{id: 'm', name: 'Mini', servings: 8, tierWeightsG: [800]}, ...sizes];
+  const a = advise({...blankPlan(), guests: 9}, three)!;
+  expect(a.size?.id).toBe('a');
+  expect(a.tight?.id).toBe('m');
+  expect(advise({...blankPlan(), guests: 12}, three)!.tight).toBeUndefined();
+});
+test("a shop's own grams change the answer", () => {
+  const rules = {sliceG: 120, onlyG: 180, sweetsG: 120, feastG: 70};
+  expect(perGuest(blankPlan(), rules)).toBe(120);
+  expect(advise({...blankPlan(), guests: 30}, sizes, rules)!.slices).toBe(30);
+});
 test('no guests, no advice; a bad draft is not trusted', () => {
   expect(advise(blankPlan(), sizes)).toBeUndefined();
   expect(restorePlan({guests: -4, party: 'x', slice: 9, kids: 'yes'})).toEqual(blankPlan());

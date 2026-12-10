@@ -4,11 +4,12 @@ export interface Option {
   included?: number; maxQuantity?: number;
 }
 export interface Size { id: string; name: string; servings: number; tierWeightsG: number[]; }
+export interface Portion { sliceG: number; onlyG: number; sweetsG: number; feastG: number; }
 export interface Zone { id: string; name: string; }
 export type Group = 'sponge' | 'filling' | 'frosting' | 'color' | 'finish' | 'decoration';
 export interface Catalog {
   shapes: string[]; singleFlavor: boolean; maxFillings: number; maxDecorations: number;
-  sizes: Size[]; options: Partial<Record<Group, Option[]>>; zones: Zone[] | null;
+  sizes: Size[]; portion: Portion; options: Partial<Record<Group, Option[]>>; zones: Zone[] | null;
 }
 export interface Customer { shopName: string; name?: string; instagramUrl?: string; instagramLabel?: string; }
 export interface Quote {
