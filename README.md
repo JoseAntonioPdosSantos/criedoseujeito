@@ -76,7 +76,8 @@ publicado.
 No painel, em **Pedidos e agenda**, confira a agenda e toque em **Salvar agenda**: sem
 isso o cliente monta o bolo, mas não envia. Os pedidos aparecem na mesma tela para
 confirmar ou recusar. Detalhes em `docs/decisions/0006-pedido-e-agenda.md`.
-O limite de pedidos aguardando por cliente está desligado nos testes; ligue com `MC_MAX_WAITING=3`.
+O limite de pedidos aguardando resposta é definido para cada cliente, em **Pedidos e agenda**
+(0 = sem limite, o padrão).
 
 O cliente pode anexar até 3 fotos de referência. Elas ficam na pasta privada `MC_UPLOAD_DIR`
 (padrão `data/uploads`, fora do git) e só a loja do pedido as abre. Veja
@@ -97,7 +98,7 @@ Veja `docs/decisions/0008-retencao-e-apagamento.md`.
 | `GET /api/v1/shop/menu` · `PUT` | equipe lê; só a dona altera |
 | `GET /api/v1/shop/whatsapp` · `POST .../pair` · `.../logout` | só a dona |
 | `GET/POST /api/v1/shop/links` · `POST .../{id}/revoke` | dona e atendente |
-| `POST /api/v1/shop/links/{id}/erase` | só a dona |
+| `PUT /api/v1/shop/links/{id}/limit` · `POST .../{id}/erase` | só a dona |
 | `GET /api/v1/shop/catalog` · `POST .../preview` | dona e atendente |
 | `PUT /api/v1/shop/catalog` · `POST .../publish` | só a dona |
 | `POST /api/v1/public/sessions` · `GET /api/v1/public/me` | cliente, pelo link |

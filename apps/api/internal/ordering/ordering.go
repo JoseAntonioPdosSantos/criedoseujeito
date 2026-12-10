@@ -32,21 +32,21 @@ const (
 	Cancelled = "CANCELADO"
 )
 
-// MaxWaiting keeps one link from filling the agenda with orders nobody answered.
-// Zero means no limit, as while the product is being tested; the server sets
-// it from MC_MAX_WAITING (3 is the intended value).
-var MaxWaiting = 0
-
 var (
 	ErrCatalogChanged = errors.New("ordering: the catalogue changed")
 	ErrPriceChanged   = errors.New("ordering: the price is not the accepted one")
 	ErrUnavailable    = errors.New("ordering: day or time not available")
-	ErrTooMany        = errors.New("ordering: too many orders waiting")
 	ErrKeyReused      = errors.New("ordering: key used for another order")
 	ErrNotFound       = errors.New("ordering: no such order")
 	ErrState          = errors.New("ordering: not possible in this state")
 	ErrAgreement      = errors.New("ordering: the value still has to be agreed")
 )
+
+// TooManyError says the customer already has as many orders waiting as the
+// shop allows them.
+type TooManyError struct{ Max int }
+
+func (e *TooManyError) Error() string { return "ordering: too many orders waiting" }
 
 // FieldError is something the customer has to fix; the message is shown.
 type FieldError struct{ Field, Message string }
@@ -218,13 +218,15 @@ func Submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 		return o, false, &FieldError{"address", "informe o endereço de entrega"}
 	}
 
-	var waiting int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM customer_order WHERE link_id = $1 AND status = $2 AND hold_expires_at > $3`,
-		linkID, Sent, now).Scan(&waiting); err != nil {
+	// The shop decides, for each customer, how many orders may wait (0: any).
+	var waiting, most int
+	if err := tx.QueryRow(ctx, `
+		SELECT l.max_waiting, (SELECT count(*) FROM customer_order WHERE link_id = l.id AND status = $2 AND hold_expires_at > $3)
+		FROM customer_link l WHERE l.id = $1`, linkID, Sent, now).Scan(&most, &waiting); err != nil {
 		return o, false, err
 	}
-	if MaxWaiting > 0 && waiting >= MaxWaiting {
-		return o, false, ErrTooMany
+	if most > 0 && waiting >= most {
+		return o, false, &TooManyError{Max: most}
 	}
 
 	agenda, err := scheduling.Get(ctx, tx)

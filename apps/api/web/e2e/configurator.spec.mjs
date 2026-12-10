@@ -155,7 +155,7 @@ test('sends an order once and shows it afterwards', async ({page}) => {
   await oneTier(page);
   await step(page, /Revisão/).click();
   await expect(page.getByRole('button', {name: 'Continuar'})).toBeHidden();
-  await page.getByRole('button', {name: 'Finalizar pedido e enviar'}).click();
+  await page.getByRole('button', {name: 'Enviar pedido'}).click();
   await expect(page.locator('#trouble')).toContainText('a data e o horário');
   await chooseDate(page);
   await step(page, /Revisão/).click();
@@ -180,11 +180,15 @@ test('sends an order once and shows it afterwards', async ({page}) => {
     await route.fetch();
     await route.abort();
   }, {times: 1});
-  await page.getByRole('button', {name: 'Finalizar pedido e enviar'}).click();
+  await page.getByRole('button', {name: 'Enviar pedido'}).click();
   await expect(page.locator('#trouble')).toContainText('não será duplicado');
-  await page.getByRole('button', {name: 'Finalizar pedido e enviar'}).click();
+  await page.getByRole('button', {name: 'Enviar pedido'}).click();
   await expect(page.getByRole('heading', {name: 'Pedido enviado com sucesso!'})).toBeVisible();
   await expect(page.getByText('Ainda não está confirmado')).toBeVisible();
+  // The page goes to the top, so the message and the number are in view without scrolling.
+  await expect(page.locator('.protocol')).toBeInViewport({ratio: 1});
+  await expect(page.getByRole('heading', {name: 'Pedido enviado com sucesso!'})).toBeInViewport({ratio: 1});
+  expect(await page.evaluate(() => scrollY)).toBe(0);
   const protocol = await page.locator('.protocol').textContent();
 
   await page.reload();
@@ -250,7 +254,7 @@ test('explains why it cannot send when the shop has no agenda yet', async ({page
   await step(page, /Revisão/).click();
   await expect(price(page)).toContainText('127,50');
   await expect(page.getByText('ainda não recebe pedidos por aqui')).toBeVisible();
-  await page.getByRole('button', {name: 'Finalizar pedido e enviar'}).click();
+  await page.getByRole('button', {name: 'Enviar pedido'}).click();
   await expect(page.locator('#trouble')).toContainText('ainda não abriu a agenda');
 });
 

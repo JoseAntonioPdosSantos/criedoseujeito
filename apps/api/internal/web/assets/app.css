@@ -25,3 +25,5 @@ ul{padding-left:20px}
 .photos{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .photos a{display:block;line-height:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .photos img{width:96px;height:96px;object-fit:cover}
+.customer{border-bottom:1px solid var(--line);padding:8px 0}
+.customer p{margin:0 0 6px}

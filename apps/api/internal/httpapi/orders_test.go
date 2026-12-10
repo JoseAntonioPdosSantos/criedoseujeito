@@ -3,7 +3,6 @@ package httpapi_test
 import (
 	"encoding/json"
 	"fmt"
-	"meucake/api/internal/ordering"
 	"net/http"
 	"strings"
 	"sync"
@@ -271,33 +270,75 @@ func TestPendingValueNeedsAgreement(t *testing.T) {
 	}
 }
 
-func TestWaitingLimitIsOptional(t *testing.T) {
+func TestWaitingLimitIsPerCustomer(t *testing.T) {
 	e := setup(t)
-	a := e.login("a@exemplo.test")
+	a, b := e.login("a@exemplo.test"), e.login("b@exemplo.test")
+	attendant := e.login("atendente@exemplo.test")
 	e.publish(a, 6)
-	customer := e.customerOf("a", ana)
-	total, ceiling := e.price(customer)
-	days := e.days(customer, oneTier+"}").Days
-	send := func(i int) orderReply {
+	ana1, ana2 := e.customerOf("a", ana), e.customerOf("a", "+5581911112222")
+	total, ceiling := e.price(ana1)
+	days := e.days(ana1, oneTier+"}").Days
+	// send returns the status and body of an order for the i-th free day.
+	send := func(c *http.Cookie, i int) (int, string) {
 		body := strings.Replace(orderBody(days[i], total, ""), fmt.Sprintf(`"ceilingCents":%d`, total*11/10),
 			fmt.Sprintf(`"ceilingCents":%d`, ceiling), 1)
-		_, out := e.submit(customer, fmt.Sprintf("chave-de-envio-%04d", i), body)
-		return out
+		w := e.do("POST", "/api/v1/public/orders", body, c, "Idempotency-Key", fmt.Sprintf("chave-%02d-%s", i, c.Value[:8]))
+		return w.Code, w.Body.String()
 	}
-	// Without a limit, any number of orders may wait.
-	for i := 0; i < 5; i++ {
-		if out := send(i); out.Protocol == "" {
-			t.Fatalf("order %d refused without a limit: %+v", i, out)
+	// Without a setting there is no limit.
+	for i := 0; i < 4; i++ {
+		if code, body := send(ana1, i); code != 201 {
+			t.Fatalf("order %d refused without a limit: %d %s", i, code, body)
 		}
 	}
-	// With the limit on (the intended setting), the fourth one is refused.
-	ordering.MaxWaiting = 3
-	t.Cleanup(func() { ordering.MaxWaiting = 0 })
-	w := e.do("POST", "/api/v1/public/orders", strings.Replace(orderBody(days[5], total, ""), fmt.Sprintf(`"ceilingCents":%d`, total*11/10), fmt.Sprintf(`"ceilingCents":%d`, ceiling), 1), customer, "Idempotency-Key", "chave-de-envio-0099")
-	if !strings.Contains(w.Body.String(), "TOO_MANY_ORDERS") || !strings.Contains(w.Body.String(), "Você já tem 3 pedidos") {
-		t.Errorf("limit on: %s", w.Body)
+	var listed struct {
+		Items []struct {
+			ID, Phone  string
+			MaxWaiting int
+		}
 	}
-	if out := send(5); out.Code != "TOO_MANY_ORDERS" {
-		t.Errorf("limit on: %+v", out)
+	_ = json.Unmarshal(e.do("GET", "/api/v1/shop/links", "", a).Body.Bytes(), &listed)
+	var anaID, otherID string
+	for _, l := range listed.Items {
+		if l.Phone == ana {
+			anaID = l.ID
+		} else {
+			otherID = l.ID
+		}
+		if l.MaxWaiting != 0 {
+			t.Errorf("default limit %d", l.MaxWaiting)
+		}
+	}
+	put := func(c *http.Cookie, id, n string) int {
+		return e.do("PUT", "/api/v1/shop/links/"+id+"/limit", `{"maxWaiting":`+n+`}`, c).Code
+	}
+	if put(attendant, anaID, "3") != 403 || put(b, anaID, "3") != 404 || put(a, anaID, "-1") != 400 || put(a, anaID, "51") != 400 {
+		t.Error("limit accepted from the wrong person or with a wrong number")
+	}
+	if put(a, anaID, "5") != 200 {
+		t.Fatal("could not set the limit")
+	}
+	// Four waiting, limit five: one more fits, then it stops, saying the number.
+	if code, body := send(ana1, 4); code != 201 {
+		t.Errorf("fifth order: %d %s", code, body)
+	}
+	if code, body := send(ana1, 5); code != 409 || !strings.Contains(body, "TOO_MANY_ORDERS") || !strings.Contains(body, "Você já tem 5 pedidos") {
+		t.Errorf("sixth order: %d %s", code, body)
+	}
+	// Another customer of the same shop is not affected by it.
+	if code, body := send(ana2, 0); code != 201 {
+		t.Errorf("other customer: %d %s", code, body)
+	}
+	if put(a, otherID, "1") != 200 {
+		t.Fatal("limit of the other customer")
+	}
+	if code, body := send(ana2, 1); code != 409 || !strings.Contains(body, "Você já tem 1 pedidos") {
+		t.Errorf("other customer over its limit: %d %s", code, body)
+	}
+	if put(a, anaID, "0") != 200 {
+		t.Fatal("remove the limit")
+	}
+	if code, body := send(ana1, 5); code != 201 {
+		t.Errorf("without the limit again: %d %s", code, body)
 	}
 }

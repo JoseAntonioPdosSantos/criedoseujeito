@@ -32,6 +32,9 @@ const (
 // reveals nothing about which one.
 var ErrUnavailable = errors.New("attendance: link unavailable")
 
+// ErrBadLimit means the number of waiting orders is out of range.
+var ErrBadLimit = errors.New("attendance: the limit must be between 0 and 50")
+
 type Links struct {
 	pool      *pgxpool.Pool
 	aead      cipher.AEAD
@@ -135,17 +138,34 @@ type Link struct {
 	ExpiresAt  time.Time  `json:"expiresAt"`
 	RevokedAt  *time.Time `json:"revokedAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
-	ErasedAt   *time.Time `json:"erasedAt"` // the person's data was erased
+	ErasedAt   *time.Time `json:"erasedAt"`   // the person's data was erased
+	MaxWaiting int        `json:"maxWaiting"` // orders that may wait for an answer; 0: no limit
 }
 
 func (l *Links) List(ctx context.Context, tx pgx.Tx) ([]Link, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id, phone, name, expires_at, revoked_at, last_used_at, erased_at
+		SELECT id, phone, name, expires_at, revoked_at, last_used_at, erased_at, max_waiting
 		FROM customer_link ORDER BY created_at DESC LIMIT 200`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Link])
+}
+
+// SetLimit chooses how many orders of this customer may wait for an answer
+// at the same time; 0 removes the limit.
+func (l *Links) SetLimit(ctx context.Context, tx pgx.Tx, id string, n int) error {
+	if n < 0 || n > 50 {
+		return ErrBadLimit
+	}
+	tag, err := tx.Exec(ctx, `UPDATE customer_link SET max_waiting = $2 WHERE id::text = $1 AND erased_at IS NULL`, id, n)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUnavailable
+	}
+	return nil
 }
 
 // Revoke ends a link of the transaction's shop.

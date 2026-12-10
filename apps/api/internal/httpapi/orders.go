@@ -230,6 +230,7 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 	var field *ordering.FieldError
+	var tooMany *ordering.TooManyError
 	switch {
 	case errors.As(err, &field):
 		problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", field.Message,
@@ -240,9 +241,9 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusConflict, "PRICE_CHANGED", "O valor mudou. Confira antes de enviar.")
 	case errors.Is(err, ordering.ErrUnavailable), errors.Is(err, scheduling.ErrNotSet):
 		problem(w, r, http.StatusConflict, "SLOT_UNAVAILABLE", "Essa data não está mais disponível. Escolha outra.")
-	case errors.Is(err, ordering.ErrTooMany):
+	case errors.As(err, &tooMany):
 		problem(w, r, http.StatusConflict, "TOO_MANY_ORDERS", fmt.Sprintf(
-			"Você já tem %d pedidos aguardando resposta da confeitaria. Quando ela responder a um deles, você poderá enviar outro.", ordering.MaxWaiting))
+			"Você já tem %d pedidos aguardando resposta da confeitaria. Quando ela responder a um deles, você poderá enviar outro.", tooMany.Max))
 	case errors.Is(err, ordering.ErrKeyReused):
 		problem(w, r, http.StatusConflict, "IDEMPOTENCY_KEY_REUSED", "Recarregue a página e envie de novo.")
 	case errors.Is(err, photos.ErrTooMany):
@@ -338,4 +339,28 @@ func (s *server) eraseCustomer(w http.ResponseWriter, r *http.Request, p identit
 	}
 	retention.Delete(s.store, gone) // only now that the change is saved
 	writeJSON(w, http.StatusOK, report)
+}
+
+// setLimit chooses how many orders of one customer may wait for an answer.
+func (s *server) setLimit(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		MaxWaiting int `json:"maxWaiting"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	err := s.shopTx(r, p, "CUSTOMER_LIMIT_UPDATED", func(tx pgx.Tx) error {
+		return s.links.SetLimit(r.Context(), tx, r.PathValue("id"), in.MaxWaiting)
+	})
+	switch {
+	case errors.Is(err, attendance.ErrBadLimit):
+		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Limite inválido",
+			map[string]string{"field": "maxWaiting", "message": "use um número de 0 a 50 (0 = sem limite)"})
+	case errors.Is(err, attendance.ErrUnavailable):
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Cliente não encontrado")
+	case err != nil:
+		s.fail(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, in)
+	}
 }

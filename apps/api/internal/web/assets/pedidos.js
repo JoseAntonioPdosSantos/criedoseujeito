@@ -126,7 +126,15 @@ async function loadCustomers() {
         throw e;
       }
     })});
-    return el('p', {className: 'customer'}, el('span', {textContent: label + ' '}), button);
+    // How many orders of this customer may wait for your answer at once.
+    const limit = el('input', {type: 'number', min: 0, max: 50, value: l.maxWaiting, id: `limit-${l.id}`});
+    const save = el('button', {type: 'button', textContent: 'Salvar limite', onclick: guard(async () => {
+      await api('PUT', `/links/${l.id}/limit`, {maxWaiting: Number(limit.value)});
+      say(Number(limit.value) ? `Limite salvo: até ${limit.value} pedidos aguardando.` : 'Limite removido: sem limite de pedidos aguardando.');
+      $('message').scrollIntoView({block: 'center'});
+    })});
+    return el('div', {className: 'customer'}, el('p', {textContent: label}),
+      el('label', {}, 'Pedidos aguardando resposta (0 = sem limite)', limit), save, button);
   }) : [el('p', {textContent: 'Nenhum cliente com dados guardados.'})]));
 }
 

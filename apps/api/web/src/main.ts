@@ -178,6 +178,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
 
   function paintSteps() {
     $('app').dataset.step = String(state.step);
+    $('app').dataset.sent = sent ? '1' : '';
     $('steps').replaceChildren(...STEPS.map((name, i) => {
       const button = el('button', {type: 'button', id: `step-${i}`, onclick: () => go(i)},
         el('span', {className: 'number', textContent: complete(i) ? '✓' : String(i + 1)}), el('span', {textContent: name}));
@@ -187,14 +188,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     }));
     $<HTMLButtonElement>('back').hidden = state.step === 0;
     const last = state.step === STEPS.length - 1, next = $<HTMLButtonElement>('next');
-    if (last && !sending) {
-      next.replaceChildren(el('span', {className: 'long', textContent: 'Finalizar pedido e enviar'}),
-        el('span', {className: 'short', textContent: 'Finalizar e enviar', 'aria-hidden': 'true'}));
-      next.setAttribute('aria-label', 'Finalizar pedido e enviar');
-    } else {
-      next.removeAttribute('aria-label');
-      next.textContent = sending ? 'Enviando…' : 'Continuar';
-    }
+    next.textContent = sending ? 'Enviando…' : last ? 'Enviar pedido' : 'Continuar';
     next.disabled = sending;
     $('steps').parentElement!.hidden = !!sent;
     document.querySelector<HTMLElement>('.bar')!.hidden = !!sent;
@@ -484,7 +478,9 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       try { sessionStorage.removeItem(key); } catch { /* nothing kept */ }
       paintSteps();
       paintPanel();
-      $('step-title').focus();
+      // The page was scrolled down to the form: show the confirmation from its top.
+      scrollTo({top: 0, behavior: 'auto'});
+      $('step-title').focus({preventScroll: true});
       return;
     }
     trouble = outcome.message;
@@ -515,6 +511,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
         accepted = '';
         change(() => { state = blank(version); view = 'whole'; });
         dates.ask(selection(doc, state), true);
+        scrollTo({top: 0, behavior: 'auto'});
       }}),
     ];
   }
