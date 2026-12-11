@@ -465,5 +465,127 @@
   "Cobertura de iogurte": [
    "leite"
   ]
+ },
+ "decoracoes": {
+  "Morango": [],
+  "Uva": [],
+  "Cereja": [],
+  "Framboesa": [],
+  "Mirtilo": [],
+  "Amora": [],
+  "Kiwi": [],
+  "Manga": [],
+  "Abacaxi": [],
+  "Pêssego": [],
+  "Figo": [],
+  "Frutas vermelhas": [],
+  "Physalis": [],
+  "Limão": [],
+  "Laranja": [],
+  "Coco": [],
+  "Coco ralado": [],
+  "Granulado tradicional": [
+   "leite"
+  ],
+  "Granulado belga": [
+   "leite"
+  ],
+  "Raspas de chocolate": [
+   "leite"
+  ],
+  "Lascas de chocolate": [
+   "leite"
+  ],
+  "Gotas de chocolate": [
+   "leite"
+  ],
+  "Mini chocolates": [
+   "leite"
+  ],
+  "Bombons": [
+   "leite"
+  ],
+  "Trufas": [
+   "leite"
+  ],
+  "Brigadeiros": [
+   "leite"
+  ],
+  "Pirulitos de chocolate": [
+   "leite"
+  ],
+  "Cestinhas de chocolate": [
+   "leite"
+  ],
+  "Placas de chocolate": [
+   "leite"
+  ],
+  "Arabescos de chocolate": [
+   "leite"
+  ],
+  "Fios de chocolate": [
+   "leite"
+  ],
+  "Raspas nas laterais": [
+   "leite"
+  ],
+  "Granulado nas laterais": [
+   "leite"
+  ],
+  "Granulado colorido": [],
+  "Confetes": [],
+  "Drageados": [],
+  "Pérolas de açúcar": [],
+  "Pérolas comestíveis": [],
+  "Rosas de açúcar": [],
+  "Folhas de açúcar": [],
+  "Renda de açúcar": [],
+  "Beijinhos": [],
+  "Wafer": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "KitKat": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Bis": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Biscoitos decorados": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Cookies": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Farofa de biscoito": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Oreo": [
+   "gluten",
+   "soja"
+  ],
+  "Castanhas trituradas": [
+   "castanhas"
+  ],
+  "Crocante de castanhas": [
+   "castanhas"
+  ],
+  "Suspiros": [
+   "ovos"
+  ],
+  "Merengues": [
+   "ovos"
+  ]
  }
 }
