@@ -101,34 +101,52 @@ function paintProblems() {
   $('problem-groups').replaceChildren(...rows);
 }
 
+// The sections of the catalogue, grouped the way the shop thinks about them.
+const NAV = [
+  ['Preços e regras', ['precos', 'entrega']],
+  ['O bolo', ['sponge', 'filling', 'frosting', 'color', 'finish']],
+  ['Decoração e extras', ['decoration', 'accessory', 'syrup', 'shape']],
+  ['Em breve para o cliente', ['structure', 'layers', 'size']],
+];
+
+// What stops a group from being published: items without price or without reviewed allergens.
+function groupIssues(key) {
+  return (doc.options[key] || []).filter(o => o.active && ((o.charge !== 'on_request' && o.priceCents == null) || (o.edible && !o.allergensReviewed))).length;
+}
+
 function drawTabs() {
   if (!doc) return;
   const all = [{id: 'precos', title: 'Preços e tamanho'}, ...panes];
   if (!all.some(t => t.id === tab)) tab = 'precos';
-  $('tabs').replaceChildren(...all.map(t => {
-    const count = t.list ? ` ${t.list.filter(o => o.active).length + (t.id === 'shape' ? doc.shapes.length : 0)}` : '';
-    const flagged = (last?.changes || []).some(ch => (ch.group === 'zones' ? 'entrega' : ch.group === 'rules' ? 'precos' : ch.group) === t.id);
-    const b = el('button', {type: 'button', role: 'tab', className: 'tab' + (flagged ? ' pending' : ''), id: 'tab-' + t.id,
-      textContent: t.title + count + (flagged ? ' ●' : ''), title: flagged ? 'Há alterações que os clientes ainda não veem' : '',
-      onclick: () => { location.hash = t.id; }});
-    b.setAttribute('aria-selected', String(t.id === tab));
-    b.setAttribute('aria-controls', t.id === 'precos' ? 'pane-precos' : 'pane-' + t.id);
-    b.tabIndex = t.id === tab ? 0 : -1;
+  const byId = Object.fromEntries(all.map(t => [t.id, t]));
+  const pendingGroups = new Set((last?.changes || []).map(ch => ch.group === 'zones' ? 'entrega' : ch.group === 'rules' ? 'precos' : ch.group));
+  const item = t => {
+    const count = t.list ? t.list.filter(o => o.active).length + (t.id === 'shape' ? doc.shapes.length : 0) : null;
+    const issues = groupIssues(t.id);
+    const parts = [el('span', {className: 'nav-name', textContent: t.title})];
+    if (issues) parts.push(el('span', {className: 'nav-issue', title: `${issues} para resolver antes de publicar`, textContent: `${issues} a resolver`}));
+    else if (pendingGroups.has(t.id)) parts.push(el('span', {className: 'nav-dot', title: 'Há alterações que os clientes ainda não veem', textContent: '●'}));
+    if (count != null) parts.push(el('span', {className: 'nav-count', textContent: String(count)}));
+    const b = el('button', {type: 'button', className: 'nav-item', id: 'tab-' + t.id, onclick: () => { catnav(false); location.hash = t.id; }}, ...parts);
+    if (t.id === tab) b.setAttribute('aria-current', 'page');
     return b;
-  }));
+  };
+  $('tabs').replaceChildren(...NAV.map(([title, ids]) => el('div', {className: 'nav-section'},
+    el('h2', {className: 'nav-title', textContent: title}), ...ids.filter(id => byId[id]).map(id => item(byId[id])))));
+  const now = byId[tab];
+  const nowCount = now.list ? now.list.filter(o => o.active).length + (now.id === 'shape' ? doc.shapes.length : 0) : null;
+  $('catnav-toggle').replaceChildren(el('span', {className: 'nav-kicker', textContent: 'Seção'}), el('span', {className: 'nav-name', textContent: now.title}),
+    ...(nowCount != null ? [el('span', {className: 'nav-count', textContent: String(nowCount)})] : []), el('span', {className: 'nav-chevron'}));
   $('pane-precos').hidden = tab !== 'precos';
   for (const p of panes) $('pane-' + p.id).hidden = tab !== p.id;
 }
-$('tabs').addEventListener('keydown', e => {
-  const names = [...$('tabs').children];
-  const at = names.findIndex(b => b.getAttribute('aria-selected') === 'true');
-  const to = {ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: names.length - 1}[e.key];
-  if (to === undefined) return;
-  e.preventDefault();
-  const next = names[(to + names.length) % names.length];
-  location.hash = next.id.slice(4);
-  setTimeout(() => $('tab-' + tab)?.focus());
-});
+// On a phone the list of sections folds into one button.
+function catnav(open) {
+  $('catnav').classList.toggle('open', open);
+  $('catnav-toggle').setAttribute('aria-expanded', String(open));
+}
+$('catnav-toggle').onclick = () => catnav(!$('catnav').classList.contains('open'));
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('catnav').classList.contains('open')) { catnav(false); $('catnav-toggle').focus(); } });
 addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'precos'; drawTabs(); });
 
 function text(label, obj, key, max = 60) {

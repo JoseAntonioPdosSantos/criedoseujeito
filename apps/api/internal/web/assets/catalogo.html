@@ -39,9 +39,14 @@
     <ul class="facts" aria-label="Resumo do catálogo" id="facts"></ul>
     <details id="problems" class="card warn-card" hidden><summary id="problem-title">Falta para publicar</summary><ul id="problem-groups" class="problem-groups"></ul>
     <details class="all-problems"><summary>Ver a lista completa</summary><ul id="problem-list"></ul></details></details>
-    <div id="tabs" class="tabs" role="tablist" aria-label="Seções do catálogo"></div>
+    <div class="catalog-layout">
+    <nav id="catnav" class="catnav" aria-label="Seções do catálogo">
+      <button id="catnav-toggle" type="button" class="catnav-toggle" aria-expanded="false" aria-controls="tabs"></button>
+      <div id="tabs" class="catnav-list"></div>
+    </nav>
+    <div class="catalog-body">
     <div id="groups"></div>
-    <div id="pane-precos" class="workspace" role="tabpanel">
+    <div id="pane-precos" class="workspace">
       <div class="work-main">
         <section class="card"><h2>Modelo de preço</h2><div id="policy" class="grid"></div></section>
         <section class="card"><h2>Tamanho e produção</h2><div id="sizes" class="grid"></div></section>
@@ -55,6 +60,8 @@
           <pre id="result" role="status" hidden></pre>
         </section>
       </aside>
+    </div>
+    </div>
     </div>
   </div>
 </main>
