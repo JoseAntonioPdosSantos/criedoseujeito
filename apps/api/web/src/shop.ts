@@ -6,7 +6,7 @@ import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda'
 import {send, STATUS, type SentOrder} from './order';
 import {pricer, type Pricing} from './pricing';
 import {
-  bumpItem, bumpKind, KIND_ABOUT, KIND_NAMES, lines, quantityOf, resizePacks, savoryGroups, savoryMatches, savoryRules, sells, setLines, units, words,
+  bumpItem, bumpKind, KIND_ABOUT, KIND_NAMES, lines, quantityOf, resizeUnits, savoryGroups, savoryMatches, savoryRules, savoryTotals, sells, setLines, units, words,
   type ExtraLine, type SavoryLine, type ShelfLine, type SimpleLine,
 } from './extras';
 import type {Catalog, Entry, Quote} from './types';
@@ -131,7 +131,7 @@ export function createShop(o: ShopOptions) {
 
   function blankLine(kind: ExtraLine['kind']): ExtraLine {
     if (kind === 'simple_cake') return {kind, flavorId: '', sizeId: '', toppingId: '', quantity: 1};
-    if (kind === 'savory_pack') return {kind, packs: 1, kinds: []};
+    if (kind === 'savory_pack') return {kind, units: savoryTotals(doc).min, kinds: []};
     return {kind, items: []};
   }
 
@@ -198,7 +198,8 @@ export function createShop(o: ShopOptions) {
 
   function savory(): HTMLElement[] {
     const line = draft as SavoryLine, c = doc.savory!;
-    const {total, step, min, maxKinds} = savoryRules(doc, line.packs);
+    const all = savoryTotals(doc);
+    const {total, step, min, maxKinds} = savoryRules(doc, line.units);
     const used = units(line.kinds), left = total - used;
     const pick = (kinds: SavoryLine['kinds']) => { line.kinds = kinds; paint(); ask(); };
     const meter = el('div', {className: 'meter', role: 'progressbar', ariaLabel: 'Salgados escolhidos'});
@@ -248,13 +249,15 @@ export function createShop(o: ShopOptions) {
     queueMicrotask(apply);
     return [
       back('menu', 'Outros produtos'),
-      el('fieldset', {}, el('legend', {textContent: 'Quantos pacotes'}),
-        stepper('pacotes', line.packs, () => { Object.assign(line, resizePacks(doc, line, line.packs - 1)); paint(); ask(); },
-          () => { Object.assign(line, resizePacks(doc, line, line.packs + 1)); paint(); ask(); }, line.packs > 1, line.packs < c.maxPacks,
-          `${line.packs} × ${c.packSize}`)),
+      el('fieldset', {}, el('legend', {textContent: all.flexible ? 'Quantos salgados' : 'Quantos pacotes'}),
+        stepper(all.flexible ? 'salgados' : 'pacotes', all.flexible ? line.units : line.units / c.packSize,
+          () => { Object.assign(line, resizeUnits(doc, line, line.units - all.step)); paint(); ask(); },
+          () => { Object.assign(line, resizeUnits(doc, line, line.units + all.step)); paint(); ask(); },
+          line.units > all.min, line.units < all.max,
+          all.flexible ? `${line.units}` : `${line.units / c.packSize} × ${c.packSize}`, all.flexible ? all.step : 1)),
       el('div', {className: 'meter-box'},
         el('p', {className: 'meter-text', role: 'status', textContent: left === 0 ? `Pronto: ${total} salgados escolhidos` : `${used} de ${total} salgados escolhidos`}), meter,
-        el('p', {className: 'hint', textContent: `De ${step} em ${step}, mínimo ${min} de cada tipo, até ${maxKinds} tipos${line.packs > 1 ? ' no total' : ''}.${left > 0 ? ` Faltam ${left}.` : ''}`})),
+        el('p', {className: 'hint', textContent: `De ${step} em ${step}, mínimo ${min} de cada tipo, até ${maxKinds} tipos${total > c.packSize ? ' no total' : ''}.${left > 0 ? ` Faltam ${left}.` : ''}`})),
       ...(filterable ? [el('div', {className: 'filter'}, search, chips)] : []),
       ...sections.flatMap(sec => [sec.title, sec.list]),
       empty,

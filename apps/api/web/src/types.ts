@@ -13,7 +13,7 @@ export interface Entry {
   edible?: boolean; contains?: string[]; mayContain?: string[];
 }
 export interface SimpleCakes { flavors: Entry[]; sizes: Entry[]; toppings: Entry[]; maxQuantity: number; }
-export interface SavoryPacks { kinds: Entry[]; packSize: number; maxPacks: number; maxKinds: number; stepPerKind: number; minPerKind: number; }
+export interface SavoryPacks { kinds: Entry[]; packSize: number; maxPacks: number; maxKinds: number; stepPerKind: number; minPerKind: number; minTotal?: number; }
 export interface Zone { id: string; name: string; }
 export type Group = 'sponge' | 'filling' | 'frosting' | 'color' | 'finish' | 'decoration';
 export interface Catalog {

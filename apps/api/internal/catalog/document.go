@@ -412,7 +412,7 @@ func (d *Document) Offered() Document {
 		MaxFillings: d.MaxFillings, MaxDecorations: d.MaxDecorations,
 		Options: map[string][]Option{}, AllergenNote: d.AllergenNote, Portion: d.Portion, Products: d.Products,
 		Simple: SimpleCakes{Flavors: offeredEntries(d.Simple.Flavors, false), Sizes: offeredEntries(d.Simple.Sizes, true), Toppings: offeredEntries(d.Simple.Toppings, false), MaxQuantity: d.Simple.MaxQuantity},
-		Savory: SavoryPacks{Kinds: offeredEntries(d.Savory.Kinds, false), PackSize: d.Savory.PackSize, MaxPacks: d.Savory.MaxPacks, MaxKinds: d.Savory.MaxKinds, StepPerKind: d.Savory.StepPerKind, MinPerKind: d.Savory.MinPerKind},
+		Savory: SavoryPacks{Kinds: offeredEntries(d.Savory.Kinds, false), PackSize: d.Savory.PackSize, MaxPacks: d.Savory.MaxPacks, MaxKinds: d.Savory.MaxKinds, StepPerKind: d.Savory.StepPerKind, MinPerKind: d.Savory.MinPerKind, MinTotal: d.Savory.MinTotal},
 		Shelf:  Shelf{Items: offeredEntries(d.Shelf.Items, false)},
 	}
 	out.Sizing = d.Sizing

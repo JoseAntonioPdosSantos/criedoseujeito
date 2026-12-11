@@ -143,3 +143,64 @@ func TestCartSumsLinesAndDelivery(t *testing.T) {
 		t.Error("an empty cart is not complete")
 	}
 }
+
+func TestSavoryCanBeSoldByTheLotFromAMinimumTotal(t *testing.T) {
+	d := bakery()
+	d.Savory.MinTotal = 50 // pack of 100 at R$ 120,00, lots of 25
+	half, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 50, Kinds: []Item{{"coxinha", 50}}})
+	if err != nil || !half.Complete || half.Total != 6000 {
+		t.Fatalf("50 savouries are half the price: %+v %v", half, err)
+	}
+	three, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 75, Kinds: []Item{{"coxinha", 50}, {"empada", 25}}})
+	if err != nil || !three.Complete || three.Total != 9000 {
+		t.Fatalf("75 savouries: %+v %v", three, err)
+	}
+	more, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 125, Kinds: []Item{{"coxinha", 100}, {"empada", 25}}})
+	if err != nil || more.Total != 15000 {
+		t.Fatalf("125 savouries: %+v %v", more, err)
+	}
+	for name, units := range map[string]int{"below the minimum": 25, "off the lot": 60, "over the most": 600} {
+		if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: units, Kinds: []Item{{"coxinha", 25}}}); err == nil {
+			t.Errorf("%s should be refused", name)
+		}
+	}
+	if short, _ := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 75, Kinds: []Item{{"coxinha", 50}}}); short.Complete {
+		t.Error("the 75 must all be divided")
+	}
+	// An older cart that still names packs keeps working.
+	old, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Packs: 1, Kinds: []Item{{"coxinha", 100}}})
+	if err != nil || old.Total != 12000 {
+		t.Fatalf("a pack: %+v %v", old, err)
+	}
+}
+
+func TestSavoryWithoutAMinimumTotalSellsWholePacksOnly(t *testing.T) {
+	d := bakery()
+	if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 50, Kinds: []Item{{"coxinha", 50}}}); err == nil {
+		t.Fatal("half a pack is not sold unless the bakery says so")
+	}
+	if q, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 200, Kinds: []Item{{"coxinha", 100}, {"empada", 100}}}); err != nil || q.Total != 24000 {
+		t.Fatalf("units that make whole packs: %+v %v", q, err)
+	}
+}
+
+func TestSavoryKindsFollowTheTotalAndTheLeastOfEach(t *testing.T) {
+	d := bakery()
+	d.Savory.MinTotal = 50
+	d.Savory.MaxKinds = 4
+	// 50 savouries with at least 25 of each: two kinds, never three.
+	if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 50, Kinds: []Item{{"coxinha", 25}, {"empada", 25}}}); err != nil {
+		t.Fatalf("two kinds of 25 in 50: %v", err)
+	}
+	if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 50, Kinds: []Item{{"coxinha", 25}, {"empada", 25}, {"risole", 25}}}); err == nil {
+		t.Fatal("three kinds do not fit 50 at 25 each")
+	}
+	// A lower least lets more kinds in, but the shop's limit still counts in proportion.
+	d.Savory.StepPerKind, d.Savory.MinPerKind = 5, 5
+	if got := d.Savory.KindsAllowed(50); got != 2 {
+		t.Fatalf("4 per 100 is 2 for 50, got %d", got)
+	}
+	if got, want := d.Savory.KindsAllowed(125), 5; got != want {
+		t.Fatalf("125 savouries: %d kinds, want %d", got, want)
+	}
+}

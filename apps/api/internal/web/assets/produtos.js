@@ -16,7 +16,7 @@ function categoryField(e) {
     el('option', {value: '', textContent: 'Sem categoria (aparece em "Outros")'}),
     ...SAVORY_CATEGORIES.map(c => el('option', {value: c, textContent: c})));
   select.value = SAVORY_CATEGORIES.includes(e.category) ? e.category : '';
-  return field('Categoria (para o cliente filtrar)', select);
+  return field('Categoria', select);
 }
 
 // One number for the least of each savoury and the size of the + button: it is both the
@@ -36,6 +36,25 @@ function lotField(p) {
     oninput: e => { const n = Math.max(1, Math.round(Number(e.target.value)) || 1); p.minPerKind = p.stepPerKind = n; changed(); paint(); }});
   paint();
   return el('div', {}, field('Quantidade mínima de cada salgado (e de quanto em quanto o botão + soma)', input), hint);
+}
+
+// The least a customer may order in all. Empty sells whole packs only; with a number
+// (50, say) the customer picks 50, 75, 100... and pays the pack price in proportion.
+function minTotalField(p) {
+  const hint = el('small', {className: 'hint'});
+  const paint = () => {
+    const lot = Math.max(p.minPerKind || 0, p.stepPerKind || 1), top = (p.maxPacks || 1) * p.packSize, n = p.minTotal || 0;
+    const bad = n > 0 && (n % lot !== 0 || n > top || n < lot);
+    hint.textContent = n === 0
+      ? `Vazio: o cliente só pede pacotes fechados de ${p.packSize}.`
+      : bad ? `A quantidade mínima deve ser múltipla de ${lot} e ir até ${top}.`
+        : `O cliente pede de ${lot} em ${lot}, a partir de ${n} (${n}, ${n + lot}, ${n + 2 * lot}…) e paga o preço do pacote em proporção.`;
+    hint.classList.toggle('warn', bad);
+  };
+  const input = el('input', {type: 'number', min: 0, inputMode: 'numeric', placeholder: 'Só pacotes fechados', value: p.minTotal || '',
+    oninput: e => { p.minTotal = Math.max(0, Math.round(Number(e.target.value)) || 0); changed(); paint(); }});
+  paint();
+  return el('div', {}, field('Quantidade mínima do pedido (salgados)', input), hint);
 }
 
 // Fields every entry shares; `extra` adds what the list needs.
@@ -105,8 +124,8 @@ function productPanes() {
         entryView({categories: true, note: 'Observação (opcional)', allergens: true}), blankEntry({edible: true}), entrySub(false, ''), false)},
     {id: 'savory-rules', kind: 'savory_pack', title: 'Pacote e preço', node: settings('Cento de salgados: pacote e preço',
       'Um preço por pacote, qualquer mistura de tipos custa o mesmo. Quantidade mínima, prazo e pedido mínimo são regras da sua loja: informe os seus.',
-      lotField(p), money('Preço de um pacote (R$)', p, 'priceCents'), number('Salgados por pacote', p, 'packSize'),
-      number('Máximo de pacotes por pedido', p, 'maxPacks'), number('Tipos diferentes por pacote', p, 'maxKinds'),
+      money('Preço de um pacote (R$)', p, 'priceCents'), number('Salgados por pacote', p, 'packSize'),
+      number('Máximo de pacotes por pedido', p, 'maxPacks'), minTotalField(p), lotField(p), number('Tipos diferentes por pacote (proporcional ao total)', p, 'maxKinds'),
       number('Antecedência mínima (dias)', p, 'leadDays'), number('Pontos de produção de cada pacote (agenda)', p, 'points'))},
     {id: 'shelf-items', kind: 'item', title: 'Itens', list: h.items, issues: () => pending(h.items, true),
       node: entries('Outros produtos: itens', 'Pães, doces, tortas… vendidos por unidade. O preço é o de uma unidade.', 'item', h.items,
@@ -134,7 +153,7 @@ function productsPane() {
       facts: [plural(live(doc.simpleCakes.flavors), 'sabor', 'sabores'), plural(live(doc.simpleCakes.sizes), 'tamanho', 'tamanhos')],
       issues: todo(doc.simpleCakes.flavors, false) + todo(doc.simpleCakes.sizes, true) + todo(doc.simpleCakes.toppings, true)}),
     savory_pack: () => ({
-      facts: [plural(live(doc.savory.kinds), 'tipo de salgado', 'tipos de salgado'), `mínimo de ${Math.max(doc.savory.minPerKind || 0, doc.savory.stepPerKind || 1)} por salgado`, doc.savory.priceCents == null ? 'sem preço do pacote' : 'R$ ' + reais(doc.savory.priceCents) + ' o pacote'],
+      facts: [plural(live(doc.savory.kinds), 'tipo de salgado', 'tipos de salgado'), `mínimo de ${Math.max(doc.savory.minPerKind || 0, doc.savory.stepPerKind || 1)} por salgado`, ...(doc.savory.minTotal ? [`pedido a partir de ${doc.savory.minTotal}`] : []), doc.savory.priceCents == null ? 'sem preço do pacote' : 'R$ ' + reais(doc.savory.priceCents) + ' o pacote'],
       issues: todo(doc.savory.kinds, false) + (doc.savory.priceCents == null ? 1 : 0)}),
     item: () => ({facts: [plural(live(doc.shelf.items), 'item', 'itens')], issues: todo(doc.shelf.items, true)}),
   };

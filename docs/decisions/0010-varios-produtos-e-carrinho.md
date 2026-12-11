@@ -136,3 +136,7 @@ também é o tamanho de cada clique (+25/−25 escritos nos botões). Por baixo 
 `stepPerKind` e `minPerKind` do servidor, gravados com o mesmo valor pelo painel. Pesquisa e fontes em
 `docs/product/produtos-de-padaria.md`.
 
+Além disso, a loja pode definir a **quantidade mínima do pedido** (`minTotal`): com 50, o cliente pede 50, 75,
+100… e paga o preço do pacote em proporção, calculado no servidor. Vazio mantém só pacotes fechados. A
+seleção do cliente passa a levar `units` (total de salgados); `packs` segue aceito para carrinhos antigos.
+Os tipos diferentes de um pedido seguem o total e o mínimo de cada tipo: `min(maxKinds × total ÷ pacote, total ÷ mínimo de um tipo)`, ao menos 1 (`KindsAllowed` no servidor, o mesmo cálculo no app).

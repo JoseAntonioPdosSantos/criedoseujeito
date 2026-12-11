@@ -22,6 +22,7 @@ d.simpleCakes.toppings = [entry('chocolate', 'Chocolate', {priceCents: 600, cont
 d.savory.priceCents = 12000;
 d.savory.stepPerKind = 25;
 d.savory.minPerKind = 25;
+d.savory.minTotal = 50; // the shop sells half a pack too
 d.savory.kinds = [entry('coxinha', 'Coxinha', {category: 'Fritos', contains: ['gluten']}), entry('risole', 'Risole', {category: 'Fritos', contains: ['gluten', 'leite']}),
   entry('empada', 'Empada', {category: 'Assados', contains: ['gluten', 'leite']}), entry('quibe', 'Quibe', {category: 'Fritos', contains: ['gluten']}),
   entry('quiche', 'Quiche', {category: 'Folhados', contains: ['gluten', 'leite', 'ovos']}), entry('mini-pizza', 'Mini pizza', {contains: ['gluten', 'leite']})];

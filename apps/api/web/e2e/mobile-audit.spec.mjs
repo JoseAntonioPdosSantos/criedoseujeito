@@ -66,6 +66,8 @@ for (const width of [320, 390]) {
     await page.locator('#add-line').click();
     await page.locator('#product-savory_pack').click();
     await check('cento vazio');
+    await plus(page, 'salgados').click();
+    await plus(page, 'salgados').click();
     for (const n of ['Coxinha', 'Coxinha', 'Risole', 'Empada']) await plus(page, n).click();
     await check('cento completo');
     await page.locator('#add-line').click();

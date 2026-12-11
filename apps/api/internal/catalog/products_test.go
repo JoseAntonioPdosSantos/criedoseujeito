@@ -117,3 +117,17 @@ func TestASavouryIsFiledUnderAKnownCategory(t *testing.T) {
 		t.Fatalf("an unknown category must be refused, got %v", err)
 	}
 }
+
+func TestTheMinimumTotalOfSavouriesFitsTheLots(t *testing.T) {
+	for name, tc := range map[string]struct {
+		total int
+		ok    bool
+	}{"half pack": {50, true}, "none": {0, true}, "off the lot": {30, false}, "over the most": {600, false}, "below a kind's least": {10, false}} {
+		s := SavoryPacks{PackSize: 100, MaxPacks: 5, MaxKinds: 4, StepPerKind: 25, MinPerKind: 25, MinTotal: tc.total, LeadDays: 1}
+		var p problems
+		s.check(&p)
+		if (len(p) == 0) != tc.ok {
+			t.Errorf("%s: %v", name, p)
+		}
+	}
+}

@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'bun:test';
-import {bumpItem, bumpKind, onlyCake, resizePacks, restoreLines, savoryGroups, savoryMatches, savoryRules, sells, units, type SavoryLine} from './extras';
+import {bumpItem, bumpKind, onlyCake, resizeUnits, restoreLines, savoryGroups, savoryMatches, savoryRules, savoryTotals, sells, units, type SavoryLine} from './extras';
 import type {Catalog} from './types';
 
 const kind = (id: string) => ({id, name: id});
@@ -11,7 +11,7 @@ const doc = (over: Partial<Catalog> = {}): Catalog => ({
   shelf: {items: [{id: 'pao', name: 'Pão', min: 6, step: 6, max: 60}]},
   ...over,
 });
-const pack = (packs: number, kinds: SavoryLine['kinds'] = []): SavoryLine => ({kind: 'savory_pack', packs, kinds});
+const pack = (packs: number, kinds: SavoryLine['kinds'] = []): SavoryLine => ({kind: 'savory_pack', units: packs * 100, kinds});
 
 describe('products of a shop', () => {
   test('an old catalogue sells only the festive cake', () => {
@@ -48,8 +48,8 @@ describe('savouries', () => {
   test('fewer packs drop what no longer fits', () => {
     const d = doc();
     const two = pack(2, [{id: 'coxinha', quantity: 100}, {id: 'empada', quantity: 100}]);
-    expect(resizePacks(d, two, 1).kinds).toEqual([{id: 'coxinha', quantity: 100}]);
-    expect(savoryRules(d, 2).total).toBe(200);
+    expect(resizeUnits(d, two, 100).kinds).toEqual([{id: 'coxinha', quantity: 100}]);
+    expect(savoryRules(d, 200).total).toBe(200);
   });
 });
 
@@ -111,5 +111,39 @@ describe('finding a savoury', () => {
     expect(f('', 'quíche')).toBe('c');
     expect(f('Escolhidos', '')).toBe('');
     expect(f('Escolhidos', '', true)).toBe('abcdef');
+  });
+});
+
+describe('selling less than a whole pack', () => {
+  const half = () => doc({savory: {...doc().savory!, minTotal: 50}});
+  test('without a least total only whole packs; with one, any total from it in lots', () => {
+    expect(savoryTotals(doc())).toEqual({flexible: false, min: 100, step: 100, max: 300});
+    expect(savoryTotals(half())).toEqual({flexible: true, min: 50, step: 25, max: 300});
+  });
+  test('a smaller total drops what no longer fits', () => {
+    const line: SavoryLine = {kind: 'savory_pack', units: 100, kinds: [{id: 'coxinha', quantity: 50}, {id: 'empada', quantity: 50}]};
+    expect(resizeUnits(half(), line, 75).kinds).toEqual([{id: 'coxinha', quantity: 50}]);
+  });
+  test('a saved cart keeps a total the shop still allows, and reads old packs as whole packs', () => {
+    const saved = (l: object) => JSON.stringify({version: 3, lines: [l]});
+    const kinds = [{id: 'coxinha', quantity: 50}];
+    expect(restoreLines(saved({kind: 'savory_pack', units: 50, kinds}), 3, half())).toHaveLength(1);
+    expect(restoreLines(saved({kind: 'savory_pack', units: 50, kinds}), 3, doc())).toEqual([]);
+    expect(restoreLines(saved({kind: 'savory_pack', packs: 2, kinds}), 3, doc())).toEqual([{kind: 'savory_pack', units: 200, kinds}]);
+  });
+});
+
+describe('how many kinds an order may have', () => {
+  const shop = (minPerKind: number, maxKinds = 4) => doc({savory: {...doc().savory!, stepPerKind: minPerKind, minPerKind, maxKinds, minTotal: 50}});
+  test('follows the total and the least of each kind', () => {
+    expect(savoryRules(shop(25), 50).maxKinds).toBe(2);
+    expect(savoryRules(shop(25), 100).maxKinds).toBe(4);
+    expect(savoryRules(shop(25), 125).maxKinds).toBe(5);
+    expect(savoryRules(shop(5), 50).maxKinds).toBe(2); // the shop's own limit in proportion
+    expect(savoryRules(shop(50, 10), 50).maxKinds).toBe(1);
+  });
+  test('a third kind is refused in 50 at 25 each', () => {
+    const two = {kind: 'savory_pack' as const, units: 50, kinds: [{id: 'coxinha', quantity: 25}, {id: 'empada', quantity: 25}]};
+    expect(bumpKind(shop(25), two, 'risole', 1)).toEqual(two.kinds);
   });
 });

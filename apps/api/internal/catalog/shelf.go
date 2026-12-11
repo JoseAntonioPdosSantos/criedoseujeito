@@ -61,8 +61,12 @@ type SavoryPacks struct {
 	StepPerKind int `json:"stepPerKind"`
 	// MinPerKind is the least of a kind once chosen; 0 means one lot.
 	MinPerKind int `json:"minPerKind"`
-	LeadDays   int `json:"leadDays"`
-	Points     int `json:"points"` // production points of one pack
+	// MinTotal is the least a customer may order in all. 0 sells whole packs
+	// only; above 0 the customer picks any total from it up (in lots of
+	// StepPerKind) and pays the pack price in proportion.
+	MinTotal int `json:"minTotal"`
+	LeadDays int `json:"leadDays"`
+	Points   int `json:"points"` // production points of one pack
 }
 
 // SavoryCategories are the groups a savoury is filed under, in the order the
@@ -90,6 +94,15 @@ func (s *SimpleCakes) normalize() {
 	if s.Points == 0 {
 		s.Points = 1
 	}
+}
+
+// KindsAllowed is how many different savouries an order of units may have: the
+// shop's limit per pack in proportion to the total (4 per 100 gives 2 for 50),
+// and never more than the total allows at the least each kind may be (50 at a
+// least of 25 is 2 kinds). At least one.
+func (s SavoryPacks) KindsAllowed(units int) int {
+	each := max(s.MinPerKind, s.StepPerKind, 1)
+	return max(1, min(s.MaxKinds*units/max(s.PackSize, 1), units/each))
 }
 
 func (s *SavoryPacks) normalize() {
@@ -189,6 +202,16 @@ func (s SavoryPacks) check(p *problems) {
 	}
 	if s.StepPerKind > 0 && s.MinPerKind%s.StepPerKind != 0 {
 		p.add("o mínimo por tipo deve ser múltiplo do lote")
+	}
+	if s.MinTotal != 0 {
+		top := s.MaxPacks * s.PackSize
+		p.between("quantidade mínima do pedido de salgados", s.MinTotal, max(s.StepPerKind, 1), max(top, 1))
+		if s.StepPerKind > 0 && s.MinTotal%s.StepPerKind != 0 {
+			p.add("a quantidade mínima do pedido deve ser múltipla do lote de %d", s.StepPerKind)
+		}
+		if s.MinTotal < max(s.MinPerKind, s.StepPerKind) {
+			p.add("a quantidade mínima do pedido não pode ser menor que o mínimo de um tipo")
+		}
 	}
 	p.between("salgados, dias de antecedência", s.LeadDays, 1, 365)
 	p.between("salgados, pontos de produção", s.Points, 0, 100)

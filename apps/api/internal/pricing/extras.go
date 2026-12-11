@@ -18,7 +18,8 @@ type ExtraSelection struct {
 	ToppingID string `json:"toppingId"` // empty: no topping
 	Quantity  int    `json:"quantity"`  // cakes
 	// savory_pack
-	Packs int    `json:"packs"`
+	Packs int    `json:"packs"` // whole packs (older carts)
+	Units int    `json:"units"` // savouries in all; wins over Packs
 	Kinds []Item `json:"kinds"` // Quantity is units of that savoury
 	// item
 	Items []Item `json:"items"`
@@ -158,6 +159,22 @@ func mul(p *int64, n int) *int64 {
 	return &v
 }
 
+// ratio is the price of n of size units, to the cent (half up).
+func ratio(p *int64, n, size int) *int64 {
+	if p == nil {
+		return nil
+	}
+	v := (*p*int64(n) + int64(size)/2) / int64(size)
+	return &v
+}
+
+func prorate(p *int64, n, size int) int64 {
+	if v := ratio(p, n, size); v != nil {
+		return *v
+	}
+	return 0
+}
+
 func savoryPack(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
 	c := d.Savory
 	q := newExtra(catalog.SavoryPack, "Cento de salgados")
@@ -165,12 +182,25 @@ func savoryPack(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
 		q.Title = "Pacote de " + strconv.Itoa(c.PackSize) + " salgados"
 	}
 	q.LeadDays = c.LeadDays
-	if s.Packs < 1 || s.Packs > c.MaxPacks {
+	units := s.Units
+	if units == 0 {
+		units = s.Packs * c.PackSize
+	}
+	flexible := c.MinTotal > 0
+	packs := (units + c.PackSize - 1) / c.PackSize // packs it takes, for points and for kinds
+	switch {
+	case flexible && (units < c.MinTotal || units > c.MaxPacks*c.PackSize || units%max(c.StepPerKind, 1) != 0):
+		return q, invalid("units", "escolha de "+strconv.Itoa(c.MinTotal)+" a "+strconv.Itoa(c.MaxPacks*c.PackSize)+" salgados, de "+strconv.Itoa(c.StepPerKind)+" em "+strconv.Itoa(c.StepPerKind))
+	case !flexible && (units < c.PackSize || units%c.PackSize != 0 || packs > c.MaxPacks):
 		return q, invalid("packs", "escolha de 1 a "+strconv.Itoa(c.MaxPacks)+" pacotes")
 	}
-	q.Points = c.Points * s.Packs
-	q.add("SAVORY_PACK", strconv.Itoa(s.Packs)+" × "+q.Title, "unit", cents(c.PriceCents), s.Packs, mul(c.PriceCents, s.Packs))
-	total := s.Packs * c.PackSize
+	q.Points = c.Points * packs
+	if flexible {
+		q.add("SAVORY_PACK", strconv.Itoa(units)+" salgados", "unit", prorate(c.PriceCents, units, c.PackSize), 1, ratio(c.PriceCents, units, c.PackSize))
+	} else {
+		q.add("SAVORY_PACK", strconv.Itoa(packs)+" × "+q.Title, "unit", cents(c.PriceCents), packs, mul(c.PriceCents, packs))
+	}
+	total := units
 	minimum := max(c.MinPerKind, c.StepPerKind)
 	var chosen []catalog.Entry
 	var words []string
@@ -192,8 +222,8 @@ func savoryPack(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
 		chosen = append(chosen, e)
 		words = append(words, strconv.Itoa(k.Quantity)+" "+e.Name)
 	}
-	if len(chosen) > c.MaxKinds*s.Packs {
-		return q, invalid("kinds", "no máximo "+strconv.Itoa(c.MaxKinds)+" tipos por pacote")
+	if len(chosen) > c.KindsAllowed(units) {
+		return q, invalid("kinds", "no máximo "+strconv.Itoa(c.KindsAllowed(units))+" tipos diferentes para "+strconv.Itoa(units)+" salgados")
 	}
 	switch {
 	case sum > total:
@@ -201,7 +231,11 @@ func savoryPack(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
 	case sum < total:
 		q.Missing = append(q.Missing, "dividir os "+strconv.Itoa(total)+" salgados ("+strconv.Itoa(sum)+" escolhidos)")
 	}
-	q.Details = append(q.Details, Detail{"Pacotes", strconv.Itoa(s.Packs) + " × " + strconv.Itoa(c.PackSize)})
+	if flexible {
+		q.Details = append(q.Details, Detail{"Quantidade", strconv.Itoa(units) + " salgados"})
+	} else {
+		q.Details = append(q.Details, Detail{"Pacotes", strconv.Itoa(packs) + " × " + strconv.Itoa(c.PackSize)})
+	}
 	if len(words) > 0 {
 		q.Details = append(q.Details, Detail{"Salgados", strings.Join(words, ", ")})
 	}
