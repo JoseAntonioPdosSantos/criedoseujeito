@@ -26,6 +26,21 @@ export function savoryRules(doc: Catalog, packs: number) {
   const step = Math.max(r.stepPerKind, 1);
   return {total: packs * r.packSize, step, min: Math.max(r.minPerKind, step), maxKinds: r.maxKinds * packs};
 }
+// The groups a savoury is filed under, in the order the customer sees them; one
+// without a (known) category goes last, under "Outros".
+export const SAVORY_CATEGORIES = ['Fritos', 'Assados', 'Folhados', 'Especiais'];
+export const OTHER_CATEGORY = 'Outros';
+export function savoryGroups(kinds: Entry[]): {name: string; kinds: Entry[]}[] {
+  const of = (k: Entry) => SAVORY_CATEGORIES.includes(k.category ?? '') ? k.category! : OTHER_CATEGORY;
+  return [...SAVORY_CATEGORIES, OTHER_CATEGORY].map(name => ({name, kinds: kinds.filter(k => of(k) === name)})).filter(g => g.kinds.length);
+}
+// A savoury shows when it is in the chosen group (or the pick is "Escolhidos") and its name has the words typed.
+export function savoryMatches(k: Entry, chosen: boolean, filter: {group: string; words: string}): boolean {
+  const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (filter.group === 'Escolhidos' && !chosen) return false;
+  if (filter.group && filter.group !== 'Escolhidos' && savoryGroups([k])[0].name !== filter.group) return false;
+  return plain(filter.words).split(/\s+/).filter(Boolean).every(w => plain(k.name).includes(w));
+}
 export const units = (kinds: Counted[]) => kinds.reduce((n, k) => n + k.quantity, 0);
 export const quantityOf = (kinds: Counted[], id: string) => kinds.find(k => k.id === id)?.quantity ?? 0;
 

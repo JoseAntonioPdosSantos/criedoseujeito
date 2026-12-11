@@ -7,7 +7,36 @@ const KINDS = [
   ['savory_pack', 'Cento de salgados', 'O cliente escolhe quantos pacotes e como dividir entre os tipos de salgado.'],
   ['item', 'Outros produtos', 'Pães, doces e outros itens vendidos por unidade.'],
 ];
+// The groups a savoury is filed under; the customer filters by them.
+const SAVORY_CATEGORIES = ['Fritos', 'Assados', 'Folhados', 'Especiais'];
 const sells = kind => (doc.products?.enabled || ['festive_cake']).includes(kind);
+
+function categoryField(e) {
+  const select = el('select', {onchange: ev => { e.category = ev.target.value; changed(); }},
+    el('option', {value: '', textContent: 'Sem categoria (aparece em "Outros")'}),
+    ...SAVORY_CATEGORIES.map(c => el('option', {value: c, textContent: c})));
+  select.value = SAVORY_CATEGORIES.includes(e.category) ? e.category : '';
+  return field('Categoria (para o cliente filtrar)', select);
+}
+
+// One number for the least of each savoury and the size of the + button: it is both the
+// first click and every click after it (5 in 5, 25 in 25...).
+function lotField(p) {
+  const hint = el('small', {className: 'hint'});
+  const fits = n => p.packSize % n === 0;
+  const paint = () => {
+    const n = Math.max(p.minPerKind || 0, p.stepPerKind || 1);
+    const divisors = Array.from({length: p.packSize}, (_, i) => i + 1).filter(d => p.packSize % d === 0);
+    hint.textContent = fits(n)
+      ? `O cliente soma ${n} em ${n} e cada salgado escolhido tem no mínimo ${n}.`
+      : `Com pacote de ${p.packSize}, o cliente não consegue fechar o pacote de ${n} em ${n}. Use ${divisors.slice(0, 8).join(', ')}${divisors.length > 8 ? '…' : ''}.`;
+    hint.classList.toggle('warn', !fits(n));
+  };
+  const input = el('input', {type: 'number', min: 1, inputMode: 'numeric', value: Math.max(p.minPerKind || 0, p.stepPerKind || 1),
+    oninput: e => { const n = Math.max(1, Math.round(Number(e.target.value)) || 1); p.minPerKind = p.stepPerKind = n; changed(); paint(); }});
+  paint();
+  return el('div', {}, field('Quantidade mínima de cada salgado (e de quanto em quanto o botão + soma)', input), hint);
+}
 
 // Fields every entry shares; `extra` adds what the list needs.
 function entryView(opts = {}) {
@@ -18,6 +47,7 @@ function entryView(opts = {}) {
     return el('div', {className: 'fields'},
       check('Oferecido', e.active, on => { e.active = on; }),
       text('Nome', e, 'name'),
+      ...(opts.categories ? [categoryField(e)] : []),
       ...(opts.note ? [text(opts.note, e, 'note')] : []),
       ...(opts.price ? [money(opts.price, e, 'priceCents')] : []),
       ...(opts.slices ? [number('Quantas fatias rende (0 = não informar)', e, 'slices')] : []),
@@ -32,7 +62,7 @@ function entryView(opts = {}) {
 // New items start at R$ 0,00, like the cake's options: the shop raises what costs more.
 const blankEntry = (extra = {}) => () => ({id: newID(), name: '', active: true, priceCents: 0, edible: false,
   allergensReviewed: false, contains: [], mayContain: [], ...extra});
-const entrySub = (price, what) => e => [price && (e.priceCents == null ? 'sem valor' : 'R$ ' + reais(e.priceCents)), e.note,
+const entrySub = (price, what) => e => [e.category, price && (e.priceCents == null ? 'sem valor' : 'R$ ' + reais(e.priceCents)), e.note,
   e.slices ? `${e.slices} fatias` : '', e.edible && !e.allergensReviewed ? 'conferir alergênicos' : ''].filter(Boolean).join(' · ') || what;
 
 function settings(title, blurb, ...fields) {
@@ -71,14 +101,12 @@ function productPanes() {
       number('Máximo de bolos por pedido', s, 'maxQuantity'), number('Antecedência mínima (dias)', s, 'leadDays'),
       number('Pontos de produção de cada bolo (agenda)', s, 'points'))},
     {id: 'savory-kinds', kind: 'savory_pack', title: 'Tipos de salgado', list: p.kinds, issues: () => pending(p.kinds, false) + (sells('savory_pack') && p.priceCents == null ? 1 : 0),
-      node: entries('Cento de salgados: tipos', 'Coxinha, risole, empada… Informe fritos ou assados na observação. Salgados novos começam sem alergênicos marcados: confira um a um.', 'salgado', p.kinds,
-        entryView({note: 'Observação (ex.: frito, assado)', allergens: true}), blankEntry({edible: true}), entrySub(false, ''), false)},
+      node: entries('Cento de salgados: tipos', 'Coxinha, risole, empada… Escolha a categoria de cada um (frito, assado…) para o cliente filtrar. A quantidade mínima de cada salgado fica em "Pacote e preço". Salgados novos começam sem alergênicos marcados: confira um a um.', 'salgado', p.kinds,
+        entryView({categories: true, note: 'Observação (opcional)', allergens: true}), blankEntry({edible: true}), entrySub(false, ''), false)},
     {id: 'savory-rules', kind: 'savory_pack', title: 'Pacote e preço', node: settings('Cento de salgados: pacote e preço',
       'Um preço por pacote, qualquer mistura de tipos custa o mesmo. Quantidade mínima, prazo e pedido mínimo são regras da sua loja: informe os seus.',
-      money('Preço de um pacote (R$)', p, 'priceCents'), number('Salgados por pacote', p, 'packSize'),
+      lotField(p), money('Preço de um pacote (R$)', p, 'priceCents'), number('Salgados por pacote', p, 'packSize'),
       number('Máximo de pacotes por pedido', p, 'maxPacks'), number('Tipos diferentes por pacote', p, 'maxKinds'),
-      number('Cada tipo é vendido de quanto em quanto (lote)', p, 'stepPerKind'),
-      number('Mínimo de cada tipo escolhido (0 = um lote)', p, 'minPerKind'),
       number('Antecedência mínima (dias)', p, 'leadDays'), number('Pontos de produção de cada pacote (agenda)', p, 'points'))},
     {id: 'shelf-items', kind: 'item', title: 'Itens', list: h.items, issues: () => pending(h.items, true),
       node: entries('Outros produtos: itens', 'Pães, doces, tortas… vendidos por unidade. O preço é o de uma unidade.', 'item', h.items,
@@ -106,7 +134,7 @@ function productsPane() {
       facts: [plural(live(doc.simpleCakes.flavors), 'sabor', 'sabores'), plural(live(doc.simpleCakes.sizes), 'tamanho', 'tamanhos')],
       issues: todo(doc.simpleCakes.flavors, false) + todo(doc.simpleCakes.sizes, true) + todo(doc.simpleCakes.toppings, true)}),
     savory_pack: () => ({
-      facts: [plural(live(doc.savory.kinds), 'tipo de salgado', 'tipos de salgado'), doc.savory.priceCents == null ? 'sem preço do pacote' : 'R$ ' + reais(doc.savory.priceCents) + ' o pacote'],
+      facts: [plural(live(doc.savory.kinds), 'tipo de salgado', 'tipos de salgado'), `mínimo de ${Math.max(doc.savory.minPerKind || 0, doc.savory.stepPerKind || 1)} por salgado`, doc.savory.priceCents == null ? 'sem preço do pacote' : 'R$ ' + reais(doc.savory.priceCents) + ' o pacote'],
       issues: todo(doc.savory.kinds, false) + (doc.savory.priceCents == null ? 1 : 0)}),
     item: () => ({facts: [plural(live(doc.shelf.items), 'item', 'itens')], issues: todo(doc.shelf.items, true)}),
   };

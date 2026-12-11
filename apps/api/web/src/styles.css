@@ -368,6 +368,13 @@ button.primary:disabled{box-shadow:none}
 .stepper{display:inline-flex;align-items:center;gap:8px}
 .stepper button{width:44px;min-width:44px;padding:0;font-size:22px;line-height:1}
 .stepper .count{min-width:56px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.stepper.lot button{width:auto;min-width:56px;padding:0 12px;font-size:17px}
+.kind-row[hidden],.kind-rows[hidden]{display:none}
+.filter{display:grid;gap:10px;margin:12px 0 4px}
+.filter .find{display:block;width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--control);border-radius:12px;background:var(--card);color:var(--ink);font:16px var(--sans)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--action);border-color:var(--action);color:#fff}
 .kind-rows{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}
 .kind-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 12px;min-height:60px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .kind-row.on{background:var(--chosen);border-color:var(--action)}

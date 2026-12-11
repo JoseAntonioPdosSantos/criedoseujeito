@@ -65,6 +65,10 @@ type SavoryPacks struct {
 	Points     int `json:"points"` // production points of one pack
 }
 
+// SavoryCategories are the groups a savoury is filed under, in the order the
+// customer sees them. A savoury without one is shown under "Outros".
+var SavoryCategories = []string{"Fritos", "Assados", "Folhados", "Especiais"}
+
 // Shelf is the rest of the bakery: bread, sweets, anything sold by the unit.
 type Shelf struct {
 	Items  []Entry `json:"items"`
@@ -169,6 +173,11 @@ func (s SimpleCakes) check(p *problems) {
 
 func (s SavoryPacks) check(p *problems) {
 	checkEntries(p, "Salgado", s.Kinds, false)
+	for _, k := range s.Kinds {
+		if k.Category != "" && !slices.Contains(SavoryCategories, k.Category) {
+			p.add("Salgado %s: categoria fora da lista (%q)", k.Name, k.Category)
+		}
+	}
 	p.money("cento de salgados", s.PriceCents)
 	p.between("tamanho do pacote de salgados", s.PackSize, 1, maxPackSize)
 	p.between("máximo de pacotes", s.MaxPacks, 1, maxPackCount)

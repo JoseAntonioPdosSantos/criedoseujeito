@@ -74,6 +74,35 @@ test('a pack of savouries is only done when the hundred is divided', async ({pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test('savouries are found by group and by name, and each click adds the least', async ({page}) => {
+  await menu(page);
+  await page.locator('#product-savory_pack').click();
+  await expect(plus(page, 'Coxinha')).toHaveText('+25'); // the least is the size of every click
+  await expect(minus(page, 'Coxinha')).toHaveText('−25');
+  const row = name => page.locator('.kind-row', {hasText: name});
+  const chip = name => page.getByRole('button', {name});
+  for (const name of ['Todos (6)', 'Fritos (3)', 'Assados (1)', 'Folhados (1)', 'Outros (1)']) await expect(chip(name)).toBeVisible();
+  await chip('Fritos (3)').click();
+  await expect(chip('Fritos (3)')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row('Coxinha')).toBeVisible();
+  await expect(row('Empada')).toBeHidden();
+  await chip('Todos (6)').click();
+  await page.getByRole('searchbox', {name: 'Buscar salgado'}).fill('quíche');
+  await expect(row('Quiche')).toBeVisible();
+  await expect(row('Coxinha')).toBeHidden();
+  await page.getByRole('searchbox', {name: 'Buscar salgado'}).fill('zzz');
+  await expect(page.getByText('Nenhum salgado encontrado.')).toBeVisible();
+  await page.getByRole('searchbox', {name: 'Buscar salgado'}).fill('');
+  // What was chosen can be shown on its own.
+  await expect(chip(/Escolhidos/)).toHaveCount(0);
+  await plus(page, 'Coxinha').click();
+  await expect(page.locator('.meter-text')).toHaveText('25 de 100 salgados escolhidos');
+  await chip('Escolhidos (1)').click();
+  await expect(row('Coxinha')).toBeVisible();
+  await expect(row('Risole')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test('one order with a pack, a simple cake and shelf items is sent once', async ({page}) => {
   await menu(page);
   await page.locator('#product-savory_pack').click();
@@ -163,9 +192,18 @@ test('the shop turns products on and fills them in the panel', async ({page}) =>
   await section(page, 'Tipos de salgado');
   await page.getByRole('button', {name: '+ Adicionar salgado'}).click();
   await page.getByLabel('Nome').fill('Coxinha');
+  await page.getByLabel('Categoria (para o cliente filtrar)').selectOption('Fritos');
+  await expect(page.locator('#pane-savory-kinds .rows')).toContainText('Fritos');
   // A price left empty starts at R$ 0,00 instead of blocking the publication.
   await section(page, 'Pacote e preço');
   await expect(page.getByLabel('Preço de um pacote (R$)')).toHaveValue('0,00');
+  // The least of each savoury is also the size of the customer's + button.
+  const lot = page.getByLabel(/Quantidade mínima de cada salgado/);
+  await lot.fill('5');
+  await expect(page.getByText('O cliente soma 5 em 5 e cada salgado escolhido tem no mínimo 5.')).toBeVisible();
+  await lot.fill('30');
+  await expect(page.getByText(/não consegue fechar o pacote de 30 em 30/)).toBeVisible();
+  await lot.fill('25');
   await page.getByLabel('Preço de um pacote (R$)').fill('120,00');
   await page.getByRole('button', {name: 'Salvar rascunho'}).click();
   await expect(page.locator('#message')).toHaveText('Rascunho salvo.');

@@ -100,3 +100,20 @@ func TestShelfAndPacksMustBeCompleteToPublish(t *testing.T) {
 		t.Fatalf("a shop without cakes does not need cake prices: %v", err)
 	}
 }
+
+func TestASavouryIsFiledUnderAKnownCategory(t *testing.T) {
+	d := Template()
+	d.Products.Enabled = []string{FestiveCake, SavoryPack}
+	d.Savory.Kinds = []Entry{{ID: "coxinha", Name: "Coxinha", Active: true, Category: "Fritos", Edible: true, Reviewed: true}}
+	if err := d.Valid(); err != nil {
+		t.Fatalf("a known category: %v", err)
+	}
+	d.Savory.Kinds[0].Category = ""
+	if err := d.Valid(); err != nil {
+		t.Fatalf("no category is allowed (shown under Outros): %v", err)
+	}
+	d.Savory.Kinds[0].Category = "Congelados"
+	if err := d.Valid(); err == nil || !strings.Contains(err.Error(), "categoria") {
+		t.Fatalf("an unknown category must be refused, got %v", err)
+	}
+}

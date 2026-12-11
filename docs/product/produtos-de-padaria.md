@@ -74,3 +74,24 @@ exatamente como as decorações que o guia não cobre, e a loja confere item a i
 Ver `docs/decisions/0010-varios-produtos-e-carrinho.md`. Em resumo: cada loja liga os produtos com que
 trabalha; o cliente vê um menu quando há mais de um; o cento é montado dividindo as unidades entre os tipos
 (lote, mínimo e limite de tipos definidos pela loja, sem padrão inventado); o servidor calcula tudo.
+
+### Categorias de salgado e quantidade mínima
+
+Os cardápios de salgaderia e de buffet que consultei separam o cento por **fritos** e **assados**, e muitos
+acrescentam **folhados** e uma linha de **especiais** (mini lanches, minis gourmet, quiches e barquetes):
+[BEE Doces](https://beedoces.com.br/assets/images/cardapio.pdf),
+[Salgados Bissoli](https://salgadosbissoli.htmly.com.br/),
+[Gira Festa](https://www.girafestaeventos.com.br/wp-content/uploads/2024/08/GIRAFINGER-FOOD.pdf).
+Listagens de delivery também aparecem com versões **veganas** e com mini churros junto dos salgados.
+Fica dito o que não achei: não há uma classificação oficial, então as categorias abaixo são a que os
+cardápios usam, não uma norma. Quantidades mínimas por tipo variam de loja para loja (5, 10, 25...) e
+não encontrei um número de mercado: o sistema não inventa padrão.
+
+Decisão: o sistema tem quatro categorias fixas, na ordem em que o cliente as vê: **Fritos, Assados, Folhados
+e Especiais**; salgado sem categoria aparece em **Outros**. "Vegano" não é categoria, é característica da
+receita e mexe com alergênicos, então não entrou. Mini churros ficou em Fritos, como na lista do cliente.
+
+A **quantidade mínima de cada salgado** é um número só por loja e vale também como o tamanho de cada
+clique no botão + e −: mínimo 25 soma de 25 em 25, mínimo 5 soma de 5 em 5. Ele precisa dividir o tamanho do
+pacote (com pacote de 100: 1, 2, 4, 5, 10, 20, 25, 50 ou 100), senão o cliente não consegue fechar o pacote.
+

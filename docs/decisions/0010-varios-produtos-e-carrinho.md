@@ -126,3 +126,13 @@ produto (liga/desliga, o que já tem, quantas pendências, botão "Configurar") 
 "Entrega e regras gerais", que vale para todos. Ao entrar num produto, o menu mostra só as
 seções dele e o link "← Seus produtos" volta. Loja que só vende bolo confeitado vê o aviso
 para ligar outros produtos. Nada muda no preço, no pedido nem no app do cliente.
+
+## Salgados: categorias, filtro e quantidade mínima
+
+Cada salgado tem uma categoria (Fritos, Assados, Folhados, Especiais; sem categoria vai para "Outros"),
+escolhida no painel. No app o cliente filtra por categoria, vê só os que já escolheu ("Escolhidos") e busca
+pelo nome, sem perder o que já marcou. A loja informa uma única **quantidade mínima de cada salgado**, que
+também é o tamanho de cada clique (+25/−25 escritos nos botões). Por baixo continuam os campos
+`stepPerKind` e `minPerKind` do servidor, gravados com o mesmo valor pelo painel. Pesquisa e fontes em
+`docs/product/produtos-de-padaria.md`.
+

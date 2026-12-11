@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'bun:test';
-import {bumpItem, bumpKind, onlyCake, resizePacks, restoreLines, savoryRules, sells, units, type SavoryLine} from './extras';
+import {bumpItem, bumpKind, onlyCake, resizePacks, restoreLines, savoryGroups, savoryMatches, savoryRules, sells, units, type SavoryLine} from './extras';
 import type {Catalog} from './types';
 
 const kind = (id: string) => ({id, name: id});
@@ -77,5 +77,39 @@ describe('a saved cart', () => {
     expect(restoreLines(saved([ok]), 3, doc({products: {enabled: ['festive_cake']}}))).toEqual([]);
     expect(restoreLines('lixo', 3, doc())).toEqual([]);
     expect(restoreLines(saved([{kind: 'savory_pack', packs: 1, kinds: [{id: 'pizza', quantity: 25}]}]), 3, doc())).toEqual([]);
+  });
+});
+
+describe('the least of each savoury is the size of every click', () => {
+  const withLot = (n: number) => doc({savory: {...doc().savory!, stepPerKind: n, minPerKind: n}});
+  test.each([5, 10, 25])('with a least of %i, each + adds %i and each − takes %i', n => {
+    const d = withLot(n);
+    let kinds = bumpKind(d, pack(1), 'coxinha', 1);
+    expect(kinds).toEqual([{id: 'coxinha', quantity: n}]);
+    kinds = bumpKind(d, pack(1, kinds), 'coxinha', 1);
+    expect(kinds).toEqual([{id: 'coxinha', quantity: 2 * n}]);
+    kinds = bumpKind(d, pack(1, kinds), 'coxinha', -1);
+    expect(kinds).toEqual([{id: 'coxinha', quantity: n}]);
+    expect(bumpKind(d, pack(1, kinds), 'coxinha', -1)).toEqual([]); // below the least, the kind is dropped
+  });
+});
+
+describe('finding a savoury', () => {
+  const k = (id: string, name: string, category?: string) => ({id, name, category});
+  const all = [k('a', 'Coxinha', 'Fritos'), k('b', 'Esfiha', 'Assados'), k('c', 'Quiche', 'Folhados'), k('d', 'Mini espetinho', 'Especiais'), k('e', 'Brigadeiro salgado'), k('f', 'Kibe', 'Congelados')];
+  test('groups follow the shop order and the rest goes last', () => {
+    expect(savoryGroups(all).map(g => `${g.name}:${g.kinds.length}`)).toEqual(['Fritos:1', 'Assados:1', 'Folhados:1', 'Especiais:1', 'Outros:2']);
+    expect(savoryGroups([k('a', 'Coxinha', 'Fritos')]).map(g => g.name)).toEqual(['Fritos']);
+  });
+  test('filters by group, by chosen and by the words typed, ignoring accents and case', () => {
+    const f = (group: string, words: string, chosen = false) => all.filter(x => savoryMatches(x, chosen, {group, words})).map(x => x.id).join('');
+    expect(f('', '')).toBe('abcdef');
+    expect(f('Fritos', '')).toBe('a');
+    expect(f('Outros', '')).toBe('ef');
+    expect(f('', 'ESFIHA')).toBe('b');
+    expect(f('', 'mini esp')).toBe('d');
+    expect(f('', 'quíche')).toBe('c');
+    expect(f('Escolhidos', '')).toBe('');
+    expect(f('Escolhidos', '', true)).toBe('abcdef');
   });
 });

@@ -22,8 +22,9 @@ d.simpleCakes.toppings = [entry('chocolate', 'Chocolate', {priceCents: 600, cont
 d.savory.priceCents = 12000;
 d.savory.stepPerKind = 25;
 d.savory.minPerKind = 25;
-d.savory.kinds = [entry('coxinha', 'Coxinha', {note: 'frito', contains: ['gluten']}), entry('risole', 'Risole', {note: 'frito', contains: ['gluten', 'leite']}),
-  entry('empada', 'Empada', {note: 'assado', contains: ['gluten', 'leite']}), entry('quibe', 'Quibe', {note: 'frito', contains: ['gluten']})];
+d.savory.kinds = [entry('coxinha', 'Coxinha', {category: 'Fritos', contains: ['gluten']}), entry('risole', 'Risole', {category: 'Fritos', contains: ['gluten', 'leite']}),
+  entry('empada', 'Empada', {category: 'Assados', contains: ['gluten', 'leite']}), entry('quibe', 'Quibe', {category: 'Fritos', contains: ['gluten']}),
+  entry('quiche', 'Quiche', {category: 'Folhados', contains: ['gluten', 'leite', 'ovos']}), entry('mini-pizza', 'Mini pizza', {contains: ['gluten', 'leite']})];
 d.shelf.items = [entry('pao', 'Pão de queijo', {priceCents: 300, min: 6, step: 6, max: 60, contains: ['leite']})];
 ({draft} = await call('PUT', '/catalog', {revision: draft.revision, document: d}));
 await call('POST', '/catalog/publish', {revision: draft.revision});
