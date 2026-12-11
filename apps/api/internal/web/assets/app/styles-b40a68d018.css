@@ -311,3 +311,13 @@ button.primary:disabled{box-shadow:none}
 .allergen-warning{border:2px solid var(--action);background:#FFF6F4;border-radius:12px;padding:10px 14px;margin:8px 0}
 .allergen-warning p{margin:2px 0;font-weight:700;font-size:14px;letter-spacing:.02em;color:var(--ink)}
 .allergen-unknown{font-weight:600;color:var(--action-down)}
+
+/* long lists: compact rows, a search box, and what is chosen in view */
+.search{width:100%;min-height:44px;margin:6px 0 4px;padding:8px 12px;border:1px solid var(--control);border-radius:12px;background:#fff;font:inherit;color:var(--ink)}
+.chosen-line{margin:4px 0 0;font-size:14px;font-weight:600;color:var(--action-down)}
+.none-found{color:var(--muted);font-size:14px}
+.options.many .option{min-height:48px;padding:6px;gap:8px}
+.options.many .option input{width:18px;height:18px}
+.options.many .swatch{width:14px;height:14px}
+.options.many .name{font-size:14px;overflow-wrap:break-word;hyphens:auto;min-width:0}
+.option[hidden]{display:none}

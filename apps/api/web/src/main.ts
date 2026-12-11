@@ -199,22 +199,48 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
 
   interface Choice { value: string; name: string; note?: string; swatch?: string; checked: boolean; disabled?: boolean; }
 
+  // Long lists get a search box and a line with what is chosen, so nobody scrolls to find it.
+  const MANY = 8;
+  const searches = new Map<string, string>();
+  const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
   function choices(title: string, name: string, multiple: boolean, items: Choice[], pick: (value: string, on: boolean) => void, hint = '') {
-    return el('fieldset', {}, el('legend', {textContent: title}),
-      el('div', {className: 'options'}, ...items.map(item => {
-        const input = el('input', {type: multiple ? 'checkbox' : 'radio', name, value: item.value, id: `${name}-${item.value}`,
-          checked: item.checked, disabled: !!item.disabled});
-        input.onchange = () => change(() => pick(item.value, input.checked));
-        const label = el('label', {className: 'option'}, input);
-        if (item.swatch) {
-          const dot = el('span', {className: 'swatch'});
-          dot.style.background = item.swatch;
-          label.append(dot);
-        }
-        label.append(el('span', {className: 'name'}, item.name, ...(item.note ? [el('small', {textContent: item.note})] : [])));
-        return label;
-      })),
-      ...(hint ? [el('p', {className: 'hint', textContent: hint})] : []));
+    const many = items.length > MANY;
+    const labels = items.map(item => {
+      const input = el('input', {type: multiple ? 'checkbox' : 'radio', name, value: item.value, id: `${name}-${item.value}`,
+        checked: item.checked, disabled: !!item.disabled});
+      input.onchange = () => change(() => pick(item.value, input.checked));
+      const label = el('label', {className: 'option'}, input);
+      if (item.swatch) {
+        const dot = el('span', {className: 'swatch'});
+        dot.style.background = item.swatch;
+        label.append(dot);
+      }
+      label.append(el('span', {className: 'name'}, item.name, ...(item.note ? [el('small', {textContent: item.note})] : [])));
+      return label;
+    });
+    const set = el('fieldset', {}, el('legend', {textContent: title}));
+    if (many) {
+      const chosen = items.filter(i => i.checked).map(i => i.name);
+      const none = el('p', {className: 'none-found', textContent: 'Nada encontrado. Tente outra palavra.', hidden: true});
+      const search = el('input', {type: 'search', className: 'search', placeholder: `Buscar entre ${items.length}…`, value: searches.get(name) || ''});
+      search.setAttribute('aria-label', `Buscar: ${title}`);
+      const filter = () => {
+        const q = fold(search.value.trim());
+        searches.set(name, search.value);
+        let shown = 0;
+        items.forEach((item, i) => { const hit = !q || fold(item.name).includes(q) || item.checked; labels[i].hidden = !hit; if (hit) shown++; });
+        none.hidden = shown > 0;
+      };
+      search.oninput = filter;
+      set.append(el('p', {className: 'chosen-line', role: 'status', textContent: chosen.length ? `Escolhida${chosen.length > 1 ? 's' : ''}: ${chosen.join(', ')}` : 'Nenhuma escolhida ainda.'}), search);
+      set.append(el('div', {className: 'options many'}, ...labels), none);
+      filter();
+    } else {
+      set.append(el('div', {className: 'options'}, ...labels));
+    }
+    if (hint) set.append(el('p', {className: 'hint', textContent: hint}));
+    return set;
   }
 
   const note = (o: Option) => (o.charge === 'on_request' ? 'sob consulta' : '');
