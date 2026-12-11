@@ -515,7 +515,7 @@ function render(data) {
   policy();
   sizing();
   panes = GROUPS.map(([key, title, charges]) => ({id: key, title, list: doc.options[key], node: listEditor(title, BLURB[key], SINGULAR[key], doc.options[key],
-    optionView(key, charges), () => ({id: newID(), name: '', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: null,
+    optionView(key, charges), () => ({id: newID(), name: '', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: charges[0] === 'per_kg' ? 0 : null,
       included: 0, maxQuantity: 10, edible: !['color', 'finish', ...SOON.filter(g => g !== 'syrup')].includes(key), allergensReviewed: false, contains: [], mayContain: []}), optionSub,
     {group: key})}));
   panes.push({id: 'entrega', title: 'Entrega', list: doc.zones, node: listEditor('Entrega por região', 'Onde você entrega e quanto cobra.', 'região', doc.zones,
@@ -546,7 +546,9 @@ $('publish').onclick = guard(async () => {
     render(await api('GET', '/catalog'));
     $('problems').open = true;
     $('problems').scrollIntoView({block: 'start', behavior: 'smooth'});
-    const text = `Não foi possível publicar: ${e.message.split(' · ')[0]}${e.message.includes(' · ') ? ' e mais' : ''}. Veja a lista "Falta para publicar".`;
+    const n = last.problems.length;
+    const what = [last.problems.some(t => t.includes('falta o preço')) && 'preço', last.problems.some(t => t.includes('alergênicos')) && 'alergênicos'].filter(Boolean).join(' e ');
+    const text = n ? `Não foi possível publicar: ${n === 1 ? 'falta 1 pendência' : `faltam ${n} pendências`}${what ? ` (${what})` : ''}. Veja a lista "Falta para publicar".` : `Não foi possível publicar: ${e.message}`;
     say(text, true);
     notify(text, true);
   }
