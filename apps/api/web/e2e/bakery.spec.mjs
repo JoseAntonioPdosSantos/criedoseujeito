@@ -147,10 +147,19 @@ test('the shop turns products on and fills them in the panel', async ({page}) =>
   await page.getByLabel('Senha').fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
-  await page.goto('/painel/catalogo#produtos');
-  await expect(page.getByRole('heading', {name: 'Produtos que vendo'})).toBeVisible();
+  // The catalogue opens on the products, before any product's own sections.
+  await page.goto('/painel/catalogo');
+  await expect(page.getByRole('heading', {name: 'Seus produtos'})).toBeVisible();
+  await expect(page.getByText('Sua loja vende só bolo confeitado')).toBeVisible();
+  await expect(page.locator('#catnav')).toBeHidden();
+  await expect(page.locator('#back')).toBeHidden();
+  await expect(page.getByRole('button', {name: 'Configurar Cento de salgados'})).toHaveCount(0);
   await page.getByRole('checkbox', {name: /Cento de salgados/}).check();
+  await expect(page.getByText('Sua loja vende só bolo confeitado')).toBeHidden();
+  await page.getByRole('button', {name: 'Configurar Cento de salgados'}).click();
   await expect(page.locator('#tabs')).toContainText('Tipos de salgado');
+  await expect(page.locator('#tabs')).not.toContainText('Massas'); // only this product's sections
+  await expect(page.locator('#back')).toBeVisible();
   await section(page, 'Tipos de salgado');
   await page.getByRole('button', {name: '+ Adicionar salgado'}).click();
   await page.getByLabel('Nome').fill('Coxinha');
@@ -164,8 +173,17 @@ test('the shop turns products on and fills them in the panel', async ({page}) =>
   // Publishing asks for the allergens of what was added.
   await page.getByRole('button', {name: 'Salvar e publicar'}).click();
   await expect(page.locator('#problem-list')).toContainText('Salgado Coxinha: revise os alergênicos');
-  // At least one product stays on.
-  await page.goto('/painel/catalogo#produtos');
+  // The way back to the products, and the product that was turned on shows its state.
+  await page.locator('#back').click();
+  await expect(page.getByRole('heading', {name: 'Seus produtos'})).toBeVisible();
+  await expect(page.locator('#kind-savory_pack')).toContainText('R$ 120,00 o pacote');
+  await expect(page.locator('#kind-savory_pack')).toContainText('a resolver antes de publicar');
+  // Entrega is shared, so it has a card of its own.
+  await page.getByRole('button', {name: 'Configurar entrega'}).click();
+  await expect(page.locator('#tabs')).toContainText('Entrega');
+  await page.locator('#back').click();
+  // At least one product stays on; one turned off has no way in.
   await page.getByRole('checkbox', {name: /Bolo confeitado/}).uncheck();
-  await expect(page.locator('#tabs')).not.toContainText('Bolo confeitado: preços');
+  await expect(page.getByRole('button', {name: 'Configurar Bolo confeitado'})).toHaveCount(0);
+  await expect(page.locator('#kind-festive_cake')).toContainText('Desligado');
 });

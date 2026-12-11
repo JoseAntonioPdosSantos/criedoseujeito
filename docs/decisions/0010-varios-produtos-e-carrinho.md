@@ -117,3 +117,12 @@ salgados e um bolo simples para o mesmo dia.
   (lote 1, 1 dia) só existem para o cadastro abrir.
 - "Mais pedidos" (estrela) ainda só considera as opções do bolo confeitado.
 - Fotos de referência e frase no bolo só aparecem no fluxo do bolo confeitado.
+
+## Painel: tela "Seus produtos" antes de cada produto
+
+O catálogo abria direto nas seções do bolo confeitado e a escolha dos produtos era só
+um item do menu lateral, fácil de não ver. Agora abre em **Seus produtos**: um cartão por
+produto (liga/desliga, o que já tem, quantas pendências, botão "Configurar") e um cartão
+"Entrega e regras gerais", que vale para todos. Ao entrar num produto, o menu mostra só as
+seções dele e o link "← Seus produtos" volta. Loja que só vende bolo confeitado vê o aviso
+para ligar outros produtos. Nada muda no preço, no pedido nem no app do cliente.

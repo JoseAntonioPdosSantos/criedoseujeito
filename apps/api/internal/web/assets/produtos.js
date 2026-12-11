@@ -46,7 +46,7 @@ function productPanes() {
   const entries = (title, blurb, noun, list, fields, blank, sub, price) => listEditor(title, blurb, noun, list, fields, blank, sub, null,
     {price, bulk: true});
   const panes = [
-    {id: 'produtos', title: 'Produtos que vendo', node: productsPane()},
+    {id: 'produtos', title: 'Seus produtos', node: productsPane()},
     {id: 'simple-flavors', kind: 'simple_cake', title: 'Sabores', list: s.flavors, issues: () => pending(s.flavors, false),
       node: entries('Bolo simples: sabores', 'Fubá, cenoura, chocolate… os sabores que você faz.', 'sabor', s.flavors,
         entryView({allergens: true}), blankEntry({edible: true}), entrySub(false, 'sem valor próprio'), false)},
@@ -78,21 +78,55 @@ function productPanes() {
   return panes;
 }
 
+// The page the catalogue opens on: one card per product, with what it holds, what
+// is missing and the way in.
 function productsPane() {
-  const boxes = el('div', {className: 'kinds'});
-  const draw = () => boxes.replaceChildren(...KINDS.map(([key, name, about]) => {
-    const on = sells(key);
-    return el('label', {className: 'kind' + (on ? ' on' : '')},
-      el('input', {type: 'checkbox', checked: on, onchange: e => {
-        const now = new Set(doc.products?.enabled || ['festive_cake']);
-        e.target.checked ? now.add(key) : now.delete(key);
-        if (!now.size) { e.target.checked = true; say('Mantenha pelo menos um produto.', true); return; }
-        doc.products = {enabled: KINDS.map(k => k[0]).filter(k => now.has(k))};
-        changed(); draw();
-      }}), el('span', {}, el('strong', {textContent: name}), el('small', {textContent: about})));
-  }));
+  const cards = el('div', {className: 'kinds'});
+  const first = {festive_cake: 'precos', simple_cake: 'simple-flavors', savory_pack: 'savory-kinds', item: 'shelf-items', general: 'entrega'};
+  const todo = (list, price) => list.filter(o => o.active && ((price && o.priceCents == null) || (o.edible && !o.allergensReviewed))).length;
+  const live = list => list.filter(o => o.active).length;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  // What each product holds and how many things still stop it from being published.
+  const state = {
+    festive_cake: () => ({
+      facts: [plural(live(doc.options.sponge), 'massa', 'massas'), plural(live(doc.options.filling), 'recheio', 'recheios'), plural(live(doc.options.frosting), 'cobertura', 'coberturas')],
+      issues: GROUPS.reduce((n, [key]) => n + groupIssues(key), 0)}),
+    simple_cake: () => ({
+      facts: [plural(live(doc.simpleCakes.flavors), 'sabor', 'sabores'), plural(live(doc.simpleCakes.sizes), 'tamanho', 'tamanhos')],
+      issues: todo(doc.simpleCakes.flavors, false) + todo(doc.simpleCakes.sizes, true) + todo(doc.simpleCakes.toppings, true)}),
+    savory_pack: () => ({
+      facts: [plural(live(doc.savory.kinds), 'tipo de salgado', 'tipos de salgado'), doc.savory.priceCents == null ? 'sem preço do pacote' : 'R$ ' + reais(doc.savory.priceCents) + ' o pacote'],
+      issues: todo(doc.savory.kinds, false) + (doc.savory.priceCents == null ? 1 : 0)}),
+    item: () => ({facts: [plural(live(doc.shelf.items), 'item', 'itens')], issues: todo(doc.shelf.items, true)}),
+  };
+  const draw = () => {
+    const only = (doc.products?.enabled || ['festive_cake']).length === 1 && sells('festive_cake');
+    cards.replaceChildren(
+      ...(only ? [el('p', {className: 'message', textContent: 'Sua loja vende só bolo confeitado. Ligue outros produtos para eles aparecerem no cardápio do cliente.'})] : []),
+      ...KINDS.map(([key, name, about]) => {
+        const on = sells(key);
+        const st = on ? state[key]() : null;
+        return el('div', {className: 'kind' + (on ? ' on' : ''), id: 'kind-' + key},
+          el('label', {className: 'kind-switch'}, el('input', {type: 'checkbox', checked: on, onchange: e => {
+            const now = new Set(doc.products?.enabled || ['festive_cake']);
+            e.target.checked ? now.add(key) : now.delete(key);
+            if (!now.size) { e.target.checked = true; say('Mantenha pelo menos um produto.', true); return; }
+            doc.products = {enabled: KINDS.map(k => k[0]).filter(k => now.has(k))};
+            changed(); draw();
+          }}), el('span', {}, el('strong', {textContent: name}), el('small', {textContent: about}))),
+          el('p', {className: 'kind-state' + (st?.issues ? ' warn' : ''), textContent: on ? [...st.facts, st.issues ? `${st.issues} a resolver antes de publicar` : ''].filter(Boolean).join(' · ') : 'Desligado: não aparece para o cliente.'}),
+          on ? el('button', {type: 'button', className: 'primary', ariaLabel: `Configurar ${name}`, textContent: 'Configurar', onclick: () => { location.hash = first[key]; }}) : '');
+      }),
+      el('div', {className: 'kind on', id: 'kind-general'},
+        el('div', {className: 'kind-switch'}, el('span', {}, el('strong', {textContent: 'Entrega e regras gerais'}),
+          el('small', {textContent: 'Onde você entrega e quanto cobra. Vale para todos os produtos.'}))),
+        el('p', {className: 'kind-state', textContent: plural(live(doc.zones), 'região de entrega', 'regiões de entrega')}),
+        el('button', {type: 'button', ariaLabel: 'Configurar entrega', textContent: 'Configurar', onclick: () => { location.hash = first.general; }})));
+  };
   draw();
-  return el('div', {className: 'pane-list'}, el('div', {className: 'group-head'}, el('div', {},
-    el('h2', {}, 'Produtos que vendo'),
-    el('p', {className: 'blurb', textContent: 'Escolha com o que sua loja trabalha. Cada produto ligado ganha suas seções neste catálogo e aparece no cardápio do cliente depois de publicar.'}))), boxes);
+  const node = el('div', {className: 'pane-list'}, el('div', {className: 'group-head'}, el('div', {},
+    el('h2', {}, 'Seus produtos'),
+    el('p', {className: 'blurb', textContent: 'Escolha com o que sua loja trabalha. Cada produto ligado tem suas próprias configurações e aparece no cardápio do cliente depois de publicar.'}))), cards);
+  node.refresh = draw;
+  return node;
 }
