@@ -25,7 +25,7 @@ func TestLibraryAllergenSuggestionsAreValid(t *testing.T) {
 		t.Fatal(err)
 	}
 	suggested := 0
-	for _, section := range append(lib["sponge"], lib["filling"]...) {
+	for _, section := range append(append(lib["sponge"], lib["filling"]...), lib["frosting"]...) {
 		for _, item := range section.Items {
 			if item.Contem == nil {
 				t.Errorf("%s has no allergen suggestion from the guide", item.Name)
@@ -38,7 +38,7 @@ func TestLibraryAllergenSuggestionsAreValid(t *testing.T) {
 			}
 		}
 	}
-	if suggested < 120 {
+	if suggested < 150 {
 		t.Fatalf("expected the guide to cover the sponges, got %d", suggested)
 	}
 }
