@@ -3,6 +3,8 @@
 import {blank, clampQuantity, describe, find, options, restore, selection, sized, tierCount, TIER_NAMES, visual, type State} from './state';
 import {kgText, minFor, tiersFor, tiersText} from './sizing';
 import {pricer, type Pricing} from './pricing';
+import {createShop} from './shop';
+import {lines, loadLines, onlyCake, setLines, words} from './extras';
 import {createHelper} from './helper';
 import {advise, perGuest} from './portion';
 import {createStage} from './stage';
@@ -24,6 +26,8 @@ addEventListener('hashchange', () => location.reload());
 
 function stop(code: string) {
   $('app').hidden = true;
+  $('home').hidden = true;
+  $('menu-bar').hidden = true;
   $('message').hidden = false;
   if (code === 'NOT_PUBLISHED') {
     $('message').textContent = 'A confeitaria ainda está preparando o cardápio. Volte em breve.';
@@ -63,11 +67,44 @@ async function open() {
     }
     const menu: { version: number; document: Catalog; popular?: string[] } = await json('/api/v1/public/catalog');
     popular = new Set(menu.popular || []);
-    $('message').textContent = customer.name ? `Olá, ${customer.name}! Vamos montar seu bolo.` : 'Olá! Vamos montar seu bolo.';
-    builder(menu.version, menu.document, customer.name || '', await myOrders());
+    const orders = await myOrders();
+    loadLines(slug, menu.version, menu.document);
+    if (onlyCake(menu.document)) {
+      $('message').textContent = customer.name ? `Olá, ${customer.name}! Vamos montar seu bolo.` : 'Olá! Vamos montar seu bolo.';
+      builder(menu.version, menu.document, customer.name || '', orders);
+      return;
+    }
+    // More than the festive cake: a menu of the shop's products comes first.
+    document.title = `Faça seu pedido · ${customer.shopName}`;
+    $('message').textContent = customer.name ? `Olá, ${customer.name}!` : 'Olá!';
+    let cake: ReturnType<typeof builder> | undefined;
+    const shop = createShop({
+      version: menu.version, doc: menu.document, name: customer.name || '', orders,
+      openCake() {
+        shop.hide();
+        $('menu-bar').hidden = false;
+        cake ? cake.refresh() : (cake = builder(menu.version, menu.document, customer.name || '', orders));
+        $('app').hidden = false;
+        scrollTo({top: 0, behavior: 'auto'});
+      },
+      cakeNote: () => cakeNote(menu.document),
+      stale: () => location.reload(),
+      gone: () => stop('LINK_UNAVAILABLE'),
+    });
+    $('to-menu').onclick = () => { $('app').hidden = true; $('menu-bar').hidden = true; shop.show(); shop.refresh(); scrollTo({top: 0, behavior: 'auto'}); };
+    shop.show();
   } catch (e) {
     stop((e as Error).message);
   }
+}
+
+// What is known of a festive cake already begun in this visit.
+function cakeNote(doc: Catalog): string {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(`cake.v7:${slug}`) || 'null');
+    if (saved && saved.weightG > 0 && saved.tierCount > 0) return `Bolo em andamento: ${kgText(saved.weightG)}, ${tiersText(saved.tierCount)}.`;
+  } catch { /* nothing kept */ }
+  return '';
 }
 
 function builder(version: number, doc: Catalog, name: string, orders: SentOrder[]) {
@@ -125,8 +162,11 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   // True while the wanted date is known to take this cake.
   const dateFits = () => agenda.status === 'ok' && agenda.days.includes(state.day) && agenda.windows.includes(state.window);
 
+  // The cake and whatever else is in the order, as the server prices them.
+  const wholeOrder = () => ({...selection(doc, state), extras: lines()});
+
   function askPrice(again = false) {
-    const body = selection(doc, state);
+    const body = wholeOrder();
     const signature = JSON.stringify(body);
     if (signature === asked && !again) return;
     asked = signature;
@@ -161,7 +201,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     refresh();
     paintCake();
     askPrice();
-    dates.ask(selection(doc, state));
+    dates.ask(selection(doc, state), false, lines());
   }
 
   function go(step: number) {
@@ -311,7 +351,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     else if (agenda.status === 'error') {
       parts.push(el('p', {textContent: 'Não foi possível consultar a agenda.'}),
         el('button', {type: 'button', className: 'link', textContent: 'Tentar de novo',
-          onclick: () => dates.ask(selection(doc, state), true)}));
+          onclick: () => dates.ask(selection(doc, state), true, lines())}));
     } else if (!agenda.open) {
       parts.push(el('p', {className: 'notice', textContent: 'Esta confeitaria ainda não recebe pedidos por aqui. Fale com ela pelo WhatsApp.'}));
     } else if (!agenda.days.length) {
@@ -517,7 +557,11 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       el('dd', {}, el('span', {textContent: value || 'A escolher'}),
         el('button', {type: 'button', className: 'link', onclick: () => go(step)}, 'Alterar', el('span', {className: 'sr', textContent: ` ${term}`}))),
     ]));
-    return [summary, el('div', {id: 'quote'}), ...checkout(),
+    const also = lines().length ? [el('h3', {textContent: 'Também no seu pedido'}),
+      el('ul', {className: 'cart-lines'}, ...lines().map(l => { const w = words(doc, l);
+        return el('li', {className: 'cart-line'}, el('div', {}, el('strong', {textContent: w.title}), el('small', {textContent: w.detail}))); })),
+      el('button', {type: 'button', className: 'link', id: 'change-products', textContent: 'Alterar os outros produtos', onclick: () => $('to-menu').click()})] : [];
+    return [summary, ...also, el('div', {id: 'quote'}), ...checkout(),
       el('button', {type: 'button', className: 'link', textContent: 'Começar de novo',
         onclick: () => change(() => { state = blank(version); view = 'whole'; trouble = ''; })})];
   }
@@ -531,7 +575,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       uploading ? 'esperar o envio das fotos' : '',
       !contact.name.trim() ? 'seu nome' : '',
       state.zoneId !== '-' && !contact.address.trim() ? 'o endereço de entrega' : '',
-      accepted !== JSON.stringify(selection(doc, state)) ? 'marcar que leu o valor e os alergênicos' : '',
+      accepted !== JSON.stringify(wholeOrder()) ? 'marcar que leu o valor e os alergênicos' : '',
     ].filter(Boolean);
   }
 
@@ -577,7 +621,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   }
 
   function checkout(): HTMLElement[] {
-    const cake = JSON.stringify(selection(doc, state));
+    const cake = JSON.stringify(wholeOrder());
     const check = el('input', {type: 'checkbox', id: 'accept', checked: accepted === cake,
       onchange: () => { accepted = check.checked ? cake : ''; }});
     if (agenda.status === 'ok' && !agenda.open) {
@@ -610,7 +654,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     paintSteps();
     refresh();
     const outcome = await send({
-      selection: selection(doc, state), catalogVersion: version, day: state.day, window: state.window,
+      selection: selection(doc, state), extras: lines(), catalogVersion: version, day: state.day, window: state.window,
       name: contact.name, address: state.zoneId === '-' ? '' : contact.address, cakeMessage: contact.cakeMessage, notes: contact.notes,
       totalCents: quote.totalCents, ceilingCents: quote.terms.ceilingCents, accepted: true,
       photoIds: pictures.map(p => p.id),
@@ -620,6 +664,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     if (outcome.ok) {
       sent = outcome.order;
       pictures = [];
+      setLines([]);
       orders = [sent, ...orders.filter(o => o.protocol !== sent!.protocol)];
       try { sessionStorage.removeItem(key); } catch { /* nothing kept */ }
       paintSteps();
@@ -636,7 +681,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     if (outcome.code === 'PRICE_CHANGED') askPrice(true);
     if (outcome.code !== 'SLOT_UNAVAILABLE') setTimeout(() => document.getElementById('trouble')?.scrollIntoView({block: 'center'}));
     if (outcome.code === 'SLOT_UNAVAILABLE') {
-      dates.ask(selection(doc, state), true);
+      dates.ask(selection(doc, state), true, lines());
       return go(DATE); // the reason shows there
     }
     refresh();
@@ -656,7 +701,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
         sent = undefined;
         accepted = '';
         change(() => { state = blank(version); view = 'whole'; });
-        dates.ask(selection(doc, state), true);
+        dates.ask(selection(doc, state), true, lines());
         scrollTo({top: 0, behavior: 'auto'});
       }}),
     ];
@@ -776,7 +821,11 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   stage.start();
   paintCake();
   askPrice();
-  dates.ask(selection(doc, state));
+  dates.ask(selection(doc, state), false, lines());
+  return {
+    // Back from the other products: what is in the order may have changed.
+    refresh() { asked = ''; paintSteps(); refresh(); askPrice(true); dates.ask(selection(doc, state), true, lines()); },
+  };
 }
 
 void open();

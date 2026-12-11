@@ -81,4 +81,39 @@ salgados e um bolo simples para o mesmo dia.
   publicação (preço e alergênicos conferidos só para os produtos ligados); `pricing.ComputeCart` soma o
   bolo confeitado (opcional) e as linhas extras; o pedido guarda as linhas no retrato e usa um só total,
   pontos e prazo (o maior entre as linhas). Os campos antigos do pedido e da cotação continuam iguais.
-- Fases 3 a 5: a fazer.
+- **Fase 3 — feita (painel do dono):** seção "Produtos que vendo" liga e desliga os tipos; cada tipo ligado
+  ganha suas seções em Catálogo e preços (sabores, tamanhos, coberturas e regras do bolo simples; tipos de
+  salgado e pacote e preço; itens e regras dos outros produtos). Salgados e itens novos entram sem
+  alergênicos marcados; a loja confere um a um ou em lote, como nas decorações.
+- **Fase 4 — feita (app do cliente):** loja só com bolo confeitado abre direto no montador, igual a antes.
+  Com mais de um produto, abre num menu de produtos; cada produto tem sua tela (bolo simples, cento de
+  salgados com contador "73 de 100", itens com lotes) e o pedido reúne tudo, com data, contato e envio.
+  O bolo confeitado é mais um produto do menu: o que está no pedido segue junto na revisão do bolo, e um
+  só envio leva as duas coisas.
+- **Fase 5 — feita (testes e documentação):** testes de unidade (catálogo, preço, regras de lotes),
+  de integração (pedido com várias linhas, publicação) e de navegador (menu, cento, pedido misturado, painel).
+
+## Decisões de implementação
+
+- **Quando mostrar o menu:** só se a loja vende mais de um tipo, ou nenhum que seja o bolo confeitado.
+  Loja só de bolo confeitado não ganha tela extra.
+- **O cento é "um preço por pacote":** `priceCents` do pacote × quantidade de pacotes. O cliente divide
+  as unidades entre os tipos; o servidor recusa passar do total, tipos acima do limite e quantidades fora
+  do lote ou abaixo do mínimo, e só aceita o pedido com o pacote inteiro dividido.
+- **Alergênicos do pedido:** a união dos alergênicos de todas as linhas; item comestível não conferido
+  marca "desconhecido", como no bolo.
+- **Retrato do pedido:** `snapshot.extras` guarda cada linha como foi cotada; as linhas também entram em
+  `snapshot.items`, então o painel e o WhatsApp mostram sem mudança.
+- **Agenda:** pontos somados e prazo pelo maior das linhas; cada produto tem seus pontos e dias de
+  antecedência informados pela loja (padrão 1 e 1, só para o catálogo abrir; a loja deve ajustar).
+- **Bug encontrado nos testes de navegador:** a lista de "mais pedidas" quebrava (erro 500 no cardápio) com
+  pedido sem bolo, porque o retrato guarda `tiers: null`. Corrigido e coberto por teste.
+
+## Pendências conhecidas
+
+- Os tipos de salgado e de itens de padaria de cada loja virão da dona; não há biblioteca pronta, de
+  propósito: nada foi inventado.
+- Quantidade mínima do cento, prazo de encomenda e pedido mínimo são regras da loja; os padrões do sistema
+  (lote 1, 1 dia) só existem para o cadastro abrir.
+- "Mais pedidos" (estrela) ainda só considera as opções do bolo confeitado.
+- Fotos de referência e frase no bolo só aparecem no fluxo do bolo confeitado.

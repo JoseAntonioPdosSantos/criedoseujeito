@@ -96,6 +96,11 @@ func TestOrderWithSeveralProducts(t *testing.T) {
 		t.Fatalf("submit: %d %+v", code, out)
 	}
 
+	// An order of other products has no tiers: the catalogue still opens for everyone.
+	if w := e.do("GET", "/api/v1/public/catalog", "", customer); w.Code != 200 {
+		t.Fatalf("public catalogue after an order of other products: %d %s", w.Code, w.Body)
+	}
+
 	// The owner sees the lines and the allergens of everything in the order.
 	var list struct {
 		Orders []struct {

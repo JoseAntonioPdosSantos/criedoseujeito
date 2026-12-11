@@ -31,6 +31,9 @@ func Pending(published, draft *Document) []Change {
 		out = append(out, Change{Group: "zones", Title: "Entrega", Lines: lines, IDs: ids})
 	}
 	for _, k := range Kinds[1:] {
+		if !draft.Products.Sells(k.Key) && !published.Products.Sells(k.Key) {
+			continue
+		}
 		if a, b := block(published, k.Key), block(draft, k.Key); !same(a, b) {
 			out = append(out, Change{Group: k.Key, Title: k.Label,
 				Lines: []string{"Itens, preços ou regras de " + strings.ToLower(k.Label) + " foram alterados."}, IDs: []string{}})

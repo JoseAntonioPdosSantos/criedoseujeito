@@ -1,0 +1,171 @@
+import {test, expect} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import {readFileSync} from 'node:fs';
+
+const link = readFileSync(new URL('../.server/link-padaria.txt', import.meta.url), 'utf8').trim();
+let problems;
+test.beforeEach(async ({page}) => {
+  problems = [];
+  page.on('pageerror', e => problems.push(e.message));
+  page.on('console', m => {
+    if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) problems.push(m.text());
+  });
+  await page.addInitScript(() => localStorage.setItem('cake.renderer', 'svg'));
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+const menu = async page => {
+  await page.goto(link);
+  await expect(page.getByRole('heading', {name: 'Faça seu pedido'})).toBeVisible();
+};
+const plus = (page, name) => page.getByRole('button', {name: `Aumentar ${name}`});
+const minus = (page, name) => page.getByRole('button', {name: `Diminuir ${name}`});
+
+test('a shop with several products opens on its menu, not on the cake', async ({page}) => {
+  await menu(page);
+  for (const name of ['Bolo confeitado', 'Bolo simples', 'Cento de salgados', 'Outros produtos']) {
+    await expect(page.getByRole('button', {name: new RegExp(name)})).toBeVisible();
+  }
+  await expect(page.locator('#app')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const results = await new AxeBuilder({page}).analyze();
+  expect(results.violations.filter(v => ['serious', 'critical'].includes(v.impact))).toEqual([]);
+});
+
+test('a simple cake: flavour, size and an optional topping, priced by the server', async ({page}) => {
+  await menu(page);
+  await page.locator('#product-simple_cake').click();
+  await expect(page.locator('#line-total')).toHaveText('Escolha o sabor');
+  await expect(page.locator('#add-line')).toBeDisabled();
+  await page.getByRole('radio', {name: /Fubá/}).check();
+  await page.getByRole('radio', {name: /Grande/}).check();
+  await expect(page.locator('#line-total')).toContainText('45,00');
+  await page.getByRole('radio', {name: /Chocolate/}).check();
+  await expect(page.locator('#line-total')).toContainText('51,00');
+  await expect(page.locator('#line-allergens')).toContainText('CONTÉM GLÚTEN, LEITE E OVOS');
+  await page.getByRole('radio', {name: 'Sem cobertura'}).check();
+  await expect(page.locator('#line-total')).toContainText('45,00');
+  await plus(page, 'bolos').click();
+  await expect(page.locator('#line-total')).toContainText('90,00');
+  await page.locator('#add-line').click();
+  await expect(page.getByText('1 item no pedido')).toBeVisible();
+});
+
+test('a pack of savouries is only done when the hundred is divided', async ({page}) => {
+  await menu(page);
+  await page.locator('#product-savory_pack').click();
+  await expect(page.locator('.meter-text')).toHaveText('0 de 100 salgados escolhidos');
+  await plus(page, 'Coxinha').click();
+  await expect(page.locator('.meter-text')).toHaveText('25 de 100 salgados escolhidos');
+  await expect(page.locator('#add-line')).toBeDisabled();
+  await plus(page, 'Coxinha').click();
+  await plus(page, 'Risole').click();
+  await plus(page, 'Empada').click();
+  await expect(page.locator('.meter-text')).toHaveText('Pronto: 100 salgados escolhidos');
+  await expect(plus(page, 'Quibe')).toBeDisabled(); // the pack is full
+  await expect(page.locator('#line-total')).toContainText('120,00');
+  await expect(page.locator('#add-line')).toBeEnabled();
+  await minus(page, 'Empada').click();
+  await expect(page.locator('#add-line')).toBeDisabled();
+  await plus(page, 'Quibe').click();
+  // one more pack doubles the total and the one price stays per pack
+  await plus(page, 'pacotes').click();
+  await expect(page.locator('.meter-text')).toHaveText('100 de 200 salgados escolhidos');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('one order with a pack, a simple cake and shelf items is sent once', async ({page}) => {
+  await menu(page);
+  await page.locator('#product-savory_pack').click();
+  for (const name of ['Coxinha', 'Coxinha', 'Risole', 'Empada']) await plus(page, name).click();
+  await page.locator('#add-line').click();
+  await page.locator('#product-simple_cake').click();
+  await page.getByRole('radio', {name: /Cenoura/}).check();
+  await page.getByRole('radio', {name: /Pequeno/}).check();
+  await page.locator('#add-line').click();
+  await page.locator('#product-item').click();
+  await plus(page, 'Pão de queijo').click();
+  await expect(page.locator('#line-total')).toContainText('18,00');
+  await page.locator('#add-line').click();
+  await expect(page.getByText('3 itens no pedido')).toBeVisible();
+
+  await page.locator('#to-cart').click();
+  await expect(page.getByRole('heading', {name: 'Revise e envie o pedido'})).toBeVisible();
+  await expect(page.locator('.cart-total')).toContainText('163,00'); // 120 + 25 + 18
+  await expect(page.locator('.cart-lines')).toContainText('100 salgados');
+  // The cart survives a reload.
+  await page.reload();
+  await page.locator('#to-cart').click();
+  await expect(page.locator('.cart-total')).toContainText('163,00');
+
+  await expect(page.locator('#send')).toBeEnabled();
+  await page.locator('#send').click();
+  await expect(page.locator('#trouble')).toContainText('a data e o horário');
+  await page.locator('.day:not(:has(input:disabled))').first().click();
+  await page.getByRole('radio', {name: /09:00/}).check();
+  await page.getByLabel('Seu nome').fill('Ana');
+  await page.locator('#accept').check();
+  await page.locator('#send').click();
+  await expect(page.getByRole('heading', {name: 'Pedido enviado com sucesso!'})).toBeVisible();
+  await expect(page.locator('.protocol')).toHaveText(/^[A-Z0-9]{6}$/);
+
+  // The shop sees every line and the allergens of the whole order.
+  await page.goto('/painel');
+  await page.getByLabel('E-mail').fill('padaria@exemplo.test');
+  await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.getByRole('button', {name: 'Entrar'}).click();
+  await page.getByRole('link', {name: 'Pedidos', exact: true}).click();
+  const order = page.locator('fieldset.order').first();
+  await expect(order).toContainText('Cento de salgados: Salgados');
+  await expect(order).toContainText('50 Coxinha, 25 Risole, 25 Empada');
+  await expect(order).toContainText('Bolo simples');
+  await expect(order).toContainText('Contém: glúten, leite, ovos');
+});
+
+test('the cake builder is one product among others and keeps the rest of the order', async ({page}) => {
+  await menu(page);
+  await page.locator('#product-item').click();
+  await plus(page, 'Pão de queijo').click();
+  await page.locator('#add-line').click();
+  await page.locator('#product-festive_cake').click();
+  await expect(page.getByRole('heading', {name: 'Tamanho e formato'})).toBeVisible();
+  await page.locator('#to-menu').click();
+  await expect(page.getByRole('heading', {name: 'Faça seu pedido'})).toBeVisible();
+  await expect(page.getByText('1 item no pedido')).toBeVisible();
+});
+
+// On a phone the sections fold into one button.
+async function section(page, name) {
+  const toggle = page.locator('#catnav-toggle');
+  if (await toggle.isVisible() && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await page.locator('#tabs .nav-item', {hasText: name}).click();
+}
+
+test('the shop turns products on and fills them in the panel', async ({page}) => {
+  await page.goto('/painel');
+  await page.getByLabel('E-mail').fill('balcao@exemplo.test');
+  await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.getByRole('button', {name: 'Entrar'}).click();
+  await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
+  await page.goto('/painel/catalogo#produtos');
+  await expect(page.getByRole('heading', {name: 'Produtos que vendo'})).toBeVisible();
+  await page.getByRole('checkbox', {name: /Cento de salgados/}).check();
+  await expect(page.locator('#tabs')).toContainText('Tipos de salgado');
+  await section(page, 'Tipos de salgado');
+  await page.getByRole('button', {name: '+ Adicionar salgado'}).click();
+  await page.getByLabel('Nome').fill('Coxinha');
+  await section(page, 'Pacote e preço');
+  await page.getByLabel('Preço de um pacote (R$)').fill('120,00');
+  await page.getByRole('button', {name: 'Salvar rascunho'}).click();
+  await expect(page.locator('#message')).toHaveText('Rascunho salvo.');
+  await page.reload();
+  await section(page, 'Pacote e preço');
+  await expect(page.getByLabel('Preço de um pacote (R$)')).toHaveValue('120,00');
+  // Publishing asks for the allergens of what was added.
+  await page.getByRole('button', {name: 'Salvar e publicar'}).click();
+  await expect(page.locator('#problem-list')).toContainText('Salgado Coxinha: revise os alergênicos');
+  // At least one product stays on.
+  await page.goto('/painel/catalogo#produtos');
+  await page.getByRole('checkbox', {name: /Bolo confeitado/}).uncheck();
+  await expect(page.locator('#tabs')).not.toContainText('Bolo confeitado: preços');
+});

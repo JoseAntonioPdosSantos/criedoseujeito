@@ -68,3 +68,9 @@ ela trata de alimentos embalados, então para produto feito sob encomenda vale c
 ([ANVISA](https://antigo.anvisa.gov.br/documents/10181/6503668/(1)RDC_727_2022_COMP.pdf/8167fbac-395a-4189-ab43-024e4d3aa667)).
 Não achei guia específico para salgados: **o cadastro de salgados nasce sem alergênicos marcados**,
 exatamente como as decorações que o guia não cobre, e a loja confere item a item.
+
+## 5. Como ficou no sistema
+
+Ver `docs/decisions/0010-varios-produtos-e-carrinho.md`. Em resumo: cada loja liga os produtos com que
+trabalha; o cliente vê um menu quando há mais de um; o cento é montado dividindo as unidades entre os tipos
+(lote, mínimo e limite de tipos definidos pela loja, sem padrão inventado); o servidor calcula tudo.

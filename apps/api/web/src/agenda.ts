@@ -14,8 +14,11 @@ export function agendaLoader(onChange: (a: Agenda) => void, onGone: () => void) 
   return {
     // Only size and shape on is the cake complete enough to count its work;
     // before that the shop's shortest notice applies.
-    ask(selection: { weightG: number; tierCount: number; shape: string }, again = false) {
-      const body = JSON.stringify(selection.weightG && selection.tierCount && selection.shape ? selection : {});
+    ask(selection: { weightG: number; tierCount: number; shape: string }, again = false, extras: object[] = []) {
+      const whole = !!(selection.weightG && selection.tierCount && selection.shape);
+      // Without a cake the delivery choice is all that is left of the selection.
+      const base = whole ? selection : {delivery: (selection as {delivery?: boolean}).delivery ?? false, zoneId: (selection as {zoneId?: string}).zoneId ?? ''};
+      const body = JSON.stringify(extras.length ? {...base, extras} : whole ? selection : {});
       if (body === asked && !again) return;
       asked = body;
       clearTimeout(timer);
