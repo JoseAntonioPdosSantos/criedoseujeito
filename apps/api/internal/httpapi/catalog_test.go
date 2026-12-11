@@ -174,3 +174,50 @@ func mustJSON(v any) string {
 	raw, _ := json.Marshal(v)
 	return string(raw)
 }
+
+// Long lists put first what this shop's customers choose most: it takes two
+// orders, and nothing about other shops is ever mixed in.
+func TestPopularOptionsComeFromOwnOrders(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	b := e.login("b@exemplo.test")
+	e.publish(a, 0)
+	e.publish(b, 0)
+	if w := e.do("PUT", "/api/v1/shop/schedule", `{"capacity":[6,6,6,6,6,6,6],"windows":["09:00-12:00"],"horizonDays":30,"holdHours":48}`, a); w.Code != 200 {
+		t.Fatalf("schedule: %d %s", w.Code, w.Body)
+	}
+	customer := e.customerOf("a", ana)
+	popular := func(c *http.Cookie) string {
+		var out struct {
+			Popular []string `json:"popular"`
+		}
+		w := e.do("GET", "/api/v1/public/catalog", "", c)
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || out.Popular == nil {
+			t.Fatalf("popular missing: %s", w.Body)
+		}
+		return strings.Join(out.Popular, ",")
+	}
+	if got := popular(customer); got != "" {
+		t.Fatalf("no orders yet: %q", got)
+	}
+	total, ceiling := e.price(customer)
+	days := e.days(customer, oneTier+"}").Days
+	body := func(day string) string {
+		return strings.Replace(orderBody(day, total, ""), fmt.Sprintf(`"ceilingCents":%d`, total*11/10),
+			fmt.Sprintf(`"ceilingCents":%d`, ceiling), 1)
+	}
+	e.submit(customer, key1, body(days[0]))
+	if got := popular(customer); got != "" {
+		t.Fatalf("one order is not a trend: %q", got)
+	}
+	if code, out := e.submit(customer, key2, body(days[1])); code != http.StatusCreated {
+		t.Fatalf("second order: %d %+v", code, out)
+	}
+	got := popular(customer)
+	if !strings.Contains(got, "chantilly") {
+		t.Errorf("the frosting chosen twice should be popular: %q", got)
+	}
+	if other := popular(e.customerOf("b", ana)); other != "" {
+		t.Errorf("another shop must not see it: %q", other)
+	}
+}

@@ -20,9 +20,21 @@ const LOOK_NAMES = {generic: 'Genérico', vanilla: 'Baunilha', chocolate: 'Choco
 for (const g of SOON) LOOKS[g] = ['generic'];
 const ALLERGENS = {gluten: 'Glúten', leite: 'Leite', lactose: 'Lactose', ovos: 'Ovos', soja: 'Soja', amendoim: 'Amendoim',
   castanhas: 'Castanhas e nozes', peixes: 'Peixes', crustaceos: 'Crustáceos', latex: 'Látex'};
-let doc, revision, dirty = false, owner = false;
+let doc, revision, dirty = false, owner = false, last;
+
+// A message that stays in view wherever the page is scrolled.
+let toastTimer;
+function notify(text, error) {
+  const box = $('toast');
+  box.textContent = text;
+  box.classList.toggle('error', !!error);
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.hidden = true; }, error ? 12000 : 6000);
+}
 
 function say(text, error) {
+  if (error) notify(text, true); // an error must be seen wherever the page is scrolled
   $('message').textContent = text;
   $('message').classList.toggle('error', !!error);
 }
@@ -44,17 +56,60 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const field = (label, input) => el('label', {}, label, input);
-const changed = () => { dirty = true; say('Há mudanças não salvas.'); drawTabs?.(); };
+const changed = () => { dirty = true; say('Há mudanças não salvas.'); paintState(); drawTabs?.(); paintProblems?.(); };
 
 // Sections of the catalogue: prices and sizes first, then one tab per group.
 let panes = [], tab = location.hash.slice(1) || 'precos';
+// What the customers see against what the shop has: said plainly, in the header.
+function paintState() {
+  if (!last) return;
+  const pending = last.changes || [], v = last.publishedVersion;
+  let text, warn = true;
+  if (dirty) text = 'Mudanças não salvas';
+  else if (!v) text = 'Nada publicado: clientes não veem o catálogo';
+  else if (pending.length) text = `Há alterações não publicadas · clientes veem a versão ${v}`;
+  else { text = `Tudo publicado · versão ${v}`; warn = false; }
+  $('state').textContent = text;
+  $('state').classList.toggle('warn', warn);
+  const box = $('pending');
+  box.hidden = !pending.length;
+  if (pending.length) {
+    $('pending-title').textContent = v
+      ? `${pending.length} ${pending.length === 1 ? 'grupo tem' : 'grupos têm'} alterações que os clientes ainda não veem`
+      : 'Nada foi publicado ainda: tudo abaixo ainda não aparece para os clientes';
+    $('pending-list').replaceChildren(...pending.flatMap(ch => ch.lines.map(line => el('li', {}, el('strong', {textContent: ch.title + ': '}), line))));
+  }
+}
+
+// The pending items of each group, with a way straight to the place that fixes them.
+function paintProblems() {
+  const rows = [];
+  for (const [key, title] of GROUPS) {
+    const list = doc.options[key] || [];
+    const price = list.filter(o => o.active && o.charge !== 'on_request' && o.priceCents == null).length;
+    const allergens = list.filter(o => o.active && o.edible && !o.allergensReviewed).length;
+    if (!price && !allergens) continue;
+    const parts = [price && `${price} sem preço`, allergens && `${allergens} com alergênicos por conferir`].filter(Boolean).join(' e ');
+    rows.push(el('li', {}, el('span', {textContent: `${title}: ${parts}`}), el('button', {type: 'button', textContent: 'Resolver em lote', onclick: () => {
+      location.hash = key;
+      setTimeout(() => {
+        const bulk = $('pane-' + key)?.querySelector('details.bulk');
+        if (bulk) { bulk.open = true; bulk.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+      }, 50);
+    }})));
+  }
+  $('problem-groups').replaceChildren(...rows);
+}
+
 function drawTabs() {
   if (!doc) return;
   const all = [{id: 'precos', title: 'Preços e tamanho'}, ...panes];
   if (!all.some(t => t.id === tab)) tab = 'precos';
   $('tabs').replaceChildren(...all.map(t => {
     const count = t.list ? ` ${t.list.filter(o => o.active).length + (t.id === 'shape' ? doc.shapes.length : 0)}` : '';
-    const b = el('button', {type: 'button', role: 'tab', className: 'tab', id: 'tab-' + t.id, textContent: t.title + count,
+    const flagged = (last?.changes || []).some(ch => (ch.group === 'zones' ? 'entrega' : ch.group === 'rules' ? 'precos' : ch.group) === t.id);
+    const b = el('button', {type: 'button', role: 'tab', className: 'tab' + (flagged ? ' pending' : ''), id: 'tab-' + t.id,
+      textContent: t.title + count + (flagged ? ' ●' : ''), title: flagged ? 'Há alterações que os clientes ainda não veem' : '',
       onclick: () => { location.hash = t.id; }});
     b.setAttribute('aria-selected', String(t.id === tab));
     b.setAttribute('aria-controls', t.id === 'precos' ? 'pane-precos' : 'pane-' + t.id);
@@ -84,16 +139,25 @@ function number(label, obj, key, scale = 1) {
     oninput: e => { obj[key] = Math.round(Number(e.target.value) * scale); changed(); }}));
 }
 // Money is typed in reais and kept in cents; empty means "no value yet".
+// Zero is a value. "12,50", "12.50", "1.250,00" and "R$ 0" are all understood.
+function parseMoney(text) {
+  const raw = text.replace(/R\$|\s/g, '');
+  let plain;
+  if (/^\d+(,\d{1,2})?$/.test(raw) || /^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(raw)) plain = raw.replace(/\./g, '').replace(',', '.');
+  else if (/^\d+\.\d{1,2}$/.test(raw)) plain = raw;
+  else return NaN;
+  return Math.round(Number(plain) * 100);
+}
 const reais = cents => cents == null ? '' : (cents / 100).toFixed(2).replace('.', ',');
 function money(label, obj, key) {
   return field(label, el('input', {inputMode: 'decimal', value: reais(obj[key]), placeholder: 'sem valor',
     oninput: e => {
       const raw = e.target.value.trim();
-      const ok = /^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(raw);
-      e.target.setCustomValidity(raw && !ok ? 'Use o formato 85,00' : '');
+      const cents = raw ? parseMoney(raw) : null;
+      e.target.setCustomValidity(Number.isNaN(cents) ? 'Use o formato 85,00 (0,00 se for sem custo)' : '');
       e.target.reportValidity();
-      if (raw && !ok) return;
-      obj[key] = raw ? Math.round(Number(raw.replace(/\./g, '').replace(',', '.')) * 100) : null;
+      if (Number.isNaN(cents)) return;
+      obj[key] = cents;
       changed();
     }}));
 }
@@ -245,13 +309,30 @@ function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
     await openLibrary(lib, title, list, blank, () => { open = null; draw(); });
   })});
   const status = o => o.active ? 'Oferecido' : 'Desativado';
+  // What still blocks publishing in this group: customers see nothing until it is filled.
+  const todo = el('p', {className: 'todo', role: 'status'});
+  const missing = () => ({
+    price: list.filter(o => o.active && o.charge !== 'on_request' && o.priceCents == null).length,
+    allergens: list.filter(o => o.active && o.edible && !o.allergensReviewed).length,
+  });
+  function paintTodo() {
+    const m = missing();
+    const parts = [m.price && `${m.price} sem preço`, m.allergens && `${m.allergens} com alergênicos por conferir`].filter(Boolean);
+    todo.hidden = !parts.length;
+    todo.textContent = parts.length ? `Para os clientes verem estes itens, falta: ${parts.join(' e ')}. Preencha um a um ou de uma vez, em "Preencher em lote".` : '';
+  }
+  const bulk = lib && bulkFill(list, () => { draw(); });
+  const unpublished = new Set((last?.changes || []).filter(ch => ch.group === (lib?.group || 'zones')).flatMap(ch => ch.ids));
   function paintRow(o, name, hint, badge) {
     name.textContent = o.name || '(sem nome)';
     hint.textContent = sub(o);
-    badge.textContent = status(o);
+    badge.textContent = status(o) + (o.active && unpublished.has(o.id) ? ' · não publicado' : '');
     badge.classList.toggle('off', !o.active);
+    badge.classList.toggle('draft', o.active && unpublished.has(o.id));
+    paintTodo();
   }
   function draw() {
+    paintTodo();
     const shown = list.filter(o => !query || (o.name || '').toLowerCase().includes(query));
     rows.replaceChildren(...shown.map(o => {
       const name = el('strong'), hint = el('small'), badge = el('span', {className: 'badge'});
@@ -277,7 +358,45 @@ function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
     ...(soon ? [el('p', {className: 'notice', textContent: lib.group === 'shape'
       ? 'Redondo e quadrado já aparecem para o cliente montar o bolo. Os outros formatos ficam guardados no seu catálogo, com preço, até o desenho e o pedido passarem a usá-los.'
       : 'Ainda não aparece para o cliente montar o bolo: cadastre e dê preço, que fica guardado no seu catálogo até o pedido passar a usar este grupo.'})] : []),
+    todo, ...(bulk ? [bulk] : []),
     el('label', {className: 'search'}, el('span', {className: 'sr', textContent: `Buscar ${noun}`}), search), rows);
+}
+
+// Fills the price and the allergens of many items at once: only items that
+// have none yet, and the allergens only when the shop says it checked them.
+function bulkFill(list, done) {
+  const price = el('input', {inputMode: 'decimal', placeholder: 'ex.: 12,00 ou 0,00 se for sem custo (vazio: não mexe nos preços)'});
+  const ticks = (title) => {
+    const boxes = Object.entries(ALLERGENS).map(([key, name]) => el('label', {}, el('input', {type: 'checkbox', value: key}), name));
+    return {box: el('fieldset', {}, el('legend', {}, title), ...boxes), values: () => boxes.map(b => b.firstChild).filter(i => i.checked).map(i => i.value)};
+  };
+  const contains = ticks('Estes itens contêm'), may = ticks('Podem conter');
+  const checked = el('input', {type: 'checkbox'});
+  const apply = el('button', {type: 'button', className: 'primary', textContent: 'Aplicar aos itens que faltam', onclick: guard(async () => {
+    const raw = price.value.trim();
+    const cents = raw ? parseMoney(raw) : null;
+    if (Number.isNaN(cents)) throw new Error('Preço: use o formato 12,00 (ou 0,00 se for sem custo).');
+    let priced = 0, reviewed = 0;
+    for (const o of list) {
+      if (!o.active) continue;
+      if (cents != null && o.charge !== 'on_request' && o.priceCents == null) { o.priceCents = cents; priced++; }
+      if (checked.checked && o.edible && !o.allergensReviewed) {
+        // With nothing ticked below, each item keeps its own (the guide's suggestions).
+        if (contains.values().length || may.values().length) { o.contains = contains.values(); o.mayContain = may.values(); }
+        o.allergensReviewed = true; reviewed++;
+      }
+    }
+    if (!priced && !reviewed) throw new Error('Nada a aplicar: preencha um preço, ou marque que conferiu os alergênicos.');
+    changed();
+    done();
+    say(`Aplicado: ${priced} preço(s) e ${reviewed} item(ns) com alergênicos conferidos. Salve o rascunho.`);
+  })});
+  return el('details', {className: 'bulk'}, el('summary', {}, 'Preencher em lote'),
+    el('p', {className: 'message', textContent: 'Só os itens oferecidos que ainda não têm preço, ou ainda não tiveram os alergênicos conferidos. Itens já preenchidos não mudam.'}),
+    el('label', {}, 'Preço (R$)', price),
+    el('p', {className: 'message', textContent: 'Sem marcar nada abaixo, cada item mantém os alergênicos que já tem (por exemplo, as sugestões do guia) e só é confirmado. Marcando, a lista vale para todos.'}),
+    contains.box, may.box,
+    el('label', {}, checked, 'Conferi os alergênicos destes itens'), apply);
 }
 
 async function openLibrary(lib, title, list, blank, done) {
@@ -301,14 +420,14 @@ async function openLibrary(lib, title, list, blank, done) {
     const have = found(item);
     if (have) { have.active = checked; have.type ||= item.id; }
     else if (checked) {
-      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name)});
+      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name), category: data.find(s => s.items.includes(item) && s.title !== 'Tipos')?.title, contains: [...(item.contem || [])], ...(lib.group === 'sponge' ? {allergensReviewed: true} : {})});
     }
     changed();
     count();
   }
   function count() {
     const all = data.flatMap(s => s.items);
-    counter.textContent = `${all.filter(on).length} de ${all.length} marcados. Os marcados entram no seu catálogo; depois informe o preço de cada um.`;
+    counter.textContent = `${all.filter(on).length} de ${all.length} marcados. Os marcados entram no seu catálogo; depois informe o preço de cada um.${lib.group === 'sponge' ? ' As massas entram com os alergênicos do guia (RDC 727/2022) já marcados e conferidos.' : ''}`;
   }
   function draw() {
     body.replaceChildren(...data.map(section => {
@@ -406,10 +525,9 @@ function render(data) {
   doc = data.draft.document;
   revision = data.draft.revision;
   dirty = false;
-  $('state').textContent = data.publishedVersion
-    ? `Clientes veem a versão ${data.publishedVersion}` + (data.draft.version !== data.publishedVersion ? ` · rascunho ${data.draft.version}` : '')
-    : 'Nada publicado: clientes não veem preços';
-  $('state').classList.toggle('warn', !data.publishedVersion);
+  last = data;
+  paintState();
+  $('pending').open = true; // a fresh look at the page: the list is shown
   $('actions').hidden = false;
   const count = key => (doc.options[key] || []).filter(o => o.active).length;
   $('facts').replaceChildren(...[
@@ -421,13 +539,14 @@ function render(data) {
   policy();
   sizing();
   panes = GROUPS.map(([key, title, charges]) => ({id: key, title, list: doc.options[key], node: listEditor(title, BLURB[key], SINGULAR[key], doc.options[key],
-    optionView(key, charges), () => ({id: newID(), name: '', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: null,
+    optionView(key, charges), () => ({id: newID(), name: '', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: charges[0] === 'per_kg' ? 0 : null,
       included: 0, maxQuantity: 10, edible: !['color', 'finish', ...SOON.filter(g => g !== 'syrup')].includes(key), allergensReviewed: false, contains: [], mayContain: []}), optionSub,
     {group: key})}));
   panes.push({id: 'entrega', title: 'Entrega', list: doc.zones, node: listEditor('Entrega por região', 'Onde você entrega e quanto cobra.', 'região', doc.zones,
     zoneView, () => ({id: newID(), name: '', active: true, feeCents: null}), zoneSub)});
   $('groups').replaceChildren(...panes.map(p => Object.assign(p.node, {id: 'pane-' + p.id, hidden: true})));
   drawTabs();
+  paintProblems();
   simulator();
   $('problems').hidden = !data.problems.length;
   $('problem-title').textContent = `Falta para publicar (${data.problems.length})`;
@@ -436,14 +555,42 @@ function render(data) {
   $('editor').hidden = false;
 }
 
+// Options from the library carry their shelf, so long lists can be browsed by it.
+async function fillCategories() {
+  const lib = await library();
+  let filled = 0;
+  for (const [group, sections] of Object.entries(lib)) {
+    for (const o of doc.options?.[group] || []) {
+      if (o.category || !o.type) continue;
+      const section = sections.find(s => s.items.some(i => i.id === o.type));
+      if (section && section.title !== 'Tipos') { o.category = section.title; filled++; }
+    }
+  }
+  return filled;
+}
 async function save() {
+  await fillCategories();
   render(await api('PUT', '/catalog', {revision, document: doc}));
 }
-$('save').onclick = guard(async () => { await save(); say('Rascunho salvo.'); });
+$('save').onclick = guard(async () => { await save(); say('Rascunho salvo.'); notify('Rascunho salvo. Os clientes ainda veem a versão publicada: use "Salvar e publicar" para liberar.'); });
 $('publish').onclick = guard(async () => {
-  if (dirty || !revision) await save();
-  render(await api('POST', '/catalog/publish', {revision}));
-  say('Publicado.');
+  if (dirty || !revision || await fillCategories()) await save();
+  try {
+    const data = await api('POST', '/catalog/publish', {revision});
+    render(data);
+    say('Publicado.');
+    notify(`Publicado. Os clientes já veem a versão ${data.publishedVersion}.`);
+  } catch (e) {
+    // Nothing was published: show what is missing, where it cannot be missed.
+    render(await api('GET', '/catalog'));
+    $('problems').open = true;
+    $('problems').scrollIntoView({block: 'start', behavior: 'smooth'});
+    const n = last.problems.length;
+    const what = [last.problems.some(t => t.includes('falta o preço')) && 'preço', last.problems.some(t => t.includes('alergênicos')) && 'alergênicos'].filter(Boolean).join(' e ');
+    const text = n ? `Não foi possível publicar: ${n === 1 ? 'falta 1 pendência' : `faltam ${n} pendências`}${what ? ` (${what})` : ''}. Veja a lista "Falta para publicar".` : `Não foi possível publicar: ${e.message}`;
+    say(text, true);
+    notify(text, true);
+  }
 });
 addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 

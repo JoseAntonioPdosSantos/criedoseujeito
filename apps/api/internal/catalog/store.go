@@ -129,3 +129,38 @@ func Publish(ctx context.Context, tx pgx.Tx, revision int, userID string) (int, 
 		WHERE id = $1 RETURNING version`, id, userID).Scan(&version)
 	return version, err
 }
+
+// PopularIDs lists the options chosen in at least minOrders recent orders of
+// the shop, most chosen first. Only ids and no counts leave the function.
+func PopularIDs(ctx context.Context, tx pgx.Tx, minOrders, limit int) ([]string, error) {
+	rows, err := tx.Query(ctx, `
+		WITH recent AS (
+		  SELECT id AS order_id, snapshot->'selection' AS s
+		    FROM customer_order
+		   WHERE status IN ('ENVIADO', 'CONFIRMADO') AND created_at > now() - interval '180 days'
+		), picked AS (
+		  SELECT order_id, t->>'spongeId' AS option_id FROM recent, jsonb_array_elements(coalesce(s->'tiers', '[]')) t
+		  UNION SELECT order_id, f FROM recent, jsonb_array_elements(coalesce(s->'tiers', '[]')) t,
+		        jsonb_array_elements_text(coalesce(t->'fillingIds', '[]')) f
+		  UNION SELECT order_id, s->>'frostingId' FROM recent
+		  UNION SELECT order_id, s->>'colorId' FROM recent
+		  UNION SELECT order_id, s->>'finishId' FROM recent
+		  UNION SELECT order_id, d->>'id' FROM recent, jsonb_array_elements(coalesce(s->'decorations', '[]')) d
+		)
+		SELECT option_id FROM picked WHERE coalesce(option_id, '') <> ''
+		 GROUP BY option_id HAVING count(*) >= $1
+		 ORDER BY count(*) DESC, option_id LIMIT $2`, minOrders, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}

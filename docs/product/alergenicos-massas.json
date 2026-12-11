@@ -1,0 +1,184 @@
+{
+ "_fonte": "Guia de Alergênicos — Massas de Bolo (RDC 727/2022 e Lei 10.674/2003). Valores marcados em cada massa ao entrar da biblioteca, já como conferidos pela dona.",
+ "padrao": [
+  "gluten",
+  "ovos",
+  "leite"
+ ],
+ "massas": {
+  "Baunilha": {},
+  "Chocolate": {},
+  "Chocolate meio amargo": {},
+  "Chocolate branco": {},
+  "Red Velvet": {},
+  "Cenoura": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Branca": {},
+  "Amanteigada": {},
+  "Pão de ló": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Pão de ló de chocolate": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Coco": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Limão": {},
+  "Laranja": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Maracujá": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Abacaxi": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Morango": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Mesclada": {},
+  "Formigueiro": {},
+  "Fubá": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Milho": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Mandioca": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Banana": {},
+  "Maçã com canela": {},
+  "Nozes": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Amêndoas": {
+   "contem": [
+    "castanhas",
+    "ovos",
+    "leite"
+   ]
+  },
+  "Castanha-do-pará": {
+   "contem": [
+    "castanhas",
+    "ovos",
+    "leite"
+   ]
+  },
+  "Café": {},
+  "Canela": {},
+  "Especiarias": {},
+  "Mel": {},
+  "Pistache": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Amendoim": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "amendoim"
+   ]
+  },
+  "Avelã": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Macadâmia": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Damasco": {},
+  "Frutas vermelhas": {},
+  "Blueberry (mirtilo)": {},
+  "Framboesa": {},
+  "Cereja": {},
+  "Limão siciliano": {},
+  "Churros": {},
+  "Paçoca": {
+   "contem": [
+    "amendoim",
+    "ovos"
+   ]
+  },
+  "Doce de leite": {},
+  "Cappuccino": {},
+  "Tiramisù": {},
+  "Matcha": {},
+  "Rum": {},
+  "Baunilha com fava": {},
+  "Sem glúten": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Sem lactose": {},
+  "Vegana": {
+   "contem": []
+  },
+  "Integral": {},
+  "Sem açúcar adicionado": {},
+  "Low carb": {
+   "contem": [
+    "castanhas",
+    "ovos",
+    "leite"
+   ]
+  }
+ }
+}

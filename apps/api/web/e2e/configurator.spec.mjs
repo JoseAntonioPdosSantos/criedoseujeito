@@ -197,20 +197,22 @@ test('never shows the allergens of another cake when the price fails', async ({p
   await open(page);
   await oneTier(page);
   await step(page, /Revisão/).click();
-  await expect(page.locator('#quote')).toContainText('Contém: leite.');
+  await expect(page.locator('#quote')).toContainText('ALÉRGICOS: CONTÉM LEITE.');
+  await expect(page.locator('#quote')).toContainText('ALÉRGICOS: PODE CONTER CASTANHAS E NOZES.');
+  await expect(page.locator('#quote .allergen-warning')).toBeVisible();
   await page.route('**/price-preview', route => route.abort());
   await step(page, /Data/).click();
   await radio(page, /Centro/).check();
   await step(page, /Revisão/).click();
   await expect(price(page)).toHaveText('Preço indisponível');
   await expect(page.locator('#quote')).toContainText('Não foi possível confirmar os alergênicos');
-  await expect(page.locator('#quote')).not.toContainText('Contém:');
+  await expect(page.locator('#quote')).not.toContainText('CONTÉM');
   await page.getByRole('button', {name: 'Alergênicos'}).click();
-  await expect(page.locator('#sheet')).not.toContainText('Contém:');
+  await expect(page.locator('#sheet')).not.toContainText('CONTÉM');
   await page.locator('#sheet').getByRole('button', {name: 'Fechar'}).click();
   await page.unroute('**/price-preview');
   await page.getByRole('button', {name: 'Tentar de novo'}).click();
-  await expect(page.locator('#quote')).toContainText('Contém: leite.');
+  await expect(page.locator('#quote')).toContainText('ALÉRGICOS: CONTÉM LEITE.');
 });
 
 test('reloads when the shop publishes again and refuses an old choice', async ({page}) => {

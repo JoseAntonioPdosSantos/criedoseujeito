@@ -131,8 +131,10 @@ type Option struct {
 	Look   string `json:"look"`
 	// Type is the library type this option came from, if any: the panel uses
 	// it to show which types the shop works with.
-	Type   string `json:"type,omitempty"`
-	Charge string `json:"charge"`
+	Type string `json:"type,omitempty"`
+	// Category is the shelf the option sits on in long lists (e.g. "Especiais").
+	Category string `json:"category,omitempty"`
+	Charge   string `json:"charge"`
 	// PriceCents absent means "not priced yet", which is never read as free.
 	PriceCents  *int64 `json:"priceCents"`
 	Included    int    `json:"included,omitempty"`    // per_unit: free units
@@ -303,6 +305,9 @@ func (d *Document) Valid() error {
 		for _, o := range d.Options[g.Key] {
 			what := g.Label + " " + o.Name
 			p.item(what, o.ID, o.Name, seen)
+			if utf8.RuneCountInString(o.Category) > 40 || strings.ContainsRune(o.Category, 0) {
+				p.add("%s: a categoria pode ter até 40 letras", what)
+			}
 			if !slices.Contains(g.Charges, o.Charge) {
 				p.add("%s: forma de cobrança não permitida", what)
 			}

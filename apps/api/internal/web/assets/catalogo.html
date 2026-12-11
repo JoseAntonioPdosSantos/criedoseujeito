@@ -30,9 +30,15 @@
     </div>
   </header>
   <p id="message" class="message" role="status"></p>
+  <details id="pending" class="pending-banner" role="status" hidden>
+    <summary id="pending-title"></summary>
+    <ul id="pending-list"></ul>
+    <p class="message">Para os clientes verem, use <strong>Salvar e publicar</strong>.</p>
+  </details>
   <div id="editor" hidden>
     <ul class="facts" aria-label="Resumo do catálogo" id="facts"></ul>
-    <details id="problems" class="card warn-card" hidden><summary id="problem-title">Falta para publicar</summary><ul id="problem-list"></ul></details>
+    <details id="problems" class="card warn-card" hidden><summary id="problem-title">Falta para publicar</summary><ul id="problem-groups" class="problem-groups"></ul>
+    <details class="all-problems"><summary>Ver a lista completa</summary><ul id="problem-list"></ul></details></details>
     <div id="tabs" class="tabs" role="tablist" aria-label="Seções do catálogo"></div>
     <div id="groups"></div>
     <div id="pane-precos" class="workspace" role="tabpanel">
@@ -53,6 +59,7 @@
   </div>
 </main>
 </div>
+<div id="toast" class="toast" role="status" hidden></div>
 <dialog id="library" class="library" aria-label="Biblioteca de tipos"></dialog>
 <script src="/assets/catalogo.js"></script>
 </body>
