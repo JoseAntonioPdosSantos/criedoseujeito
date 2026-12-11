@@ -121,8 +121,16 @@ export function sponge(look: string, seed: number): CanvasTexture {
 }
 
 // Height map of the frosting: combed waves (whipped) or spatula passes (buttercream).
+const reliefs = new Map<string, CanvasTexture>();
 export function relief(frosting: string): CanvasTexture | null {
   if (frosting !== 'whipped' && frosting !== 'buttercream') return null;
+  // Painted once: the same map serves every rebuild of the model.
+  let made = reliefs.get(frosting);
+  if (!made) reliefs.set(frosting, made = paintRelief(frosting));
+  return made;
+}
+
+function paintRelief(frosting: string): CanvasTexture {
   return canvas(1024, 256, (ctx, w, h) => {
     const rnd = random(5);
     ctx.fillStyle = '#808080';

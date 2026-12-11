@@ -94,7 +94,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     change(kind, can3d) {
       $('toggle3d').hidden = !can3d;
       $('toggle3d').setAttribute('aria-pressed', String(kind === '3d'));
-      for (const id of ['left', 'right', 'closer', 'farther']) $(id).hidden = kind !== '3d';
+      for (const id of ['left', 'right', 'reset', 'closer', 'farther']) $(id).hidden = kind !== '3d';
     },
     tap: () => { if (!$<HTMLDialogElement>('viewer').open) enlarge(); },
   });
@@ -676,6 +676,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   $('toggle3d').onclick = () => stage.toggle();
   $('left').onclick = () => stage.rotate(-Math.PI / 4);
   $('right').onclick = () => stage.rotate(Math.PI / 4);
+  $('reset').onclick = () => stage.reset();
   $('closer').onclick = () => stage.zoom(1.25);
   $('farther').onclick = () => stage.zoom(.8);
   $('back').onclick = () => go(state.step - 1);
