@@ -1,6 +1,6 @@
 // Shapes of the public API. Prices never come in the catalogue.
 export interface Option {
-  id: string; name: string; look: string; charge: string;
+  id: string; name: string; look: string; charge: string; category?: string;
   included?: number; maxQuantity?: number;
 }
 export interface TierRule { count: number; minG: number; splitBps: number[]; }

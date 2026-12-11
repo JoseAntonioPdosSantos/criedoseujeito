@@ -321,3 +321,9 @@ button.primary:disabled{box-shadow:none}
 .options.many .swatch{width:14px;height:14px}
 .options.many .name{font-size:14px;overflow-wrap:break-word;hyphens:auto;min-width:0}
 .option[hidden]{display:none}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:40px;padding:6px 14px;border:1px solid var(--control);border-radius:999px;background:#fff;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--ivory)}
+.chip:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media (max-width:400px){.option{gap:8px;padding:8px 6px}.option .swatch{width:20px;height:20px}.option .name{min-width:0;overflow-wrap:break-word}}

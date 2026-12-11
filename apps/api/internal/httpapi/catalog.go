@@ -127,10 +127,18 @@ func (s *server) previewDraft(w http.ResponseWriter, r *http.Request, p identity
 }
 
 func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
-	var out catalog.Version
+	var out struct {
+		catalog.Version
+		// Popular are the options this shop's customers choose most, for long lists.
+		Popular []string `json:"popular"`
+	}
 	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, _ attendance.Customer) error {
 		v, err := catalog.Published(r.Context(), tx)
-		out = catalog.Version{Version: v.Version, Document: v.Document.Offered()}
+		out.Version = catalog.Version{Version: v.Version, Document: v.Document.Offered()}
+		if err != nil {
+			return err
+		}
+		out.Popular, err = catalog.PopularIDs(r.Context(), tx, 2, 40)
 		return err
 	})
 	if err != nil {

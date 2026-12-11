@@ -420,7 +420,7 @@ async function openLibrary(lib, title, list, blank, done) {
     const have = found(item);
     if (have) { have.active = checked; have.type ||= item.id; }
     else if (checked) {
-      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name), contains: [...(item.contem || [])], ...(lib.group === 'sponge' ? {allergensReviewed: true} : {})});
+      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name), category: data.find(s => s.items.includes(item) && s.title !== 'Tipos')?.title, contains: [...(item.contem || [])], ...(lib.group === 'sponge' ? {allergensReviewed: true} : {})});
     }
     changed();
     count();
@@ -555,12 +555,26 @@ function render(data) {
   $('editor').hidden = false;
 }
 
+// Options from the library carry their shelf, so long lists can be browsed by it.
+async function fillCategories() {
+  const lib = await library();
+  let filled = 0;
+  for (const [group, sections] of Object.entries(lib)) {
+    for (const o of doc.options?.[group] || []) {
+      if (o.category || !o.type) continue;
+      const section = sections.find(s => s.items.some(i => i.id === o.type));
+      if (section && section.title !== 'Tipos') { o.category = section.title; filled++; }
+    }
+  }
+  return filled;
+}
 async function save() {
+  await fillCategories();
   render(await api('PUT', '/catalog', {revision, document: doc}));
 }
 $('save').onclick = guard(async () => { await save(); say('Rascunho salvo.'); notify('Rascunho salvo. Os clientes ainda veem a versão publicada: use "Salvar e publicar" para liberar.'); });
 $('publish').onclick = guard(async () => {
-  if (dirty || !revision) await save();
+  if (dirty || !revision || await fillCategories()) await save();
   try {
     const data = await api('POST', '/catalog/publish', {revision});
     render(data);

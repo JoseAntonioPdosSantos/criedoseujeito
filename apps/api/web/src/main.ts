@@ -18,6 +18,7 @@ const ALLERGENS: Record<string, string> = {gluten: 'glúten', leite: 'leite', la
 const STEPS = ['Tamanho', 'Sabores', 'Cobertura', 'Decoração', 'Data', 'Revisão'];
 const [SIZE, FLAVOURS, COATING, DECORATION, DATE, REVIEW] = STEPS.keys();
 const slug = location.pathname.split('/')[1];
+let popular = new Set<string>(); // options this shop's customers choose most
 
 // Opening another link in a page already open only changes the fragment.
 addEventListener('hashchange', () => location.reload());
@@ -61,7 +62,8 @@ async function open() {
       link.append(el('span', {className: 'sr', textContent: ' (abre em nova aba)'}));
       link.hidden = false;
     }
-    const menu: { version: number; document: Catalog } = await json('/api/v1/public/catalog');
+    const menu: { version: number; document: Catalog; popular?: string[] } = await json('/api/v1/public/catalog');
+    popular = new Set(menu.popular || []);
     $('message').textContent = customer.name ? `Olá, ${customer.name}! Vamos montar seu bolo.` : 'Olá! Vamos montar seu bolo.';
     builder(menu.version, menu.document, customer.name || '', await myOrders());
   } catch (e) {
@@ -197,15 +199,21 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     document.querySelector<HTMLElement>('.bar')!.hidden = !!sent;
   }
 
-  interface Choice { value: string; name: string; note?: string; swatch?: string; checked: boolean; disabled?: boolean; }
+  interface Choice { value: string; name: string; note?: string; swatch?: string; checked: boolean; disabled?: boolean; category?: string; popular?: boolean; }
 
   // Long lists get a search box and a line with what is chosen, so nobody scrolls to find it.
   const MANY = 8;
   const searches = new Map<string, string>();
   const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-  function choices(title: string, name: string, multiple: boolean, items: Choice[], pick: (value: string, on: boolean) => void, hint = '') {
-    const many = items.length > MANY;
+  const shelf = new Map<string, string>();
+  const ALL = '', TOP = '★';
+
+  function choices(title: string, name: string, multiple: boolean, given: Choice[], pick: (value: string, on: boolean) => void, hint = '') {
+    const many = given.length > MANY;
+    // The most chosen come first (up to 6), marked; the rest keep the shop's order.
+    const top = many ? given.filter(i => i.popular).slice(0, 6) : [];
+    const items = many ? [...top, ...given.filter(i => !top.includes(i))] : given;
     const labels = items.map(item => {
       const input = el('input', {type: multiple ? 'checkbox' : 'radio', name, value: item.value, id: `${name}-${item.value}`,
         checked: item.checked, disabled: !!item.disabled});
@@ -216,7 +224,8 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
         dot.style.background = item.swatch;
         label.append(dot);
       }
-      label.append(el('span', {className: 'name'}, item.name, ...(item.note ? [el('small', {textContent: item.note})] : [])));
+      const note = [top.includes(item) ? '★ mais pedida' : '', item.note || ''].filter(Boolean).join(' · ');
+      label.append(el('span', {className: 'name'}, item.name, ...(note ? [el('small', {textContent: note})] : [])));
       return label;
     });
     const set = el('fieldset', {}, el('legend', {textContent: title}));
@@ -225,15 +234,33 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       const none = el('p', {className: 'none-found', textContent: 'Nada encontrado. Tente outra palavra.', hidden: true});
       const search = el('input', {type: 'search', className: 'search', placeholder: `Buscar entre ${items.length}…`, value: searches.get(name) || ''});
       search.setAttribute('aria-label', `Buscar: ${title}`);
+      const cats = [...new Set(items.map(i => i.category).filter((c): c is string => !!c))];
+      const chips: [string, string][] = [[ALL, 'Todas'], ...(top.length ? [[TOP, '★ Mais pedidas'] as [string, string]] : []),
+        ...(cats.length > 1 ? cats.map(c => [c, c] as [string, string]) : [])];
+      const bar = el('div', {className: 'chips', role: 'group'});
+      bar.setAttribute('aria-label', `Filtrar: ${title}`);
       const filter = () => {
-        const q = fold(search.value.trim());
+        const q = fold(search.value.trim()), pick_ = shelf.get(name) || ALL;
         searches.set(name, search.value);
         let shown = 0;
-        items.forEach((item, i) => { const hit = !q || fold(item.name).includes(q) || item.checked; labels[i].hidden = !hit; if (hit) shown++; });
+        items.forEach((item, i) => {
+          const inShelf = pick_ === ALL || (pick_ === TOP ? top.includes(item) : item.category === pick_);
+          const hit = item.checked || (inShelf && (!q || fold(item.name).includes(q)));
+          labels[i].hidden = !hit;
+          if (hit) shown++;
+        });
         none.hidden = shown > 0;
+        for (const b of bar.querySelectorAll('button')) b.setAttribute('aria-pressed', String((b.dataset.shelf || ALL) === pick_));
       };
+      for (const [value, text] of chips.length > 1 ? chips : []) {
+        const b = el('button', {type: 'button', className: 'chip', textContent: text});
+        b.dataset.shelf = value;
+        b.onclick = () => { shelf.set(name, value); filter(); };
+        bar.append(b);
+      }
       search.oninput = filter;
       set.append(el('p', {className: 'chosen-line', role: 'status', textContent: chosen.length ? `Escolhida${chosen.length > 1 ? 's' : ''}: ${chosen.join(', ')}` : 'Nenhuma escolhida ainda.'}), search);
+      if (bar.childElementCount) set.append(bar);
       set.append(el('div', {className: 'options many'}, ...labels), none);
       filter();
     } else {
@@ -247,7 +274,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   const swatch = (group: 'sponge' | 'filling' | 'color', o: Option) => COLORS[group][o.look] || COLORS[group].generic;
   const single = (title: string, group: Group, current: string, pick: (id: string) => void) =>
     choices(title, group, false, options(doc, group).map(o => ({
-      value: o.id, name: o.name, note: note(o), checked: o.id === current,
+      value: o.id, name: o.name, note: note(o), checked: o.id === current, category: o.category, popular: popular.has(o.id),
       swatch: group === 'sponge' || group === 'color' ? swatch(group, o) : undefined,
     })), pick);
 
@@ -402,7 +429,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       single('Massa' + suffix, 'sponge', tier.spongeId, id => edit(t => { t.spongeId = id; })),
       choices('Recheio' + suffix + (doc.maxFillings > 1 ? ' (até 2)' : ''), 'filling', doc.maxFillings > 1,
         options(doc, 'filling').map(o => ({
-          value: o.id, name: o.name, note: note(o), swatch: swatch('filling', o),
+          value: o.id, name: o.name, note: note(o), swatch: swatch('filling', o), category: o.category, popular: popular.has(o.id),
           checked: tier.fillingIds.includes(o.id), disabled: full && !tier.fillingIds.includes(o.id),
         })), (id, on) => {
           const next = doc.maxFillings === 1 ? [id] : on ? [...tier.fillingIds, id] : tier.fillingIds.filter(x => x !== id);
