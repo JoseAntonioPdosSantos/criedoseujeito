@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeuCake — Plataforma</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/entrada.css">
+<link rel="stylesheet" href="/assets/admin.css">
+</head>
+<body class="entry admin">
+<main>
+  <a class="brand-top" href="/admin">MeuCake<small>Administração da plataforma</small></a>
+  <p id="message" class="message" role="status"></p>
+
+  <section id="login" hidden>
+    <h2>Entrar</h2>
+    <form id="login-form">
+      <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+      <label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary wide">Entrar</button>
+    </form>
+  </section>
+
+  <div id="home" hidden>
+    <header class="bar-top"><h1>Empresas</h1><button id="logout" type="button">Sair</button></header>
+    <ul id="counts" class="facts"></ul>
+
+    <section>
+      <h2>Cadastrar uma empresa</h2>
+      <p class="hint">A empresa recebe uma senha provisória, mostrada só uma vez. Quem quiser se cadastrar sozinho usa o link <a href="/cadastro">/cadastro</a>.</p>
+      <form id="create-form">
+        <label>Nome da loja<input name="shopName" maxlength="80" required></label>
+        <label>Nome da dona ou do dono (opcional)<input name="ownerName" maxlength="80"></label>
+        <label>E-mail<input name="email" type="email" required></label>
+        <button class="primary">Cadastrar</button>
+      </form>
+      <div id="created" class="created" hidden></div>
+    </section>
+
+    <section>
+      <h2>Quem entrou</h2>
+      <form id="filter" class="filter-row" role="search">
+        <label class="grow">Buscar<input id="q" type="search" placeholder="Nome, endereço ou e-mail"></label>
+        <label>Situação
+          <select id="status"><option value="">Todas</option><option value="ATIVA">Ativas</option><option value="SUSPENSA">Suspensas</option></select>
+        </label>
+      </form>
+      <ul id="shops" class="shops"></ul>
+      <p id="empty" class="hint" hidden>Nenhuma empresa encontrada.</p>
+      <button id="more" type="button" hidden>Mostrar mais</button>
+    </section>
+  </div>
+</main>
+<script src="/assets/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+/* Páginas de entrada: o cadastro público e o acesso de quem administra. */
+body.entry main{max-width:520px;padding:20px 16px 48px}
+.brand-top{display:block;font-family:var(--serif);font-size:28px;font-weight:600;color:var(--ink);text-decoration:none;margin:4px 0 18px}
+.brand-top small{display:block;font:400 13px var(--sans);color:var(--muted);letter-spacing:.04em}
+body.entry header .sub{color:var(--muted);margin:0 0 16px}
+.promise{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px}
+.promise li{background:var(--cream);border-radius:14px;padding:10px 14px;display:flex;flex-direction:column}
+.promise span{color:var(--muted);font-size:14px}
+label .hint,.hint{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
+.check{align-items:flex-start}
+.wide{width:100%;justify-content:center;margin-top:4px}
+.again{margin:16px 0 0;text-align:center;font-size:15px}
+
+/* O guia de primeiros passos. */
+.progress-text{margin:0 0 8px;font-weight:600}
+.progress{height:10px;border-radius:999px;background:var(--cream);overflow:hidden}
+.progress span{display:block;height:100%;width:0;background:var(--action);border-radius:999px;transition:width .3s}
+.steps{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:12px}
+.step{display:flex;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px}
+.step.next{border-color:var(--action);box-shadow:0 0 0 2px rgba(0,0,0,.03)}
+.step.done{background:var(--bg)}
+.step .mark{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--cream);font-weight:700}
+.step.done .mark{background:#E3F0E5;color:#2F5A3A}
+.step.next .mark{background:var(--action);color:#fff}
+.step-body{min-width:0}
+.step-body h2{font-size:20px;margin:0 0 4px}
+.step-body p{margin:0 0 10px;color:var(--muted);font-size:15px}
+.step-body .badge{margin-left:10px}
+.again a,.hint a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}

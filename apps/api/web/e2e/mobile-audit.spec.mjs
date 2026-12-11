@@ -113,3 +113,37 @@ for (const width of [320, 390]) {
     else expect(findings).toEqual([]);
   });
 }
+
+for (const width of [320, 390]) {
+  test(`signup, first steps and platform screens at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width, height: 800});
+    const findings = [];
+    await page.goto('/cadastro');
+    await expect(page.getByRole('heading', {name: 'Crie a sua loja de encomendas'})).toBeVisible();
+    findings.push(...await audit(page, 'cadastro', width));
+    await page.getByRole('button', {name: 'Criar minha loja'}).click(); // the message of what is missing
+    await page.locator('summary').click();
+    findings.push(...await audit(page, 'cadastro com aviso', width));
+
+    await page.goto('/painel');
+    await page.getByLabel('E-mail').fill('padaria@exemplo.test');
+    await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+    await page.getByRole('button', {name: 'Entrar'}).click();
+    await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
+    findings.push(...await audit(page, 'painel com cinco abas', width));
+    await page.goto('/painel/comecar');
+    await expect(page.locator('#progress-text')).toBeVisible();
+    findings.push(...await audit(page, 'primeiros passos', width));
+
+    await page.goto('/admin');
+    const login = page.locator('#login-form');
+    await login.getByLabel('E-mail').fill('chefe@exemplo.test');
+    await login.getByLabel('Senha').fill('senha-de-teste-e2e');
+    await login.getByRole('button', {name: 'Entrar'}).click();
+    await expect(page.getByRole('heading', {name: 'Empresas'})).toBeVisible();
+    await expect(page.locator('.shop').first()).toBeVisible();
+    findings.push(...await audit(page, 'plataforma', width));
+    if (process.env.AUDIT_SOFT) console.log(findings.join('\n') || 'sem achados');
+    else expect(findings).toEqual([]);
+  });
+}

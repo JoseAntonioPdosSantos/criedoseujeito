@@ -31,6 +31,7 @@ export MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWO
 "$work/meucake" create-shop -slug padaria -name "Padaria de Teste" -email padaria@exemplo.test >/dev/null
 "$work/meucake" load-catalog -slug padaria -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/meucake" create-shop -slug balcao -name "Balcão de Teste" -email balcao@exemplo.test >/dev/null
+MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/meucake" create-admin -email chefe@exemplo.test >/dev/null
 "$work/meucake" serve > "$work/server.log" 2>&1 &
 server=$!
 trap 'kill $server; sql -c "DROP DATABASE mc_e2e WITH (FORCE)"' EXIT

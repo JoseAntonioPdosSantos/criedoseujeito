@@ -2,6 +2,7 @@ package tenant
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -37,4 +38,29 @@ func CreateShop(ctx context.Context, ownerURL, slug, name, email, passwordHash s
 		_, err := tx.Exec(ctx, `INSERT INTO store_profile (tenant_id) VALUES ($1)`, tenantID)
 		return err
 	})
+}
+
+// CreateAdmin makes someone an administrator of the platform. An email that
+// already has an account keeps its password; a new one gets the hash given.
+// It runs as the schema owner, from the command line, never from the API.
+func CreateAdmin(ctx context.Context, ownerURL, email, passwordHash string) (created bool, err error) {
+	conn, err := pgx.Connect(ctx, ownerURL)
+	if err != nil {
+		return false, fmt.Errorf("connect: %w", err)
+	}
+	defer conn.Close(ctx)
+	err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		var userID string
+		err := tx.QueryRow(ctx, `SELECT id FROM app_user WHERE email = $1`, email).Scan(&userID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			created = true
+			err = tx.QueryRow(ctx, `INSERT INTO app_user (email, password_hash) VALUES ($1, $2) RETURNING id`, email, passwordHash).Scan(&userID)
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO platform_admin (user_id) VALUES ($1) ON CONFLICT DO NOTHING`, userID)
+		return err
+	})
+	return created, err
 }

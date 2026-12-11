@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeuCake — Crie a sua loja</title>
+<meta name="description" content="Monte a loja de encomendas da sua confeitaria ou padaria: o cliente escolhe, vê o preço e envia o pedido.">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/entrada.css">
+</head>
+<body class="entry">
+<main>
+  <a class="brand-top" href="/cadastro">MeuCake<small>Seu bolo, do seu jeito</small></a>
+  <header>
+    <h1>Crie a sua loja de encomendas</h1>
+    <p class="sub">Em poucos minutos o seu cliente escolhe, vê o preço e envia o pedido. Sem cobrança de cartão agora.</p>
+  </header>
+  <ol class="promise" aria-label="O que acontece depois do cadastro">
+    <li><strong>1. Cadastre-se</strong><span>Nome da loja, seu e-mail e uma senha.</span></li>
+    <li><strong>2. Monte seu cardápio</strong><span>A gente guia você, passo a passo.</span></li>
+    <li><strong>3. Envie o link</strong><span>Seu cliente faz o pedido pelo celular.</span></li>
+  </ol>
+  <section>
+    <form id="form" novalidate>
+      <label>Nome da sua loja
+        <input id="shopName" name="shopName" autocomplete="organization" maxlength="80" required placeholder="Ex.: Doces da Ana">
+        <small class="hint">O endereço do seu pedido sai do nome. Você pode mudar o nome depois.</small>
+      </label>
+      <label>Seu nome (opcional)
+        <input id="ownerName" name="ownerName" autocomplete="name" maxlength="80">
+      </label>
+      <label>E-mail
+        <input id="email" name="email" type="email" autocomplete="username" inputmode="email" required>
+      </label>
+      <label>Senha
+        <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required>
+        <small class="hint">No mínimo 10 caracteres.</small>
+      </label>
+      <label class="check"><input id="terms" name="terms" type="checkbox"> Li e aceito os termos de uso e a política de privacidade</label>
+      <details>
+        <summary>Resumo dos termos e da privacidade</summary>
+        <ul>
+          <li>Você é responsável pelos preços, prazos e alergênicos que cadastrar na sua loja.</li>
+          <li>O MeuCake guarda os dados da sua loja e dos pedidos só para o serviço funcionar. As senhas ficam guardadas de forma protegida.</li>
+          <li>Os dados pessoais dos seus clientes têm prazo de guarda limitado e a loja pode apagá-los.</li>
+          <li>O pagamento dos pedidos é combinado entre você e o cliente: o MeuCake não cobra nem recebe esse valor.</li>
+          <li>Este é o resumo da versão de lançamento; o texto completo dos termos será publicado aqui.</li>
+        </ul>
+      </details>
+      <p id="message" class="message" role="alert"></p>
+      <button id="submit" class="primary wide">Criar minha loja</button>
+    </form>
+    <p class="again">Já tem cadastro? <a href="/painel">Entrar no painel</a></p>
+  </section>
+</main>
+<script src="/assets/cadastro.js"></script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+package tenant
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/mail"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Where a shop came from.
+const (
+	SourceSelf  = "SELF"  // signed up on the public page
+	SourceAdmin = "ADMIN" // created by the platform's staff
+)
+
+// ErrEmailTaken is a signup with an email that already has an account. The
+// account is never reused, so a signup cannot take over someone else's login.
+var ErrEmailTaken = errors.New("tenant: email already has an account")
+
+// Signup is what it takes to open a shop. The password arrives hashed.
+type Signup struct {
+	ShopName, OwnerName, Email, PasswordHash, Source string
+}
+
+var slugShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// reserved are addresses the platform itself uses, or could later: a shop never
+// takes them, so a customer's link cannot be mistaken for a page of the system.
+var reserved = map[string]bool{
+	"painel": true, "admin": true, "cadastro": true, "api": true, "assets": true, "app": true,
+	"healthz": true, "readyz": true, "login": true, "entrar": true, "sair": true, "www": true,
+	"suporte": true, "ajuda": true, "planos": true, "preco": true, "precos": true, "termos": true,
+	"privacidade": true, "meucake": true, "static": true, "public": true, "status": true, "blog": true,
+}
+
+// Slugify turns a shop's name into an address: lower case, no accents, words
+// joined by hyphens, at most 60 characters. It may come out empty.
+func Slugify(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case strings.ContainsRune("áàâãäå", r):
+			b.WriteByte('a')
+		case strings.ContainsRune("éèêë", r):
+			b.WriteByte('e')
+		case strings.ContainsRune("íìîï", r):
+			b.WriteByte('i')
+		case strings.ContainsRune("óòôõö", r):
+			b.WriteByte('o')
+		case strings.ContainsRune("úùûü", r):
+			b.WriteByte('u')
+		case r == 'ç':
+			b.WriteByte('c')
+		case r == 'ñ':
+			b.WriteByte('n')
+		default:
+			b.WriteByte('-')
+		}
+	}
+	s := strings.Trim(regexp.MustCompile(`-+`).ReplaceAllString(b.String(), "-"), "-")
+	if len(s) > 50 { // room for a suffix
+		s = strings.Trim(s[:50], "-")
+	}
+	return s
+}
+
+// Check validates what a person typed; the first problem comes back as a FieldError.
+func (in *Signup) Check() error {
+	in.ShopName, in.OwnerName = strings.TrimSpace(in.ShopName), strings.TrimSpace(in.OwnerName)
+	if n := utf8.RuneCountInString(in.ShopName); n < 2 || n > 80 {
+		return &FieldError{"shopName", "Informe o nome da sua loja (2 a 80 letras)."}
+	}
+	if Slugify(in.ShopName) == "" {
+		return &FieldError{"shopName", "O nome da loja precisa ter letras ou números."}
+	}
+	if utf8.RuneCountInString(in.OwnerName) > 80 || strings.ContainsFunc(in.OwnerName, unicode.IsControl) {
+		return &FieldError{"ownerName", "O seu nome está muito longo."}
+	}
+	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
+	addr, err := mail.ParseAddress(in.Email)
+	if err != nil || addr.Address != in.Email || len(in.Email) > 254 || !strings.Contains(in.Email[strings.LastIndex(in.Email, "@"):], ".") {
+		return &FieldError{"email", "Informe um e-mail válido."}
+	}
+	return nil
+}
+
+// Register opens a shop and its owner in one step, choosing a free address from
+// the name ("Doces da Ana" becomes doces-da-ana, then doces-da-ana-2…). It
+// returns the address. Only the function of the database does the writing, so
+// the API role still cannot create shops or users freely.
+func Register(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error) {
+	if err := in.Check(); err != nil {
+		return "", err
+	}
+	base := Slugify(in.ShopName)
+	if reserved[base] || !slugShape.MatchString(base) {
+		base += "-doces"
+	}
+	for attempt := 0; attempt < 8; attempt++ {
+		slug := base
+		switch {
+		case attempt == 0:
+		case attempt < 6:
+			slug = base + "-" + strconv.Itoa(attempt+1)
+		default:
+			slug = base + "-" + strings.ToLower(rand.Text()[:5])
+		}
+		_, err := pool.Exec(ctx, `SELECT signup_shop($1, $2, $3, $4, $5, $6)`,
+			slug, in.ShopName, in.OwnerName, in.Email, in.PasswordHash, in.Source)
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && pg.Code == "23505" {
+			if strings.Contains(pg.ConstraintName, "slug") {
+				continue // someone has the address: try the next
+			}
+			return "", ErrEmailTaken
+		}
+		if err != nil {
+			return "", err
+		}
+		return slug, nil
+	}
+	return "", errors.New("tenant: no free address for the shop")
+}
