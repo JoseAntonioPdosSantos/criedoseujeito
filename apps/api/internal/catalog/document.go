@@ -115,6 +115,8 @@ type Document struct {
 	Zones          []Zone              `json:"zones"`
 	AllergenNote   string              `json:"allergenNote"`
 	Portion        Portion             `json:"portion"`
+	// Products are the kinds of product the shop sells (see products.go).
+	Products Products `json:"products"`
 }
 
 // Policy is the shop's price model.
@@ -218,6 +220,7 @@ func (d *Document) Normalize() {
 			*f.got = f.def
 		}
 	}
+	d.Products.normalize()
 	if d.Shapes == nil {
 		d.Shapes = []string{}
 	}
@@ -277,6 +280,7 @@ func (d *Document) Valid() error {
 	}
 
 	d.Normalize()
+	d.Products.check(p.add)
 	pt := d.Portion
 	p.between("gramas de uma fatia", pt.SliceG, 30, 400)
 	p.between("gramas por convidado, só o bolo", pt.OnlyG, 20, 500)
@@ -385,7 +389,7 @@ func (d *Document) Offered() Document {
 	out := Document{
 		Policy: d.Policy, Shapes: d.Shapes, SingleFlavor: d.SingleFlavor,
 		MaxFillings: d.MaxFillings, MaxDecorations: d.MaxDecorations,
-		Options: map[string][]Option{}, AllergenNote: d.AllergenNote, Portion: d.Portion,
+		Options: map[string][]Option{}, AllergenNote: d.AllergenNote, Portion: d.Portion, Products: d.Products,
 	}
 	out.Sizing = d.Sizing
 	out.Sizing.Tiers = nil

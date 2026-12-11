@@ -11,6 +11,7 @@ export type Group = 'sponge' | 'filling' | 'frosting' | 'color' | 'finish' | 'de
 export interface Catalog {
   shapes: string[]; singleFlavor: boolean; maxFillings: number; maxDecorations: number;
   sizing: Sizing; portion: Portion; options: Partial<Record<Group, Option[]>>; zones: Zone[] | null;
+  products?: { enabled: string[] }; // kinds of product the shop sells; absent in old catalogues
 }
 export interface Customer { shopName: string; name?: string; instagramUrl?: string; instagramLabel?: string; }
 export interface Quote {

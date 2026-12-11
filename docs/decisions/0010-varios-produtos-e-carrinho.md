@@ -1,6 +1,6 @@
 # 0010 — Vários produtos por loja e pedido com mais de uma linha
 
-2026-12-11 · **Proposta, não implementada.** Depende das respostas da dona/produto indicadas ao final.
+2026-12-11 · **Aceita; Fase 1 implementada.** Decisões do produto abaixo, em "Respostas".
 Pesquisa e lacunas em `docs/product/produtos-de-padaria.md`.
 
 ## Contexto
@@ -34,8 +34,11 @@ salgados e um bolo simples para o mesmo dia.
 
 ### Estrutura
 
-- **Documento do catálogo** passa a ter `products`: um bloco por tipo, cada um com `enabled`. O
-  catálogo atual vira o bloco `festive_cake` por migração do JSON, sem perder nada.
+- **Documento do catálogo** ganha `products.enabled` (lista dos tipos que a loja vende; vazio = só o
+  bolo confeitado, que é o que toda loja antiga vendia). A configuração do bolo confeitado **continua nos
+  campos de hoje**, sem migração do JSON: os tipos novos entram como blocos irmãos (`simple_cake`,
+  `savory_pack`, `items`) nas fases seguintes. Um tipo ainda em construção aparece na lista mas não pode
+  ser ligado.
 - **Pedido** passa a ter `lines[]`: cada linha tem `kind`, a seleção do tipo, o preço calculado no
   servidor e o retrato (snapshot) daquela linha. Total = soma. O gatilho de imutabilidade continua
   valendo para o conjunto.
@@ -64,8 +67,14 @@ salgados e um bolo simples para o mesmo dia.
 - O que é de cada loja (quantidade mínima, prazo, regra de preço dos salgados) **não pode ter padrão
   inventado**: fica obrigatório informar antes de publicar, como já é o preço.
 
-## Perguntas em aberto
+## Respostas (2026-12-11)
 
-1. O mesmo pedido pode misturar produtos (carrinho)? Recomendado: sim.
-2. Preço do cento: um valor por cento (qualquer mistura) ou um valor por tipo?
-3. Lista de tipos de salgado e de itens de padaria: virá da dona, como veio a de bolos.
+1. **Carrinho: sim.** Um pedido com várias linhas, uma data, um contato.
+2. **Preço do cento: um preço por cento**, qualquer mistura de tipos custa o mesmo.
+3. Lista de tipos de salgado e de itens de padaria: virá da dona, como veio a de bolos (ainda não recebida).
+
+## Andamento
+
+- **Fase 1 — feita:** `catalog.Products`, `Kinds`, normalização, validação, `Offered` e diferença de
+  alterações não publicadas, com testes. Nada muda para o cliente nem para o dono.
+- Fases 2 a 5: a fazer.
