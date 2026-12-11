@@ -22,9 +22,7 @@ func TestAnOldCatalogueSellsTheFestiveCake(t *testing.T) {
 
 func TestProductsAreCheckedAndOrdered(t *testing.T) {
 	for name, enabled := range map[string][]string{
-		"unknown":        {FestiveCake, "pizza"},
-		"not built yet":  {FestiveCake, SavoryPack},
-		"only not built": {SimpleCake},
+		"unknown": {FestiveCake, "pizza"},
 	} {
 		d := Template()
 		d.Products.Enabled = enabled

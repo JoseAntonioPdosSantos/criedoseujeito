@@ -149,9 +149,14 @@ func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
 }
 
 // pricePreview prices what the customer is building. The request carries only
-// ids; shop and prices come from the session and the published catalogue.
+// ids; shop and prices come from the session and the published catalogue. The
+// cake's fields stay at the top level, as before, and the answer keeps the
+// cake's price at the top; "cart" has the whole order.
 func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
-	var in pricing.Selection
+	var in struct {
+		pricing.Selection
+		Extras []pricing.ExtraSelection `json:"extras"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}
@@ -163,16 +168,25 @@ func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	var out struct {
 		pricing.Result
-		CatalogVersion int `json:"catalogVersion"`
+		CatalogVersion int                `json:"catalogVersion"`
+		Cart           pricing.CartResult `json:"cart"`
 	}
+	cart := pricing.Cart{Selection: in.Selection, Extras: in.Extras}
 	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, _ attendance.Customer) error {
 		v, err := catalog.Published(r.Context(), tx)
 		if err != nil {
 			return err
 		}
 		out.CatalogVersion = v.Version
-		out.Result, err = pricing.Compute(&v.Document, in)
-		return err
+		if out.Cart, err = pricing.ComputeCart(&v.Document, cart); err != nil {
+			return err
+		}
+		if out.Cart.Cake != nil {
+			out.Result = *out.Cart.Cake
+		} else {
+			out.Result = pricing.Result{Lines: []pricing.Line{}, Missing: []string{}}
+		}
+		return nil
 	})
 	if err != nil {
 		s.catalogError(w, r, err)

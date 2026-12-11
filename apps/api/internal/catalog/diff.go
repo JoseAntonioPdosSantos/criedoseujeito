@@ -30,6 +30,12 @@ func Pending(published, draft *Document) []Change {
 	if lines, ids := zoneLines(published.Zones, draft.Zones); len(lines) > 0 {
 		out = append(out, Change{Group: "zones", Title: "Entrega", Lines: lines, IDs: ids})
 	}
+	for _, k := range Kinds[1:] {
+		if a, b := block(published, k.Key), block(draft, k.Key); !same(a, b) {
+			out = append(out, Change{Group: k.Key, Title: k.Label,
+				Lines: []string{"Itens, preços ou regras de " + strings.ToLower(k.Label) + " foram alterados."}, IDs: []string{}})
+		}
+	}
 	if same(rules(published), rules(draft)) {
 		return out
 	}
@@ -41,7 +47,21 @@ func Pending(published, draft *Document) []Change {
 func rules(d *Document) Document {
 	c := *d
 	c.Options, c.Zones = nil, nil
+	c.Simple, c.Savory, c.Shelf = SimpleCakes{}, SavoryPacks{}, Shelf{}
 	return c
+}
+
+// block is the part of the document that belongs to one product kind.
+func block(d *Document, kind string) any {
+	switch kind {
+	case SimpleCake:
+		return d.Simple
+	case SavoryPack:
+		return d.Savory
+	case Item:
+		return d.Shelf
+	}
+	return nil
 }
 
 func same(a, b any) bool {

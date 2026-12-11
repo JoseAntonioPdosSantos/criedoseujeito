@@ -25,9 +25,9 @@ type Kind struct {
 // Kinds is the platform's list, in the order the panel shows them.
 var Kinds = []Kind{
 	{FestiveCake, "Bolo confeitado", "O cliente monta o bolo para festa: tamanho, sabores, cobertura e decoração.", true},
-	{SimpleCake, "Bolo simples", "Bolos de café da manhã ou da tarde: sabor, tamanho e cobertura opcional.", false},
-	{SavoryPack, "Cento de salgados", "O cliente escolhe quantos centos e a divisão entre os tipos de salgado.", false},
-	{Item, "Outros produtos", "Pães, doces e outros itens da prateleira, por unidade.", false},
+	{SimpleCake, "Bolo simples", "Bolos de café da manhã ou da tarde: sabor, tamanho e cobertura opcional.", true},
+	{SavoryPack, "Cento de salgados", "O cliente escolhe quantos centos e a divisão entre os tipos de salgado.", true},
+	{Item, "Outros produtos", "Pães, doces e outros itens da prateleira, por unidade.", true},
 }
 
 // Products says which kinds the shop sells. A catalogue saved before this

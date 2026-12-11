@@ -77,4 +77,8 @@ salgados e um bolo simples para o mesmo dia.
 
 - **Fase 1 — feita:** `catalog.Products`, `Kinds`, normalização, validação, `Offered` e diferença de
   alterações não publicadas, com testes. Nada muda para o cliente nem para o dono.
-- Fases 2 a 5: a fazer.
+- **Fase 2 — feita (servidor):** blocos `simpleCakes`, `savory` e `shelf` no catálogo, com validação e
+  publicação (preço e alergênicos conferidos só para os produtos ligados); `pricing.ComputeCart` soma o
+  bolo confeitado (opcional) e as linhas extras; o pedido guarda as linhas no retrato e usa um só total,
+  pontos e prazo (o maior entre as linhas). Os campos antigos do pedido e da cotação continuam iguais.
+- Fases 3 a 5: a fazer.

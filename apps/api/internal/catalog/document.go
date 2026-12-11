@@ -116,7 +116,10 @@ type Document struct {
 	AllergenNote   string              `json:"allergenNote"`
 	Portion        Portion             `json:"portion"`
 	// Products are the kinds of product the shop sells (see products.go).
-	Products Products `json:"products"`
+	Products Products    `json:"products"`
+	Simple   SimpleCakes `json:"simpleCakes"`
+	Savory   SavoryPacks `json:"savory"`
+	Shelf    Shelf       `json:"shelf"`
 }
 
 // Policy is the shop's price model.
@@ -221,6 +224,9 @@ func (d *Document) Normalize() {
 		}
 	}
 	d.Products.normalize()
+	d.Simple.normalize()
+	d.Savory.normalize()
+	d.Shelf.normalize()
 	if d.Shapes == nil {
 		d.Shapes = []string{}
 	}
@@ -281,6 +287,9 @@ func (d *Document) Valid() error {
 
 	d.Normalize()
 	d.Products.check(p.add)
+	d.Simple.check(&p)
+	d.Savory.check(&p)
+	d.Shelf.check(&p)
 	pt := d.Portion
 	p.between("gramas de uma fatia", pt.SliceG, 30, 400)
 	p.between("gramas por convidado, só o bolo", pt.OnlyG, 20, 500)
@@ -347,6 +356,18 @@ func (d *Document) Publishable() error {
 		return err
 	}
 	var p problems
+	if d.Products.Sells(SimpleCake) {
+		d.Simple.publishable(&p)
+	}
+	if d.Products.Sells(SavoryPack) {
+		d.Savory.publishable(&p)
+	}
+	if d.Products.Sells(Item) {
+		d.Shelf.publishable(&p)
+	}
+	if !d.Products.Sells(FestiveCake) {
+		return p.err()
+	}
 	if len(d.Shapes) == 0 {
 		p.add("escolha pelo menos um formato")
 	}
@@ -390,6 +411,9 @@ func (d *Document) Offered() Document {
 		Policy: d.Policy, Shapes: d.Shapes, SingleFlavor: d.SingleFlavor,
 		MaxFillings: d.MaxFillings, MaxDecorations: d.MaxDecorations,
 		Options: map[string][]Option{}, AllergenNote: d.AllergenNote, Portion: d.Portion, Products: d.Products,
+		Simple: SimpleCakes{Flavors: offeredEntries(d.Simple.Flavors, false), Sizes: offeredEntries(d.Simple.Sizes, true), Toppings: offeredEntries(d.Simple.Toppings, false), MaxQuantity: d.Simple.MaxQuantity},
+		Savory: SavoryPacks{Kinds: offeredEntries(d.Savory.Kinds, false), PackSize: d.Savory.PackSize, MaxPacks: d.Savory.MaxPacks, MaxKinds: d.Savory.MaxKinds, StepPerKind: d.Savory.StepPerKind, MinPerKind: d.Savory.MinPerKind},
+		Shelf:  Shelf{Items: offeredEntries(d.Shelf.Items, false)},
 	}
 	out.Sizing = d.Sizing
 	out.Sizing.Tiers = nil
