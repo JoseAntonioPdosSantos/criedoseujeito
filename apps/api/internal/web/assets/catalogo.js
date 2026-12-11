@@ -56,7 +56,7 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const field = (label, input) => el('label', {}, label, input);
-const changed = () => { dirty = true; say('Há mudanças não salvas.'); paintState(); drawTabs?.(); };
+const changed = () => { dirty = true; say('Há mudanças não salvas.'); paintState(); drawTabs?.(); paintProblems?.(); };
 
 // Sections of the catalogue: prices and sizes first, then one tab per group.
 let panes = [], tab = location.hash.slice(1) || 'precos';
@@ -79,6 +79,26 @@ function paintState() {
       : 'Nada foi publicado ainda: tudo abaixo ainda não aparece para os clientes';
     $('pending-list').replaceChildren(...pending.flatMap(ch => ch.lines.map(line => el('li', {}, el('strong', {textContent: ch.title + ': '}), line))));
   }
+}
+
+// The pending items of each group, with a way straight to the place that fixes them.
+function paintProblems() {
+  const rows = [];
+  for (const [key, title] of GROUPS) {
+    const list = doc.options[key] || [];
+    const price = list.filter(o => o.active && o.charge !== 'on_request' && o.priceCents == null).length;
+    const allergens = list.filter(o => o.active && o.edible && !o.allergensReviewed).length;
+    if (!price && !allergens) continue;
+    const parts = [price && `${price} sem preço`, allergens && `${allergens} com alergênicos por conferir`].filter(Boolean).join(' e ');
+    rows.push(el('li', {}, el('span', {textContent: `${title}: ${parts}`}), el('button', {type: 'button', textContent: 'Resolver em lote', onclick: () => {
+      location.hash = key;
+      setTimeout(() => {
+        const bulk = $('pane-' + key)?.querySelector('details.bulk');
+        if (bulk) { bulk.open = true; bulk.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+      }, 50);
+    }})));
+  }
+  $('problem-groups').replaceChildren(...rows);
 }
 
 function drawTabs() {
@@ -522,6 +542,7 @@ function render(data) {
     zoneView, () => ({id: newID(), name: '', active: true, feeCents: null}), zoneSub)});
   $('groups').replaceChildren(...panes.map(p => Object.assign(p.node, {id: 'pane-' + p.id, hidden: true})));
   drawTabs();
+  paintProblems();
   simulator();
   $('problems').hidden = !data.problems.length;
   $('problem-title').textContent = `Falta para publicar (${data.problems.length})`;
