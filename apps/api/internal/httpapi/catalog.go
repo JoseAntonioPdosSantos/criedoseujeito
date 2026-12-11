@@ -17,10 +17,12 @@ type catalogView struct {
 	PublishedVersion int             `json:"publishedVersion"` // 0: none yet
 	// Problems are what still blocks publication.
 	Problems []string `json:"problems"`
+	// Changes are what the saved draft has that customers do not see yet.
+	Changes []catalog.Change `json:"changes"`
 }
 
 func viewCatalog(r *http.Request, tx pgx.Tx) (catalogView, error) {
-	v := catalogView{Problems: []string{}}
+	v := catalogView{Problems: []string{}, Changes: []catalog.Change{}}
 	var err error
 	if v.Draft, err = catalog.Draft(r.Context(), tx); err != nil {
 		return v, err
@@ -30,6 +32,13 @@ func viewCatalog(r *http.Request, tx pgx.Tx) (catalogView, error) {
 		return v, err
 	}
 	v.PublishedVersion = published.Version
+	var live *catalog.Document
+	if published.Version > 0 {
+		live = &published.Document
+	}
+	if changes := catalog.Pending(live, &v.Draft.Document); changes != nil {
+		v.Changes = changes
+	}
 	var invalid *catalog.ValidationError
 	if errors.As(v.Draft.Document.Publishable(), &invalid) {
 		v.Problems = invalid.Problems

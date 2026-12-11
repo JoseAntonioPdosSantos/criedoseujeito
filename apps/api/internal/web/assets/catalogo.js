@@ -20,7 +20,18 @@ const LOOK_NAMES = {generic: 'Genérico', vanilla: 'Baunilha', chocolate: 'Choco
 for (const g of SOON) LOOKS[g] = ['generic'];
 const ALLERGENS = {gluten: 'Glúten', leite: 'Leite', lactose: 'Lactose', ovos: 'Ovos', soja: 'Soja', amendoim: 'Amendoim',
   castanhas: 'Castanhas e nozes', peixes: 'Peixes', crustaceos: 'Crustáceos', latex: 'Látex'};
-let doc, revision, dirty = false, owner = false;
+let doc, revision, dirty = false, owner = false, last;
+
+// A message that stays in view wherever the page is scrolled.
+let toastTimer;
+function notify(text, error) {
+  const box = $('toast');
+  box.textContent = text;
+  box.classList.toggle('error', !!error);
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.hidden = true; }, error ? 12000 : 6000);
+}
 
 function say(text, error) {
   $('message').textContent = text;
@@ -44,17 +55,40 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const field = (label, input) => el('label', {}, label, input);
-const changed = () => { dirty = true; say('Há mudanças não salvas.'); drawTabs?.(); };
+const changed = () => { dirty = true; say('Há mudanças não salvas.'); paintState(); drawTabs?.(); };
 
 // Sections of the catalogue: prices and sizes first, then one tab per group.
 let panes = [], tab = location.hash.slice(1) || 'precos';
+// What the customers see against what the shop has: said plainly, in the header.
+function paintState() {
+  if (!last) return;
+  const pending = last.changes || [], v = last.publishedVersion;
+  let text, warn = true;
+  if (dirty) text = 'Mudanças não salvas';
+  else if (!v) text = 'Nada publicado: clientes não veem o catálogo';
+  else if (pending.length) text = `Há alterações não publicadas · clientes veem a versão ${v}`;
+  else { text = `Tudo publicado · versão ${v}`; warn = false; }
+  $('state').textContent = text;
+  $('state').classList.toggle('warn', warn);
+  const box = $('pending');
+  box.hidden = !pending.length;
+  if (pending.length) {
+    $('pending-title').textContent = v
+      ? `${pending.length} ${pending.length === 1 ? 'grupo tem' : 'grupos têm'} alterações que os clientes ainda não veem`
+      : 'Nada foi publicado ainda: tudo abaixo ainda não aparece para os clientes';
+    $('pending-list').replaceChildren(...pending.flatMap(ch => ch.lines.map(line => el('li', {}, el('strong', {textContent: ch.title + ': '}), line))));
+  }
+}
+
 function drawTabs() {
   if (!doc) return;
   const all = [{id: 'precos', title: 'Preços e tamanho'}, ...panes];
   if (!all.some(t => t.id === tab)) tab = 'precos';
   $('tabs').replaceChildren(...all.map(t => {
     const count = t.list ? ` ${t.list.filter(o => o.active).length + (t.id === 'shape' ? doc.shapes.length : 0)}` : '';
-    const b = el('button', {type: 'button', role: 'tab', className: 'tab', id: 'tab-' + t.id, textContent: t.title + count,
+    const flagged = (last?.changes || []).some(ch => (ch.group === 'zones' ? 'entrega' : ch.group === 'rules' ? 'precos' : ch.group) === t.id);
+    const b = el('button', {type: 'button', role: 'tab', className: 'tab' + (flagged ? ' pending' : ''), id: 'tab-' + t.id,
+      textContent: t.title + count + (flagged ? ' ●' : ''), title: flagged ? 'Há alterações que os clientes ainda não veem' : '',
       onclick: () => { location.hash = t.id; }});
     b.setAttribute('aria-selected', String(t.id === tab));
     b.setAttribute('aria-controls', t.id === 'precos' ? 'pane-precos' : 'pane-' + t.id);
@@ -258,11 +292,13 @@ function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
     todo.textContent = parts.length ? `Para os clientes verem estes itens, falta: ${parts.join(' e ')}. Preencha um a um ou de uma vez, em "Preencher em lote".` : '';
   }
   const bulk = lib && bulkFill(list, () => { draw(); });
+  const unpublished = new Set((last?.changes || []).filter(ch => ch.group === (lib?.group || 'zones')).flatMap(ch => ch.ids));
   function paintRow(o, name, hint, badge) {
     name.textContent = o.name || '(sem nome)';
     hint.textContent = sub(o);
-    badge.textContent = status(o);
+    badge.textContent = status(o) + (o.active && unpublished.has(o.id) ? ' · não publicado' : '');
     badge.classList.toggle('off', !o.active);
+    badge.classList.toggle('draft', o.active && unpublished.has(o.id));
     paintTodo();
   }
   function draw() {
@@ -455,10 +491,9 @@ function render(data) {
   doc = data.draft.document;
   revision = data.draft.revision;
   dirty = false;
-  $('state').textContent = data.publishedVersion
-    ? `Clientes veem a versão ${data.publishedVersion}` + (data.draft.version !== data.publishedVersion ? ` · rascunho ${data.draft.version}` : '')
-    : 'Nada publicado: clientes não veem preços';
-  $('state').classList.toggle('warn', !data.publishedVersion);
+  last = data;
+  paintState();
+  $('pending').open = true; // a fresh look at the page: the list is shown
   $('actions').hidden = false;
   const count = key => (doc.options[key] || []).filter(o => o.active).length;
   $('facts').replaceChildren(...[
@@ -488,11 +523,23 @@ function render(data) {
 async function save() {
   render(await api('PUT', '/catalog', {revision, document: doc}));
 }
-$('save').onclick = guard(async () => { await save(); say('Rascunho salvo.'); });
+$('save').onclick = guard(async () => { await save(); say('Rascunho salvo.'); notify('Rascunho salvo. Os clientes ainda veem a versão publicada: use "Salvar e publicar" para liberar.'); });
 $('publish').onclick = guard(async () => {
   if (dirty || !revision) await save();
-  render(await api('POST', '/catalog/publish', {revision}));
-  say('Publicado.');
+  try {
+    const data = await api('POST', '/catalog/publish', {revision});
+    render(data);
+    say('Publicado.');
+    notify(`Publicado. Os clientes já veem a versão ${data.publishedVersion}.`);
+  } catch (e) {
+    // Nothing was published: show what is missing, where it cannot be missed.
+    render(await api('GET', '/catalog'));
+    $('problems').open = true;
+    $('problems').scrollIntoView({block: 'start', behavior: 'smooth'});
+    const text = `Não foi possível publicar: ${e.message.split(' · ')[0]}${e.message.includes(' · ') ? ' e mais' : ''}. Veja a lista "Falta para publicar".`;
+    say(text, true);
+    notify(text, true);
+  }
 });
 addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 
