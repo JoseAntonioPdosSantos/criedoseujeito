@@ -231,3 +231,11 @@ button.nav-item[aria-current=page]{background:var(--ink);color:var(--bg)}
   .catnav-toggle{display:none}
   .catnav-list{display:block;margin:0;padding:8px 8px 12px}
 }
+
+/* Products the shop sells */
+.kinds{display:grid;gap:12px;margin-top:16px}
+.kind{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer;min-height:44px}
+.kind.on{border-color:var(--action);background:var(--chosen)}
+.kind input{margin-top:3px;width:20px;height:20px;flex:none}
+.kind span{display:grid;gap:2px}
+.kind small{color:var(--muted)}

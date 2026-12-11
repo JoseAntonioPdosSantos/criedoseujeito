@@ -9,6 +9,19 @@ export type Pricing =
   | { status: 'fresh'; quote: Quote }
   | { status: 'error'; message: string };
 
+// With other products in the order, the page reads the cake's fields as the
+// whole order's: total, allergens, what is missing and the lines of the price.
+export function whole(data: Quote, body: object): Quote {
+  const cart = data.cart;
+  if (!cart || !(body as {extras?: unknown[]}).extras?.length) return data;
+  return {
+    ...data, totalCents: cart.totalCents, partial: cart.partial, complete: cart.complete, missing: cart.missing,
+    leadDays: Math.max(data.leadDays, cart.leadDays), allergens: cart.allergens, allergenNotice: cart.allergenNotice,
+    terms: {...data.terms, ceilingCents: cart.ceilingCents},
+    lines: [...data.lines, ...cart.extras.flatMap(e => e.lines)],
+  };
+}
+
 export function pricer(onChange: (p: Pricing) => void, onStale: () => void, onGone: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let request: AbortController | undefined;
@@ -27,7 +40,7 @@ export function pricer(onChange: (p: Pricing) => void, onStale: () => void, onGo
           if (mine.signal.aborted) return;
           if (res.ok) {
             if (data.catalogVersion !== version) return onStale();
-            return onChange({status: 'fresh', quote: data});
+            return onChange({status: 'fresh', quote: whole(data, body)});
           }
           if (data.code === 'LINK_UNAVAILABLE') return onGone();
           // A choice the server refuses usually means the shop published again.

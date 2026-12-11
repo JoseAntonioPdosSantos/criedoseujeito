@@ -135,7 +135,12 @@ func Publish(ctx context.Context, tx pgx.Tx, revision int, userID string) (int, 
 func PopularIDs(ctx context.Context, tx pgx.Tx, minOrders, limit int) ([]string, error) {
 	rows, err := tx.Query(ctx, `
 		WITH recent AS (
-		  SELECT id AS order_id, snapshot->'selection' AS s
+		  SELECT id AS order_id,
+		         -- an order of other products has "tiers": null: a JSON null is not an array
+		         jsonb_set(jsonb_set(snapshot->'selection', '{tiers}',
+		           CASE WHEN jsonb_typeof(snapshot->'selection'->'tiers') = 'array' THEN snapshot->'selection'->'tiers' ELSE '[]' END),
+		           '{decorations}',
+		           CASE WHEN jsonb_typeof(snapshot->'selection'->'decorations') = 'array' THEN snapshot->'selection'->'decorations' ELSE '[]' END) AS s
 		    FROM customer_order
 		   WHERE status IN ('ENVIADO', 'CONFIRMADO') AND created_at > now() - interval '180 days'
 		), picked AS (

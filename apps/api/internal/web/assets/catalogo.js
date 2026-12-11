@@ -102,12 +102,21 @@ function paintProblems() {
 }
 
 // The sections of the catalogue, grouped the way the shop thinks about them.
-const NAV = [
-  ['Preços e regras', ['precos', 'entrega']],
-  ['O bolo', ['sponge', 'filling', 'frosting', 'color', 'finish']],
-  ['Decoração e extras', ['decoration', 'accessory', 'syrup', 'shape']],
-  ['Em breve para o cliente', ['structure', 'layers', 'size']],
+const NAV = () => [
+  ['Seus produtos', ['produtos']],
+  ...(sells('festive_cake') ? [
+    ['Bolo confeitado: preços', ['precos']],
+    ['Bolo confeitado: o bolo', ['sponge', 'filling', 'frosting', 'color', 'finish']],
+    ['Bolo confeitado: decoração e extras', ['decoration', 'accessory', 'syrup', 'shape']],
+    ['Em breve para o cliente', ['structure', 'layers', 'size']]] : []),
+  ...(sells('simple_cake') ? [['Bolo simples', ['simple-flavors', 'simple-sizes', 'simple-toppings', 'simple-rules']]] : []),
+  ...(sells('savory_pack') ? [['Cento de salgados', ['savory-kinds', 'savory-rules']]] : []),
+  ...(sells('item') ? [['Outros produtos', ['shelf-items', 'shelf-rules']]] : []),
+  ['Entrega', ['entrega']],
 ];
+const NAV_KINDS = {simple_cake: 'Bolo simples', savory_pack: 'Cento de salgados', item: 'Outros produtos'};
+// A pane is shown when its product is on.
+const paneOn = p => !p.kind || sells(p.kind);
 
 // What stops a group from being published: items without price or without reviewed allergens.
 function groupIssues(key) {
@@ -117,12 +126,13 @@ function groupIssues(key) {
 function drawTabs() {
   if (!doc) return;
   const all = [{id: 'precos', title: 'Preços e tamanho'}, ...panes];
-  if (!all.some(t => t.id === tab)) tab = 'precos';
+  const here = NAV().flatMap(([, ids]) => ids);
+  if (!all.some(t => t.id === tab) || !here.includes(tab)) tab = here.includes('precos') ? 'precos' : 'produtos';
   const byId = Object.fromEntries(all.map(t => [t.id, t]));
-  const pendingGroups = new Set((last?.changes || []).map(ch => ch.group === 'zones' ? 'entrega' : ch.group === 'rules' ? 'precos' : ch.group));
+  const pendingGroups = new Set((last?.changes || []).flatMap(ch => ch.group === 'zones' ? ['entrega'] : ch.group === 'rules' ? ['precos', 'produtos'] : NAV_KINDS[ch.group] ? panes.filter(p => p.kind === ch.group).map(p => p.id) : [ch.group]));
   const item = t => {
     const count = t.list ? t.list.filter(o => o.active).length + (t.id === 'shape' ? doc.shapes.length : 0) : null;
-    const issues = groupIssues(t.id);
+    const issues = t.issues ? t.issues() : groupIssues(t.id);
     const parts = [el('span', {className: 'nav-name', textContent: t.title})];
     if (issues) parts.push(el('span', {className: 'nav-issue', title: `${issues} para resolver antes de publicar`, textContent: `${issues} a resolver`}));
     else if (pendingGroups.has(t.id)) parts.push(el('span', {className: 'nav-dot', title: 'Há alterações que os clientes ainda não veem', textContent: '●'}));
@@ -131,14 +141,14 @@ function drawTabs() {
     if (t.id === tab) b.setAttribute('aria-current', 'page');
     return b;
   };
-  $('tabs').replaceChildren(...NAV.map(([title, ids]) => el('div', {className: 'nav-section'},
+  $('tabs').replaceChildren(...NAV().map(([title, ids]) => el('div', {className: 'nav-section'},
     el('h2', {className: 'nav-title', textContent: title}), ...ids.filter(id => byId[id]).map(id => item(byId[id])))));
   const now = byId[tab];
   const nowCount = now.list ? now.list.filter(o => o.active).length + (now.id === 'shape' ? doc.shapes.length : 0) : null;
   $('catnav-toggle').replaceChildren(el('span', {className: 'nav-kicker', textContent: 'Seção'}), el('span', {className: 'nav-name', textContent: now.title}),
     ...(nowCount != null ? [el('span', {className: 'nav-count', textContent: String(nowCount)})] : []), el('span', {className: 'nav-chevron'}));
   $('pane-precos').hidden = tab !== 'precos';
-  for (const p of panes) $('pane-' + p.id).hidden = tab !== p.id;
+  for (const p of panes) $('pane-' + p.id).hidden = tab !== p.id || !paneOn(p);
 }
 // On a phone the list of sections folds into one button.
 function catnav(open) {
@@ -291,6 +301,7 @@ const zoneSub = z => z.feeCents == null ? 'taxa a combinar' : 'taxa R$ ' + reais
 
 // ---- Library of types: what the shop can work with, picked from a long list ----
 const plain = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const sameName = text => plain(text).trim().split(/\s+/).map(w => w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w).join(' ');
 let LIB;
 const library = async () => LIB ||= await (await fetch('/assets/biblioteca.json')).json();
 // The drawing only knows a few looks: a type gets the nearest one.
@@ -310,7 +321,8 @@ function guessLook(group, name) {
 }
 
 // One group of the catalogue: a searchable list; touching a row opens its fields.
-function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
+function listEditor(title, blurb, noun, list, fields, blank, sub, lib, opts = {}) {
+  const priced = opts.price ?? true;
   const soon = lib && SOON.includes(lib.group);
   let open = null, query = '';
   const rows = el('ul', {className: 'rows'});
@@ -330,7 +342,7 @@ function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
   // What still blocks publishing in this group: customers see nothing until it is filled.
   const todo = el('p', {className: 'todo', role: 'status'});
   const missing = () => ({
-    price: list.filter(o => o.active && o.charge !== 'on_request' && o.priceCents == null).length,
+    price: priced ? list.filter(o => o.active && o.charge !== 'on_request' && o.priceCents == null).length : 0,
     allergens: list.filter(o => o.active && o.edible && !o.allergensReviewed).length,
   });
   function paintTodo() {
@@ -339,8 +351,8 @@ function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
     todo.hidden = !parts.length;
     todo.textContent = parts.length ? `Para os clientes verem estes itens, falta: ${parts.join(' e ')}. Preencha um a um ou de uma vez, em "Preencher em lote".` : '';
   }
-  const bulk = lib && bulkFill(list, () => { draw(); });
-  const unpublished = new Set((last?.changes || []).filter(ch => ch.group === (lib?.group || 'zones')).flatMap(ch => ch.ids));
+  const bulk = (lib || opts.bulk) && bulkFill(list, () => { draw(); }, priced);
+  const unpublished = new Set((last?.changes || []).filter(ch => ch.group === (lib?.group || opts.group || 'zones')).flatMap(ch => ch.ids));
   function paintRow(o, name, hint, badge) {
     name.textContent = o.name || '(sem nome)';
     hint.textContent = sub(o);
@@ -382,7 +394,7 @@ function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
 
 // Fills the price and the allergens of many items at once: only items that
 // have none yet, and the allergens only when the shop says it checked them.
-function bulkFill(list, done) {
+function bulkFill(list, done, priced = true) {
   const price = el('input', {inputMode: 'decimal', placeholder: 'ex.: 12,00 ou 0,00 se for sem custo (vazio: não mexe nos preços)'});
   const ticks = (title) => {
     const boxes = Object.entries(ALLERGENS).map(([key, name]) => el('label', {}, el('input', {type: 'checkbox', value: key}), name));
@@ -397,7 +409,7 @@ function bulkFill(list, done) {
     let priced = 0, reviewed = 0;
     for (const o of list) {
       if (!o.active) continue;
-      if (cents != null && o.charge !== 'on_request' && o.priceCents == null) { o.priceCents = cents; priced++; }
+      if (priced && cents != null && o.charge !== 'on_request' && o.priceCents == null) { o.priceCents = cents; priced++; }
       if (checked.checked && o.edible && !o.allergensReviewed) {
         // With nothing ticked below, each item keeps its own (the guide's suggestions).
         if (contains.values().length || may.values().length) { o.contains = contains.values(); o.mayContain = may.values(); }
@@ -411,7 +423,7 @@ function bulkFill(list, done) {
   })});
   return el('details', {className: 'bulk'}, el('summary', {}, 'Preencher em lote'),
     el('p', {className: 'message', textContent: 'Só os itens oferecidos que ainda não têm preço, ou ainda não tiveram os alergênicos conferidos. Itens já preenchidos não mudam.'}),
-    el('label', {}, 'Preço (R$)', price),
+    ...(priced ? [el('label', {}, 'Preço (R$)', price)] : []),
     el('p', {className: 'message', textContent: 'Sem marcar nada abaixo, cada item mantém os alergênicos que já tem (por exemplo, as sugestões do guia) e só é confirmado. Marcando, a lista vale para todos.'}),
     contains.box, may.box,
     el('label', {}, checked, 'Conferi os alergênicos destes itens'), apply);
@@ -422,7 +434,10 @@ async function openLibrary(lib, title, list, blank, done) {
   const dialog = $('library');
   // Round and square are the shop's offered formats, not options in a list.
   const SHAPES = {'shape:redondo': 'round', 'shape:quadrado': 'square'};
-  const found = item => list.find(o => o.type === item.id || (!o.type && plain(o.name) === plain(item.name)));
+  // An item without a type is the same as a library one when the name matches
+  // ignoring accents and plural ("Morangos" = "Morango"), or is a listed alias.
+  const same = (a, b) => sameName(a) === sameName(b);
+  const found = item => list.find(o => o.type === item.id || (!o.type && [item.name, ...(item.igual || [])].some(n => same(o.name, n))));
   const on = item => SHAPES[item.id] ? doc.shapes.includes(SHAPES[item.id]) : !!found(item)?.active;
   let query = '';
   const body = el('div', {className: 'lib-body'});
@@ -548,11 +563,17 @@ function render(data) {
   $('pending').open = true; // a fresh look at the page: the list is shown
   $('actions').hidden = false;
   const count = key => (doc.options[key] || []).filter(o => o.active).length;
+  const products = KINDS.filter(([k]) => sells(k)).map(k => k[1]).join(', ');
   $('facts').replaceChildren(...[
-    ['Preço base por quilo', doc.basePerKgCents == null ? 'sem valor' : 'R$ ' + reais(doc.basePerKgCents)],
-    ['Peso permitido', `${kilos(doc.sizing.minG)} – ${kilos(doc.sizing.maxG)} kg`],
-    ['Massas oferecidas', String(count('sponge'))],
-    ['Recheios oferecidos', String(count('filling'))],
+    ['Produtos', products],
+    ...(sells('festive_cake') ? [
+      ['Preço base por quilo', doc.basePerKgCents == null ? 'sem valor' : 'R$ ' + reais(doc.basePerKgCents)],
+      ['Peso permitido', `${kilos(doc.sizing.minG)} – ${kilos(doc.sizing.maxG)} kg`],
+      ['Massas oferecidas', String(count('sponge'))],
+      ['Recheios oferecidos', String(count('filling'))]] : []),
+    ...(sells('simple_cake') ? [['Sabores de bolo simples', String(doc.simpleCakes.flavors.filter(f => f.active).length)]] : []),
+    ...(sells('savory_pack') ? [['Tipos de salgado', String(doc.savory.kinds.filter(f => f.active).length)]] : []),
+    ...(sells('item') ? [['Outros itens', String(doc.shelf.items.filter(f => f.active).length)]] : []),
   ].map(([label, value]) => el('li', {}, el('small', {textContent: label}), el('strong', {textContent: value}))));
   policy();
   sizing();
@@ -560,6 +581,7 @@ function render(data) {
     optionView(key, charges), () => ({id: newID(), name: '', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: 0, // new items start at R$ 0,00: the shop raises what costs more
       included: 0, maxQuantity: 10, edible: !['color', 'finish', ...SOON.filter(g => g !== 'syrup')].includes(key), allergensReviewed: false, contains: [], mayContain: []}), optionSub,
     {group: key})}));
+  panes.push(...productPanes());
   panes.push({id: 'entrega', title: 'Entrega', list: doc.zones, node: listEditor('Entrega por região', 'Onde você entrega e quanto cobra.', 'região', doc.zones,
     zoneView, () => ({id: newID(), name: '', active: true, feeCents: null}), zoneSub)});
   $('groups').replaceChildren(...panes.map(p => Object.assign(p.node, {id: 'pane-' + p.id, hidden: true})));

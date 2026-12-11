@@ -56,18 +56,20 @@ func (e *FieldError) Error() string { return e.Field + ": " + e.Message }
 // Request is what the browser sends. The prices in it are only what the
 // customer saw: the order uses the ones computed here.
 type Request struct {
-	Selection      pricing.Selection `json:"selection"`
-	CatalogVersion int               `json:"catalogVersion"`
-	Day            string            `json:"day"`
-	Window         string            `json:"window"`
-	Name           string            `json:"name"`
-	Address        string            `json:"address"`
-	CakeMessage    string            `json:"cakeMessage"`
-	Notes          string            `json:"notes"`
-	TotalCents     int64             `json:"totalCents"`
-	CeilingCents   int64             `json:"ceilingCents"`
-	Accepted       bool              `json:"accepted"`
-	PhotoIDs       []string          `json:"photoIds"`
+	Selection pricing.Selection `json:"selection"`
+	// Extras are the other product lines of the order (see pricing.Cart).
+	Extras         []pricing.ExtraSelection `json:"extras"`
+	CatalogVersion int                      `json:"catalogVersion"`
+	Day            string                   `json:"day"`
+	Window         string                   `json:"window"`
+	Name           string                   `json:"name"`
+	Address        string                   `json:"address"`
+	CakeMessage    string                   `json:"cakeMessage"`
+	Notes          string                   `json:"notes"`
+	TotalCents     int64                    `json:"totalCents"`
+	CeilingCents   int64                    `json:"ceilingCents"`
+	Accepted       bool                     `json:"accepted"`
+	PhotoIDs       []string                 `json:"photoIds"`
 }
 
 // Item is one line of what was chosen, in the words of that day.
@@ -82,7 +84,10 @@ type Snapshot struct {
 	Selection      pricing.Selection `json:"selection"`
 	Items          []Item            `json:"items"`
 	Zone           string            `json:"zone"` // empty: pickup
-	Quote          pricing.Result    `json:"quote"`
+	// Quote is the festive cake's price, empty when the order has none; its
+	// allergens are those of the whole order, which is what the panel reads.
+	Quote  pricing.Result       `json:"quote"`
+	Extras []pricing.ExtraQuote `json:"extras,omitempty"`
 }
 
 // Contact is the personal part of an order.
@@ -115,19 +120,35 @@ type Order struct {
 
 // Availability lists the days that take the cake being built. While there is
 // no weight, tiers and shape yet, the quickest the shop sells stands in.
-func Availability(ctx context.Context, tx pgx.Tx, doc *catalog.Document, s pricing.Selection, now time.Time) (days, windows []string, err error) {
+func Availability(ctx context.Context, tx pgx.Tx, doc *catalog.Document, c pricing.Cart, now time.Time) (days, windows []string, err error) {
+	s := c.Selection
 	agenda, err := scheduling.Get(ctx, tx)
 	if err != nil {
 		return nil, nil, err
 	}
 	need, lead := 1, -1
-	if s.WeightG > 0 && s.TierCount > 0 && s.Shape != "" {
+	switch {
+	case len(c.Extras) > 0 || !c.HasCake():
+		// The cart as it stands; a festive cake still being built counts only
+		// once its size is known.
+		if c.HasCake() && !(s.WeightG > 0 && s.TierCount > 0 && s.Shape != "") {
+			c.Selection = pricing.Selection{}
+		}
+		quote, err := pricing.ComputeCart(doc, c)
+		if err != nil {
+			return nil, nil, err
+		}
+		need, lead = max(quote.Points, 1), quote.LeadDays
+		if lead == 0 {
+			lead = -1
+		}
+	case s.WeightG > 0 && s.TierCount > 0 && s.Shape != "":
 		quote, err := pricing.Compute(doc, s)
 		if err != nil {
 			return nil, nil, err
 		}
 		need, lead = quote.Points, quote.LeadDays
-	} else {
+	default:
 		if len(doc.Sizing.Bands) > 0 {
 			lead = doc.Sizing.Bands[0].LeadDays
 		}
@@ -202,14 +223,15 @@ func Submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	if version.Version != req.CatalogVersion {
 		return o, false, ErrCatalogChanged
 	}
-	quote, err := pricing.Compute(&version.Document, req.Selection)
+	cart := pricing.Cart{Selection: req.Selection, Extras: req.Extras}
+	quote, err := pricing.ComputeCart(&version.Document, cart)
 	if err != nil {
 		return o, false, err
 	}
 	if !quote.Complete {
 		return o, false, &FieldError{"selection", "falta escolher: " + strings.Join(quote.Missing, ", ")}
 	}
-	if quote.TotalCents != req.TotalCents || quote.Terms.CeilingCents != req.CeilingCents {
+	if quote.TotalCents != req.TotalCents || quote.CeilingCents != req.CeilingCents {
 		return o, false, ErrPriceChanged
 	}
 	if req.Selection.Delivery && contact.Address == "" {
@@ -253,8 +275,8 @@ func Submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 		hold = day
 	}
 
-	snapshot := describe(&version.Document, req.Selection)
-	snapshot.CatalogVersion, snapshot.Quote = version.Version, quote
+	snapshot := describe(&version.Document, cart, quote)
+	snapshot.CatalogVersion = version.Version
 	encoded, err := json.Marshal(snapshot)
 	if err != nil {
 		return o, false, err
@@ -265,7 +287,7 @@ func Submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 		VALUES (current_tenant_id(), $1, $2, $3, $4::date, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING id`,
 		linkID, protocol(), Sent, req.Day, req.Window, quote.Points, quote.TotalCents,
-		quote.Terms.FloorCents, quote.Terms.CeilingCents, quote.Partial, encoded, hold, key, sum[:], now).Scan(&id)
+		quote.FloorCents, quote.CeilingCents, quote.Partial, encoded, hold, key, sum[:], now).Scan(&id)
 	if err != nil {
 		return o, false, err
 	}
@@ -321,7 +343,35 @@ func contactOf(req Request, phone string) (Contact, error) {
 
 // describe writes the choices in words, including the free ones, which have no
 // price line. The selection was already accepted by the price engine.
-func describe(d *catalog.Document, s pricing.Selection) Snapshot {
+func describe(d *catalog.Document, c pricing.Cart, q pricing.CartResult) Snapshot {
+	out := Snapshot{Items: []Item{}, Selection: c.Selection}
+	if c.HasCake() {
+		out = describeCake(d, c.Selection)
+		out.Quote = *q.Cake
+	}
+	out.Quote.Allergens, out.Quote.AllergenNotice = q.Allergens, q.Notice
+	for _, e := range q.Extras {
+		for _, det := range e.Details {
+			out.Items = append(out.Items, Item{Label: e.Title + ": " + det.Label, Value: det.Value})
+		}
+	}
+	out.Extras = q.Extras
+	if c.Selection.Delivery && !c.HasCake() {
+		out.Zone = zoneName(d, c.Selection.ZoneID)
+	}
+	return out
+}
+
+func zoneName(d *catalog.Document, id string) string {
+	for _, z := range d.Zones {
+		if z.ID == id {
+			return z.Name
+		}
+	}
+	return "região a combinar"
+}
+
+func describeCake(d *catalog.Document, s pricing.Selection) Snapshot {
 	name := func(group string, ids ...string) string {
 		var names []string
 		for _, id := range ids {

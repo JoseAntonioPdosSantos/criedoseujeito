@@ -28,6 +28,9 @@ export MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWO
 "$work/meucake" migrate
 "$work/meucake" create-shop -slug tela -name "Loja de Teste" -email tela@exemplo.test >/dev/null
 "$work/meucake" load-catalog -slug tela -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/meucake" create-shop -slug padaria -name "Padaria de Teste" -email padaria@exemplo.test >/dev/null
+"$work/meucake" load-catalog -slug padaria -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/meucake" create-shop -slug balcao -name "Balcão de Teste" -email balcao@exemplo.test >/dev/null
 "$work/meucake" serve > "$work/server.log" 2>&1 &
 server=$!
 trap 'kill $server; sql -c "DROP DATABASE mc_e2e WITH (FORCE)"' EXIT
@@ -35,4 +38,5 @@ timeout 30 sh -c 'until curl -sf http://127.0.0.1:8099/readyz; do sleep 0.2; don
 
 cd apps/api/web
 node e2e/seed.mjs > "$work/link.txt"
+node e2e/seed-padaria.mjs > "$work/link-padaria.txt"
 npx playwright test "$@"

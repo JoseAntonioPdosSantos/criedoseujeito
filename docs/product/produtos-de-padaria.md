@@ -1,0 +1,76 @@
+# Produtos de padaria além do bolo confeitado — pesquisa
+
+2026-12-11. Pesquisa na web para ampliar o MeuCake de "bolo confeitado" para uma padaria/confeitaria
+com vários produtos. **Regra deste documento: só entra como fato o que uma fonte disse. O que não
+foi encontrado está marcado como lacuna, e não foi preenchido por suposição.**
+
+## 1. Salgados por cento
+
+Fatos encontrados (fontes comerciais e de eventos; os preços variam e mudam):
+
+- **Cento = 100 unidades.** Há anúncios de "Box 100 un (Cento)" e de cento de mini salgados
+  ([Cento de Mini Salgados Para Festa](https://99app.com/99food/sao-paulo/cento-de-mini-salgados-para-festa/5764610206814963821/)).
+- **Tamanhos citados:** salgado de festa de cerca de 20 g e mini de cerca de 12 g, nas listagens
+  consultadas ([Calculadora de Festa](https://valorfinal.com.br/calculadora-festa),
+  [Decor Fácil](https://www.decorfacil.com/quantidade-de-salgados-para-festa)).
+- **Quantidade por pessoa (varia por fonte):** 5 a 8 quando há refeição depois; 10 a 15 em festa; 15 a 18
+  quando o salgado é a atração principal. Sugestão comum de 3 a 5 tipos diferentes e de 10% a 15% de
+  margem ([Receiteria](https://www.receiteria.com.br/dicas/calculadora-de-docinhos-festa/),
+  [Decor Fácil](https://www.decorfacil.com/quantidade-de-salgados-para-festa)).
+- **Pacotes que as lojas vendem** (não há padrão único):
+  - 15 a 1.000 unidades ([Ademir Salgados](https://99app.com/99food/campinas/ademir-salgados/5764608978630478656/));
+  - 50, 70, 170, 200 e 250 ([Pandelícia](https://99app.com/99food/campinas/pandelicia-mini-salgados-e-padaria/5764613426278827840/));
+  - 10, 20, 50 e 100, com as preferências nas observações ([Panificadora Adore](https://99app.com/99food/goiania/panificadora-adore/5764608348364996909/)).
+- **Como se escolhem os sabores:** até 4 sabores no cento e 3 no de 50
+  ([Mr. Salgadim](https://99app.com/99food/sao-paulo/mr-salgadim/5764608145218080519/)); pacotes de 20 unidades por sabor
+  ([Filhos do Rei](https://99app.com/99food/sao-paulo/salgadinhos-filhos-do-rei/5764608320061837056/)); "escolha 2 tipos, 25 de cada"
+  ([Cia do Salgado](https://99app.com/99food/campinas/cia-do-salgado/5764608473544000737/)).
+- **Estado do produto:** fritos, assados e pré-fritos congelados para assar em casa, com
+  instrução de forno ([Casa das Delícias](https://99app.com/99food/goiania/casa-das-delicias-salgaderia/5764609492508216009/)).
+- **Pedido mínimo avulso de 20 salgados** em uma loja ([Saborear Salgados](https://99app.com/99food/goiania/saborear-salgados/5764608700564901296/)).
+- **Tipos que aparecem** nessas fontes: coxinha, quibe, bolinha de queijo, risole, empada, pastelzinho.
+
+**Lacunas (a loja define, o sistema não pode presumir):** quantidade mínima por sabor, prazo de
+encomenda, pedido mínimo do cento, regra de preço (por cento? por sabor?), alergênicos específicos de
+cada salgado.
+
+## 2. Bolos simples (café da manhã e da tarde)
+
+- Sabores clássicos citados em sites de receitas: fubá, laranja, chocolate, cenoura
+  ([TudoGostoso](https://www.tudogostoso.com.br/noticias/bolo-caseiro-11-opcoes-simples-de-sabores-classicos-para-comer-tomando-um-cafezinho-a8114.htm)).
+  São listas de receitas, **não ranking de vendas**.
+- Nos cardápios de delivery, o bolo simples é vendido **inteiro, pequeno ou por fatia**, quase sempre
+  sem peso informado ([Bolos Caseiros - Cafuné em Fatias](https://99app.com/99food/sao-paulo/bolos-caseiros-cafune-em-fatias/5764608536374674546/),
+  [Bella Confeitaria e Padaria](https://99app.com/99food/curitiba/bella-confeitaria-e-padaria/5764614453979775624/)).
+- Rendimento e fatia **variam muito entre fontes** (fatia de 80 a 100 g ou 150 g; a mesma forma rende
+  26, 38 ou 42 fatias conforme a fonte) ([TudoGostoso](https://www.tudogostoso.com.br/noticias/qual-o-tamanho-do-bolo-certo-para-o-numero-de-pessoas-a1219.htm)).
+
+**Lacunas:** preço por quilo de bolo simples, sabores mais vendidos, se o bolo simples costuma ter
+cobertura. Conclusão para o modelo: **não assumir quilo nem fatias por quilo**; a loja informa tamanhos
+(ex.: "Pequeno", "Forma grande"), quantas fatias rende e o preço de cada.
+
+## 3. Cardápio de padaria e experiência de pedido
+
+- Categorias típicas de padaria delivery: pães, bolos, biscoitos, brownies, doces e salgados
+  ([Nuvemshop](https://www.nuvemshop.com.br/blog/como-montar-uma-padaria-delivery/)).
+- Foto em todo produto pesa mais no digital do que no cardápio impresso
+  ([PagBank](https://blog.pagbank.com.br/como-montar-um-cardapio-mais-atrativo-e-aumentar-as-vendas-e-pelo-delivery)).
+- Complementos/adicionais como escolhas opcionais do produto
+  ([Suitable](https://intercom.help/suitableapp/pt-BR/articles/6183717-como-obter-um-bom-cardapio-digital)).
+
+**Lacuna:** não achei fonte sobre UX de encomenda com data e horário de retirada em padarias. O
+mecanismo de data/horário já existente no MeuCake (agenda por pontos) é mantido.
+
+## 4. Alergênicos
+
+A RDC 727/2022 lista os grupos de alergênicos de declaração obrigatória e é a base que o sistema já usa;
+ela trata de alimentos embalados, então para produto feito sob encomenda vale como referência
+([ANVISA](https://antigo.anvisa.gov.br/documents/10181/6503668/(1)RDC_727_2022_COMP.pdf/8167fbac-395a-4189-ab43-024e4d3aa667)).
+Não achei guia específico para salgados: **o cadastro de salgados nasce sem alergênicos marcados**,
+exatamente como as decorações que o guia não cobre, e a loja confere item a item.
+
+## 5. Como ficou no sistema
+
+Ver `docs/decisions/0010-varios-produtos-e-carrinho.md`. Em resumo: cada loja liga os produtos com que
+trabalha; o cliente vê um menu quando há mais de um; o cento é montado dividindo as unidades entre os tipos
+(lote, mínimo e limite de tipos definidos pela loja, sem padrão inventado); o servidor calcula tudo.
