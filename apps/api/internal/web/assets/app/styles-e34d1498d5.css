@@ -306,3 +306,8 @@ button.primary:disabled{box-shadow:none}
   #scene{border-radius:24px}
   .bar{border-radius:var(--radius);border:1px solid var(--line);margin-top:8px}
 }
+
+/* the allergen warning: legal wording, in capitals, impossible to miss */
+.allergen-warning{border:2px solid var(--action);background:#FFF6F4;border-radius:12px;padding:10px 14px;margin:8px 0}
+.allergen-warning p{margin:2px 0;font-weight:700;font-size:14px;letter-spacing:.02em;color:var(--ink)}
+.allergen-unknown{font-weight:600;color:var(--action-down)}

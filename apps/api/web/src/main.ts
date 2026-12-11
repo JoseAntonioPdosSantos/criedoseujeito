@@ -606,14 +606,21 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
         : 'A lista aparece depois que você escolher tamanho e formato.';
       return [title, el('p', {textContent: why})];
     }
-    const a = quote.allergens, list = (codes: string[]) => codes.map(c => ALLERGENS[c] || c).join(', ');
-    const lines = [
-      a.contains.length ? `Contém: ${list(a.contains)}.` : quote.complete ? 'Nenhum alergênico da lista foi declarado pela loja.' : '',
-      a.mayContain.length ? `Pode conter: ${list(a.mayContain)}.` : '',
-      a.unknown ? 'Há itens sem informação: pergunte à confeiteira.' : '',
-      quote.complete ? '' : 'A lista ainda está incompleta: termine as escolhas.',
-    ].filter(Boolean);
-    return [title, el('p', {textContent: lines.join(' ')}), el('p', {className: 'notice', textContent: quote.allergenNotice})];
+    const a = quote.allergens;
+    // The wording of the legal warning: capital letters, only what the shop declared.
+    const list = (codes: string[]) => codes.map(code => (ALLERGENS[code] || code).toUpperCase()).join(', ').replace(/, ([^,]*)$/, ' E $1');
+    const warning: string[] = [];
+    if (a.contains.length) warning.push(`ALÉRGICOS: CONTÉM ${list(a.contains)}.`);
+    if (a.mayContain.length) warning.push(`ALÉRGICOS: PODE CONTER ${list(a.mayContain)}.`);
+    if (a.contains.includes('gluten')) warning.push('CONTÉM GLÚTEN.');
+    if (a.contains.includes('lactose')) warning.push('CONTÉM LACTOSE.');
+    const out = [title];
+    if (warning.length) out.push(el('div', {className: 'allergen-warning', role: 'note'}, ...warning.map(w => el('p', {textContent: w}))));
+    else if (quote.complete && !a.unknown) out.push(el('p', {textContent: 'A confeitaria não declarou alergênicos para este bolo. Isso não garante ausência de contaminação cruzada: se houver alergia, fale com a confeiteira.'}));
+    if (a.unknown) out.push(el('p', {className: 'allergen-unknown', textContent: 'Alguns itens ainda estão sem informação de alergênicos. Pergunte à confeiteira antes de pedir.'}));
+    if (!quote.complete) out.push(el('p', {textContent: 'A lista ainda está incompleta: termine as escolhas para ver todos os alergênicos.'}));
+    out.push(el('p', {className: 'notice', textContent: quote.allergenNotice}));
+    return out;
   }
 
   function breakdown(quote: Quote | undefined): HTMLElement[] {
