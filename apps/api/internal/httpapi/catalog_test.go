@@ -221,3 +221,26 @@ func TestPopularOptionsComeFromOwnOrders(t *testing.T) {
 		t.Errorf("another shop must not see it: %q", other)
 	}
 }
+
+// A shop that fills its library (hundreds of options) must still be able to save.
+func TestBigCatalogCanBeSaved(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	doc := reviewed(t)
+	for _, group := range []string{catalog.Sponge, catalog.Filling, catalog.Color} {
+		base := doc.Options[group][0]
+		list := []catalog.Option{}
+		for i := 0; i < 150; i++ {
+			o := base
+			o.ID = fmt.Sprintf("%s-%d", group[:3], i)
+			o.Name = fmt.Sprintf("Opção de teste com nome comprido %d", i)
+			o.Contains, o.MayContain = []string{"leite", "ovos"}, []string{"castanhas"}
+			list = append(list, o)
+		}
+		doc.Options[group] = list
+	}
+	if raw := mustJSON(map[string]any{"revision": 0, "document": doc}); len(raw) < 64<<10 {
+		t.Fatalf("the test must exceed the ordinary body limit, got %d bytes", len(raw))
+	}
+	e.catalog("PUT", "", map[string]any{"revision": 0, "document": doc}, a, 200)
+}
