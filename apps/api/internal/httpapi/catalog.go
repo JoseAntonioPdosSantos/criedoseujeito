@@ -64,7 +64,7 @@ func (s *server) putCatalog(w http.ResponseWriter, r *http.Request, p identity.P
 		Revision int              `json:"revision"`
 		Document catalog.Document `json:"document"`
 	}
-	if !decode(w, r, &in) {
+	if !decodeUpTo(w, r, &in, maxCatalog) {
 		return
 	}
 	var out catalogView

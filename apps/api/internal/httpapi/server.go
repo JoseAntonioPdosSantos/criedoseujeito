@@ -28,6 +28,7 @@ import (
 const (
 	sessionCookie = "__Host-mc_shop"
 	maxBody       = 64 << 10
+	maxCatalog    = 2 << 20 // a full catalogue: many groups of up to 200 options
 )
 
 // WhatsApp is the part of the session manager the API drives.
@@ -318,11 +319,15 @@ func setCookie(w http.ResponseWriter, value string, maxAge int) {
 // decode reads a JSON body. Unknown fields are ignored, so a tenant id sent by
 // the browser has nowhere to go.
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeUpTo(w, r, v, maxBody)
+}
+
+func decodeUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
 		problem(w, r, http.StatusUnsupportedMediaType, "VALIDATION_ERROR", "Envie application/json")
 		return false
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v); err != nil {
 		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo inválido")
 		return false
 	}

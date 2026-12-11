@@ -420,14 +420,14 @@ async function openLibrary(lib, title, list, blank, done) {
     const have = found(item);
     if (have) { have.active = checked; have.type ||= item.id; }
     else if (checked) {
-      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name), category: data.find(s => s.items.includes(item) && s.title !== 'Tipos')?.title, contains: [...(item.contem || [])], ...(lib.group === 'sponge' ? {allergensReviewed: true} : {})});
+      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name), category: data.find(s => s.items.includes(item) && s.title !== 'Tipos')?.title, contains: [...(item.contem || [])], ...(['sponge', 'filling', 'frosting'].includes(lib.group) ? {allergensReviewed: true} : {})});
     }
     changed();
     count();
   }
   function count() {
     const all = data.flatMap(s => s.items);
-    counter.textContent = `${all.filter(on).length} de ${all.length} marcados. Os marcados entram no seu catálogo; depois informe o preço de cada um.${lib.group === 'sponge' ? ' As massas entram com os alergênicos do guia (RDC 727/2022) já marcados e conferidos.' : ''}`;
+    counter.textContent = `${all.filter(on).length} de ${all.length} marcados. Os marcados entram no seu catálogo; depois informe o preço de cada um.${['sponge', 'filling', 'frosting'].includes(lib.group) ? ' Entram com os alergênicos do guia (RDC 727/2022) já marcados e conferidos.' : ''}`;
   }
   function draw() {
     body.replaceChildren(...data.map(section => {
@@ -539,7 +539,7 @@ function render(data) {
   policy();
   sizing();
   panes = GROUPS.map(([key, title, charges]) => ({id: key, title, list: doc.options[key], node: listEditor(title, BLURB[key], SINGULAR[key], doc.options[key],
-    optionView(key, charges), () => ({id: newID(), name: '', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: charges[0] === 'per_kg' ? 0 : null,
+    optionView(key, charges), () => ({id: newID(), name: '', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: 0, // new items start at R$ 0,00: the shop raises what costs more
       included: 0, maxQuantity: 10, edible: !['color', 'finish', ...SOON.filter(g => g !== 'syrup')].includes(key), allergensReviewed: false, contains: [], mayContain: []}), optionSub,
     {group: key})}));
   panes.push({id: 'entrega', title: 'Entrega', list: doc.zones, node: listEditor('Entrega por região', 'Onde você entrega e quanto cobra.', 'região', doc.zones,
@@ -592,7 +592,7 @@ $('publish').onclick = guard(async () => {
     notify(text, true);
   }
 });
-addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 guard(async () => {
   owner = (await api('GET', '/me')).role === 'OWNER';

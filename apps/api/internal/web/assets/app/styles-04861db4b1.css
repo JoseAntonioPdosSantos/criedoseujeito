@@ -327,3 +327,27 @@ button.primary:disabled{box-shadow:none}
 .chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--ivory)}
 .chip:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 @media (max-width:400px){.option{gap:8px;padding:8px 6px}.option .swatch{width:20px;height:20px}.option .name{min-width:0;overflow-wrap:break-word}}
+
+/* "Seus pedidos": a full card like the helper next to it, so nothing runs into its edge */
+.orders{border:1px solid var(--line);border-radius:16px;background:#FFFDF8;padding:0 16px;margin:8px 0;overflow:hidden}
+.orders summary{list-style:none;justify-content:space-between;gap:12px}
+.orders summary::-webkit-details-marker{display:none}
+.orders summary::after{content:'';width:8px;height:8px;border:solid var(--action);border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:4px;transition:transform .2s var(--ease)}
+.orders[open] summary::after{transform:rotate(-135deg)}
+.orders .lines{margin:0 0 8px}
+.orders .lines li{flex-wrap:wrap;gap:2px 16px}
+.orders .lines li:last-child{border-bottom:0}
+.orders .lines li span:first-child{flex:1 1 180px;min-width:0}
+
+/* long lists get the screen: on phones the cake shrinks while choosing massa or recheio */
+@media (max-width:1023px){
+  #app[data-list="1"] #viewport{height:22svh;min-height:130px}
+}
+
+/* seven steps do not fit with every name on a phone: only the current one is written, the others keep it for screen readers */
+@media (max-width:520px){
+  #steps button>span:not(.number){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #steps [aria-current=step]>span:not(.number){position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:nowrap;font-size:11px}
+  #steps{margin-bottom:6px}
+  #steps li:first-child [aria-current=step],#steps li:last-child [aria-current=step]{align-items:center}
+}
