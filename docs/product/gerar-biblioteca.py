@@ -13,6 +13,7 @@ def slug(text):
     text = unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode().lower()
     return re.sub(r'[^a-z0-9]+', '-', text).strip('-')
 
+guide = json.loads((root / 'docs/product/alergenicos-massas.json').read_text(encoding='utf-8'))
 library, group, section, seen = {}, None, None, set()
 for line in (root / 'docs/product/biblioteca-de-tipos.md').read_text(encoding='utf-8').splitlines():
     m = re.match(r'## (\d+)\.', line)
@@ -35,8 +36,16 @@ for line in (root / 'docs/product/biblioteca-de-tipos.md').read_text(encoding='u
         if f'{group}:{slug(name)}' in seen:
             continue  # the same type listed under two headings
         seen.add(f'{group}:{slug(name)}')
-        section['items'].append({'id': f'{group}:{slug(name)}', 'name': name})
+        item = {'id': f'{group}:{slug(name)}', 'name': name}
+        if group == 'sponge' and name in guide['massas']:
+            g = guide['massas'][name]
+            item['contem'] = g.get('contem', guide['padrao'])
+            if g.get('nota'):
+                item['nota'] = g['nota']
+        section['items'].append(item)
 
 out = root / 'apps/api/internal/web/assets/biblioteca.json'
 out.write_text(json.dumps(library, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+missing = [n for n in guide['massas'] if not any(i['name'] == n for sec in library['sponge'] for i in sec['items'])]
+assert not missing, f'no guia mas fora da biblioteca: {missing}'
 print({g: sum(len(s['items']) for s in sections) for g, sections in library.items()})
