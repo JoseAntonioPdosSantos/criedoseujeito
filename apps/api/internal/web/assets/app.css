@@ -43,6 +43,7 @@ section{background:var(--surface);border:1px solid var(--line);border-radius:18p
 label{display:block;margin:8px 0;font-size:14px;color:var(--muted)}
 input,textarea,select{display:block;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--control);border-radius:12px;background:var(--surface);color:var(--ink);font:16px var(--sans)}
 textarea{min-height:88px}
+label:has(>input[type=checkbox]){display:flex;align-items:center;min-height:44px}
 input[type=checkbox]{display:inline;width:auto;min-height:0;margin-right:8px;accent-color:var(--action)}
 button,.button{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;margin:4px 4px 4px 0;border:1px solid var(--control);border-radius:999px;background:transparent;color:var(--ink);font:500 15px var(--sans);cursor:pointer;text-decoration:none}
 button:disabled{opacity:.5;cursor:default}
@@ -110,6 +111,8 @@ main{max-width:1280px}
 .work-side section.card,.group{margin:0 0 16px}
 .group{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:var(--shadow)}
 .group-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:10px}
+.group-head>div:first-child{flex:1 1 0;min-width:0}
+@media (max-width:480px){.group-head{flex-direction:column;align-items:stretch}.group-head>div:first-child{flex:none}.group-actions{justify-content:flex-start}}
 .group-head h2{margin:0}
 .group-head .blurb{margin:2px 0 0;color:var(--muted);font-size:14px}
 .group-head button{margin:0;flex:none}

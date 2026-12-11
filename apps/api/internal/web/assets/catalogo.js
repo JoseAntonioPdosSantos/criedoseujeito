@@ -563,9 +563,8 @@ function render(data) {
   $('pending').open = true; // a fresh look at the page: the list is shown
   $('actions').hidden = false;
   const count = key => (doc.options[key] || []).filter(o => o.active).length;
-  const products = KINDS.filter(([k]) => sells(k)).map(k => k[1]).join(', ');
   $('facts').replaceChildren(...[
-    ['Produtos', products],
+    ['Produtos à venda', String(KINDS.filter(([k]) => sells(k)).length)],
     ...(sells('festive_cake') ? [
       ['Preço base por quilo', doc.basePerKgCents == null ? 'sem valor' : 'R$ ' + reais(doc.basePerKgCents)],
       ['Peso permitido', `${kilos(doc.sizing.minG)} – ${kilos(doc.sizing.maxG)} kg`],
