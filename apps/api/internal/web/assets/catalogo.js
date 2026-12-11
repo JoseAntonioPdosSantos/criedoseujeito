@@ -420,14 +420,14 @@ async function openLibrary(lib, title, list, blank, done) {
     const have = found(item);
     if (have) { have.active = checked; have.type ||= item.id; }
     else if (checked) {
-      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name), category: data.find(s => s.items.includes(item) && s.title !== 'Tipos')?.title, contains: [...(item.contem || [])], ...(lib.group === 'sponge' ? {allergensReviewed: true} : {})});
+      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name), category: data.find(s => s.items.includes(item) && s.title !== 'Tipos')?.title, contains: [...(item.contem || [])], ...(['sponge', 'filling'].includes(lib.group) ? {allergensReviewed: true} : {})});
     }
     changed();
     count();
   }
   function count() {
     const all = data.flatMap(s => s.items);
-    counter.textContent = `${all.filter(on).length} de ${all.length} marcados. Os marcados entram no seu catálogo; depois informe o preço de cada um.${lib.group === 'sponge' ? ' As massas entram com os alergênicos do guia (RDC 727/2022) já marcados e conferidos.' : ''}`;
+    counter.textContent = `${all.filter(on).length} de ${all.length} marcados. Os marcados entram no seu catálogo; depois informe o preço de cada um.${['sponge', 'filling'].includes(lib.group) ? ' Entram com os alergênicos do guia (RDC 727/2022) já marcados e conferidos.' : ''}`;
   }
   function draw() {
     body.replaceChildren(...data.map(section => {

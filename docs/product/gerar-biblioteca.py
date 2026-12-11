@@ -40,10 +40,13 @@ for line in (root / 'docs/product/biblioteca-de-tipos.md').read_text(encoding='u
         if group == 'sponge' and name in guide['massas']:
             g = guide['massas'][name]
             item['contem'] = g.get('contem', guide['padrao'])
+        elif group == 'filling' and name in guide['recheios']:
+            item['contem'] = guide['recheios'][name]
         section['items'].append(item)
 
 out = root / 'apps/api/internal/web/assets/biblioteca.json'
 out.write_text(json.dumps(library, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 missing = [n for n in guide['massas'] if not any(i['name'] == n for sec in library['sponge'] for i in sec['items'])]
+missing += [n for n in guide['recheios'] if not any(i['name'] == n for sec in library['filling'] for i in sec['items'])]
 assert not missing, f'no guia mas fora da biblioteca: {missing}'
 print({g: sum(len(s['items']) for s in sections) for g, sections in library.items()})
