@@ -34,6 +34,7 @@ function notify(text, error) {
 }
 
 function say(text, error) {
+  if (error) notify(text, true); // an error must be seen wherever the page is scrolled
   $('message').textContent = text;
   $('message').classList.toggle('error', !!error);
 }
@@ -118,16 +119,25 @@ function number(label, obj, key, scale = 1) {
     oninput: e => { obj[key] = Math.round(Number(e.target.value) * scale); changed(); }}));
 }
 // Money is typed in reais and kept in cents; empty means "no value yet".
+// Zero is a value. "12,50", "12.50", "1.250,00" and "R$ 0" are all understood.
+function parseMoney(text) {
+  const raw = text.replace(/R\$|\s/g, '');
+  let plain;
+  if (/^\d+(,\d{1,2})?$/.test(raw) || /^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(raw)) plain = raw.replace(/\./g, '').replace(',', '.');
+  else if (/^\d+\.\d{1,2}$/.test(raw)) plain = raw;
+  else return NaN;
+  return Math.round(Number(plain) * 100);
+}
 const reais = cents => cents == null ? '' : (cents / 100).toFixed(2).replace('.', ',');
 function money(label, obj, key) {
   return field(label, el('input', {inputMode: 'decimal', value: reais(obj[key]), placeholder: 'sem valor',
     oninput: e => {
       const raw = e.target.value.trim();
-      const ok = /^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(raw);
-      e.target.setCustomValidity(raw && !ok ? 'Use o formato 85,00' : '');
+      const cents = raw ? parseMoney(raw) : null;
+      e.target.setCustomValidity(Number.isNaN(cents) ? 'Use o formato 85,00 (0,00 se for sem custo)' : '');
       e.target.reportValidity();
-      if (raw && !ok) return;
-      obj[key] = raw ? Math.round(Number(raw.replace(/\./g, '').replace(',', '.')) * 100) : null;
+      if (Number.isNaN(cents)) return;
+      obj[key] = cents;
       changed();
     }}));
 }
@@ -335,7 +345,7 @@ function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
 // Fills the price and the allergens of many items at once: only items that
 // have none yet, and the allergens only when the shop says it checked them.
 function bulkFill(list, done) {
-  const price = el('input', {inputMode: 'decimal', placeholder: 'ex.: 12,00 (deixe vazio para não mexer nos preços)'});
+  const price = el('input', {inputMode: 'decimal', placeholder: 'ex.: 12,00 ou 0,00 se for sem custo (vazio: não mexe nos preços)'});
   const ticks = (title) => {
     const boxes = Object.entries(ALLERGENS).map(([key, name]) => el('label', {}, el('input', {type: 'checkbox', value: key}), name));
     return {box: el('fieldset', {}, el('legend', {}, title), ...boxes), values: () => boxes.map(b => b.firstChild).filter(i => i.checked).map(i => i.value)};
@@ -344,8 +354,8 @@ function bulkFill(list, done) {
   const checked = el('input', {type: 'checkbox'});
   const apply = el('button', {type: 'button', className: 'primary', textContent: 'Aplicar aos itens que faltam', onclick: guard(async () => {
     const raw = price.value.trim();
-    if (raw && !/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(raw)) throw new Error('Preço: use o formato 12,00');
-    const cents = raw ? Math.round(Number(raw.replace(/\./g, '').replace(',', '.')) * 100) : null;
+    const cents = raw ? parseMoney(raw) : null;
+    if (Number.isNaN(cents)) throw new Error('Preço: use o formato 12,00 (ou 0,00 se for sem custo).');
     let priced = 0, reviewed = 0;
     for (const o of list) {
       if (!o.active) continue;
