@@ -18,6 +18,15 @@ const (
 	Color      = "color"      // whole cake, optional
 	Finish     = "finish"     // whole cake
 	Decoration = "decoration" // whole cake, optional
+
+	// Types the shop can register and price, that customers cannot pick yet:
+	// the order flow, the price engine and the drawing do not read them.
+	Shape     = "shape"     // formats beyond the round and square ones drawn today
+	Structure = "structure" // how the cake is built
+	Layers    = "layers"
+	Size      = "size" // sizes in centimetres
+	Accessory = "accessory"
+	Syrup     = "syrup" // moistening syrup
 )
 
 // How an option is charged.
@@ -49,6 +58,12 @@ var Groups = []Group{
 	{Color, "Cor", []string{Fixed}, false},
 	{Finish, "Acabamento", []string{Fixed, OnRequest}, true},
 	{Decoration, "Decoração", []string{Fixed, PerUnit, OnRequest}, false},
+	{Shape, "Formato", []string{Fixed, OnRequest}, false},
+	{Structure, "Estrutura", []string{Fixed, OnRequest}, false},
+	{Layers, "Camadas", []string{Fixed, OnRequest}, false},
+	{Size, "Tamanho em cm", []string{Fixed, OnRequest}, false},
+	{Accessory, "Acessório", []string{Fixed, PerUnit, OnRequest}, false},
+	{Syrup, "Calda", []string{Fixed, OnRequest}, false},
 }
 
 // Shapes the platform knows how to draw.
@@ -63,6 +78,12 @@ var Looks = map[string][]string{
 	Color:      {"ivory", "rose", "cocoa", "blue", "green"},
 	Finish:     {"smooth", "drip", "naked"},
 	Decoration: {"generic", "none", "strawberries", "flowers", "sprinkles", "candle"},
+	Shape:      {"generic"},
+	Structure:  {"generic"},
+	Layers:     {"generic"},
+	Size:       {"generic"},
+	Accessory:  {"generic"},
+	Syrup:      {"generic"},
 }
 
 // Allergens is the platform's controlled list.
@@ -108,6 +129,9 @@ type Option struct {
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
 	Look   string `json:"look"`
+	// Type is the library type this option came from, if any: the panel uses
+	// it to show which types the shop works with.
+	Type   string `json:"type,omitempty"`
 	Charge string `json:"charge"`
 	// PriceCents absent means "not priced yet", which is never read as free.
 	PriceCents  *int64 `json:"priceCents"`
@@ -132,8 +156,9 @@ type Zone struct {
 }
 
 const (
-	maxCents = 10_000_000 // R$ 100.000,00
-	maxTiers = 3
+	maxCents   = 10_000_000 // R$ 100.000,00
+	maxTiers   = 3
+	maxOptions = 200 // per group: the library alone has over a hundred decorations
 	// [PREMISSA] a sanity limit; the shop chooses the percentage.
 	maxToleranceBps = 5000
 )
@@ -271,8 +296,8 @@ func (d *Document) Valid() error {
 		}
 	}
 	for _, g := range Groups {
-		if len(d.Options[g.Key]) > 60 {
-			p.add("%s: limite de 60 opções", g.Label)
+		if len(d.Options[g.Key]) > maxOptions {
+			p.add("%s: limite de %d opções", g.Label, maxOptions)
 		}
 		seen := map[string]bool{}
 		for _, o := range d.Options[g.Key] {

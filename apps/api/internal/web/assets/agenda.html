@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeuCake — Agenda</title>
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand" href="/painel">MeuCake<small>Seu bolo, do seu jeito</small></a>
+  <ul>
+    <li><a class="nav" href="/painel/pedidos">Pedidos</a></li>
+    <li><a class="nav" href="/painel/agenda" aria-current="page">Agenda</a></li>
+    <li><a class="nav" href="/painel/catalogo">Catálogo e preços</a></li>
+    <li><a class="nav" href="/painel">WhatsApp</a></li>
+  </ul>
+</nav>
+<main>
+  <header class="page-head"><div><h1>Agenda</h1><p class="sub">Defina quantos bolos você produz por dia e quando atende.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+
+  <div id="panel" hidden>
+    <section id="agenda">
+      <h2>Agenda</h2>
+      <p id="closed" class="error" hidden>A agenda ainda não foi salva: a loja não recebe pedidos pelo link.</p>
+      <p class="message">Capacidade de cada dia em pontos de produção. Cada tamanho de bolo gasta os pontos definidos no catálogo. Zero = fechado.</p>
+      <fieldset>
+        <legend>Capacidade por dia da semana</legend>
+        <div id="weekdays"></div>
+      </fieldset>
+      <label>Horários de retirada ou entrega, um por linha (ex.: 09:00-12:00)<textarea id="windows"></textarea></label>
+      <label>Datas fechadas, uma por linha (ex.: 24/12/2026)<textarea id="blocked"></textarea></label>
+      <label>Até quantos dias à frente o cliente pode pedir<input id="horizon" type="number" min="1" max="365"></label>
+      <label>Horas que a vaga fica guardada esperando sua resposta<input id="hold" type="number" min="1" max="168"></label>
+      <button id="save" class="primary">Salvar agenda</button>
+    </section>
+  </div>
+</main>
+</div>
+<script src="/assets/agenda.js"></script>
+</body>
+</html>

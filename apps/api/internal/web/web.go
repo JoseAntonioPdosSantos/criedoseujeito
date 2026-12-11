@@ -17,7 +17,7 @@ var assets embed.FS
 
 var contentTypes = map[string]string{
 	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-	".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
+	".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
 }
 
 // Register adds the pages to the mux.
@@ -60,8 +60,11 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /painel", page("painel.html", ""))
 	mux.HandleFunc("GET /painel/catalogo", page("catalogo.html", ""))
 	mux.HandleFunc("GET /painel/pedidos", page("pedidos.html", ""))
+	mux.HandleFunc("GET /painel/agenda", page("agenda.html", ""))
 	mux.HandleFunc("GET /assets/pedidos.js", page("pedidos.js", ""))
+	mux.HandleFunc("GET /assets/agenda.js", page("agenda.js", ""))
 	mux.HandleFunc("GET /assets/catalogo.js", page("catalogo.js", ""))
+	mux.HandleFunc("GET /assets/biblioteca.json", page("biblioteca.json", ""))
 	mux.HandleFunc("GET /assets/painel.js", page("painel.js", ""))
 	mux.HandleFunc("GET /assets/app.css", page("app.css", ""))
 	mux.HandleFunc("GET /{slug}/a", page("app/index.html", ""))

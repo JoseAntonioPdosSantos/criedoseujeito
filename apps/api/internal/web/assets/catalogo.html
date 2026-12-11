@@ -7,32 +7,53 @@
 <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand" href="/painel">MeuCake<small>Seu bolo, do seu jeito</small></a>
+  <ul>
+    <li><a class="nav" href="/painel/pedidos">Pedidos</a></li>
+    <li><a class="nav" href="/painel/agenda">Agenda</a></li>
+    <li><a class="nav" href="/painel/catalogo" aria-current="page">Catálogo e preços</a></li>
+    <li><a class="nav" href="/painel">WhatsApp</a></li>
+  </ul>
+</nav>
 <main>
-  <h1>Catálogo e preços</h1>
-  <a class="button" href="/painel">Voltar ao painel</a>
-  <div id="editor" hidden>
-    <p id="state"></p>
-    <section><h2>Modelo de preço</h2><div id="policy"></div></section>
-    <section><h2>Tamanho: quilos e andares</h2><div id="sizes"></div></section>
-    <div id="groups"></div>
-    <section><h2>Entrega por região</h2><div id="zones"></div></section>
-
-    <section>
-      <h2>Simular um preço</h2>
-      <p class="message">Usa o que está salvo no rascunho.</p>
-      <div id="simulator"></div>
-      <button id="simulate">Calcular</button>
-      <pre id="result" role="status" hidden></pre>
-    </section>
-
-    <section id="problems" hidden><h2>Falta para publicar</h2><ul id="problem-list"></ul></section>
-    <div class="bar">
-      <p id="message" class="message" role="status"></p>
+  <header class="page-head">
+    <div>
+      <h1>Catálogo e preços</h1>
+      <p class="sub">Gerencie o que você vende e como seus bolos são calculados.</p>
+    </div>
+    <div id="actions" class="head-actions" hidden>
+      <span id="state" class="pill" role="status"></span>
       <button id="save">Salvar rascunho</button>
       <button id="publish" class="primary">Salvar e publicar</button>
     </div>
+  </header>
+  <p id="message" class="message" role="status"></p>
+  <div id="editor" hidden>
+    <ul class="facts" aria-label="Resumo do catálogo" id="facts"></ul>
+    <details id="problems" class="card warn-card" hidden><summary id="problem-title">Falta para publicar</summary><ul id="problem-list"></ul></details>
+    <div id="tabs" class="tabs" role="tablist" aria-label="Seções do catálogo"></div>
+    <div id="groups"></div>
+    <div id="pane-precos" class="workspace" role="tabpanel">
+      <div class="work-main">
+        <section class="card"><h2>Modelo de preço</h2><div id="policy" class="grid"></div></section>
+        <section class="card"><h2>Tamanho e produção</h2><div id="sizes" class="grid"></div></section>
+      </div>
+      <aside class="work-side">
+        <section class="card sim">
+          <h2>Simular um preço</h2>
+          <p class="message">Usa o que está salvo no rascunho.</p>
+          <div id="simulator" class="grid"></div>
+          <button id="simulate" class="primary">Calcular</button>
+          <pre id="result" role="status" hidden></pre>
+        </section>
+      </aside>
+    </div>
   </div>
 </main>
+</div>
+<dialog id="library" class="library" aria-label="Biblioteca de tipos"></dialog>
 <script src="/assets/catalogo.js"></script>
 </body>
 </html>

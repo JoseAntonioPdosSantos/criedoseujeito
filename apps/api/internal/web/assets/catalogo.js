@@ -2,7 +2,11 @@
 const $ = id => document.getElementById(id);
 const GROUPS = [['sponge', 'Massas', ['per_kg']], ['filling', 'Recheios', ['per_kg']],
   ['frosting', 'Coberturas', ['per_kg', 'fixed']], ['color', 'Cores', ['fixed']],
-  ['finish', 'Acabamentos', ['fixed', 'on_request']], ['decoration', 'Decorações', ['fixed', 'per_unit', 'on_request']]];
+  ['finish', 'Acabamentos', ['fixed', 'on_request']], ['decoration', 'Decorações', ['fixed', 'per_unit', 'on_request']],
+  ['shape', 'Formatos', ['fixed', 'on_request']], ['structure', 'Estrutura', ['fixed', 'on_request']], ['layers', 'Camadas', ['fixed', 'on_request']],
+  ['size', 'Tamanhos', ['fixed', 'on_request']], ['accessory', 'Acessórios', ['fixed', 'per_unit', 'on_request']], ['syrup', 'Caldas', ['fixed', 'on_request']]];
+// Groups the customer cannot pick from yet: they are kept in the catalogue, with prices.
+const SOON = ['shape', 'structure', 'layers', 'size', 'accessory', 'syrup'];
 const CHARGES = {per_kg: 'Por quilo', fixed: 'Valor fixo', per_unit: 'Por unidade', on_request: 'Sob consulta'};
 const LOOKS = {sponge: ['generic', 'vanilla', 'chocolate', 'red-velvet', 'carrot'],
   filling: ['generic', 'brigadeiro', 'milk-powder', 'strawberry', 'dulce-de-leche'],
@@ -13,6 +17,7 @@ const LOOK_NAMES = {generic: 'Genérico', vanilla: 'Baunilha', chocolate: 'Choco
   whipped: 'Chantilly', ganache: 'Ganache', buttercream: 'Buttercream', ivory: 'Marfim', rose: 'Rosa', cocoa: 'Cacau',
   blue: 'Azul', green: 'Verde', smooth: 'Liso', drip: 'Escorrido', naked: 'Naked', none: 'Nenhum', strawberries: 'Morangos',
   flowers: 'Flores', sprinkles: 'Granulado', candle: 'Vela'};
+for (const g of SOON) LOOKS[g] = ['generic'];
 const ALLERGENS = {gluten: 'Glúten', leite: 'Leite', lactose: 'Lactose', ovos: 'Ovos', soja: 'Soja', amendoim: 'Amendoim',
   castanhas: 'Castanhas e nozes', peixes: 'Peixes', crustaceos: 'Crustáceos', latex: 'Látex'};
 let doc, revision, dirty = false, owner = false;
@@ -39,7 +44,37 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const field = (label, input) => el('label', {}, label, input);
-const changed = () => { dirty = true; say('Há mudanças não salvas.'); };
+const changed = () => { dirty = true; say('Há mudanças não salvas.'); drawTabs?.(); };
+
+// Sections of the catalogue: prices and sizes first, then one tab per group.
+let panes = [], tab = location.hash.slice(1) || 'precos';
+function drawTabs() {
+  if (!doc) return;
+  const all = [{id: 'precos', title: 'Preços e tamanho'}, ...panes];
+  if (!all.some(t => t.id === tab)) tab = 'precos';
+  $('tabs').replaceChildren(...all.map(t => {
+    const count = t.list ? ` ${t.list.filter(o => o.active).length + (t.id === 'shape' ? doc.shapes.length : 0)}` : '';
+    const b = el('button', {type: 'button', role: 'tab', className: 'tab', id: 'tab-' + t.id, textContent: t.title + count,
+      onclick: () => { location.hash = t.id; }});
+    b.setAttribute('aria-selected', String(t.id === tab));
+    b.setAttribute('aria-controls', t.id === 'precos' ? 'pane-precos' : 'pane-' + t.id);
+    b.tabIndex = t.id === tab ? 0 : -1;
+    return b;
+  }));
+  $('pane-precos').hidden = tab !== 'precos';
+  for (const p of panes) $('pane-' + p.id).hidden = tab !== p.id;
+}
+$('tabs').addEventListener('keydown', e => {
+  const names = [...$('tabs').children];
+  const at = names.findIndex(b => b.getAttribute('aria-selected') === 'true');
+  const to = {ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: names.length - 1}[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  const next = names[(to + names.length) % names.length];
+  location.hash = next.id.slice(4);
+  setTimeout(() => $('tab-' + tab)?.focus());
+});
+addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'precos'; drawTabs(); });
 
 function text(label, obj, key, max = 60) {
   return field(label, el('input', {value: obj[key] ?? '', maxLength: max, oninput: e => { obj[key] = e.target.value; changed(); }}));
@@ -74,7 +109,7 @@ function select(label, obj, key, entries, after) {
 const newID = () => 'i-' + crypto.getRandomValues(new Uint32Array(2)).join('-');
 
 function item(title, active, ...fields) {
-  return el('details', {}, el('summary', {}, title + (active ? '' : ' (desativado)')), ...fields);
+  return el('details', {className: 'row'}, el('summary', {}, title + (active ? '' : ' (desativado)')), ...fields);
 }
 function listWithAdd(list, view, label, blank) {
   const box = el('div');
@@ -86,7 +121,16 @@ function listWithAdd(list, view, label, blank) {
   draw();
   return box;
 }
-const remover = remove => el('button', {type: 'button', textContent: 'Remover', onclick: remove});
+// Removing asks twice: the first touch only arms the button.
+const remover = remove => {
+  const button = el('button', {type: 'button', textContent: 'Remover', onclick: () => {
+    if (button.dataset.armed) return remove();
+    button.dataset.armed = '1';
+    button.textContent = 'Confirmar remoção';
+    setTimeout(() => { if (button.isConnected) { delete button.dataset.armed; button.textContent = 'Remover'; } }, 4000);
+  }});
+  return button;
+};
 
 function policy() {
   // Old drafts have no portion yet: the guide's usual one is shown and saved.
@@ -148,6 +192,149 @@ function sizing() {
     listWithAdd(s.bands, bandView, '+ Faixa', () => ({upToG: s.maxG, leadDays: 3, points: 1})));
 }
 
+const BLURB = {sponge: 'A base do bolo.', filling: 'O recheio entre as camadas.', frosting: 'A cobertura por fora.',
+  color: 'A cor da cobertura.', finish: 'O acabamento da superfície.', decoration: 'Detalhes que encantam.',
+  shape: 'As formas de bolo que você faz.', structure: 'Como o bolo é montado.', layers: 'Quantas camadas de massa.',
+  size: 'Diâmetros do bolo, em centímetros.', accessory: 'Velas, toppers e embalagens que acompanham o bolo.', syrup: 'A calda que umedece a massa.'};
+const SINGULAR = {sponge: 'massa', filling: 'recheio', frosting: 'cobertura', color: 'cor', finish: 'acabamento', decoration: 'decoração',
+  shape: 'formato', structure: 'estrutura', layers: 'camada', size: 'tamanho', accessory: 'acessório', syrup: 'calda'};
+
+// What each row says under the name: how it is charged, and what is missing.
+function optionSub(o) {
+  const price = o.priceCents == null ? 'sem valor' : 'R$ ' + reais(o.priceCents);
+  const how = {per_kg: `+ ${price} por kg`, fixed: price, per_unit: `${price} por unidade`, on_request: 'sob consulta'}[o.charge] || '';
+  return [how, o.edible && !o.allergensReviewed ? 'conferir alergênicos' : ''].filter(Boolean).join(' · ');
+}
+const zoneSub = z => z.feeCents == null ? 'taxa a combinar' : 'taxa R$ ' + reais(z.feeCents);
+
+// ---- Library of types: what the shop can work with, picked from a long list ----
+const plain = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+let LIB;
+const library = async () => LIB ||= await (await fetch('/assets/biblioteca.json')).json();
+// The drawing only knows a few looks: a type gets the nearest one.
+function guessLook(group, name) {
+  const n = plain(name), has = (...words) => words.some(w => n.includes(w));
+  const pick = {
+    sponge: () => has('red velvet') ? 'red-velvet' : has('cenoura') ? 'carrot' : has('chocolate') && !has('branco') ? 'chocolate' : has('baunilha') ? 'vanilla' : 'generic',
+    filling: () => has('brigadeiro') ? 'brigadeiro' : has('ninho', 'leite em po') ? 'milk-powder' : has('morango') ? 'strawberry' : has('doce de leite') ? 'dulce-de-leche' : 'generic',
+    frosting: () => has('chantilly') ? 'whipped' : has('ganache') ? 'ganache' : has('buttercream') ? 'buttercream' : 'generic',
+    color: () => has('rosa', 'magenta', 'fucsia', 'salmao', 'coral') ? 'rose' : has('azul') ? 'blue' : has('verde') ? 'green'
+      : has('marrom', 'chocolate', 'cacau', 'cafe', 'caramelo', 'taupe', 'bronze', 'cobre', 'terracota', 'vinho', 'bordo', 'marsala') ? 'cocoa' : 'ivory',
+    finish: () => has('naked') ? 'naked' : has('drip', 'escorrido') ? 'drip' : 'smooth',
+    decoration: () => has('morango') ? 'strawberries' : has('flor', 'rosa', 'orquidea', 'margarida', 'girassol', 'lavanda') ? 'flowers'
+      : has('granulado', 'confete', 'drageado') ? 'sprinkles' : has('vela') ? 'candle' : 'generic',
+  }[group];
+  return pick ? pick() : 'generic';
+}
+
+// One group of the catalogue: a searchable list; touching a row opens its fields.
+function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
+  const soon = lib && SOON.includes(lib.group);
+  let open = null, query = '';
+  const rows = el('ul', {className: 'rows'});
+  const search = el('input', {type: 'search', placeholder: `Buscar ${noun}…`, ariaLabel: `Buscar ${noun}`,
+    oninput: e => { query = e.target.value.trim().toLowerCase(); draw(); }});
+  const add = el('button', {type: 'button', className: 'primary', textContent: `+ Adicionar ${noun}`, onclick: () => {
+    query = ''; search.value = '';
+    open = blank(); list.push(open); changed(); draw();
+    const field = rows.querySelector('.editor input:not([type])');
+    field?.focus(); field?.select();
+    field?.closest('li').scrollIntoView({block: 'nearest'});
+  }});
+  const browse = lib && el('button', {type: 'button', textContent: 'Biblioteca de tipos', onclick: guard(async () => {
+    await openLibrary(lib, title, list, blank, () => { open = null; draw(); });
+  })});
+  const status = o => o.active ? 'Oferecido' : 'Desativado';
+  function paintRow(o, name, hint, badge) {
+    name.textContent = o.name || '(sem nome)';
+    hint.textContent = sub(o);
+    badge.textContent = status(o);
+    badge.classList.toggle('off', !o.active);
+  }
+  function draw() {
+    const shown = list.filter(o => !query || (o.name || '').toLowerCase().includes(query));
+    rows.replaceChildren(...shown.map(o => {
+      const name = el('strong'), hint = el('small'), badge = el('span', {className: 'badge'});
+      const main = el('button', {type: 'button', className: 'row-main', onclick: () => { open = open === o ? null : o; draw(); }},
+        el('span', {className: 'row-text'}, name, hint), badge);
+      main.setAttribute('aria-expanded', String(o === open));
+      paintRow(o, name, hint, badge);
+      const li = el('li', {className: 'item' + (o === open ? ' open' : '')}, main);
+      if (o === open) {
+        const editor = el('div', {className: 'editor'}, fields(o, () => { list.splice(list.indexOf(o), 1); open = null; changed(); draw(); }));
+        const live = () => paintRow(o, name, hint, badge);
+        editor.addEventListener('input', live);
+        editor.addEventListener('change', live);
+        li.append(editor);
+      }
+      return li;
+    }), ...(shown.length ? [] : [el('li', {className: 'none', textContent: list.length ? 'Nada encontrado.' : `Nenhum ${noun} ainda.`})]));
+  }
+  draw();
+  return el('div', {className: 'pane-list'},
+    el('div', {className: 'group-head'}, el('div', {}, el('h2', {}, title), el('p', {className: 'blurb', textContent: blurb})),
+      el('div', {className: 'group-actions'}, ...(browse ? [browse] : []), add)),
+    ...(soon ? [el('p', {className: 'notice', textContent: lib.group === 'shape'
+      ? 'Redondo e quadrado já aparecem para o cliente montar o bolo. Os outros formatos ficam guardados no seu catálogo, com preço, até o desenho e o pedido passarem a usá-los.'
+      : 'Ainda não aparece para o cliente montar o bolo: cadastre e dê preço, que fica guardado no seu catálogo até o pedido passar a usar este grupo.'})] : []),
+    el('label', {className: 'search'}, el('span', {className: 'sr', textContent: `Buscar ${noun}`}), search), rows);
+}
+
+async function openLibrary(lib, title, list, blank, done) {
+  const data = (await library())[lib.group] || [];
+  const dialog = $('library');
+  // Round and square are the shop's offered formats, not options in a list.
+  const SHAPES = {'shape:redondo': 'round', 'shape:quadrado': 'square'};
+  const found = item => list.find(o => o.type === item.id || (!o.type && plain(o.name) === plain(item.name)));
+  const on = item => SHAPES[item.id] ? doc.shapes.includes(SHAPES[item.id]) : !!found(item)?.active;
+  let query = '';
+  const body = el('div', {className: 'lib-body'});
+  const counter = el('p', {className: 'message', role: 'status'});
+  function toggle(item, checked) {
+    if (SHAPES[item.id]) {
+      const key = SHAPES[item.id];
+      if (!checked && doc.shapes.length === 1 && doc.shapes.includes(key)) { say('Mantenha pelo menos um formato.', true); draw(); return; }
+      doc.shapes = doc.shapes.filter(s => s !== key).concat(checked ? [key] : []);
+      changed(); count();
+      return;
+    }
+    const have = found(item);
+    if (have) { have.active = checked; have.type ||= item.id; }
+    else if (checked) {
+      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name)});
+    }
+    changed();
+    count();
+  }
+  function count() {
+    const all = data.flatMap(s => s.items);
+    counter.textContent = `${all.filter(on).length} de ${all.length} marcados. Os marcados entram no seu catálogo; depois informe o preço de cada um.`;
+  }
+  function draw() {
+    body.replaceChildren(...data.map(section => {
+      const items = section.items.filter(i => !query || plain(i.name).includes(query));
+      if (!items.length) return el('span');
+      const all = (checked) => { for (const i of items) if (on(i) !== checked) toggle(i, checked); draw(); };
+      return el('fieldset', {className: 'lib-section'}, el('legend', {}, section.title),
+        el('div', {className: 'lib-tools'},
+          el('button', {type: 'button', textContent: 'Marcar todos', onclick: () => all(true)}),
+          el('button', {type: 'button', textContent: 'Limpar', onclick: () => all(false)})),
+        el('div', {className: 'lib-items'}, ...items.map(i => el('label', {}, el('input', {type: 'checkbox', checked: on(i),
+          onchange: e => toggle(i, e.target.checked)}), i.name))));
+    }));
+  }
+  dialog.replaceChildren(
+    el('h2', {}, 'Biblioteca: ' + title),
+    el('label', {className: 'search'}, el('span', {className: 'sr', textContent: 'Buscar na biblioteca'}),
+      el('input', {type: 'search', placeholder: 'Buscar na biblioteca…', oninput: e => { query = plain(e.target.value.trim()); draw(); }})),
+    counter, body,
+    el('button', {type: 'button', className: 'primary', textContent: 'Concluir', onclick: () => dialog.close()}));
+  dialog.onclose = () => { policy(); done(); };
+  count();
+  draw();
+  dialog.showModal();
+}
+
 function optionView(group, charges) {
   return (option, remove) => {
     const price = el('div');
@@ -160,7 +347,7 @@ function optionView(group, charges) {
     draw();
     const ticks = (key, title) => el('fieldset', {}, el('legend', {}, title), ...Object.entries(ALLERGENS).map(([a, name]) =>
       check(name, option[key].includes(a), on => { option[key] = option[key].filter(x => x !== a).concat(on ? [a] : []); })));
-    return item(option.name, option.active, check('Oferecido', option.active, on => { option.active = on; }),
+    return el('div', {className: 'fields'}, check('Oferecido', option.active, on => { option.active = on; }),
       text('Nome', option, 'name'),
       select('Desenho', option, 'look', LOOKS[group].map(l => [l, LOOK_NAMES[l]])),
       select('Cobrança', option, 'charge', charges.map(c => [c, CHARGES[c]]), draw), price,
@@ -173,7 +360,7 @@ function optionView(group, charges) {
 }
 
 function zoneView(zone, remove) {
-  return item(zone.name, zone.active, check('Atendida', zone.active, on => { zone.active = on; }),
+  return el('div', {className: 'fields'}, check('Atendida', zone.active, on => { zone.active = on; }),
     text('Nome', zone, 'name'), money('Taxa (vazio = a combinar)', zone, 'feeCents'), remover(remove));
 }
 
@@ -219,17 +406,31 @@ function render(data) {
   doc = data.draft.document;
   revision = data.draft.revision;
   dirty = false;
-  const published = data.publishedVersion ? `Os clientes veem a versão ${data.publishedVersion}.` : 'Nada publicado ainda: os clientes não veem preços.';
-  $('state').textContent = published + (revision ? ` Há um rascunho (versão ${data.draft.version}) para publicar.` : '');
+  $('state').textContent = data.publishedVersion
+    ? `Clientes veem a versão ${data.publishedVersion}` + (data.draft.version !== data.publishedVersion ? ` · rascunho ${data.draft.version}` : '')
+    : 'Nada publicado: clientes não veem preços';
+  $('state').classList.toggle('warn', !data.publishedVersion);
+  $('actions').hidden = false;
+  const count = key => (doc.options[key] || []).filter(o => o.active).length;
+  $('facts').replaceChildren(...[
+    ['Preço base por quilo', doc.basePerKgCents == null ? 'sem valor' : 'R$ ' + reais(doc.basePerKgCents)],
+    ['Peso permitido', `${kilos(doc.sizing.minG)} – ${kilos(doc.sizing.maxG)} kg`],
+    ['Massas oferecidas', String(count('sponge'))],
+    ['Recheios oferecidos', String(count('filling'))],
+  ].map(([label, value]) => el('li', {}, el('small', {textContent: label}), el('strong', {textContent: value}))));
   policy();
   sizing();
-  $('groups').replaceChildren(...GROUPS.map(([key, title, charges]) => el('section', {}, el('h2', {}, title),
-    listWithAdd(doc.options[key], optionView(key, charges), '+ Opção', () =>
-      ({id: newID(), name: 'Nova opção', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: null,
-        included: 0, maxQuantity: 10, edible: !['color', 'finish'].includes(key), allergensReviewed: false, contains: [], mayContain: []})))));
-  $('zones').replaceChildren(listWithAdd(doc.zones, zoneView, '+ Região', () => ({id: newID(), name: 'Nova região', active: true, feeCents: null})));
+  panes = GROUPS.map(([key, title, charges]) => ({id: key, title, list: doc.options[key], node: listEditor(title, BLURB[key], SINGULAR[key], doc.options[key],
+    optionView(key, charges), () => ({id: newID(), name: '', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: null,
+      included: 0, maxQuantity: 10, edible: !['color', 'finish', ...SOON.filter(g => g !== 'syrup')].includes(key), allergensReviewed: false, contains: [], mayContain: []}), optionSub,
+    {group: key})}));
+  panes.push({id: 'entrega', title: 'Entrega', list: doc.zones, node: listEditor('Entrega por região', 'Onde você entrega e quanto cobra.', 'região', doc.zones,
+    zoneView, () => ({id: newID(), name: '', active: true, feeCents: null}), zoneSub)});
+  $('groups').replaceChildren(...panes.map(p => Object.assign(p.node, {id: 'pane-' + p.id, hidden: true})));
+  drawTabs();
   simulator();
   $('problems').hidden = !data.problems.length;
+  $('problem-title').textContent = `Falta para publicar (${data.problems.length})`;
   $('problem-list').replaceChildren(...data.problems.map(p => el('li', {textContent: p})));
   $('save').hidden = $('publish').hidden = !owner;
   $('editor').hidden = false;

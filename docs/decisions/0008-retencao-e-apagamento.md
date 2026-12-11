@@ -32,7 +32,7 @@ que diga quem pediu**. Isso permite ter números e histórico sem manter pessoas
 
 ## A pedido do cliente
 
-A confeiteira (dona) usa **Apagar dados** em Pedidos e agenda, com toque duplo. Apaga tudo da
+A confeiteira (dona) usa **Apagar dados** em Pedidos, com toque duplo. Apaga tudo da
 pessoa na hora: pedidos, fotos, link, conversa. **Recusa enquanto houver pedido em andamento**
 (aguardando resposta, ou confirmado para hoje ou depois): conclua, recuse ou cancele antes. Apagar
 de novo não faz nada. A pessoa pode pedir um link novo depois.
