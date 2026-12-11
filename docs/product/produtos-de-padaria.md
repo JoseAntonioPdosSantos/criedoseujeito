@@ -74,3 +74,36 @@ exatamente como as decorações que o guia não cobre, e a loja confere item a i
 Ver `docs/decisions/0010-varios-produtos-e-carrinho.md`. Em resumo: cada loja liga os produtos com que
 trabalha; o cliente vê um menu quando há mais de um; o cento é montado dividindo as unidades entre os tipos
 (lote, mínimo e limite de tipos definidos pela loja, sem padrão inventado); o servidor calcula tudo.
+
+### Categorias de salgado e quantidade mínima
+
+Os cardápios de salgaderia e de buffet que consultei separam o cento por **fritos** e **assados**, e muitos
+acrescentam **folhados** e uma linha de **especiais** (mini lanches, minis gourmet, quiches e barquetes):
+[BEE Doces](https://beedoces.com.br/assets/images/cardapio.pdf),
+[Salgados Bissoli](https://salgadosbissoli.htmly.com.br/),
+[Gira Festa](https://www.girafestaeventos.com.br/wp-content/uploads/2024/08/GIRAFINGER-FOOD.pdf).
+Listagens de delivery também aparecem com versões **veganas** e com mini churros junto dos salgados.
+Fica dito o que não achei: não há uma classificação oficial, então as categorias abaixo são a que os
+cardápios usam, não uma norma. Quantidades mínimas por tipo variam de loja para loja (5, 10, 25...) e
+não encontrei um número de mercado: o sistema não inventa padrão.
+
+Decisão: o sistema tem quatro categorias fixas, na ordem em que o cliente as vê: **Fritos, Assados, Folhados
+e Especiais**; salgado sem categoria aparece em **Outros**. "Vegano" não é categoria, é característica da
+receita e mexe com alergênicos, então não entrou. Mini churros ficou em Fritos, como na lista do cliente.
+
+A **quantidade mínima de cada salgado** é um número só por loja e vale também como o tamanho de cada
+clique no botão + e −: mínimo 25 soma de 25 em 25, mínimo 5 soma de 5 em 5. Ele precisa dividir o tamanho do
+pacote (com pacote de 100: 1, 2, 4, 5, 10, 20, 25, 50 ou 100), senão o cliente não consegue fechar o pacote.
+
+### Quantidade mínima do pedido (menos que um cento)
+
+Algumas lojas vendem meio cento ou 75 salgados e cobram só por isso. Em "Pacote e preço" a loja informa a
+**quantidade mínima do pedido** (`minTotal`). Vazio = só pacotes fechados, como sempre foi. Com um número
+(por exemplo 50), o cliente começa nele e escolhe o total de 25 em 25 (o lote do salgado): 50, 75, 100, 125…
+até `máximo de pacotes × tamanho do pacote`. O preço é o do pacote em proporção, arredondado ao centavo
+(50 de um cento de R$ 120,00 = R$ 60,00), e é sempre calculado no servidor. O total precisa ser dividido por
+inteiro entre os tipos, como no pacote fechado.
+
+**Quantos tipos diferentes:** o limite da loja é por cento (ex.: 4) e vale em proporção ao total (50 salgados = 2 tipos, 125 = 5), e nunca passa do que o total comporta no mínimo de cada tipo (50 salgados com mínimo 25 = no máximo 2 tipos, mesmo que a loja aceite 4 por cento). Sempre ao menos 1. O servidor e o app calculam igual. Todos os números (mínimo por tipo, lote, mínimo do pedido, tipos por cento, máximo de pacotes) são da loja. O pedido guarda
+a quantidade (`units`); carrinhos antigos com número de pacotes continuam valendo como pacotes fechados.
+

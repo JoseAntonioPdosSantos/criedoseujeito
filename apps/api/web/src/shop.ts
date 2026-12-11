@@ -6,7 +6,7 @@ import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda'
 import {send, STATUS, type SentOrder} from './order';
 import {pricer, type Pricing} from './pricing';
 import {
-  bumpItem, bumpKind, KIND_ABOUT, KIND_NAMES, lines, quantityOf, resizePacks, savoryRules, sells, setLines, units, words,
+  bumpItem, bumpKind, KIND_ABOUT, KIND_NAMES, lines, quantityOf, resizeUnits, savoryGroups, savoryMatches, savoryRules, savoryTotals, sells, setLines, units, words,
   type ExtraLine, type SavoryLine, type ShelfLine, type SimpleLine,
 } from './extras';
 import type {Catalog, Entry, Quote} from './types';
@@ -32,6 +32,7 @@ export function createShop(o: ShopOptions) {
   let orders = o.orders;
   let sent: SentOrder | undefined;
   let trouble = '';
+  let find = {group: '', words: ''}; // what the customer is looking for among the savouries
   let sending = false;
   let pricing: Pricing = {status: 'idle', next: ''}; // of the screen's line
   let cartPricing: Pricing = {status: 'idle', next: ''};
@@ -53,6 +54,7 @@ export function createShop(o: ShopOptions) {
   }
 
   function go(next: Screen) {
+    if (next === 'savory' && screen !== 'savory') find = {group: '', words: ''};
     screen = next;
     trouble = '';
     paint();
@@ -61,11 +63,12 @@ export function createShop(o: ShopOptions) {
   }
 
   // ---- shared pieces ----
-  const stepper = (label: string, value: number, less: () => void, more: () => void, canLess: boolean, canMore: boolean, text?: string) =>
-    el('div', {className: 'stepper'},
-      el('button', {type: 'button', ariaLabel: `Diminuir ${label}`, textContent: '−', disabled: !canLess, onclick: less}),
+  // lot: how much one click moves, written on the buttons when it is more than one ("+25").
+  const stepper = (label: string, value: number, less: () => void, more: () => void, canLess: boolean, canMore: boolean, text?: string, lot = 1) =>
+    el('div', {className: 'stepper' + (lot > 1 ? ' lot' : '')},
+      el('button', {type: 'button', ariaLabel: `Diminuir ${label}`, textContent: lot > 1 ? `−${lot}` : '−', disabled: !canLess, onclick: less}),
       el('output', {className: 'count', ariaLive: 'polite', textContent: text ?? String(value)}),
-      el('button', {type: 'button', ariaLabel: `Aumentar ${label}`, textContent: '+', disabled: !canMore, onclick: more}));
+      el('button', {type: 'button', ariaLabel: `Aumentar ${label}`, textContent: lot > 1 ? `+${lot}` : '+', disabled: !canMore, onclick: more}));
 
   const radio = (name: string, entries: {value: string; name: string; note?: string}[], current: string, pick: (v: string) => void) =>
     el('div', {className: 'options'}, ...entries.map(e => {
@@ -128,7 +131,7 @@ export function createShop(o: ShopOptions) {
 
   function blankLine(kind: ExtraLine['kind']): ExtraLine {
     if (kind === 'simple_cake') return {kind, flavorId: '', sizeId: '', toppingId: '', quantity: 1};
-    if (kind === 'savory_pack') return {kind, packs: 1, kinds: []};
+    if (kind === 'savory_pack') return {kind, units: savoryTotals(doc).min, kinds: []};
     return {kind, items: []};
   }
 
@@ -195,7 +198,8 @@ export function createShop(o: ShopOptions) {
 
   function savory(): HTMLElement[] {
     const line = draft as SavoryLine, c = doc.savory!;
-    const {total, step, min, maxKinds} = savoryRules(doc, line.packs);
+    const all = savoryTotals(doc);
+    const {total, step, min, maxKinds} = savoryRules(doc, line.units);
     const used = units(line.kinds), left = total - used;
     const pick = (kinds: SavoryLine['kinds']) => { line.kinds = kinds; paint(); ask(); };
     const meter = el('div', {className: 'meter', role: 'progressbar', ariaLabel: 'Salgados escolhidos'});
@@ -203,23 +207,60 @@ export function createShop(o: ShopOptions) {
     const bar = el('span'); bar.style.width = `${Math.min(100, used / total * 100)}%`;
     meter.append(bar);
     const chosenKinds = line.kinds.length;
-    const rows = c.kinds.map(k => {
+    const groups = savoryGroups(c.kinds);
+    const rowOf = (k: Entry) => {
       const q = quantityOf(line.kinds, k.id);
       const canMore = (q === 0 ? chosenKinds < maxKinds && left >= min : left >= step);
       return el('li', {className: 'kind-row' + (q ? ' on' : '')},
         el('span', {className: 'name'}, k.name, ...(k.note ? [el('small', {textContent: k.note})] : [])),
-        stepper(k.name, q, () => pick(bumpKind(doc, line, k.id, -1)), () => pick(bumpKind(doc, line, k.id, 1)), q > 0, canMore));
+        stepper(k.name, q, () => pick(bumpKind(doc, line, k.id, -1)), () => pick(bumpKind(doc, line, k.id, 1)), q > 0, canMore, undefined, step));
+    };
+    // Many savouries are hard to scan: a filter by group, the ones already chosen, and a search by name.
+    // It only shows and hides rows, so typing is never interrupted by a redraw.
+    const sections = groups.map(g => {
+      const rows = g.kinds.map(k => ({k, li: rowOf(k)}));
+      return {name: g.name, title: el('h3', {textContent: g.name}), list: el('ul', {className: 'kind-rows'}, ...rows.map(r => r.li)), rows};
     });
+    const empty = el('p', {className: 'hint', role: 'status', textContent: 'Nenhum salgado encontrado.'});
+    const chips = el('div', {className: 'chips', role: 'group', ariaLabel: 'Filtrar salgados'});
+    const apply = () => {
+      let any = false;
+      for (const sec of sections) {
+        let shown = 0;
+        for (const r of sec.rows) { r.li.hidden = !savoryMatches(r.k, quantityOf(line.kinds, r.k.id) > 0, find); if (!r.li.hidden) shown++; }
+        sec.title.hidden = !shown || sections.length === 1;
+        sec.list.hidden = !shown;
+        any ||= shown > 0;
+      }
+      empty.hidden = any;
+      for (const b of chips.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.group === find.group));
+    };
+    const chip = (group: string, text: string) => {
+      const b = el('button', {type: 'button', className: 'chip', textContent: text, onclick: () => { find.group = group; apply(); }});
+      b.dataset.group = group;
+      return b;
+    };
+    chips.append(chip('', `Todos (${c.kinds.length})`),
+      ...(chosenKinds || find.group === 'Escolhidos' ? [chip('Escolhidos', `Escolhidos (${chosenKinds})`)] : []),
+      ...groups.map(g => chip(g.name, `${g.name} (${g.kinds.length})`)));
+    const search = el('input', {type: 'search', className: 'find', placeholder: 'Buscar salgado…', ariaLabel: 'Buscar salgado', value: find.words,
+      oninput: () => { find.words = search.value; apply(); }});
+    const filterable = c.kinds.length > 6 || groups.length > 1;
+    queueMicrotask(apply);
     return [
       back('menu', 'Outros produtos'),
-      el('fieldset', {}, el('legend', {textContent: 'Quantos pacotes'}),
-        stepper('pacotes', line.packs, () => { Object.assign(line, resizePacks(doc, line, line.packs - 1)); paint(); ask(); },
-          () => { Object.assign(line, resizePacks(doc, line, line.packs + 1)); paint(); ask(); }, line.packs > 1, line.packs < c.maxPacks,
-          `${line.packs} × ${c.packSize}`)),
+      el('fieldset', {}, el('legend', {textContent: all.flexible ? 'Quantos salgados' : 'Quantos pacotes'}),
+        stepper(all.flexible ? 'salgados' : 'pacotes', all.flexible ? line.units : line.units / c.packSize,
+          () => { Object.assign(line, resizeUnits(doc, line, line.units - all.step)); paint(); ask(); },
+          () => { Object.assign(line, resizeUnits(doc, line, line.units + all.step)); paint(); ask(); },
+          line.units > all.min, line.units < all.max,
+          all.flexible ? `${line.units}` : `${line.units / c.packSize} × ${c.packSize}`, all.flexible ? all.step : 1)),
       el('div', {className: 'meter-box'},
         el('p', {className: 'meter-text', role: 'status', textContent: left === 0 ? `Pronto: ${total} salgados escolhidos` : `${used} de ${total} salgados escolhidos`}), meter,
-        el('p', {className: 'hint', textContent: `De ${step} em ${step}, mínimo ${min} de cada tipo, até ${maxKinds} tipos${line.packs > 1 ? ' no total' : ''}.${left > 0 ? ` Faltam ${left}.` : ''}`})),
-      el('ul', {className: 'kind-rows'}, ...rows),
+        el('p', {className: 'hint', textContent: `De ${step} em ${step}, mínimo ${min} de cada tipo, até ${maxKinds} tipos${total > c.packSize ? ' no total' : ''}.${left > 0 ? ` Faltam ${left}.` : ''}`})),
+      ...(filterable ? [el('div', {className: 'filter'}, search, chips)] : []),
+      ...sections.flatMap(sec => [sec.title, sec.list]),
+      empty,
       el('div', {id: 'line-allergens'}),
       footer(),
     ];

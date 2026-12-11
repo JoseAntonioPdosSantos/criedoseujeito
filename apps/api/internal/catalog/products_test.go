@@ -100,3 +100,34 @@ func TestShelfAndPacksMustBeCompleteToPublish(t *testing.T) {
 		t.Fatalf("a shop without cakes does not need cake prices: %v", err)
 	}
 }
+
+func TestASavouryIsFiledUnderAKnownCategory(t *testing.T) {
+	d := Template()
+	d.Products.Enabled = []string{FestiveCake, SavoryPack}
+	d.Savory.Kinds = []Entry{{ID: "coxinha", Name: "Coxinha", Active: true, Category: "Fritos", Edible: true, Reviewed: true}}
+	if err := d.Valid(); err != nil {
+		t.Fatalf("a known category: %v", err)
+	}
+	d.Savory.Kinds[0].Category = ""
+	if err := d.Valid(); err != nil {
+		t.Fatalf("no category is allowed (shown under Outros): %v", err)
+	}
+	d.Savory.Kinds[0].Category = "Congelados"
+	if err := d.Valid(); err == nil || !strings.Contains(err.Error(), "categoria") {
+		t.Fatalf("an unknown category must be refused, got %v", err)
+	}
+}
+
+func TestTheMinimumTotalOfSavouriesFitsTheLots(t *testing.T) {
+	for name, tc := range map[string]struct {
+		total int
+		ok    bool
+	}{"half pack": {50, true}, "none": {0, true}, "off the lot": {30, false}, "over the most": {600, false}, "below a kind's least": {10, false}} {
+		s := SavoryPacks{PackSize: 100, MaxPacks: 5, MaxKinds: 4, StepPerKind: 25, MinPerKind: 25, MinTotal: tc.total, LeadDays: 1}
+		var p problems
+		s.check(&p)
+		if (len(p) == 0) != tc.ok {
+			t.Errorf("%s: %v", name, p)
+		}
+	}
+}

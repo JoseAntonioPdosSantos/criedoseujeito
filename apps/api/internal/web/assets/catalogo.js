@@ -59,7 +59,7 @@ const field = (label, input) => el('label', {}, label, input);
 const changed = () => { dirty = true; say('Há mudanças não salvas.'); paintState(); drawTabs?.(); paintProblems?.(); };
 
 // Sections of the catalogue: prices and sizes first, then one tab per group.
-let panes = [], tab = location.hash.slice(1) || 'precos';
+let panes = [], tab = location.hash.slice(1) || 'produtos';
 // What the customers see against what the shop has: said plainly, in the header.
 function paintState() {
   if (!last) return;
@@ -101,19 +101,19 @@ function paintProblems() {
   $('problem-groups').replaceChildren(...rows);
 }
 
-// The sections of the catalogue, grouped the way the shop thinks about them.
-const NAV = () => [
-  ['Seus produtos', ['produtos']],
-  ...(sells('festive_cake') ? [
-    ['Bolo confeitado: preços', ['precos']],
-    ['Bolo confeitado: o bolo', ['sponge', 'filling', 'frosting', 'color', 'finish']],
-    ['Bolo confeitado: decoração e extras', ['decoration', 'accessory', 'syrup', 'shape']],
-    ['Em breve para o cliente', ['structure', 'layers', 'size']]] : []),
-  ...(sells('simple_cake') ? [['Bolo simples', ['simple-flavors', 'simple-sizes', 'simple-toppings', 'simple-rules']]] : []),
-  ...(sells('savory_pack') ? [['Cento de salgados', ['savory-kinds', 'savory-rules']]] : []),
-  ...(sells('item') ? [['Outros produtos', ['shelf-items', 'shelf-rules']]] : []),
-  ['Entrega', ['entrega']],
-];
+// The catalogue opens on the shop's products; each product then shows only its own sections.
+const SECTIONS = {
+  festive_cake: [['Preços', ['precos']], ['O bolo', ['sponge', 'filling', 'frosting', 'color', 'finish']],
+    ['Decoração e extras', ['decoration', 'accessory', 'syrup', 'shape']], ['Em breve para o cliente', ['structure', 'layers', 'size']]],
+  simple_cake: [['Bolo simples', ['simple-flavors', 'simple-sizes', 'simple-toppings', 'simple-rules']]],
+  savory_pack: [['Cento de salgados', ['savory-kinds', 'savory-rules']]],
+  item: [['Outros produtos', ['shelf-items', 'shelf-rules']]],
+  general: [['Entrega', ['entrega']]],
+};
+// The product a section belongs to ('general' is what every product shares).
+const productOf = id => Object.entries(SECTIONS).find(([, groups]) => groups.some(([, ids]) => ids.includes(id)))?.[0];
+const productIsOn = kind => kind === 'general' || sells(kind);
+const NAV = () => tab === 'produtos' || !productOf(tab) ? [] : SECTIONS[productOf(tab)];
 const NAV_KINDS = {simple_cake: 'Bolo simples', savory_pack: 'Cento de salgados', item: 'Outros produtos'};
 // A pane is shown when its product is on.
 const paneOn = p => !p.kind || sells(p.kind);
@@ -126,8 +126,12 @@ function groupIssues(key) {
 function drawTabs() {
   if (!doc) return;
   const all = [{id: 'precos', title: 'Preços e tamanho'}, ...panes];
-  const here = NAV().flatMap(([, ids]) => ids);
-  if (!all.some(t => t.id === tab) || !here.includes(tab)) tab = here.includes('precos') ? 'precos' : 'produtos';
+  if (!all.some(t => t.id === tab) || (tab !== 'produtos' && !productIsOn(productOf(tab)))) tab = 'produtos';
+  const hub = tab === 'produtos';
+  $('back').hidden = hub;
+  $('catnav').hidden = hub;
+  $('catalog-layout').classList.toggle('hub', hub);
+  $('facts').hidden = hub; // the product cards already say it
   const byId = Object.fromEntries(all.map(t => [t.id, t]));
   const pendingGroups = new Set((last?.changes || []).flatMap(ch => ch.group === 'zones' ? ['entrega'] : ch.group === 'rules' ? ['precos', 'produtos'] : NAV_KINDS[ch.group] ? panes.filter(p => p.kind === ch.group).map(p => p.id) : [ch.group]));
   const item = t => {
@@ -143,6 +147,9 @@ function drawTabs() {
   };
   $('tabs').replaceChildren(...NAV().map(([title, ids]) => el('div', {className: 'nav-section'},
     el('h2', {className: 'nav-title', textContent: title}), ...ids.filter(id => byId[id]).map(id => item(byId[id])))));
+  if (hub) {
+    byId.produtos.node.refresh?.();
+  }
   const now = byId[tab];
   const nowCount = now.list ? now.list.filter(o => o.active).length + (now.id === 'shape' ? doc.shapes.length : 0) : null;
   $('catnav-toggle').replaceChildren(el('span', {className: 'nav-kicker', textContent: 'Seção'}), el('span', {className: 'nav-name', textContent: now.title}),
@@ -157,7 +164,7 @@ function catnav(open) {
 }
 $('catnav-toggle').onclick = () => catnav(!$('catnav').classList.contains('open'));
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('catnav').classList.contains('open')) { catnav(false); $('catnav-toggle').focus(); } });
-addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'precos'; drawTabs(); });
+addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'produtos'; drawTabs(); });
 
 function text(label, obj, key, max = 60) {
   return field(label, el('input', {value: obj[key] ?? '', maxLength: max, oninput: e => { obj[key] = e.target.value; changed(); }}));
@@ -560,6 +567,7 @@ function render(data) {
   dirty = false;
   last = data;
   paintState();
+  const zeroed = startAtZero(); // prices left empty become R$ 0,00
   $('pending').open = true; // a fresh look at the page: the list is shown
   $('actions').hidden = false;
   const count = key => (doc.options[key] || []).filter(o => o.active).length;
@@ -592,6 +600,7 @@ function render(data) {
   $('problem-list').replaceChildren(...data.problems.map(p => el('li', {textContent: p})));
   $('save').hidden = $('publish').hidden = !owner;
   $('editor').hidden = false;
+  if (zeroed) changed(); // the shop saves to keep them
 }
 
 // Options from the library carry their shelf, so long lists can be browsed by it.

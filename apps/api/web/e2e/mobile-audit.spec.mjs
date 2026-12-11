@@ -66,6 +66,8 @@ for (const width of [320, 390]) {
     await page.locator('#add-line').click();
     await page.locator('#product-savory_pack').click();
     await check('cento vazio');
+    await plus(page, 'salgados').click();
+    await plus(page, 'salgados').click();
     for (const n of ['Coxinha', 'Coxinha', 'Risole', 'Empada']) await plus(page, n).click();
     await check('cento completo');
     await page.locator('#add-line').click();
@@ -90,16 +92,22 @@ for (const width of [320, 390]) {
     await page.getByLabel('Senha').fill('senha-de-teste-e2e');
     await page.getByRole('button', {name: 'Entrar'}).click();
     await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
-    await page.goto('/painel/catalogo#produtos');
-    await expect(page.getByRole('heading', {name: 'Produtos que vendo'})).toBeVisible();
+    await page.goto('/painel/catalogo');
+    await expect(page.getByRole('heading', {name: 'Seus produtos'})).toBeVisible();
     const findings = [];
-    const names = await page.evaluate(() => [...document.querySelectorAll('#tabs .nav-item')].map(e => e.textContent.trim()));
-    for (const n of names) {
-      const toggle = page.locator('#catnav-toggle');
-      if (await toggle.isVisible() && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-      await page.locator('#tabs .nav-item', {hasText: n}).first().click();
-      await page.waitForTimeout(150);
-      findings.push(...await audit(page, 'painel ' + n, width));
+    findings.push(...await audit(page, 'painel produtos', width));
+    const entries = ['Bolo confeitado', 'Bolo simples', 'Cento de salgados', 'Outros produtos'].map(n => `Configurar ${n}`).concat('Configurar entrega');
+    for (const entry of entries) {
+      await page.getByRole('button', {name: entry}).click();
+      const names = await page.evaluate(() => [...document.querySelectorAll('#tabs .nav-item')].map(e => e.textContent.trim()));
+      for (const n of names) {
+        const toggle = page.locator('#catnav-toggle');
+        if (await toggle.isVisible() && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+        await page.locator('#tabs .nav-item', {hasText: n}).first().click();
+        await page.waitForTimeout(150);
+        findings.push(...await audit(page, `painel ${entry} ${n}`, width));
+      }
+      await page.locator('#back').click();
     }
     if (process.env.AUDIT_SOFT) console.log(findings.join('\n') || 'sem achados');
     else expect(findings).toEqual([]);
