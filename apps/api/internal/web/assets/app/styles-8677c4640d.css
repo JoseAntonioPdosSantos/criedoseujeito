@@ -343,3 +343,11 @@ button.primary:disabled{box-shadow:none}
 @media (max-width:1023px){
   #app[data-step="1"] #viewport,#app[data-step="2"] #viewport{height:22svh;min-height:130px}
 }
+
+/* seven steps do not fit with every name on a phone: only the current one is written, the others keep it for screen readers */
+@media (max-width:520px){
+  #steps button>span:not(.number){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #steps [aria-current=step]>span:not(.number){position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:nowrap;font-size:11px}
+  #steps{margin-bottom:6px}
+  #steps li:first-child [aria-current=step],#steps li:last-child [aria-current=step]{align-items:center}
+}
