@@ -15,8 +15,10 @@ import type {Catalog, Customer, Group, Option, Quote} from './types';
 
 const ALLERGENS: Record<string, string> = {gluten: 'glúten', leite: 'leite', lactose: 'lactose', ovos: 'ovos', soja: 'soja',
   amendoim: 'amendoim', castanhas: 'castanhas e nozes', peixes: 'peixes', crustaceos: 'crustáceos', latex: 'látex'};
-const STEPS = ['Tamanho', 'Sabores', 'Cobertura', 'Decoração', 'Data', 'Revisão'];
-const [SIZE, FLAVOURS, COATING, DECORATION, DATE, REVIEW] = STEPS.keys();
+const STEPS = ['Tamanho', 'Massa', 'Recheio', 'Cobertura', 'Decoração', 'Data', 'Revisão'];
+const [SIZE, SPONGE, FILLING, COATING, DECORATION, DATE, REVIEW] = STEPS.keys();
+const FLAVOURS = SPONGE; // where the summary sends "change flavours"
+const cutView = (step: number) => step === SPONGE || step === FILLING;
 const slug = location.pathname.split('/')[1];
 let popular = new Set<string>(); // options this shop's customers choose most
 
@@ -76,7 +78,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   let saved: string | null = null;
   try { saved = sessionStorage.getItem(key); } catch { /* private mode */ }
   let state: State = restore(saved, version, doc);
-  let view: Mode = state.step === FLAVOURS ? 'cut' : 'whole';
+  let view: Mode = cutView(state.step) ? 'cut' : 'whole';
   let pricing: Pricing = {status: 'loading'};
   let asked = '';
   let agenda: Agenda = {status: 'loading'};
@@ -161,7 +163,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   function go(step: number) {
     change(() => {
       state.step = step;
-      view = step === FLAVOURS ? 'cut' : 'whole';
+      view = cutView(step) ? 'cut' : 'whole';
     });
     const heading = $('step-title');
     heading.focus({preventScroll: true});
@@ -173,7 +175,8 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     const tiers = state.tiers.slice(0, tierCount(doc, state));
     return [
       !!sized(state) && !!state.shape,
-      tiers.length > 0 && tiers.every(t => t.spongeId && t.fillingIds.length),
+      tiers.length > 0 && tiers.every(t => t.spongeId),
+      tiers.length > 0 && tiers.every(t => t.fillingIds.length),
       !!state.frostingId && !!state.finishId,
       state.decorations.length > 0,
       dateFits(),
@@ -411,11 +414,9 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     ];
   }
 
-  function flavourStep() {
-    const n = tierCount(doc, state);
-    if (!n) return [needSize()];
-    state.editing = Math.max(0, Math.min(state.editing, n - 1));
-    const tier = state.tiers[state.editing], names = TIER_NAMES(n), parts: HTMLElement[] = [];
+  // Massa and recheio are two steps, so each long list has the screen to itself.
+  function tierTabs(n: number, parts: HTMLElement[]) {
+    const names = TIER_NAMES(n);
     if (n > 1 && !doc.singleFlavor) {
       const tabs = choices('Qual andar?', 'tier', false, names.map((name, i) => ({
         value: String(i), name: name + (state.tiers[i].spongeId && state.tiers[i].fillingIds.length ? ' ✓' : ''), checked: i === state.editing,
@@ -423,10 +424,27 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       tabs.className = 'tabs';
       parts.push(tabs);
     }
-    const suffix = n > 1 && !doc.singleFlavor ? ` — ${names[state.editing].toLowerCase()}` : '';
+    return n > 1 && !doc.singleFlavor ? ` — ${names[state.editing].toLowerCase()}` : '';
+  }
+
+  function spongeStep() {
+    const n = tierCount(doc, state);
+    if (!n) return [needSize()];
+    state.editing = Math.max(0, Math.min(state.editing, n - 1));
+    const tier = state.tiers[state.editing], parts: HTMLElement[] = [];
+    const suffix = tierTabs(n, parts);
+    parts.push(single('Massa' + suffix, 'sponge', tier.spongeId, id => edit(t => { t.spongeId = id; })));
+    return parts;
+  }
+
+  function fillingStep() {
+    const n = tierCount(doc, state);
+    if (!n) return [needSize()];
+    state.editing = Math.max(0, Math.min(state.editing, n - 1));
+    const tier = state.tiers[state.editing], parts: HTMLElement[] = [];
+    const suffix = tierTabs(n, parts);
     const full = doc.maxFillings > 1 && tier.fillingIds.length >= doc.maxFillings;
     parts.push(
-      single('Massa' + suffix, 'sponge', tier.spongeId, id => edit(t => { t.spongeId = id; })),
       choices('Recheio' + suffix + (doc.maxFillings > 1 ? ' (até 2)' : ''), 'filling', doc.maxFillings > 1,
         options(doc, 'filling').map(o => ({
           value: o.id, name: o.name, note: note(o), swatch: swatch('filling', o), category: o.category, popular: popular.has(o.id),
@@ -643,10 +661,10 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   }
 
   function paintPanel() {
-    const content = sent ? doneScreen(sent) : [sizeStep, flavourStep, coatingStep, decorationStep, dateStep, reviewStep][state.step]();
+    const content = sent ? doneScreen(sent) : [sizeStep, spongeStep, fillingStep, coatingStep, decorationStep, dateStep, reviewStep][state.step]();
     const title = el('h2', {id: 'step-title', tabIndex: -1,
       textContent: sent ? 'Pedido enviado com sucesso!'
-        : ['Tamanho e formato', 'Massa e recheio', 'Cobertura e acabamento', 'Decoração', 'Data e entrega', 'Revise e envie o pedido'][state.step]});
+        : ['Tamanho e formato', 'Escolha a massa', 'Escolha o recheio', 'Cobertura e acabamento', 'Decoração', 'Data e entrega', 'Revise e envie o pedido'][state.step]});
     $('panel').replaceChildren(title, ...content);
     paintQuote();
   }

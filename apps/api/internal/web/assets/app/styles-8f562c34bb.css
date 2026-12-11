@@ -338,3 +338,8 @@ button.primary:disabled{box-shadow:none}
 .orders .lines li{flex-wrap:wrap;gap:2px 16px}
 .orders .lines li:last-child{border-bottom:0}
 .orders .lines li span:first-child{flex:1 1 180px;min-width:0}
+
+/* long lists get the screen: on phones the cake shrinks while choosing massa or recheio */
+@media (max-width:1023px){
+  #app[data-step="1"] #viewport,#app[data-step="2"] #viewport{height:22svh;min-height:130px}
+}
