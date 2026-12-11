@@ -341,7 +341,7 @@ button.primary:disabled{box-shadow:none}
 
 /* long lists get the screen: on phones the cake shrinks while choosing massa or recheio */
 @media (max-width:1023px){
-  #app[data-step="1"] #viewport,#app[data-step="2"] #viewport,#app[data-step="3"] #viewport,#app[data-step="4"] #viewport,#app[data-step="5"] #viewport{height:22svh;min-height:130px}
+  #app[data-list="1"] #viewport{height:22svh;min-height:130px}
 }
 
 /* seven steps do not fit with every name on a phone: only the current one is written, the others keep it for screen readers */
