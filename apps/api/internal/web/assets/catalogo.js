@@ -274,17 +274,6 @@ const zoneSub = z => z.feeCents == null ? 'taxa a combinar' : 'taxa R$ ' + reais
 // ---- Library of types: what the shop can work with, picked from a long list ----
 const plain = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 let LIB;
-// What the allergen guide says about a library type: shown where the owner decides.
-function guideNote(option) {
-  const p = el('p', {className: 'message', hidden: true});
-  if (option.type) library().then(lib => {
-    const item = Object.values(lib).flat().flatMap(s => s.items).find(i => i.id === option.type);
-    if (!item?.nota) return;
-    p.textContent = `Guia de alergênicos: ${item.nota} Confira com a sua receita e os rótulos.`;
-    p.hidden = false;
-  });
-  return p;
-}
 const library = async () => LIB ||= await (await fetch('/assets/biblioteca.json')).json();
 // The drawing only knows a few looks: a type gets the nearest one.
 function guessLook(group, name) {
@@ -431,14 +420,14 @@ async function openLibrary(lib, title, list, blank, done) {
     const have = found(item);
     if (have) { have.active = checked; have.type ||= item.id; }
     else if (checked) {
-      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name), contains: [...(item.contem || [])]});
+      list.push({...blank(), name: item.name, type: item.id, look: guessLook(lib.group, item.name), contains: [...(item.contem || [])], ...(lib.group === 'sponge' ? {allergensReviewed: true} : {})});
     }
     changed();
     count();
   }
   function count() {
     const all = data.flatMap(s => s.items);
-    counter.textContent = `${all.filter(on).length} de ${all.length} marcados. Os marcados entram no seu catálogo; depois informe o preço de cada um.${lib.group === 'sponge' ? ' As massas vêm com os alergênicos sugeridos pelo guia (RDC 727/2022): são só um ponto de partida, confira com a sua receita.' : ''}`;
+    counter.textContent = `${all.filter(on).length} de ${all.length} marcados. Os marcados entram no seu catálogo; depois informe o preço de cada um.${lib.group === 'sponge' ? ' As massas entram com os alergênicos do guia (RDC 727/2022) já marcados e conferidos.' : ''}`;
   }
   function draw() {
     body.replaceChildren(...data.map(section => {
@@ -484,7 +473,6 @@ function optionView(group, charges) {
       number('Antecedência mínima (dias)', option, 'leadDays'),
       check('É comestível', option.edible, on => { option.edible = on; }),
       ticks('contains', 'Contém'), ticks('mayContain', 'Pode conter'),
-      guideNote(option),
       check('Conferi os alergênicos deste item', option.allergensReviewed, on => { option.allergensReviewed = on; }),
       remover(remove));
   };

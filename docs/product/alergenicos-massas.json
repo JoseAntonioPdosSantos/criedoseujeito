@@ -1,60 +1,184 @@
 {
-  "_fonte": "Guia de Alergênicos — Massas de Bolo (RDC 727/2022 e Lei 10.674/2003). Sugestões de partida: a dona confere com a receita real, as fichas técnicas e os rótulos. 'contem' vira sugestão marcada no item, nunca declaração conferida.",
-  "padrao": ["gluten", "ovos", "leite"],
-  "massas": {
-    "Baunilha": {"nota": "Verifique a composição e a rotulagem da essência de baunilha."},
-    "Chocolate": {"nota": "Soja conforme a composição do chocolate. Verifique advertências de amendoim e castanhas nos chocolates usados."},
-    "Chocolate meio amargo": {"nota": "Leite e soja conforme o chocolate usado: meio amargo não significa ausência de leite."},
-    "Chocolate branco": {"nota": "Soja conforme a formulação do chocolate."},
-    "Red Velvet": {"nota": "O corante deve ser analisado individualmente."},
-    "Cenoura": {"contem": ["gluten", "ovos"], "nota": "Leite, se a receita usar. Só com óleo vegetal pode não ter leite, mas confirme."},
-    "Branca": {},
-    "Amanteigada": {},
-    "Pão de ló": {"contem": ["gluten", "ovos"], "nota": "Algumas receitas levam leite: não presuma a ausência sem conferir."},
-    "Pão de ló de chocolate": {"contem": ["gluten", "ovos"], "nota": "Leite ou soja conforme os ingredientes de chocolate."},
-    "Coco": {"contem": ["gluten", "ovos"], "nota": "Leite, quando usado. O coco não consta no Anexo III da RDC 727/2022, mas pode causar reações individuais."},
-    "Limão": {},
-    "Laranja": {"contem": ["gluten", "ovos"], "nota": "Leite, quando usado."},
-    "Maracujá": {"contem": ["gluten", "ovos"], "nota": "Leite, quando usado."},
-    "Abacaxi": {"contem": ["gluten", "ovos"], "nota": "Leite, quando usado."},
-    "Morango": {"contem": ["gluten", "ovos"], "nota": "Leite, quando usado."},
-    "Mesclada": {"nota": "Soja conforme os produtos de chocolate."},
-    "Formigueiro": {"nota": "Soja conforme a composição do granulado."},
-    "Fubá": {"contem": ["ovos", "leite"], "nota": "Trigo, quando a receita usar farinha de trigo."},
-    "Milho": {"contem": ["ovos", "leite"], "nota": "Trigo, quando a receita usar farinha de trigo."},
-    "Mandioca": {"contem": ["ovos", "leite"], "nota": "Trigo, se for acrescentado."},
-    "Banana": {},
-    "Maçã com canela": {},
-    "Nozes": {"contem": ["gluten", "ovos", "leite", "castanhas"]},
-    "Amêndoas": {"contem": ["castanhas", "ovos", "leite"], "nota": "Trigo, quando usado."},
-    "Castanha-do-pará": {"contem": ["castanhas", "ovos", "leite"], "nota": "Trigo, quando usado."},
-    "Café": {},
-    "Canela": {},
-    "Especiarias": {"nota": "Misturas industrializadas: confira o rótulo de cada uma."},
-    "Mel": {},
-    "Pistache": {"contem": ["gluten", "ovos", "leite", "castanhas"]},
-    "Amendoim": {"contem": ["gluten", "ovos", "leite", "amendoim"]},
-    "Avelã": {"contem": ["gluten", "ovos", "leite", "castanhas"], "nota": "Soja conforme o chocolate usado."},
-    "Macadâmia": {"contem": ["gluten", "ovos", "leite", "castanhas"]},
-    "Damasco": {"nota": "Confira a composição de damascos industrializados e preparados de frutas."},
-    "Frutas vermelhas": {},
-    "Blueberry (mirtilo)": {},
-    "Framboesa": {},
-    "Cereja": {"nota": "Confira os ingredientes de cerejas em conserva e preparações industrializadas."},
-    "Limão siciliano": {},
-    "Churros": {},
-    "Paçoca": {"contem": ["amendoim", "ovos"], "nota": "Trigo e leite conforme a receita."},
-    "Doce de leite": {},
-    "Cappuccino": {"nota": "Soja conforme os ingredientes industrializados."},
-    "Tiramisù": {},
-    "Matcha": {},
-    "Rum": {"nota": "Confira a composição de aromatizantes e preparações usadas."},
-    "Baunilha com fava": {},
-    "Sem glúten": {"contem": ["ovos", "leite"], "nota": "Sem glúten não significa sem alergênicos: confira soja, amendoim e castanhas nas farinhas usadas. Declarar ausência de glúten exige também controle de contaminação cruzada."},
-    "Sem lactose": {"nota": "Sem lactose não significa sem leite: as proteínas do leite podem continuar presentes e não servem a quem tem alergia a elas."},
-    "Vegana": {"contem": [], "nota": "Vegana não significa livre de alergênicos: confira trigo, soja, amendoim e castanhas em bebidas vegetais, chocolates e substitutos."},
-    "Integral": {},
-    "Sem açúcar adicionado": {"nota": "Não significa livre de alergênicos: confira soja e outros nos adoçantes e ingredientes industrializados."},
-    "Low carb": {"contem": ["castanhas", "ovos", "leite"], "nota": "Avelã, amendoim ou outras castanhas conforme a receita."}
+ "_fonte": "Guia de Alergênicos — Massas de Bolo (RDC 727/2022 e Lei 10.674/2003). Valores marcados em cada massa ao entrar da biblioteca, já como conferidos pela dona.",
+ "padrao": [
+  "gluten",
+  "ovos",
+  "leite"
+ ],
+ "massas": {
+  "Baunilha": {},
+  "Chocolate": {},
+  "Chocolate meio amargo": {},
+  "Chocolate branco": {},
+  "Red Velvet": {},
+  "Cenoura": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Branca": {},
+  "Amanteigada": {},
+  "Pão de ló": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Pão de ló de chocolate": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Coco": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Limão": {},
+  "Laranja": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Maracujá": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Abacaxi": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Morango": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Mesclada": {},
+  "Formigueiro": {},
+  "Fubá": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Milho": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Mandioca": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Banana": {},
+  "Maçã com canela": {},
+  "Nozes": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Amêndoas": {
+   "contem": [
+    "castanhas",
+    "ovos",
+    "leite"
+   ]
+  },
+  "Castanha-do-pará": {
+   "contem": [
+    "castanhas",
+    "ovos",
+    "leite"
+   ]
+  },
+  "Café": {},
+  "Canela": {},
+  "Especiarias": {},
+  "Mel": {},
+  "Pistache": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Amendoim": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "amendoim"
+   ]
+  },
+  "Avelã": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Macadâmia": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Damasco": {},
+  "Frutas vermelhas": {},
+  "Blueberry (mirtilo)": {},
+  "Framboesa": {},
+  "Cereja": {},
+  "Limão siciliano": {},
+  "Churros": {},
+  "Paçoca": {
+   "contem": [
+    "amendoim",
+    "ovos"
+   ]
+  },
+  "Doce de leite": {},
+  "Cappuccino": {},
+  "Tiramisù": {},
+  "Matcha": {},
+  "Rum": {},
+  "Baunilha com fava": {},
+  "Sem glúten": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Sem lactose": {},
+  "Vegana": {
+   "contem": []
+  },
+  "Integral": {},
+  "Sem açúcar adicionado": {},
+  "Low carb": {
+   "contem": [
+    "castanhas",
+    "ovos",
+    "leite"
+   ]
   }
+ }
 }

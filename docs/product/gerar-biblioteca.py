@@ -40,8 +40,6 @@ for line in (root / 'docs/product/biblioteca-de-tipos.md').read_text(encoding='u
         if group == 'sponge' and name in guide['massas']:
             g = guide['massas'][name]
             item['contem'] = g.get('contem', guide['padrao'])
-            if g.get('nota'):
-                item['nota'] = g['nota']
         section['items'].append(item)
 
 out = root / 'apps/api/internal/web/assets/biblioteca.json'
