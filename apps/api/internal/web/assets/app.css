@@ -182,3 +182,9 @@ details.warn-card{padding:6px 18px;border:1px solid var(--gold);border-radius:18
 details.warn-card summary{font:600 20px var(--serif)}
 details.warn-card ul{max-height:260px;overflow:auto}
 p.notice{background:#FBF3E2;border:1px solid var(--gold);border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:14px;color:var(--ink)}
+p.todo{background:#FBF3E2;border:1px solid var(--gold);border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:14px}
+details.bulk{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:0 16px;margin:0 0 12px}
+details.bulk[open]{padding-bottom:14px}
+details.bulk fieldset{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 10px;padding:6px 12px 10px}
+details.bulk fieldset label{margin:4px 0}
+details.bulk legend{padding:0 6px;color:var(--muted);font-size:14px}

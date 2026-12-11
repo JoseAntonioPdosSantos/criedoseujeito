@@ -245,13 +245,28 @@ function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
     await openLibrary(lib, title, list, blank, () => { open = null; draw(); });
   })});
   const status = o => o.active ? 'Oferecido' : 'Desativado';
+  // What still blocks publishing in this group: customers see nothing until it is filled.
+  const todo = el('p', {className: 'todo', role: 'status'});
+  const missing = () => ({
+    price: list.filter(o => o.active && o.charge !== 'on_request' && o.priceCents == null).length,
+    allergens: list.filter(o => o.active && o.edible && !o.allergensReviewed).length,
+  });
+  function paintTodo() {
+    const m = missing();
+    const parts = [m.price && `${m.price} sem preço`, m.allergens && `${m.allergens} com alergênicos por conferir`].filter(Boolean);
+    todo.hidden = !parts.length;
+    todo.textContent = parts.length ? `Para os clientes verem estes itens, falta: ${parts.join(' e ')}. Preencha um a um ou de uma vez, em "Preencher em lote".` : '';
+  }
+  const bulk = lib && bulkFill(list, () => { draw(); });
   function paintRow(o, name, hint, badge) {
     name.textContent = o.name || '(sem nome)';
     hint.textContent = sub(o);
     badge.textContent = status(o);
     badge.classList.toggle('off', !o.active);
+    paintTodo();
   }
   function draw() {
+    paintTodo();
     const shown = list.filter(o => !query || (o.name || '').toLowerCase().includes(query));
     rows.replaceChildren(...shown.map(o => {
       const name = el('strong'), hint = el('small'), badge = el('span', {className: 'badge'});
@@ -277,7 +292,41 @@ function listEditor(title, blurb, noun, list, fields, blank, sub, lib) {
     ...(soon ? [el('p', {className: 'notice', textContent: lib.group === 'shape'
       ? 'Redondo e quadrado já aparecem para o cliente montar o bolo. Os outros formatos ficam guardados no seu catálogo, com preço, até o desenho e o pedido passarem a usá-los.'
       : 'Ainda não aparece para o cliente montar o bolo: cadastre e dê preço, que fica guardado no seu catálogo até o pedido passar a usar este grupo.'})] : []),
+    todo, ...(bulk ? [bulk] : []),
     el('label', {className: 'search'}, el('span', {className: 'sr', textContent: `Buscar ${noun}`}), search), rows);
+}
+
+// Fills the price and the allergens of many items at once: only items that
+// have none yet, and the allergens only when the shop says it checked them.
+function bulkFill(list, done) {
+  const price = el('input', {inputMode: 'decimal', placeholder: 'ex.: 12,00 (deixe vazio para não mexer nos preços)'});
+  const ticks = (title) => {
+    const boxes = Object.entries(ALLERGENS).map(([key, name]) => el('label', {}, el('input', {type: 'checkbox', value: key}), name));
+    return {box: el('fieldset', {}, el('legend', {}, title), ...boxes), values: () => boxes.map(b => b.firstChild).filter(i => i.checked).map(i => i.value)};
+  };
+  const contains = ticks('Estes itens contêm'), may = ticks('Podem conter');
+  const checked = el('input', {type: 'checkbox'});
+  const apply = el('button', {type: 'button', className: 'primary', textContent: 'Aplicar aos itens que faltam', onclick: guard(async () => {
+    const raw = price.value.trim();
+    if (raw && !/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(raw)) throw new Error('Preço: use o formato 12,00');
+    const cents = raw ? Math.round(Number(raw.replace(/\./g, '').replace(',', '.')) * 100) : null;
+    let priced = 0, reviewed = 0;
+    for (const o of list) {
+      if (!o.active) continue;
+      if (cents != null && o.charge !== 'on_request' && o.priceCents == null) { o.priceCents = cents; priced++; }
+      if (checked.checked && o.edible && !o.allergensReviewed) {
+        o.contains = contains.values(); o.mayContain = may.values(); o.allergensReviewed = true; reviewed++;
+      }
+    }
+    if (!priced && !reviewed) throw new Error('Nada a aplicar: preencha um preço, ou marque que conferiu os alergênicos.');
+    changed();
+    done();
+    say(`Aplicado: ${priced} preço(s) e ${reviewed} item(ns) com alergênicos conferidos. Salve o rascunho.`);
+  })});
+  return el('details', {className: 'bulk'}, el('summary', {}, 'Preencher em lote'),
+    el('p', {className: 'message', textContent: 'Só os itens oferecidos que ainda não têm preço, ou ainda não tiveram os alergênicos conferidos. Itens já preenchidos não mudam.'}),
+    el('label', {}, 'Preço (R$)', price), contains.box, may.box,
+    el('label', {}, checked, 'Conferi os alergênicos destes itens: vale a lista marcada acima, mesmo que vazia'), apply);
 }
 
 async function openLibrary(lib, title, list, blank, done) {
