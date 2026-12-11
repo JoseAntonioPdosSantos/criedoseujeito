@@ -15,8 +15,8 @@ import type {Catalog, Customer, Group, Option, Quote} from './types';
 
 const ALLERGENS: Record<string, string> = {gluten: 'glúten', leite: 'leite', lactose: 'lactose', ovos: 'ovos', soja: 'soja',
   amendoim: 'amendoim', castanhas: 'castanhas e nozes', peixes: 'peixes', crustaceos: 'crustáceos', latex: 'látex'};
-const STEPS = ['Tamanho', 'Massa', 'Recheio', 'Cobertura', 'Decoração', 'Data', 'Revisão'];
-const [SIZE, SPONGE, FILLING, COATING, DECORATION, DATE, REVIEW] = STEPS.keys();
+const STEPS = ['Tamanho', 'Massa', 'Recheio', 'Cobertura', 'Cor', 'Acabamento', 'Decoração', 'Data', 'Revisão'];
+const [SIZE, SPONGE, FILLING, COATING, COLOR, FINISH, DECORATION, DATE, REVIEW] = STEPS.keys();
 const FLAVOURS = SPONGE; // where the summary sends "change flavours"
 const cutView = (step: number) => step === SPONGE || step === FILLING;
 const slug = location.pathname.split('/')[1];
@@ -177,7 +177,9 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       !!sized(state) && !!state.shape,
       tiers.length > 0 && tiers.every(t => t.spongeId),
       tiers.length > 0 && tiers.every(t => t.fillingIds.length),
-      !!state.frostingId && !!state.finishId,
+      !!state.frostingId,
+      !!state.colorId,
+      !!state.finishId,
       state.decorations.length > 0,
       dateFits(),
       false,
@@ -456,19 +458,18 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     return parts;
   }
 
-  function coatingStep() {
-    const parts: HTMLElement[] = [single('Cobertura', 'frosting', state.frostingId, id => { state.frostingId = id; })];
-    if (options(doc, 'color').length) {
-      const colors = single('Cor (opcional)', 'color', state.colorId, id => { state.colorId = id; });
-      if (state.colorId) {
-        colors.append(el('button', {type: 'button', className: 'link', id: 'no-color', textContent: 'Tirar a cor',
-          onclick: () => change(() => { state.colorId = ''; })}));
-      }
-      parts.push(colors);
+  // Cobertura, cor and acabamento each get a step: every list is long on its own.
+  const coatingStep = () => [single('Cobertura', 'frosting', state.frostingId, id => { state.frostingId = id; })];
+  function colorStep() {
+    if (!options(doc, 'color').length) return [el('p', {className: 'hint', textContent: 'Esta confeitaria não oferece escolha de cor. Pode continuar.'})];
+    const colors = single('Cor (opcional)', 'color', state.colorId, id => { state.colorId = id; });
+    if (state.colorId) {
+      colors.append(el('button', {type: 'button', className: 'link', id: 'no-color', textContent: 'Tirar a cor',
+        onclick: () => change(() => { state.colorId = ''; })}));
     }
-    parts.push(single('Acabamento', 'finish', state.finishId, id => { state.finishId = id; }));
-    return parts;
+    return [colors];
   }
+  const finishStep = () => [single('Acabamento', 'finish', state.finishId, id => { state.finishId = id; })];
 
   function decorationStep() {
     if (!options(doc, 'decoration').length || !doc.maxDecorations) {
@@ -507,7 +508,9 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       ['Tamanho', [sized(state) ? `${kgText(state.weightG)}, ${tiersText(state.tierCount)}` : '', {round: 'redondo', square: 'quadrado'}[state.shape as 'round']].filter(Boolean).join(', '), SIZE],
       ...tiers.map((t, i): [string, string, number] => [tiers.length > 1 ? `Andar ${titles[i].toLowerCase()}` : 'Sabor',
         [names('sponge', [t.spongeId]), names('filling', t.fillingIds)].filter(Boolean).join(' com '), FLAVOURS]),
-      ['Cobertura', [names('frosting', [state.frostingId]), names('color', [state.colorId]), names('finish', [state.finishId])].filter(Boolean).join(', '), COATING],
+      ['Cobertura', names('frosting', [state.frostingId]), COATING],
+      ...(options(doc, 'color').length ? [['Cor', names('color', [state.colorId]) || 'Sem cor', COLOR] as [string, string, number]] : []),
+      ['Acabamento', names('finish', [state.finishId]), FINISH],
       ['Decoração', state.decorations.map(d => find(doc, 'decoration', d.id)!.name + (d.quantity > 1 ? ` × ${d.quantity}` : '')).join(', ') || 'Nenhuma', DECORATION],
     ];
     const summary = el('dl', {className: 'summary'}, ...rows.flatMap(([term, value, step]) => [
@@ -661,10 +664,10 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   }
 
   function paintPanel() {
-    const content = sent ? doneScreen(sent) : [sizeStep, spongeStep, fillingStep, coatingStep, decorationStep, dateStep, reviewStep][state.step]();
+    const content = sent ? doneScreen(sent) : [sizeStep, spongeStep, fillingStep, coatingStep, colorStep, finishStep, decorationStep, dateStep, reviewStep][state.step]();
     const title = el('h2', {id: 'step-title', tabIndex: -1,
       textContent: sent ? 'Pedido enviado com sucesso!'
-        : ['Tamanho e formato', 'Escolha a massa', 'Escolha o recheio', 'Cobertura e acabamento', 'Decoração', 'Data e entrega', 'Revise e envie o pedido'][state.step]});
+        : ['Tamanho e formato', 'Escolha a massa', 'Escolha o recheio', 'Escolha a cobertura', 'Escolha a cor (opcional)', 'Escolha o acabamento', 'Decoração', 'Data e entrega', 'Revise e envie o pedido'][state.step]});
     $('panel').replaceChildren(title, ...content);
     paintQuote();
   }

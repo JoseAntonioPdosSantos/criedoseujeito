@@ -48,6 +48,7 @@ async function oneTier(page) {
   await box(page, /Brigadeiro/).check();
   await step(page, /Cobertura/).click();
   await radio(page, /Chantilly/).check();
+  await step(page, /Acabamento/).click();
   await radio(page, /Liso/).check();
 }
 
@@ -157,6 +158,7 @@ test('prices the cake from the server and keeps the choices after reload', async
   await expect(price(page)).toContainText('127,50');
   await page.reload();
   await expect(price(page)).toContainText('127,50');
+  await step(page, /Cobertura/).click();
   await expect(radio(page, /Chantilly/)).toBeChecked();
 });
 
@@ -191,7 +193,7 @@ test('limits fillings and explains why', async ({page}) => {
 
 test('the optional colour can be taken off', async ({page}) => {
   await open(page);
-  await step(page, /Cobertura/).click();
+  await step(page, /Cor/).click();
   await radio(page, 'Rosa').check();
   await page.getByRole('button', {name: 'Tirar a cor'}).click();
   await expect(page.locator('#panel input[name=color]:checked')).toHaveCount(0);
@@ -424,7 +426,7 @@ test('works without WebGL', async ({page}) => {
 test('has no serious accessibility violations in any step', async ({page}) => {
   await open(page);
   await oneTier(page);
-  for (const name of [/Data/, /Tamanho/, /Massa/, /Recheio/, /Cobertura/, /Decoração/, /Revisão/]) {
+  for (const name of [/Data/, /Tamanho/, /Massa/, /Recheio/, /Cobertura/, /Cor/, /Acabamento/, /Decoração/, /Revisão/]) {
     await step(page, name).click();
     await expect(price(page)).toContainText('127,50');
     const {violations} = await new AxeBuilder({page}).analyze();
