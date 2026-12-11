@@ -191,7 +191,6 @@ os demais tipos ficam cadastrados na loja, com preço, até o fluxo do pedido pa
 - Buttercream italiano
 - Buttercream francês
 - Buttercream alemão
-- Cream cheese frosting
 - Merengue suíço
 - Merengue italiano
 - Merengue francês
@@ -265,7 +264,6 @@ os demais tipos ficam cadastrados na loja, com preço, até o fluxo do pedido pa
 - Azul Tiffany
 - Azul Serenity
 - Azul turquesa
-- Azul celeste
 
 ### Tons de verde
 - Verde menta
@@ -296,7 +294,6 @@ os demais tipos ficam cadastrados na loja, com preço, até o fluxo do pedido pa
 - Vermelho vinho
 - Bordô
 - Marsala
-- Vinho
 - Lilás
 - Lavanda
 - Violeta
@@ -339,7 +336,6 @@ os demais tipos ficam cadastrados na loja, com preço, até o fluxo do pedido pa
 - Efeito ombré (degradê)
 - Efeito marmorizado
 - Efeito aquarelado
-- Efeito espatulado
 - Efeito pincelado
 - Efeito metálico
 - Efeito craquelado

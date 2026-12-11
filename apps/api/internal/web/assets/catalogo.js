@@ -301,6 +301,7 @@ const zoneSub = z => z.feeCents == null ? 'taxa a combinar' : 'taxa R$ ' + reais
 
 // ---- Library of types: what the shop can work with, picked from a long list ----
 const plain = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const sameName = text => plain(text).trim().split(/\s+/).map(w => w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w).join(' ');
 let LIB;
 const library = async () => LIB ||= await (await fetch('/assets/biblioteca.json')).json();
 // The drawing only knows a few looks: a type gets the nearest one.
@@ -433,7 +434,10 @@ async function openLibrary(lib, title, list, blank, done) {
   const dialog = $('library');
   // Round and square are the shop's offered formats, not options in a list.
   const SHAPES = {'shape:redondo': 'round', 'shape:quadrado': 'square'};
-  const found = item => list.find(o => o.type === item.id || (!o.type && plain(o.name) === plain(item.name)));
+  // An item without a type is the same as a library one when the name matches
+  // ignoring accents and plural ("Morangos" = "Morango"), or is a listed alias.
+  const same = (a, b) => sameName(a) === sameName(b);
+  const found = item => list.find(o => o.type === item.id || (!o.type && [item.name, ...(item.igual || [])].some(n => same(o.name, n))));
   const on = item => SHAPES[item.id] ? doc.shapes.includes(SHAPES[item.id]) : !!found(item)?.active;
   let query = '';
   const body = el('div', {className: 'lib-body'});
