@@ -29,7 +29,8 @@ function entryView(opts = {}) {
       remover(remove));
   };
 }
-const blankEntry = (extra = {}) => () => ({id: newID(), name: '', active: true, priceCents: null, edible: false,
+// New items start at R$ 0,00, like the cake's options: the shop raises what costs more.
+const blankEntry = (extra = {}) => () => ({id: newID(), name: '', active: true, priceCents: 0, edible: false,
   allergensReviewed: false, contains: [], mayContain: [], ...extra});
 const entrySub = (price, what) => e => [price && (e.priceCents == null ? 'sem valor' : 'R$ ' + reais(e.priceCents)), e.note,
   e.slices ? `${e.slices} fatias` : '', e.edible && !e.allergensReviewed ? 'conferir alergênicos' : ''].filter(Boolean).join(' · ') || what;
@@ -38,6 +39,16 @@ function settings(title, blurb, ...fields) {
   return el('div', {className: 'pane-list'}, el('div', {className: 'group-head'},
     el('div', {}, el('h2', {}, title), el('p', {className: 'blurb', textContent: blurb}))),
     el('div', {className: 'card grid'}, ...fields));
+}
+
+// A price nobody filled in becomes R$ 0,00, so it never blocks publishing. Says how many it filled, so the shop sees there is something to save.
+function startAtZero() {
+  let filled = 0;
+  const zero = o => { if (o.priceCents == null) { o.priceCents = 0; filled++; } };
+  // Every product, sold or not: the field is built once, so a product turned on later is already filled.
+  [...doc.simpleCakes.sizes, ...doc.simpleCakes.toppings, ...doc.shelf.items].forEach(zero);
+  zero(doc.savory);
+  return filled;
 }
 
 function productPanes() {

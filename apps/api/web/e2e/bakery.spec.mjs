@@ -163,7 +163,9 @@ test('the shop turns products on and fills them in the panel', async ({page}) =>
   await section(page, 'Tipos de salgado');
   await page.getByRole('button', {name: '+ Adicionar salgado'}).click();
   await page.getByLabel('Nome').fill('Coxinha');
+  // A price left empty starts at R$ 0,00 instead of blocking the publication.
   await section(page, 'Pacote e preço');
+  await expect(page.getByLabel('Preço de um pacote (R$)')).toHaveValue('0,00');
   await page.getByLabel('Preço de um pacote (R$)').fill('120,00');
   await page.getByRole('button', {name: 'Salvar rascunho'}).click();
   await expect(page.locator('#message')).toHaveText('Rascunho salvo.');
@@ -173,6 +175,7 @@ test('the shop turns products on and fills them in the panel', async ({page}) =>
   // Publishing asks for the allergens of what was added.
   await page.getByRole('button', {name: 'Salvar e publicar'}).click();
   await expect(page.locator('#problem-list')).toContainText('Salgado Coxinha: revise os alergênicos');
+  await expect(page.locator('#problem-list')).not.toContainText('Cento de salgados: falta o preço');
   // The way back to the products, and the product that was turned on shows its state.
   await page.locator('#back').click();
   await expect(page.getByRole('heading', {name: 'Seus produtos'})).toBeVisible();

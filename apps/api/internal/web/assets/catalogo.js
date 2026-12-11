@@ -567,6 +567,7 @@ function render(data) {
   dirty = false;
   last = data;
   paintState();
+  const zeroed = startAtZero(); // prices left empty become R$ 0,00
   $('pending').open = true; // a fresh look at the page: the list is shown
   $('actions').hidden = false;
   const count = key => (doc.options[key] || []).filter(o => o.active).length;
@@ -599,6 +600,7 @@ function render(data) {
   $('problem-list').replaceChildren(...data.problems.map(p => el('li', {textContent: p})));
   $('save').hidden = $('publish').hidden = !owner;
   $('editor').hidden = false;
+  if (zeroed) changed(); // the shop saves to keep them
 }
 
 // Options from the library carry their shelf, so long lists can be browsed by it.
