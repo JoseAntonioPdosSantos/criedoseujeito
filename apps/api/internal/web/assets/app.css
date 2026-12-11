@@ -22,6 +22,12 @@ h2{font-size:24px}
 .side a.nav{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;color:var(--bg);text-decoration:none;font-weight:500;font-size:15px;white-space:nowrap}
 .side a.nav[aria-current=page]{background:var(--action);color:#fff}
 .side a.nav:hover:not([aria-current=page]){background:rgba(255,255,255,.1)}
+/* phones: the four entries share the bar and wrap their label, so none is hidden off to the side */
+@media (max-width:1023px){
+  .side ul{overflow:visible;gap:4px}
+  .side li{flex:1 1 auto;min-width:min-content}
+  .side a.nav{justify-content:center;text-align:center;white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.15;padding:4px 8px;font-size:14px;min-height:46px}
+}
 main{max-width:760px;margin:0 auto;padding:16px}
 @media (min-width:1024px){
   .shell{display:grid;grid-template-columns:230px minmax(0,1fr);align-items:start}
