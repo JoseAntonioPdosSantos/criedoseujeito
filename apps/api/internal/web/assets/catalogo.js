@@ -539,7 +539,7 @@ function render(data) {
   policy();
   sizing();
   panes = GROUPS.map(([key, title, charges]) => ({id: key, title, list: doc.options[key], node: listEditor(title, BLURB[key], SINGULAR[key], doc.options[key],
-    optionView(key, charges), () => ({id: newID(), name: '', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: charges[0] === 'per_kg' ? 0 : null,
+    optionView(key, charges), () => ({id: newID(), name: '', active: true, look: LOOKS[key][0], charge: charges[0], priceCents: 0, // new items start at R$ 0,00: the shop raises what costs more
       included: 0, maxQuantity: 10, edible: !['color', 'finish', ...SOON.filter(g => g !== 'syrup')].includes(key), allergensReviewed: false, contains: [], mayContain: []}), optionSub,
     {group: key})}));
   panes.push({id: 'entrega', title: 'Entrega', list: doc.zones, node: listEditor('Entrega por região', 'Onde você entrega e quanto cobra.', 'região', doc.zones,
@@ -592,7 +592,7 @@ $('publish').onclick = guard(async () => {
     notify(text, true);
   }
 });
-addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 guard(async () => {
   owner = (await api('GET', '/me')).role === 'OWNER';
