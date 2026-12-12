@@ -5,11 +5,12 @@ import {$, brl, el} from './dom';
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
 import {send, STATUS, type SentOrder} from './order';
 import {pricer, type Pricing} from './pricing';
+import {lines, sells, setLines, words, type ExtraLine} from './extras';
 import {
-  bumpItem, bumpKind, KIND_ABOUT, KIND_NAMES, lines, quantityOf, resizeUnits, savoryGroups, savoryMatches, savoryRules, savoryTotals, sells, setLines, units, words,
-  type ExtraLine, type SavoryLine, type ShelfLine, type SimpleLine,
-} from './extras';
-import type {Catalog, Entry, Quote} from './types';
+  blank, broken, bumpSplit, bumpUnits, clear, countOf, isOn, pending, resize, setText, setUnits, slots, splitOf, splitRules, splitSum, stack, textOf, toggle, typeOf, unitsOf, productsOf,
+  type Config, type ConfiguredLine, type Slot,
+} from './configured';
+import type {Catalog, ProductType, Quote} from './types';
 
 const ALLERGENS: Record<string, string> = {gluten: 'glúten', leite: 'leite', lactose: 'lactose', ovos: 'ovos', soja: 'soja',
   amendoim: 'amendoim', castanhas: 'castanhas e nozes', peixes: 'peixes', crustaceos: 'crustáceos', latex: 'látex'};
@@ -21,7 +22,7 @@ export interface ShopOptions {
   cakeNote(): string; // what is known of a cake being built, or ''
   stale(): void; gone(): void;
 }
-type Screen = 'menu' | 'simple' | 'savory' | 'item' | 'cart' | 'sent';
+type Screen = 'menu' | 'configured' | 'cart' | 'sent';
 
 export function createShop(o: ShopOptions) {
   const {doc, version} = o;
@@ -32,7 +33,7 @@ export function createShop(o: ShopOptions) {
   let orders = o.orders;
   let sent: SentOrder | undefined;
   let trouble = '';
-  let find = {group: '', words: ''}; // what the customer is looking for among the savouries
+  let find = {group: '', words: ''}; // what the customer is looking for among the options of a divided quantity
   let sending = false;
   let pricing: Pricing = {status: 'idle', next: ''}; // of the screen's line
   let cartPricing: Pricing = {status: 'idle', next: ''};
@@ -54,7 +55,7 @@ export function createShop(o: ShopOptions) {
   }
 
   function go(next: Screen) {
-    if (next === 'savory' && screen !== 'savory') find = {group: '', words: ''};
+    if (next === 'configured' && screen !== 'configured') find = {group: '', words: ''};
     screen = next;
     trouble = '';
     paint();
@@ -100,21 +101,26 @@ export function createShop(o: ShopOptions) {
 
   function menu(): HTMLElement[] {
     const count = lines().length;
-    const cards = sells(doc).map(kind => {
-      const note = kind === 'festive_cake' ? o.cakeNote() : '';
-      const inCart = lines().filter(l => l.kind === kind).length;
-      const open = () => (kind === 'festive_cake' ? o.openCake() : (draft = blankLine(kind as ExtraLine['kind']), editing = -1, pricing = {status: 'idle', next: ''},
-        go(kind === 'simple_cake' ? 'simple' : kind === 'savory_pack' ? 'savory' : 'item'), ask()));
-      return el('li', {}, el('button', {type: 'button', className: 'product', id: `product-${kind}`, onclick: open},
-        el('span', {className: 'product-name', textContent: KIND_NAMES[kind]}),
-        el('span', {className: 'product-about', textContent: KIND_ABOUT[kind]}),
+    const cards = sells(doc).filter(kind => kind === 'festive_cake').map(() => {
+      const note = o.cakeNote();
+      return el('li', {}, el('button', {type: 'button', className: 'product', id: 'product-festive_cake', onclick: () => o.openCake()},
+        el('span', {className: 'product-name', textContent: 'Bolo confeitado'}),
+        el('span', {className: 'product-about', textContent: 'Monte o bolo da sua festa e veja a prévia.'}),
         ...(note ? [el('span', {className: 'product-note', textContent: note})] : []),
+        el('span', {className: 'product-go', ariaHidden: 'true', textContent: 'Escolher →'})));
+    });
+    const own = productsOf(doc).map(t => {
+      const inCart = lines().filter(l => l.kind === 'configured' && l.productId === t.id).length;
+      return el('li', {}, el('button', {type: 'button', className: 'product', id: `product-${t.id}`,
+        onclick: () => { draft = blank(t); editing = -1; pricing = {status: 'idle', next: ''}; go('configured'); ask(); }},
+        el('span', {className: 'product-name', textContent: t.name}),
+        ...(t.summary ? [el('span', {className: 'product-about', textContent: t.summary})] : []),
         ...(inCart ? [el('span', {className: 'product-note', textContent: `${inCart} no seu pedido`})] : []),
         el('span', {className: 'product-go', ariaHidden: 'true', textContent: 'Escolher →'})));
     });
     return [
       el('p', {className: 'lead', textContent: 'O que você quer pedir hoje? Você pode juntar vários produtos no mesmo pedido, para o mesmo dia.'}),
-      el('ul', {className: 'products'}, ...cards),
+      el('ul', {className: 'products'}, ...cards, ...own),
       ...(count ? [el('div', {className: 'cartbar'}, el('span', {textContent: `${count} ${count === 1 ? 'item' : 'itens'} no pedido`}),
         el('button', {type: 'button', className: 'primary', id: 'to-cart', textContent: 'Revisar e enviar', onclick: () => { askCart(); go('cart'); }}))] : []),
       ...pastOrders(),
@@ -127,12 +133,6 @@ export function createShop(o: ShopOptions) {
       el('ul', {className: 'lines'}, ...orders.map(x => el('li', {},
         el('span', {textContent: `${x.protocol} · ${longDay(x.day)}` + (x.note ? ` — ${x.note}` : '')}),
         el('span', {textContent: STATUS[x.status] || x.status})))))];
-  }
-
-  function blankLine(kind: ExtraLine['kind']): ExtraLine {
-    if (kind === 'simple_cake') return {kind, flavorId: '', sizeId: '', toppingId: '', quantity: 1};
-    if (kind === 'savory_pack') return {kind, units: savoryTotals(doc).min, kinds: []};
-    return {kind, items: []};
   }
 
   // The bottom of a configuring screen: what it costs and the way to add it.
@@ -152,14 +152,9 @@ export function createShop(o: ShopOptions) {
   function ask() {
     if (!draft) return;
     const extra = draft;
-    if (extra.kind === 'simple_cake' && (!extra.flavorId || !extra.sizeId)) {
-      price.idle(!extra.flavorId ? 'Escolha o sabor' : 'Escolha o tamanho');
-    } else if (extra.kind === 'item' && !extra.items.length) {
-      price.idle('Escolha ao menos um item');
-    } else if (extra.kind === 'savory_pack' && !extra.kinds.length) {
-      price.idle('Escolha os salgados');
-    } else {
-      price.ask({extras: [extra]}, version);
+    if (extra.kind === 'configured') {
+      const t = typeOf(doc, extra.productId), problem = t && broken(t, extra.config)[0];
+      if (problem) price.idle(problem); else price.ask({extras: [extra]}, version);
     }
     paintPrice();
   }
@@ -180,110 +175,133 @@ export function createShop(o: ShopOptions) {
         }}));
   }
 
-  function simple(): HTMLElement[] {
-    const line = draft as SimpleLine, c = doc.simpleCakes!;
-    const set = (patch: Partial<SimpleLine>) => { Object.assign(line, patch); paint(); ask(); };
-    return [
-      back('menu', 'Outros produtos'),
-      el('fieldset', {}, el('legend', {textContent: 'Sabor'}), radio('flavor', c.flavors.map(f => ({value: f.id, name: f.name})), line.flavorId, v => set({flavorId: v}))),
-      el('fieldset', {}, el('legend', {textContent: 'Tamanho'}), radio('size', c.sizes.map(s => ({value: s.id, name: s.name, note: s.slices ? `${s.slices} fatias` : ''})), line.sizeId, v => set({sizeId: v}))),
-      ...(c.toppings.length ? [el('fieldset', {}, el('legend', {textContent: 'Cobertura (opcional)'}),
-        radio('topping', [{value: '', name: 'Sem cobertura'}, ...c.toppings.map(t => ({value: t.id, name: t.name}))], line.toppingId, v => set({toppingId: v})))] : []),
-      el('fieldset', {}, el('legend', {textContent: 'Quantos bolos'}),
-        stepper('bolos', line.quantity, () => set({quantity: line.quantity - 1}), () => set({quantity: line.quantity + 1}), line.quantity > 1, line.quantity < c.maxQuantity)),
-      el('div', {id: 'line-allergens'}),
-      footer(),
+  // A product the shop built: the questions come from its configuration, one block for each
+  // question still open. Nothing here knows what a cake or a tart is.
+  function configured(): HTMLElement[] {
+    const line = draft as ConfiguredLine, found = typeOf(doc, line.productId);
+    if (!found) return [back('menu', 'Voltar aos produtos'), el('p', {textContent: 'Este produto não está mais disponível.'})];
+    const t: ProductType = found;
+    const set = (c: Config) => { line.config = c; paint(); ask(); };
+    const q = t.quantity, step = Math.max(1, q.step), min = Math.max(1, q.min);
+    const c = line.config;
+    const head: HTMLElement[] = [
+      back('menu', 'Voltar aos produtos'),
+      ...(t.summary ? [el('p', {className: 'hint', textContent: t.summary})] : []),
+      ...(q.max > min ? [el('fieldset', {}, el('legend', {textContent: 'Quantidade'}),
+        stepper('quantidade', c.quantity, () => set(resize(t, c, {quantity: c.quantity - step})), () => set(resize(t, c, {quantity: c.quantity + step})),
+          c.quantity - step >= min, c.quantity + step <= q.max, undefined, step))] : []),
+      ...(t.tiers && t.tiers.max > t.tiers.min ? [el('fieldset', {}, el('legend', {textContent: 'Andares'}),
+        stepper('andares', c.tiers, () => set(resize(t, c, {tiers: c.tiers - 1})), () => set(resize(t, c, {tiers: c.tiers + 1})),
+          c.tiers > t.tiers.min, c.tiers < t.tiers.max))] : []),
     ];
-  }
-
-  function savory(): HTMLElement[] {
-    const line = draft as SavoryLine, c = doc.savory!;
-    const all = savoryTotals(doc);
-    const {total, step, min, maxKinds} = savoryRules(doc, line.units);
-    const used = units(line.kinds), left = total - used;
-    const pick = (kinds: SavoryLine['kinds']) => { line.kinds = kinds; paint(); ask(); };
-    const meter = el('div', {className: 'meter', role: 'progressbar', ariaLabel: 'Salgados escolhidos'});
-    meter.setAttribute('aria-valuemin', '0'); meter.setAttribute('aria-valuemax', String(total)); meter.setAttribute('aria-valuenow', String(used));
-    const bar = el('span'); bar.style.width = `${Math.min(100, used / total * 100)}%`;
-    meter.append(bar);
-    const chosenKinds = line.kinds.length;
-    const groups = savoryGroups(c.kinds);
-    const rowOf = (k: Entry) => {
-      const q = quantityOf(line.kinds, k.id);
-      const canMore = (q === 0 ? chosenKinds < maxKinds && left >= min : left >= step);
-      return el('li', {className: 'kind-row' + (q ? ' on' : '')},
-        el('span', {className: 'name'}, k.name, ...(k.note ? [el('small', {textContent: k.note})] : [])),
-        stepper(k.name, q, () => pick(bumpKind(doc, line, k.id, -1)), () => pick(bumpKind(doc, line, k.id, 1)), q > 0, canMore, undefined, step));
-    };
-    // Many savouries are hard to scan: a filter by group, the ones already chosen, and a search by name.
-    // It only shows and hides rows, so typing is never interrupted by a redraw.
-    const sections = groups.map(g => {
-      const rows = g.kinds.map(k => ({k, li: rowOf(k)}));
-      return {name: g.name, title: el('h3', {textContent: g.name}), list: el('ul', {className: 'kind-rows'}, ...rows.map(r => r.li)), rows};
-    });
-    const empty = el('p', {className: 'hint', role: 'status', textContent: 'Nenhum salgado encontrado.'});
-    const chips = el('div', {className: 'chips', role: 'group', ariaLabel: 'Filtrar salgados'});
-    const apply = () => {
-      let any = false;
-      for (const sec of sections) {
-        let shown = 0;
-        for (const r of sec.rows) { r.li.hidden = !savoryMatches(r.k, quantityOf(line.kinds, r.k.id) > 0, find); if (!r.li.hidden) shown++; }
-        sec.title.hidden = !shown || sections.length === 1;
-        sec.list.hidden = !shown;
-        any ||= shown > 0;
+    const block = (s: Slot) => {
+      const {attr, tier} = s, name = `q-${attr.id}-${tier}`;
+      const legend = el('legend', {textContent: attr.name === s.title ? attr.name : s.title}, ...(attr.required ? [] : [el('small', {textContent: ' (opcional)'})]));
+      const hint = [attr.hint, attr.max > 0 && (attr.interaction === 'multi' || attr.interaction === 'layers') ? `Até ${attr.max}.` : ''].filter(Boolean).join(' ');
+      const note = (o: ProductType['attributes'][number]['options'][number]) => [o.weightG ? `${o.weightG} g` : '', o.charge === 'on_request' ? 'valor a combinar' : ''].filter(Boolean).join(' · ');
+      let body: HTMLElement;
+      if (attr.interaction === 'split') {
+        return splitBlock(s);
+      } else if (attr.interaction === 'text') {
+        const input = el('textarea', {id: name, rows: 2, maxLength: 200, value: textOf(c, attr, tier), ariaLabel: s.title});
+        input.oninput = () => { line.config = setText(t, line.config, attr, tier, input.value); ask(); };
+        body = input;
+      } else if (attr.interaction === 'single' || attr.interaction === 'size') {
+        const chosen = attr.options.find(o => isOn(c, attr, tier, o.id))?.id ?? '';
+        const unitOpt = attr.options.find(o => o.id === chosen && o.charge === 'per_unit');
+        body = el('div', {}, radio(name, [...(attr.required ? [] : [{value: '', name: 'Sem esta escolha'}]),
+          ...attr.options.map(o => ({value: o.id, name: o.name, note: note(o)}))], chosen,
+          v => set(v ? toggle(t, line.config, attr, tier, v) : clear(t, line.config, attr, tier))),
+        ...(unitOpt ? [unitStepper(unitOpt, attr, tier)] : []));
+      } else {
+        body = el('ul', {className: 'kind-rows'}, ...attr.options.map(o => {
+          const on = isOn(c, attr, tier, o.id);
+          if (attr.interaction === 'layers') {
+            const n = countOf(c, attr, tier, o.id);
+            return el('li', {className: 'kind-row' + (n ? ' on' : '')}, el('span', {className: 'name'}, o.name),
+              stepper(o.name, n, () => set(stack(t, line.config, attr, tier, o.id, -1)), () => set(stack(t, line.config, attr, tier, o.id, 1)), n > 0, true));
+          }
+          if (o.charge === 'per_unit') return el('li', {className: 'kind-row' + (on ? ' on' : '')}, el('span', {className: 'name'}, o.name,
+            ...(o.included ? [el('small', {textContent: `${o.included} sem custo`})] : [])), unitStepper(o, attr, tier));
+          const input = el('input', {type: 'checkbox', id: `${name}-${o.id}`, checked: on});
+          input.onchange = () => set(toggle(t, line.config, attr, tier, o.id));
+          return el('li', {}, el('label', {className: 'option'}, input, el('span', {className: 'name'}, o.name, ...(note(o) ? [el('small', {textContent: note(o)})] : []))));
+        }));
       }
-      empty.hidden = any;
-      for (const b of chips.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.group === find.group));
+      return el('fieldset', {}, legend, ...(hint ? [el('p', {className: 'hint', textContent: hint})] : []), body);
     };
-    const chip = (group: string, text: string) => {
-      const b = el('button', {type: 'button', className: 'chip', textContent: text, onclick: () => { find.group = group; apply(); }});
-      b.dataset.group = group;
-      return b;
+    // A quantity divided among many options, such as a hundred savouries: a meter, a filter by
+    // heading and a search. It only shows and hides rows, so typing is never interrupted by a redraw.
+    const plain = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    function splitBlock(s: Slot): HTMLElement {
+      const attr = s.attr, r = splitRules(t, line.config, attr), used = splitSum(line.config, attr), left = r.units - used;
+      const chosenKinds = line.config.answers.find(a => a.attr === attr.id)?.options?.length ?? 0;
+      const heading = (o: ProductType['attributes'][number]['options'][number]) => o.category || 'Outros';
+      const headings = [...new Set(attr.options.map(heading))].sort((x, y) => (x === 'Outros' ? 1 : 0) - (y === 'Outros' ? 1 : 0));
+      const pick = (c: Config) => set(c);
+      const meter = el('div', {className: 'meter', role: 'progressbar', ariaLabel: 'Quantidade escolhida'});
+      meter.setAttribute('aria-valuemin', '0'); meter.setAttribute('aria-valuemax', String(r.units)); meter.setAttribute('aria-valuenow', String(used));
+      const bar = el('span'); bar.style.width = `${Math.min(100, used / Math.max(r.units, 1) * 100)}%`;
+      meter.append(bar);
+      const rows = attr.options.map(o => {
+        const n = splitOf(line.config, attr, o.id);
+        const canMore = n === 0 ? chosenKinds < r.maxKinds && left >= r.min : left >= r.step;
+        const li = el('li', {className: 'kind-row' + (n ? ' on' : '')},
+          el('span', {className: 'name'}, o.name, ...(o.note ? [el('small', {textContent: o.note})] : [])),
+          stepper(o.name, n, () => pick(bumpSplit(t, line.config, attr, o.id, -1)), () => pick(bumpSplit(t, line.config, attr, o.id, 1)), n > 0, canMore, undefined, r.step));
+        return {o, n, li};
+      });
+      const sections = headings.map(h => ({name: h, title: el('h3', {textContent: h}), list: el('ul', {className: 'kind-rows'}), rows: rows.filter(x => heading(x.o) === h)}));
+      sections.forEach(sec => sec.list.append(...sec.rows.map(x => x.li)));
+      const empty = el('p', {className: 'hint', role: 'status', textContent: 'Nada encontrado.'});
+      const chips = el('div', {className: 'chips', role: 'group', ariaLabel: 'Filtrar'});
+      const apply = () => {
+        let any = false;
+        for (const sec of sections) {
+          let shown = 0;
+          for (const x of sec.rows) {
+            const hide = (find.group === 'Escolhidos' && x.n === 0) || (!!find.group && find.group !== 'Escolhidos' && find.group !== sec.name)
+              || !plain(find.words).split(/\s+/).filter(Boolean).every(w => plain(x.o.name).includes(w));
+            x.li.hidden = hide;
+            if (!hide) shown++;
+          }
+          sec.title.hidden = !shown || sections.length === 1;
+          sec.list.hidden = !shown;
+          any ||= shown > 0;
+        }
+        empty.hidden = any;
+        for (const b of chips.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.group === find.group));
+      };
+      const chip = (group: string, text: string) => {
+        const b = el('button', {type: 'button', className: 'chip', textContent: text, onclick: () => { find.group = group; apply(); }});
+        b.dataset.group = group;
+        return b;
+      };
+      chips.append(chip('', `Todos (${attr.options.length})`), ...(chosenKinds || find.group === 'Escolhidos' ? [chip('Escolhidos', `Escolhidos (${chosenKinds})`)] : []),
+        ...sections.map(sec => chip(sec.name, `${sec.name} (${sec.rows.length})`)));
+      const search = el('input', {type: 'search', className: 'find', placeholder: 'Buscar…', ariaLabel: 'Buscar', value: find.words,
+        oninput: () => { find.words = search.value; apply(); }});
+      queueMicrotask(apply);
+      return el('fieldset', {}, el('legend', {textContent: attr.name}),
+        el('div', {className: 'meter-box'},
+          el('p', {className: 'meter-text', role: 'status', textContent: left === 0 ? `Pronto: ${r.units} escolhidos` : `${used} de ${r.units} escolhidos`}), meter,
+          el('p', {className: 'hint', textContent: `De ${r.step} em ${r.step}, mínimo ${r.min} de cada, até ${r.maxKinds} tipos.${left > 0 ? ` Faltam ${left}.` : ''}`})),
+        ...(attr.options.length > 6 || headings.length > 1 ? [el('div', {className: 'filter'}, search, chips)] : []),
+        ...sections.flatMap(sec => [sec.title, sec.list]), empty);
+    }
+    const unitStepper = (o: ProductType['attributes'][number]['options'][number], attr: ProductType['attributes'][number], tier: number) => {
+      const n = unitsOf(c, attr, tier, o.id), max = o.maxQuantity ?? 1;
+      const more = bumpUnits(o, n, 1), less = bumpUnits(o, n, -1), lot = Math.max(o.step ?? 1, 1);
+      return stepper(o.name, n, () => set(setUnits(t, line.config, attr, tier, o.id, less)), () => set(setUnits(t, line.config, attr, tier, o.id, more)), n > 0, more > n && n < max, undefined, lot);
     };
-    chips.append(chip('', `Todos (${c.kinds.length})`),
-      ...(chosenKinds || find.group === 'Escolhidos' ? [chip('Escolhidos', `Escolhidos (${chosenKinds})`)] : []),
-      ...groups.map(g => chip(g.name, `${g.name} (${g.kinds.length})`)));
-    const search = el('input', {type: 'search', className: 'find', placeholder: 'Buscar salgado…', ariaLabel: 'Buscar salgado', value: find.words,
-      oninput: () => { find.words = search.value; apply(); }});
-    const filterable = c.kinds.length > 6 || groups.length > 1;
-    queueMicrotask(apply);
+    const problems = broken(t, c), left = pending(t, c);
     return [
-      back('menu', 'Outros produtos'),
-      el('fieldset', {}, el('legend', {textContent: all.flexible ? 'Quantos salgados' : 'Quantos pacotes'}),
-        stepper(all.flexible ? 'salgados' : 'pacotes', all.flexible ? line.units : line.units / c.packSize,
-          () => { Object.assign(line, resizeUnits(doc, line, line.units - all.step)); paint(); ask(); },
-          () => { Object.assign(line, resizeUnits(doc, line, line.units + all.step)); paint(); ask(); },
-          line.units > all.min, line.units < all.max,
-          all.flexible ? `${line.units}` : `${line.units / c.packSize} × ${c.packSize}`, all.flexible ? all.step : 1)),
-      el('div', {className: 'meter-box'},
-        el('p', {className: 'meter-text', role: 'status', textContent: left === 0 ? `Pronto: ${total} salgados escolhidos` : `${used} de ${total} salgados escolhidos`}), meter,
-        el('p', {className: 'hint', textContent: `De ${step} em ${step}, mínimo ${min} de cada tipo, até ${maxKinds} tipos${total > c.packSize ? ' no total' : ''}.${left > 0 ? ` Faltam ${left}.` : ''}`})),
-      ...(filterable ? [el('div', {className: 'filter'}, search, chips)] : []),
-      ...sections.flatMap(sec => [sec.title, sec.list]),
-      empty,
+      ...head, ...slots(t, c).map(block),
+      ...problems.map(p => el('p', {className: 'warning', role: 'alert', textContent: p})),
+      ...(left.length && !problems.length ? [el('p', {className: 'hint', textContent: `Falta escolher: ${left.join(', ')}.`})] : []),
       el('div', {id: 'line-allergens'}),
       footer(),
     ];
-  }
-
-  function shelf(): HTMLElement[] {
-    const line = draft as ShelfLine, items = doc.shelf!.items;
-    const set = (id: string, quantity: number) => {
-      line.items = [...line.items.filter(i => i.id !== id), ...(quantity > 0 ? [{id, quantity}] : [])];
-      paint(); ask();
-    };
-    const cats = [...new Set(items.map(i => i.category || ''))];
-    const section = (cat: string) => [
-      ...(cats.length > 1 && cat ? [el('h3', {textContent: cat})] : []),
-      el('ul', {className: 'kind-rows'}, ...items.filter(i => (i.category || '') === cat).map((e: Entry) => {
-        const q = line.items.find(i => i.id === e.id)?.quantity ?? 0;
-        const next = bumpItem(e, q, 1);
-        return el('li', {className: 'kind-row' + (q ? ' on' : '')},
-          el('span', {className: 'name'}, e.name, el('small', {textContent: [e.step && e.step > 1 ? `de ${e.step} em ${e.step}` : '', e.min && e.min > 1 ? `mínimo ${e.min}` : ''].filter(Boolean).join(' · ')})),
-          stepper(e.name, q, () => set(e.id, bumpItem(e, q, -1)), () => set(e.id, next), q > 0, next > q));
-      })),
-    ];
-    return [back('menu', 'Outros produtos'), ...cats.flatMap(section), el('div', {id: 'line-allergens'}), footer()];
   }
 
   function cart(): HTMLElement[] {
@@ -296,7 +314,7 @@ export function createShop(o: ShopOptions) {
         el('div', {className: 'cart-actions'},
           el('button', {type: 'button', className: 'link', textContent: 'Alterar', onclick: () => {
             draft = structuredClone(l); editing = i; pricing = {status: 'idle', next: ''};
-            go(l.kind === 'simple_cake' ? 'simple' : l.kind === 'savory_pack' ? 'savory' : 'item'); ask();
+            go('configured'); ask();
           }}),
           el('button', {type: 'button', className: 'link', textContent: 'Remover', onclick: () => {
             setLines(lines().filter((_, j) => j !== i)); askCart(); if (!lines().length) go('menu'); else paint();
@@ -308,6 +326,9 @@ export function createShop(o: ShopOptions) {
       el('ul', {className: 'cart-lines'}, ...rows),
       el('p', {className: 'cart-total', role: 'status'}, 'Total ', el('strong', {textContent: q?.cart ? brl(q.cart.totalCents) + (q.cart.partial ? ' + itens a calcular' : '') : cartPricing.status === 'loading' ? 'Calculando…' : '—'})),
     ];
+    if (q?.cart && q.cart.ceilingCents > q.cart.totalCents) {
+      parts.push(el('p', {className: 'notice', textContent: `Estimativa. O valor final segue o peso do que for pesado e fica entre ${brl(q.cart.floorCents ?? q.cart.totalCents)} e ${brl(q.cart.ceilingCents)}. Acima disso, só com a sua aprovação.`}));
+    }
     const note = o.cakeNote();
     if (note) parts.push(el('div', {className: 'notice'}, `${note} `, el('button', {type: 'button', className: 'link', textContent: 'Continuar o bolo e enviar tudo junto', onclick: () => o.openCake()})));
     if (trouble) parts.push(el('p', {className: 'warning', role: 'alert', id: 'trouble', textContent: trouble}));
@@ -403,11 +424,12 @@ export function createShop(o: ShopOptions) {
     ];
   }
 
-  const TITLES: Record<Screen, string> = {menu: 'Faça seu pedido', simple: 'Bolo simples', savory: 'Cento de salgados', item: 'Outros produtos', cart: 'Revise e envie o pedido', sent: 'Pedido enviado com sucesso!'};
+  const TITLES: Record<Screen, string> = {menu: 'Faça seu pedido', configured: 'Seu produto', cart: 'Revise e envie o pedido', sent: 'Pedido enviado com sucesso!'};
   function paint() {
-    const content = {menu, simple, savory, item: shelf, cart, sent: () => done(sent!)}[screen]();
-    root.replaceChildren(el('h2', {id: 'home-title', tabIndex: -1, textContent: TITLES[screen]}), ...content);
-    if (screen === 'simple' || screen === 'savory' || screen === 'item') paintPrice();
+    const content = {menu, configured, cart, sent: () => done(sent!)}[screen]();
+    const title = screen === 'configured' && draft?.kind === 'configured' ? typeOf(doc, draft.productId)?.name ?? TITLES.configured : TITLES[screen];
+    root.replaceChildren(el('h2', {id: 'home-title', tabIndex: -1, textContent: title}), ...content);
+    if (screen === 'configured') paintPrice();
   }
 
   return {

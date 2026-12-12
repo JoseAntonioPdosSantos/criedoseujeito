@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeuCake — Modelos de produto</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/entrada.css">
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand" href="/painel">MeuCake<small>Seu bolo, do seu jeito</small></a>
+  <ul id="menu">
+    <li><a class="nav" href="/painel/comecar" >Primeiros passos</a></li>
+    <li><a class="nav" href="/painel/pedidos">Pedidos</a></li>
+    <li><a class="nav" href="/painel/agenda">Agenda</a></li>
+    <li><a class="nav" href="/painel/catalogo">Catálogo e preços</a></li>
+    <li><a class="nav" href="/painel/modelos" aria-current="page">Modelos de produto</a></li>
+    <li><a class="nav" href="/painel">WhatsApp</a></li>
+  </ul>
+</nav>
+<main>
+  <header class="page-head"><div><h1>Modelos de produto</h1><p class="sub">Comece de um modelo pronto e adapte à sua loja. Cada modelo copiado é só seu: o que você muda não afeta ninguém, e a biblioteca nunca altera o seu sem você escolher.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+  <ul id="models" class="models"></ul>
+  <section>
+    <h2>Criar um produto do zero</h2>
+    <p class="hint">Para algo que não está nos modelos: você define as etapas, as opções e os preços.</p>
+    <form id="create-form">
+      <label>Nome do produto<input id="new-name" maxlength="80" required></label>
+      <button class="primary">Criar e editar</button>
+    </form>
+  </section>
+  <section id="review" hidden>
+    <h2 id="review-title"></h2>
+    <p class="hint">Marque o que quer trazer para o seu modelo. Seus preços e o que está ligado ou desligado nunca mudam. O que ficar desmarcado é deixado de lado.</p>
+    <form id="review-form">
+      <ul id="changes" class="plain"></ul>
+      <button class="primary">Aplicar o que marquei</button>
+      <button id="review-close" type="button">Fechar</button>
+    </form>
+  </section>
+</main>
+</div>
+<script src="/assets/modelos.js"></script>
+</body>
+</html>

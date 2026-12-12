@@ -69,5 +69,5 @@ func Migrate(ctx context.Context, ownerURL string) error {
 			return fmt.Errorf("apply %s: %w", name, err)
 		}
 	}
-	return nil
+	return seedLibrary(ctx, conn)
 }

@@ -9,6 +9,9 @@ func TestPassword(t *testing.T) {
 	if _, err := HashPassword("curta"); err == nil {
 		t.Error("short password accepted")
 	}
+	if _, err := HashPassword("abc123"); err != nil {
+		t.Errorf("six characters is the minimum: %v", err)
+	}
 	hash, err := HashPassword("senha-comprida-1")
 	if err != nil {
 		t.Fatal(err)

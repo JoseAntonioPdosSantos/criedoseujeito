@@ -41,7 +41,7 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("use: meucake serve | migrate | create-shop | load-catalog")
+		return errors.New("use: meucake serve | migrate | create-shop | create-admin | load-catalog")
 	}
 	switch args[0] {
 	case "serve":
@@ -54,6 +54,8 @@ func run(ctx context.Context, args []string) error {
 		return db.Migrate(ctx, url)
 	case "create-shop":
 		return createShop(ctx, args[1:])
+	case "create-admin":
+		return createAdmin(ctx, args[1:])
 	case "load-catalog":
 		return loadCatalog(ctx, args[1:])
 	}
@@ -171,6 +173,45 @@ func createShop(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("loja %q criada; dona: %s\n", *name, *email)
+	if generated {
+		fmt.Printf("senha gerada (guarde agora, ela não será mostrada de novo): %s\n", password)
+	}
+	return nil
+}
+
+// createAdmin makes an administrator of the platform. Like create-shop, the
+// password comes from MC_ADMIN_PASSWORD or is generated and shown once.
+func createAdmin(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("create-admin", flag.ContinueOnError)
+	email := flags.String("email", "", "administrator's email")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *email == "" {
+		return errors.New("create-admin needs -email")
+	}
+	url, err := env("MC_MIGRATE_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	password := os.Getenv("MC_ADMIN_PASSWORD")
+	generated := password == ""
+	if generated {
+		password = rand.Text()
+	}
+	hash, err := identity.HashPassword(password)
+	if err != nil {
+		return err
+	}
+	created, err := tenant.CreateAdmin(ctx, url, *email, hash)
+	if err != nil {
+		return err
+	}
+	if !created {
+		fmt.Printf("%s já tinha conta e agora também administra a plataforma (a senha continua a mesma)\n", *email)
+		return nil
+	}
+	fmt.Printf("administrador criado: %s\n", *email)
 	if generated {
 		fmt.Printf("senha gerada (guarde agora, ela não será mostrada de novo): %s\n", password)
 	}

@@ -1,0 +1,338 @@
+'use strict';
+// Visual editor of a configurable product (decision 0013). It edits a product
+// object in place and says when it changed; the page decides where to save.
+// Nothing here names a kind of product, a step or an option: it all comes from
+// the object. Used by the shop's panel and by the platform's library.
+const ProductEditor = (() => {
+  const INTERACTIONS = {single: 'Escolha uma opção', multi: 'Escolha várias', layers: 'Montar camadas (pode repetir)',
+    size: 'Tamanho (com peso)', text: 'Texto livre', split: 'Dividir a quantidade entre as opções'};
+  const CHARGES = {fixed: 'Valor fixo', per_kg: 'Por quilo', per_unit: 'Por unidade', on_request: 'Sob consulta'};
+  const ROLES = {sponge: 'Massa', filling: 'Recheio', frosting: 'Cobertura', color: 'Cor', finish: 'Acabamento', decoration: 'Decoração'};
+  const ALLERGENS = {gluten: 'Glúten', leite: 'Leite', lactose: 'Lactose', ovos: 'Ovos', soja: 'Soja', amendoim: 'Amendoim',
+    castanhas: 'Castanhas', peixes: 'Peixes', crustaceos: 'Crustáceos', latex: 'Látex'};
+  const LOOKS = {generic: 'Genérico', vanilla: 'Baunilha', chocolate: 'Chocolate', 'red-velvet': 'Red velvet', carrot: 'Cenoura',
+    brigadeiro: 'Brigadeiro', 'milk-powder': 'Leite em pó', strawberry: 'Morango', 'dulce-de-leche': 'Doce de leite',
+    whipped: 'Chantilly', ganache: 'Ganache', buttercream: 'Buttercream', ivory: 'Marfim', rose: 'Rosa', cocoa: 'Cacau',
+    blue: 'Azul', green: 'Verde', smooth: 'Liso', drip: 'Escorrido', naked: 'Naked', none: 'Nenhuma', flowers: 'Flores',
+    strawberries: 'Morangos', sprinkles: 'Granulado', candle: 'Vela'};
+
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false));
+    return node;
+  };
+  // Node.append writes null as the word "null": every append goes through this.
+  const put = (node, ...children) => node.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false));
+  const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'item';
+  const unique = (base, taken) => { let id = base, n = 2; while (taken.includes(id)) id = `${base.slice(0, 36)}-${n++}`; return id; };
+  const cents = v => v === '' || v === null || Number.isNaN(Number(v)) ? null : Math.round(Number(v) * 100);
+  const reais = c => c === null || c === undefined ? '' : (c / 100).toFixed(2);
+  const move = (list, i, d) => { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; list.forEach((x, k) => { x.position = k; }); };
+
+  function mount(root, type, {onChange = () => {}, vocab = {}, notify = () => {}} = {}) {
+    const open = new Set(); // attribute ids whose card is open
+    const allergens = vocab.allergens?.length ? vocab.allergens : Object.keys(ALLERGENS);
+    type.groups ||= []; type.attributes ||= []; type.rules ||= [];
+    let previewNode = null;
+    const changed = () => { onChange(type); if (previewNode?.isConnected) { const fresh = previewCard(); previewNode.replaceWith(fresh); previewNode = fresh; } };
+    const redo = () => { changed(); render(); };
+
+    const text = (value, set, props = {}) => el('input', {type: 'text', value: value ?? '', maxLength: props.max || 80,
+      oninput: e => { set(e.target.value); changed(); }, ...props.extra});
+    const num = (value, set, {min = 0, max = 100000, step = 1} = {}) => el('input', {type: 'number', min, max, step, value: value ?? '',
+      oninput: e => { set(e.target.value === '' ? 0 : Number(e.target.value)); changed(); }});
+    const money = (value, set) => el('input', {type: 'number', min: 0, max: 100000, step: '0.01', inputMode: 'decimal', placeholder: 'sem preço', value: reais(value),
+      oninput: e => { set(cents(e.target.value)); changed(); }});
+    const check = (label, value, set, structural) => el('label', {className: 'check'},
+      el('input', {type: 'checkbox', checked: !!value, onchange: e => { set(e.target.checked); structural ? redo() : changed(); }}), label);
+    const select = (value, entries, set, structural = true) => {
+      const s = el('select', {onchange: e => { set(e.target.value); structural ? redo() : changed(); }},
+        ...entries.map(([v, t]) => el('option', {value: v, textContent: t})));
+      s.value = value ?? '';
+      return s;
+    };
+    const field = (label, input, hint) => el('label', {}, label, input, hint ? el('small', {className: 'hint', textContent: hint}) : null);
+    const button = (label, fn, extra = {}) => el('button', {type: 'button', textContent: label, onclick: fn, ...extra});
+    const order = () => {
+      const rank = Object.fromEntries(type.groups.map(g => [g.id, g.position]));
+      return [...type.attributes].sort((a, b) => (rank[a.groupId] - rank[b.groupId]) || a.position - b.position || a.id.localeCompare(b.id));
+    };
+    const attrOf = id => type.attributes.find(a => a.id === id);
+
+    // ---- product
+    function productCard() {
+      const tiered = !!type.tiers;
+      return el('section', {}, el('h2', {textContent: 'O produto'}),
+        field('Nome', text(type.name, v => { type.name = v; })),
+        field('Descrição curta', text(type.summary, v => { type.summary = v; }, {max: 300})),
+        check('À venda (ligado)', type.active, v => { type.active = v; }, true),
+        el('div', {className: 'grid2'},
+          field('Preço base (R$)', money(type.baseCents, v => { type.baseCents = v; }), 'Somado a tudo. Pode ficar vazio se o preço vier das opções.'),
+          field('Preço base por quilo (R$)', money(type.basePerKgCents, v => { type.basePerKgCents = v; }), 'Exige uma etapa de tamanho com peso.')),
+        el('div', {className: 'grid3'},
+          field('Quantidade mínima', num(type.quantity?.min, v => { (type.quantity ||= {}).min = v; }, {min: 1, max: 1000})),
+          field('Quantidade máxima', num(type.quantity?.max, v => { (type.quantity ||= {}).max = v; }, {min: 1, max: 1000})),
+          field('De quanto em quanto', num(type.quantity?.step, v => { (type.quantity ||= {}).step = v; }, {min: 1, max: 1000}))),
+        check('O produto tem andares', tiered, v => { type.tiers = v ? {min: 1, max: 3} : null; if (!v) type.attributes.forEach(a => { if (a.repeat) delete a.repeat; }); }, true),
+        tiered ? el('div', {className: 'grid2'},
+          field('Mínimo de andares', num(type.tiers.min, v => { type.tiers.min = v; }, {min: 1, max: 10})),
+          field('Máximo de andares', num(type.tiers.max, v => { type.tiers.max = v; }, {min: 1, max: 10}))) : null,
+        field('Prazo mínimo (dias)', num(type.leadDays, v => { type.leadDays = v; }, {min: 0, max: 365})),
+        field('Pontos de produção na agenda', num(type.points, v => { type.points = v; }, {min: 0, max: 1000}),
+          'Quanto cada unidade pesa na capacidade do dia (de cada lote, se vender por lote).'),
+        check('Vendido por lote (ex.: cento de salgados)', !!type.lot, v => { type.lot = v ? {size: 100} : null; if (!v) type.attributes.forEach(a => { if (a.interaction === 'split') { a.interaction = 'multi'; delete a.split; } }); }, true),
+        type.lot ? field('Unidades que o preço base paga', num(type.lot.size, v => { type.lot.size = v; }, {min: 1, max: 100000}),
+          'A quantidade pedida vira unidades e o preço base segue em proporção.') : null);
+    }
+
+    // ---- bulk helpers: what usually blocks publishing a whole product
+    function bulkCard() {
+      const opts = () => type.attributes.flatMap(a => a.options.map(o => ({a, o})));
+      const noPrice = opts().filter(({a, o}) => o.active && a.interaction !== 'split' && o.charge !== 'on_request' && o.priceCents == null).length;
+      const toReview = opts().filter(({o}) => o.active && o.edible && !o.allergensReviewed).length;
+      if (!noPrice && !toReview) return null;
+      return el('section', {}, el('h2', {textContent: 'Resolver em lote'}),
+        el('p', {className: 'hint', textContent: `${noPrice} opções sem valor e ${toReview} com alergênicos por conferir. Confira cada alergênico antes de marcar: o cliente confia nesta informação.`}),
+        noPrice ? button('Preços vazios começam em R$ 0,00', () => { opts().forEach(({a, o}) => { if (o.active && a.interaction !== 'split' && o.charge !== 'on_request' && o.priceCents == null) o.priceCents = 0; }); redo(); }) : null,
+        toReview ? button('Marcar todos os alergênicos como conferidos', () => { opts().forEach(({o}) => { if (o.active && o.edible) o.allergensReviewed = true; }); redo(); }) : null);
+    }
+
+    // ---- assembly, weight and weighing (products with weight or tiers)
+    function weightCard() {
+      const tiered = !!type.tiers;
+      const fees = type.tierFees ||= [];
+      const bands = type.weightBands ||= [];
+      const kids = [el('h2', {textContent: 'Montagem, prazo por peso e pesagem'}),
+        el('p', {className: 'hint', textContent: 'Opcional. Serve para produtos vendidos por peso, como bolos de festa.'})];
+      if (tiered) {
+        kids.push(el('h3', {textContent: 'Taxa por quantidade de andares'}),
+          ...fees.map((f, i) => el('div', {className: 'row'},
+            field('Andares', num(f.tiers, v => { f.tiers = v; }, {min: 2, max: 10})),
+            field('Taxa de montagem (R$)', money(f.cents, v => { f.cents = v; })),
+            field('Dias a mais', num(f.extraLeadDays, v => { f.extraLeadDays = v; }, {min: 0, max: 365})),
+            field('Pontos a mais', num(f.extraPoints, v => { f.extraPoints = v; }, {min: 0, max: 1000})),
+            button('Remover', () => { fees.splice(i, 1); redo(); }, {ariaLabel: `Remover taxa de ${f.tiers} andares`}))),
+          button('Adicionar taxa por andares', () => { fees.push({tiers: Math.max(2, ...fees.map(f => f.tiers + 1)), cents: null, extraLeadDays: 0, extraPoints: 0}); redo(); }));
+      }
+      kids.push(el('h3', {textContent: 'Prazo e pontos da agenda por peso'}),
+        ...bands.map((b, i) => el('div', {className: 'row'},
+          field('Até (gramas)', num(b.upToG, v => { b.upToG = v; }, {min: 1, max: 100000})),
+          field('Prazo (dias)', num(b.leadDays, v => { b.leadDays = v; }, {min: 0, max: 365})),
+          field('Pontos', num(b.points, v => { b.points = v; }, {min: 0, max: 1000})),
+          button('Remover', () => { bands.splice(i, 1); redo(); }, {ariaLabel: `Remover faixa até ${b.upToG} g`}))),
+        button('Adicionar faixa de peso', () => { bands.push({upToG: (bands.at(-1)?.upToG || 0) + 1000, leadDays: 0, points: 0}); redo(); }),
+        check('O valor final segue o peso do produto pronto', !!type.weighing, v => { type.weighing = v ? {toleranceBps: 1000} : null; }, true),
+        type.weighing ? field('Variação aceita no peso (%)', num(type.weighing.toleranceBps / 100, v => { type.weighing.toleranceBps = Math.round(v * 100); }, {min: 0, max: 50}),
+          'O cliente vê o valor estimado e a faixa entre o mínimo e o máximo da pesagem.') : null);
+      return el('section', {}, ...kids);
+    }
+
+    // ---- groups
+    function groupsCard() {
+      return el('section', {}, el('h2', {textContent: 'Grupos de etapas'}),
+        el('p', {className: 'hint', textContent: 'Os grupos organizam e ordenam as etapas que o cliente vê.'}),
+        ...type.groups.map((g, i) => el('div', {className: 'row'},
+          field('Nome do grupo', text(g.name, v => { g.name = v; })),
+          button('↑', () => { move(type.groups, i, -1); redo(); }, {ariaLabel: `Subir ${g.name}`, disabled: i === 0}),
+          button('↓', () => { move(type.groups, i, 1); redo(); }, {ariaLabel: `Descer ${g.name}`, disabled: i === type.groups.length - 1}),
+          button('Remover', () => {
+            if (type.attributes.some(a => a.groupId === g.id)) { notify('Mova ou remova as etapas deste grupo antes de removê-lo.', true); return; }
+            type.groups.splice(i, 1); type.groups.forEach((x, k) => { x.position = k; }); redo();
+          }))),
+        button('Adicionar grupo', () => {
+          const name = `Grupo ${type.groups.length + 1}`;
+          type.groups.push({id: unique(slug(name), type.groups.map(g => g.id)), name, position: type.groups.length}); redo();
+        }));
+    }
+
+    // ---- steps
+    function optionRows(a) {
+      return a.options.map((o, i) => {
+        const priced = o.charge !== 'on_request' && a.interaction !== 'split';
+        return el('div', {className: 'opt' + (o.active ? '' : ' off')},
+          el('div', {className: 'row'},
+            field('Opção', text(o.name, v => { o.name = v; }, {max: 60})),
+            check('Ativa', o.active, v => { o.active = v; }, true),
+            button('↑', () => { move(a.options, i, -1); redo(); }, {ariaLabel: `Subir ${o.name}`, disabled: i === 0}),
+            button('↓', () => { move(a.options, i, 1); redo(); }, {ariaLabel: `Descer ${o.name}`, disabled: i === a.options.length - 1}),
+            button('Remover', () => { removeOption(a, o); redo(); })),
+          el('div', {className: 'grid3'},
+            a.interaction === 'split' ? el('p', {className: 'hint', textContent: 'O valor vem do preço do lote do produto.'}) : field('Como cobra', select(o.charge, Object.entries(CHARGES), v => {
+              o.charge = v;
+              if (v === 'per_unit') { o.maxQuantity ||= 10; o.included ||= 0; } else { o.maxQuantity = 0; o.included = 0; o.minQuantity = 0; o.step = 0; }
+              if (v === 'on_request') o.priceCents = null;
+            })),
+            a.interaction === 'split' ? null : priced ? field(o.charge === 'per_kg' ? 'Valor por quilo (R$)' : o.charge === 'per_unit' ? 'Valor por unidade (R$)' : 'Valor (R$)',
+              money(o.priceCents, v => { o.priceCents = v; })) : el('p', {className: 'hint', textContent: 'O valor fica para você combinar com o cliente.'}),
+            a.interaction === 'size' ? field('Peso (g)', num(o.weightG, v => { o.weightG = v; }, {min: 1, max: 100000})) : null),
+          o.charge === 'per_unit' ? el('div', {className: 'grid2'},
+            field('Unidades sem custo', num(o.included, v => { o.included = v; }, {max: 1000})),
+            field('Máximo de unidades', num(o.maxQuantity, v => { o.maxQuantity = v; }, {min: 1, max: 1000})),
+            field('Mínimo de unidades', num(o.minQuantity, v => { o.minQuantity = v; }, {min: 0, max: 1000})),
+            field('Vendido de quanto em quanto', num(o.step, v => { o.step = v; }, {min: 0, max: 1000}))) : null,
+          el('div', {className: 'grid2'},
+            field('Categoria (opcional)', text(o.category, v => { o.category = v; }, {max: 40}), 'Agrupa as opções para o cliente filtrar.'),
+            field('Observação (opcional)', text(o.note, v => { o.note = v; }, {max: 60}))),
+          a.visual ? field('Aparência no desenho', select(o.look || 'generic', (vocab.looks?.[a.visual] || ['generic']).map(k => [k, LOOKS[k] || k]), v => { o.look = v; }, false)) : null,
+          el('details', {}, el('summary', {textContent: 'Alergênicos'}),
+            check('É um alimento (precisa declarar alergênicos)', o.edible, v => { o.edible = v; }, true),
+            o.edible ? [check('Já conferi os alergênicos desta opção', o.allergensReviewed, v => { o.allergensReviewed = v; }),
+              el('div', {className: 'allergens'}, ...allergens.map(al => el('fieldset', {},
+                el('legend', {textContent: ALLERGENS[al] || al}),
+                check('Contém', o.contains?.includes(al), v => toggle(o, 'contains', al, v)),
+                check('Pode conter', o.mayContain?.includes(al), v => toggle(o, 'mayContain', al, v)))))] : null));
+      });
+    }
+    function toggle(o, list, al, on) {
+      o[list] = (o[list] || []).filter(x => x !== al);
+      if (on) o[list].push(al);
+      o.allergensReviewed = false;
+      changed();
+    }
+    function removeOption(a, o) {
+      a.options.splice(a.options.indexOf(o), 1);
+      a.options.forEach((x, k) => { x.position = k; });
+      type.attributes.forEach(b => { b.visibleWhen = (b.visibleWhen || []).map(c => c.attr === a.id ? {...c, in: c.in.filter(x => x !== o.id)} : c).filter(c => c.in.length); if (!b.visibleWhen.length) delete b.visibleWhen; });
+      type.rules = type.rules.filter(r => ![r.if, ...r.then].some(x => x.attr === a.id && x.option === o.id));
+    }
+    function removeAttribute(a) {
+      type.attributes.splice(type.attributes.indexOf(a), 1);
+      type.attributes.forEach(b => { b.visibleWhen = (b.visibleWhen || []).filter(c => c.attr !== a.id); if (!b.visibleWhen.length) delete b.visibleWhen; });
+      type.rules = type.rules.filter(r => ![r.if, ...r.then].some(x => x.attr === a.id));
+    }
+    function conditions(a) {
+      const earlier = order().slice(0, order().findIndex(x => x.id === a.id)).filter(x => x.interaction !== 'text' && x.options.length);
+      const list = a.visibleWhen || [];
+      return el('div', {className: 'cond'}, el('h4', {textContent: 'Aparece só se…'}),
+        list.length ? null : el('p', {className: 'hint', textContent: 'Sempre aparece.'}),
+        ...list.map((c, i) => {
+          const src = attrOf(c.attr);
+          return el('div', {className: 'row'},
+            field('Etapa', select(c.attr, earlier.map(x => [x.id, x.name]), v => { c.attr = v; c.in = []; })),
+            el('div', {}, ...(src?.options || []).map(o => check(o.name, c.in.includes(o.id), v => { c.in = c.in.filter(x => x !== o.id); if (v) c.in.push(o.id); }))),
+            button('Remover condição', () => { list.splice(i, 1); if (!list.length) delete a.visibleWhen; redo(); }));
+        }),
+        earlier.length ? button('Adicionar condição', () => { (a.visibleWhen ||= []).push({attr: earlier[0].id, in: []}); redo(); }) : null);
+    }
+    function attributeCard(a, index, siblings) {
+      const active = a.options.filter(o => o.active).length;
+      const hidden = !a.active ? 'desligada' : a.interaction !== 'text' && !active ? 'sem opções ativas: o cliente não vê' : '';
+      const isOpen = open.has(a.id);
+      const card = el('div', {className: 'pstep' + (hidden ? ' off' : '')},
+        el('div', {className: 'row'},
+          el('div', {className: 'pstep-title'}, el('strong', {textContent: a.name || '(sem nome)'}),
+            el('small', {textContent: [INTERACTIONS[a.interaction], a.required ? 'obrigatória' : 'opcional', a.interaction === 'text' ? '' : `${active} de ${a.options.length} opções ativas`, hidden && `⚠ ${hidden}`].filter(Boolean).join(' · ')})),
+          button('↑', () => { const k = siblings[index - 1]; if (k) { [a.position, k.position] = [k.position, a.position]; } redo(); }, {ariaLabel: `Subir ${a.name}`, disabled: index === 0}),
+          button('↓', () => { const k = siblings[index + 1]; if (k) { [a.position, k.position] = [k.position, a.position]; } redo(); }, {ariaLabel: `Descer ${a.name}`, disabled: index === siblings.length - 1}),
+          button(isOpen ? 'Fechar' : 'Editar', () => { isOpen ? open.delete(a.id) : open.add(a.id); render(); }, {ariaExpanded: String(isOpen)})));
+      if (!isOpen) return card;
+      put(card,
+        field('Pergunta ao cliente', text(a.name, v => { a.name = v; }, {max: 60})),
+        field('Dica (opcional)', text(a.hint, v => { a.hint = v; }, {max: 120})),
+        el('div', {className: 'grid2'},
+          field('Grupo', select(a.groupId, type.groups.map(g => [g.id, g.name]), v => { a.groupId = v; })),
+          field('Como o cliente responde', select(a.interaction, Object.entries(INTERACTIONS), v => {
+            a.interaction = v;
+            if (v === 'text') { a.options = []; a.visual = ''; }
+            if (!['multi', 'layers'].includes(v)) { a.min = 0; a.max = 0; }
+            if (v === 'split') { a.split ||= {step: 25, minEach: 25, maxKinds: 4}; a.required = true; } else delete a.split;
+            if (!['single', 'multi'].includes(v)) a.visual = '';
+          }))),
+        check('Obrigatória', a.required, v => { a.required = v; }),
+        check('Ligada (o cliente vê esta etapa)', a.active, v => { a.active = v; }, true),
+        ['multi', 'layers'].includes(a.interaction) ? el('div', {className: 'grid2'},
+          field('Mínimo de escolhas', num(a.min, v => { a.min = v; }, {max: 200})),
+          field('Máximo de escolhas (0 = sem limite)', num(a.max, v => { a.max = v; }, {max: 200}))) : null,
+        a.interaction === 'split' ? el('div', {className: 'grid3'},
+          field('Cada parte, de quanto em quanto', num(a.split.step, v => { a.split.step = v; }, {min: 1, max: 100000})),
+          field('Mínimo de cada opção', num(a.split.minEach, v => { a.split.minEach = v; }, {min: 0, max: 100000})),
+          field('Tipos diferentes por lote', num(a.split.maxKinds, v => { a.split.maxKinds = v; }, {min: 1, max: 200}))) : null,
+        type.tiers ? check('Responder uma vez para cada andar', a.repeat === 'tier', v => { if (v) a.repeat = 'tier'; else delete a.repeat; }) : null,
+        ['single', 'multi'].includes(a.interaction) ? field('Desenho do bolo', select(a.visual || '', [['', 'Sem desenho'], ...Object.entries(ROLES)], v => { a.visual = v; }),
+          'Liga esta etapa à ilustração do bolo, quando houver.') : null,
+        conditions(a));
+      if (a.interaction !== 'text') {
+        put(card, el('h4', {textContent: 'Opções'}), ...optionRows(a),
+          button('Adicionar opção', () => {
+            const name = `Opção ${a.options.length + 1}`;
+            a.options.push({id: unique(slug(name), a.options.map(o => o.id)), name, active: true, position: a.options.length, charge: 'fixed', priceCents: null,
+              edible: false, allergensReviewed: false, contains: [], mayContain: [], ...(a.interaction === 'size' ? {weightG: 1000} : {})});
+            redo();
+          }));
+      }
+      put(card, button('Remover esta etapa', () => {
+        if (!card.dataset.armed) { card.dataset.armed = '1'; card.lastChild.textContent = 'Confirmar: remover etapa'; return; }
+        removeAttribute(a); open.delete(a.id); redo();
+      }, {className: 'danger'}));
+      return card;
+    }
+    function stepsCard() {
+      const all = order();
+      return el('section', {}, el('h2', {textContent: 'Etapas da montagem'}),
+        el('p', {className: 'hint', textContent: 'O cliente responde as etapas nesta ordem. Uma etapa desligada, ou ligada mas sem nenhuma opção ativa, não aparece para ele.'}),
+        ...type.groups.map(g => {
+          const here = all.filter(a => a.groupId === g.id);
+          return el('div', {className: 'group'}, el('h3', {textContent: g.name}),
+            here.length ? null : el('p', {className: 'hint', textContent: 'Nenhuma etapa neste grupo.'}),
+            ...here.map((a, i) => attributeCard(a, i, here)),
+            button('Adicionar etapa em ' + g.name, () => {
+              const name = 'Nova etapa';
+              const a = {id: unique(slug(name), type.attributes.map(x => x.id)), groupId: g.id, name, active: true, position: here.length,
+                interaction: 'single', required: false, min: 0, max: 0, options: []};
+              type.attributes.push(a); open.add(a.id); redo();
+            }));
+        }), type.groups.length ? null : el('p', {className: 'hint', textContent: 'Crie um grupo primeiro.'}));
+    }
+
+    // ---- rules
+    function refPicker(ref, onPick) {
+      const attrs = type.attributes.filter(a => a.options.length);
+      const a = attrOf(ref.attr) || attrs[0];
+      return el('div', {className: 'grid2'},
+        select(ref.attr, attrs.map(x => [x.id, x.name]), v => { ref.attr = v; ref.option = attrOf(v).options[0]?.id || ''; onPick(); }),
+        select(ref.option, (a?.options || []).map(o => [o.id, o.name]), v => { ref.option = v; }, false));
+    }
+    function rulesCard() {
+      const attrs = type.attributes.filter(a => a.options.length);
+      return el('section', {}, el('h2', {textContent: 'Regras entre opções'}),
+        el('p', {className: 'hint', textContent: 'Combinações que o cliente não pode fazer ou que dependem de outra escolha.'}),
+        ...type.rules.map((r, i) => el('div', {className: 'rule'},
+          el('div', {className: 'grid2'},
+            field('Regra', select(r.kind, [['requires', 'Se escolher… então precisa também de…'], ['excludes', 'Se escolher… então não pode escolher…']], v => { r.kind = v; })),
+            field('Mensagem para o cliente', text(r.note, v => { r.note = v; }, {max: 200}))),
+          el('h4', {textContent: 'Se escolher'}), refPicker(r.if, redo),
+          el('h4', {textContent: r.kind === 'requires' ? 'Precisa também de' : 'Não pode escolher'}),
+          ...r.then.map((t, k) => el('div', {className: 'row'}, refPicker(t, redo),
+            r.then.length > 1 ? button('Tirar', () => { r.then.splice(k, 1); redo(); }) : null)),
+          button('Mais uma opção', () => { r.then.push({attr: attrs[0].id, option: attrs[0].options[0].id}); redo(); }),
+          button('Remover regra', () => { type.rules.splice(i, 1); redo(); }, {className: 'danger'}))),
+        attrs.length ? button('Adicionar regra', () => {
+          type.rules.push({kind: 'requires', if: {attr: attrs[0].id, option: attrs[0].options[0].id}, then: [{attr: attrs[0].id, option: attrs[0].options[0].id}], note: ''}); redo();
+        }) : null);
+    }
+
+    // ---- what the customer will see
+    function previewCard() {
+      const rows = order().map(a => {
+        const seen = a.active && (a.interaction === 'text' || a.options.some(o => o.active));
+        const when = (a.visibleWhen || []).map(c => `${attrOf(c.attr)?.name || '?'}: ${c.in.map(id => attrOf(c.attr)?.options.find(o => o.id === id)?.name || id).join(' ou ')}`).join('; ');
+        return el('li', {className: seen ? '' : 'off'}, el('strong', {textContent: a.name}),
+          el('small', {textContent: seen ? [a.required ? 'obrigatória' : 'opcional', a.repeat ? 'por andar' : '', when && `só se ${when}`,
+            a.interaction === 'text' ? 'texto' : a.options.filter(o => o.active).map(o => o.name).join(', ')].filter(Boolean).join(' · ') : 'não aparece para o cliente'}));
+      });
+      return el('section', {}, el('h2', {textContent: 'O que o cliente vai ver'}),
+        type.active ? null : el('p', {className: 'hint', textContent: 'Este produto está desligado: o cliente não o vê.'}),
+        rows.length ? el('ol', {className: 'preview'}, ...rows) : el('p', {className: 'hint', textContent: 'Nenhuma etapa ainda: o cliente escolheria só a quantidade.'}));
+    }
+
+    function render() {
+      const keep = root.scrollTop;
+      previewNode = previewCard();
+      root.replaceChildren(...[productCard(), bulkCard(), weightCard(), groupsCard(), stepsCard(), rulesCard(), previewNode].filter(Boolean));
+      root.scrollTop = keep;
+    }
+    render();
+    return {render};
+  }
+  return {mount};
+})();

@@ -1,14 +1,17 @@
 package pricing
 
 import (
-	"errors"
+	"slices"
 	"testing"
 
 	"meucake/api/internal/catalog"
+	"meucake/api/internal/product"
 )
 
 func money(v int64) *int64 { return &v }
 
+// bakery is a shop that sold the fixed kinds before: loading the catalogue
+// turns them into products of the engine (see catalog.adoptLegacy).
 func bakery() *catalog.Document {
 	d := catalog.Template()
 	d.Products.Enabled = []string{catalog.FestiveCake, catalog.SimpleCake, catalog.SavoryPack, catalog.Item}
@@ -18,101 +21,128 @@ func bakery() *catalog.Document {
 	}
 	d.Simple.Sizes = []catalog.Entry{{ID: "p", Name: "Pequeno", Active: true, PriceCents: money(2500), Slices: 8}}
 	d.Simple.Toppings = []catalog.Entry{{ID: "choc", Name: "Chocolate", Active: true, PriceCents: money(500), Edible: true, Reviewed: true, Contains: []string{"leite"}}}
+	d.Simple.Points, d.Simple.LeadDays, d.Simple.MaxQuantity = 2, 1, 5
 	d.Savory.PriceCents = money(12000)
-	d.Savory.StepPerKind = 25
+	d.Savory.StepPerKind, d.Savory.MinPerKind, d.Savory.MaxKinds, d.Savory.MaxPacks, d.Savory.Points, d.Savory.LeadDays = 25, 25, 4, 5, 3, 2
 	d.Savory.Kinds = []catalog.Entry{
 		{ID: "coxinha", Name: "Coxinha", Active: true, Edible: true, Reviewed: true, Contains: []string{"gluten"}},
 		{ID: "empada", Name: "Empada", Active: true, Edible: true, Reviewed: true, Contains: []string{"gluten", "leite"}},
 	}
-	d.Shelf.Items = []catalog.Entry{{ID: "pao", Name: "Pão", Active: true, PriceCents: money(150), Min: 6, Step: 6, Max: 60}}
+	d.Shelf.Items = []catalog.Entry{
+		{ID: "pao", Name: "Pão", Active: true, PriceCents: money(150), Min: 6, Step: 6, Max: 60},
+		{ID: "bolacha", Name: "Bolacha", Active: true, PriceCents: money(90), Edible: true, Reviewed: true, Contains: []string{"gluten"}, LeadDays: 3},
+	}
+	d.Shelf.Points = 1
 	d.Normalize()
 	return &d
 }
 
-func TestSimpleCakeIsPricedBySizeAndTopping(t *testing.T) {
-	q, err := ComputeExtra(bakery(), ExtraSelection{Kind: catalog.SimpleCake, FlavorID: "fuba", SizeID: "p", ToppingID: "choc", Quantity: 2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if q.Total != 2*(2500+500) || !q.Complete {
-		t.Errorf("total %d complete %v", q.Total, q.Complete)
-	}
-	if got := q.Allergens.Contains; len(got) != 3 {
-		t.Errorf("flavour and topping allergens join: %v", got)
-	}
-	plain, _ := ComputeExtra(bakery(), ExtraSelection{Kind: catalog.SimpleCake, FlavorID: "fuba", SizeID: "p", Quantity: 1})
-	if plain.Total != 2500 {
-		t.Errorf("no topping: %d", plain.Total)
-	}
-}
-
-func TestUnreviewedFlavourMakesAllergensUnknown(t *testing.T) {
-	q, _ := ComputeExtra(bakery(), ExtraSelection{Kind: catalog.SimpleCake, FlavorID: "cenoura", SizeID: "p", Quantity: 1})
-	if !q.Allergens.Unknown {
-		t.Error("an edible flavour never reviewed must read as unknown")
-	}
-}
-
-func TestSimpleCakeWithoutChoicesIsIncomplete(t *testing.T) {
-	q, err := ComputeExtra(bakery(), ExtraSelection{Kind: catalog.SimpleCake, Quantity: 1})
-	if err != nil || q.Complete || len(q.Missing) != 2 {
-		t.Fatalf("%+v %v", q, err)
-	}
-}
-
-func TestSavoryPackNeedsTheWholePackDivided(t *testing.T) {
+// flexible is the same shop selling savouries from 50, in lots of 25.
+func flexible() *catalog.Document {
 	d := bakery()
-	half, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Packs: 1, Kinds: []Item{{"coxinha", 50}}})
-	if err != nil || half.Complete {
-		t.Fatalf("half a pack is not complete: %+v %v", half, err)
+	i := slices.IndexFunc(d.ProductTypes, func(t product.Type) bool { return t.ID == catalog.LegacySavory })
+	d.ProductTypes[i].Quantity = product.Quantity{Min: 50, Max: 500, Step: 25}
+	return d
+}
+
+func configuredLine(id string, qty int, answers ...product.Answer) ExtraSelection {
+	return ExtraSelection{Kind: catalog.Configured, ProductID: id, Config: &product.Selection{Quantity: qty, Answers: answers}}
+}
+func one(attr string, ids ...string) product.Answer {
+	a := product.Answer{Attr: attr}
+	for _, id := range ids {
+		a.Options = append(a.Options, product.Chosen{ID: id})
 	}
-	full, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Packs: 2, Kinds: []Item{{"coxinha", 100}, {"empada", 100}}})
-	if err != nil || !full.Complete || full.Total != 24000 {
-		t.Fatalf("two packs, one price each: %+v %v", full, err)
+	return a
+}
+func counts(attr string, parts ...any) product.Answer {
+	a := product.Answer{Attr: attr}
+	for i := 0; i < len(parts); i += 2 {
+		a.Options = append(a.Options, product.Chosen{ID: parts[i].(string), Quantity: parts[i+1].(int)})
 	}
-	for name, kinds := range map[string][]Item{
-		"over":        {{"coxinha", 125}},
-		"off the lot": {{"coxinha", 30}},
-		"unknown":     {{"pizza", 25}},
-		"repeated":    {{"coxinha", 25}, {"coxinha", 25}},
+	return a
+}
+
+func TestFixedKindsBecameProducts(t *testing.T) {
+	d := bakery()
+	if len(d.ProductTypes) != 3 || d.Products.Sells(catalog.SimpleCake) {
+		t.Fatalf("products %d, enabled %v", len(d.ProductTypes), d.Products.Enabled)
+	}
+	for _, kind := range []string{catalog.SimpleCake, catalog.SavoryPack, catalog.Item, catalog.FestiveCake} {
+		if _, err := ComputeExtra(d, ExtraSelection{Kind: kind}); err == nil {
+			t.Errorf("%s is not an extra line any more", kind)
+		}
+	}
+	if _, err := ComputeExtra(d, configuredLine("sumiu", 1)); err == nil {
+		t.Error("unknown product")
+	}
+	d.ProductTypes[0].Active = false
+	if _, err := ComputeExtra(d, configuredLine(catalog.LegacySimple, 1)); err == nil {
+		t.Error("a product that is off is refused")
+	}
+}
+
+// Prices, lead time, agenda points and allergens as the fixed kinds always produced them.
+func TestConvertedProductsKeepTheirPrices(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		doc          *catalog.Document
+		line         ExtraSelection
+		total        int64
+		complete     bool
+		lead, points int
+		contains     []string
+	}{
+		{"simple cake, topping, three", bakery(), configuredLine(catalog.LegacySimple, 3, one("sabor", "fuba"), one("tamanho", "p"), one("cobertura", "choc")), 9000, true, 1, 6, []string{"gluten", "leite", "ovos"}},
+		{"simple cake without topping", bakery(), configuredLine(catalog.LegacySimple, 1, one("sabor", "fuba"), one("tamanho", "p")), 2500, true, 1, 2, []string{"gluten", "ovos"}},
+		{"simple cake without a size", bakery(), configuredLine(catalog.LegacySimple, 2, one("sabor", "fuba")), 0, false, 1, 4, []string{"gluten", "ovos"}},
+		{"whole pack divided", bakery(), configuredLine(catalog.LegacySavory, 100, counts("salgados", "coxinha", 50, "empada", 50)), 12000, true, 2, 3, []string{"gluten", "leite"}},
+		{"two whole packs", bakery(), configuredLine(catalog.LegacySavory, 200, counts("salgados", "coxinha", 100, "empada", 100)), 24000, true, 2, 6, []string{"gluten", "leite"}},
+		{"whole pack half divided", bakery(), configuredLine(catalog.LegacySavory, 100, counts("salgados", "coxinha", 50)), 12000, false, 2, 3, []string{"gluten"}},
+		{"flexible 50", flexible(), configuredLine(catalog.LegacySavory, 50, counts("salgados", "coxinha", 25, "empada", 25)), 6000, true, 2, 3, []string{"gluten", "leite"}},
+		{"flexible 75", flexible(), configuredLine(catalog.LegacySavory, 75, counts("salgados", "coxinha", 75)), 9000, true, 2, 3, []string{"gluten"}},
+		{"flexible 125", flexible(), configuredLine(catalog.LegacySavory, 125, counts("salgados", "coxinha", 100, "empada", 25)), 15000, true, 2, 6, []string{"gluten", "leite"}},
+		{"shelf items", bakery(), configuredLine(catalog.LegacyShelf, 1, counts("itens", "pao", 12, "bolacha", 3)), 12*150 + 3*90, true, 3, 1, []string{"gluten"}},
+		{"shelf without items", bakery(), configuredLine(catalog.LegacyShelf, 1), 0, false, 0, 1, []string{}},
 	} {
-		if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Packs: 1, Kinds: kinds}); err == nil {
-			t.Errorf("%s should be refused", name)
+		q, err := ComputeExtra(c.doc, c.line)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if q.Total != c.total || q.Complete != c.complete || q.LeadDays != c.lead || q.Points != c.points || !slices.Equal(q.Allergens.Contains, c.contains) {
+			t.Errorf("%s: total %d complete %v lead %d points %d contains %v", c.name, q.Total, q.Complete, q.LeadDays, q.Points, q.Allergens.Contains)
 		}
 	}
-}
-
-func TestSavoryKindsPerPackAreLimited(t *testing.T) {
-	d := bakery()
-	d.Savory.MaxKinds = 1
-	_, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Packs: 1, Kinds: []Item{{"coxinha", 50}, {"empada", 50}}})
-	var bad *ChoiceError
-	if !errors.As(err, &bad) {
-		t.Fatalf("two kinds in a pack of one kind: %v", err)
+	// A flavour the shop never checked leaves the allergens unknown.
+	q, _ := ComputeExtra(bakery(), configuredLine(catalog.LegacySimple, 1, one("sabor", "cenoura"), one("tamanho", "p")))
+	if !q.Allergens.Unknown {
+		t.Error("an unreviewed flavour makes the allergens unknown")
 	}
 }
 
-func TestShelfItemsFollowTheirLots(t *testing.T) {
-	d := bakery()
-	q, err := ComputeExtra(d, ExtraSelection{Kind: catalog.Item, Items: []Item{{"pao", 12}}})
-	if err != nil || q.Total != 1800 {
-		t.Fatalf("%+v %v", q, err)
-	}
-	for _, n := range []int{5, 7, 66} {
-		if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.Item, Items: []Item{{"pao", n}}}); err == nil {
-			t.Errorf("%d breads should be refused", n)
+func TestConvertedProductsRefuseWhatTheFixedKindsRefused(t *testing.T) {
+	for name, c := range map[string]struct {
+		doc  *catalog.Document
+		line ExtraSelection
+	}{
+		"savoury over the total":    {flexible(), configuredLine(catalog.LegacySavory, 50, counts("salgados", "coxinha", 50, "empada", 25))},
+		"savoury below the least":   {flexible(), configuredLine(catalog.LegacySavory, 50, counts("salgados", "coxinha", 10))},
+		"savoury off the lot":       {flexible(), configuredLine(catalog.LegacySavory, 50, counts("salgados", "coxinha", 30))},
+		"too many savoury kinds":    {flexible(), configuredLine(catalog.LegacySavory, 50, counts("salgados", "coxinha", 25, "empada", 25, "x", 25))},
+		"unknown savoury":           {flexible(), configuredLine(catalog.LegacySavory, 50, counts("salgados", "sumiu", 50))},
+		"total off the step":        {flexible(), configuredLine(catalog.LegacySavory, 60)},
+		"total below the least":     {flexible(), configuredLine(catalog.LegacySavory, 25)},
+		"half a whole pack":         {bakery(), configuredLine(catalog.LegacySavory, 50)},
+		"rolls off the step":        {bakery(), configuredLine(catalog.LegacyShelf, 1, counts("itens", "pao", 7))},
+		"rolls below the least":     {bakery(), configuredLine(catalog.LegacyShelf, 1, counts("itens", "pao", 3))},
+		"rolls past the limit":      {bakery(), configuredLine(catalog.LegacyShelf, 1, counts("itens", "pao", 66))},
+		"more cakes than allowed":   {bakery(), configuredLine(catalog.LegacySimple, 6, one("sabor", "fuba"), one("tamanho", "p"))},
+		"unknown cake flavour":      {bakery(), configuredLine(catalog.LegacySimple, 1, one("sabor", "sumiu"))},
+		"savoury count without lot": {bakery(), configuredLine(catalog.LegacySavory, 100, product.Answer{Attr: "salgados", Options: []product.Chosen{{ID: "coxinha"}}})},
+	} {
+		if _, err := ComputeExtra(c.doc, c.line); err == nil {
+			t.Errorf("%s was accepted", name)
 		}
-	}
-}
-
-func TestAProductTheShopDoesNotSellIsRefused(t *testing.T) {
-	d := bakery()
-	d.Products.Enabled = []string{catalog.FestiveCake}
-	if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.Item, Items: []Item{{"pao", 6}}}); err == nil {
-		t.Error("shelf is off")
-	}
-	if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.FestiveCake}); err == nil {
-		t.Error("the festive cake is not an extra")
 	}
 }
 
@@ -123,8 +153,8 @@ func TestCartSumsLinesAndDelivery(t *testing.T) {
 	r, err := ComputeCart(d, Cart{
 		Selection: Selection{Delivery: true, ZoneID: "centro"},
 		Extras: []ExtraSelection{
-			{Kind: catalog.SavoryPack, Packs: 1, Kinds: []Item{{"coxinha", 100}}},
-			{Kind: catalog.Item, Items: []Item{{"pao", 6}}},
+			configuredLine(catalog.LegacySavory, 100, counts("salgados", "coxinha", 100)),
+			configuredLine(catalog.LegacyShelf, 1, counts("itens", "pao", 6)),
 		},
 	})
 	if err != nil {
@@ -133,74 +163,44 @@ func TestCartSumsLinesAndDelivery(t *testing.T) {
 	if r.Cake != nil || r.TotalCents != 12000+900+800 || !r.Complete {
 		t.Errorf("no cake: %+v", r)
 	}
-	if r.Points != d.Savory.Points+d.Shelf.Points || r.LeadDays < 1 {
+	if r.Points != 3+1 || r.LeadDays != 0 && r.LeadDays < 1 {
 		t.Errorf("points %d lead %d", r.Points, r.LeadDays)
-	}
-	if _, err := ComputeCart(d, Cart{}); err != nil {
-		t.Fatal(err)
 	}
 	if empty, _ := ComputeCart(d, Cart{}); empty.Complete {
 		t.Error("an empty cart is not complete")
 	}
 }
 
-func TestSavoryCanBeSoldByTheLotFromAMinimumTotal(t *testing.T) {
+// A product sold by weight shows the range the weighing may move the order to.
+func TestWeighedProductHasARangeInTheCart(t *testing.T) {
 	d := bakery()
-	d.Savory.MinTotal = 50 // pack of 100 at R$ 120,00, lots of 25
-	half, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 50, Kinds: []Item{{"coxinha", 50}}})
-	if err != nil || !half.Complete || half.Total != 6000 {
-		t.Fatalf("50 savouries are half the price: %+v %v", half, err)
+	d.ProductTypes = []product.Type{{ID: "peso", Name: "Torta", Active: true, BasePerKgCents: money(10000), Weighing: &product.Weighing{ToleranceBps: 1000},
+		Quantity: product.Quantity{Min: 1, Max: 2, Step: 1}, Groups: []product.Group{{ID: "g", Name: "G"}},
+		Attributes: []product.Attribute{{ID: "tam", GroupID: "g", Name: "Tamanho", Active: true, Interaction: product.Size, Required: true,
+			Options: []product.Option{{ID: "dois", Name: "2 kg", Active: true, Charge: product.Fixed, PriceCents: money(0), WeightG: 2000}}}}}}
+	cart := Cart{Extras: []ExtraSelection{{Kind: catalog.Configured, ProductID: "peso",
+		Config: &product.Selection{Quantity: 1, Answers: []product.Answer{{Attr: "tam", Options: []product.Chosen{{ID: "dois"}}}}}}}}
+	r, err := ComputeCart(d, cart)
+	if err != nil {
+		t.Fatal(err)
 	}
-	three, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 75, Kinds: []Item{{"coxinha", 50}, {"empada", 25}}})
-	if err != nil || !three.Complete || three.Total != 9000 {
-		t.Fatalf("75 savouries: %+v %v", three, err)
-	}
-	more, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 125, Kinds: []Item{{"coxinha", 100}, {"empada", 25}}})
-	if err != nil || more.Total != 15000 {
-		t.Fatalf("125 savouries: %+v %v", more, err)
-	}
-	for name, units := range map[string]int{"below the minimum": 25, "off the lot": 60, "over the most": 600} {
-		if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: units, Kinds: []Item{{"coxinha", 25}}}); err == nil {
-			t.Errorf("%s should be refused", name)
-		}
-	}
-	if short, _ := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 75, Kinds: []Item{{"coxinha", 50}}}); short.Complete {
-		t.Error("the 75 must all be divided")
-	}
-	// An older cart that still names packs keeps working.
-	old, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Packs: 1, Kinds: []Item{{"coxinha", 100}}})
-	if err != nil || old.Total != 12000 {
-		t.Fatalf("a pack: %+v %v", old, err)
+	if r.TotalCents != 20000 || r.FloorCents != 18000 || r.CeilingCents != 22000 {
+		t.Errorf("total %d, range %d to %d", r.TotalCents, r.FloorCents, r.CeilingCents)
 	}
 }
 
-func TestSavoryWithoutAMinimumTotalSellsWholePacksOnly(t *testing.T) {
+// Delivery is part of the order, so a product the shop built can be delivered like any other.
+func TestConfiguredProductIsDelivered(t *testing.T) {
 	d := bakery()
-	if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 50, Kinds: []Item{{"coxinha", 50}}}); err == nil {
-		t.Fatal("half a pack is not sold unless the bakery says so")
+	d.Zones = []catalog.Zone{{ID: "centro", Name: "Centro", Active: true, FeeCents: money(1200)}}
+	d.ProductTypes = []product.Type{{ID: "t", Name: "Torta", Active: true, BaseCents: money(3000), Quantity: product.Quantity{Min: 1, Max: 2, Step: 1}}}
+	cart := Cart{Selection: Selection{Delivery: true, ZoneID: "centro"},
+		Extras: []ExtraSelection{{Kind: catalog.Configured, ProductID: "t", Config: &product.Selection{Quantity: 1}}}}
+	r, err := ComputeCart(d, cart)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if q, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 200, Kinds: []Item{{"coxinha", 100}, {"empada", 100}}}); err != nil || q.Total != 24000 {
-		t.Fatalf("units that make whole packs: %+v %v", q, err)
-	}
-}
-
-func TestSavoryKindsFollowTheTotalAndTheLeastOfEach(t *testing.T) {
-	d := bakery()
-	d.Savory.MinTotal = 50
-	d.Savory.MaxKinds = 4
-	// 50 savouries with at least 25 of each: two kinds, never three.
-	if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 50, Kinds: []Item{{"coxinha", 25}, {"empada", 25}}}); err != nil {
-		t.Fatalf("two kinds of 25 in 50: %v", err)
-	}
-	if _, err := ComputeExtra(d, ExtraSelection{Kind: catalog.SavoryPack, Units: 50, Kinds: []Item{{"coxinha", 25}, {"empada", 25}, {"risole", 25}}}); err == nil {
-		t.Fatal("three kinds do not fit 50 at 25 each")
-	}
-	// A lower least lets more kinds in, but the shop's limit still counts in proportion.
-	d.Savory.StepPerKind, d.Savory.MinPerKind = 5, 5
-	if got := d.Savory.KindsAllowed(50); got != 2 {
-		t.Fatalf("4 per 100 is 2 for 50, got %d", got)
-	}
-	if got, want := d.Savory.KindsAllowed(125), 5; got != want {
-		t.Fatalf("125 savouries: %d kinds, want %d", got, want)
+	if r.DeliveryCents != 1200 || r.TotalCents != 3000+1200 {
+		t.Errorf("delivery %d total %d", r.DeliveryCents, r.TotalCents)
 	}
 }

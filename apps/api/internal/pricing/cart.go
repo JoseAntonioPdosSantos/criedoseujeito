@@ -85,6 +85,10 @@ func ComputeCart(d *catalog.Document, c Cart) (CartResult, error) {
 		r.TotalCents += q.Total
 		r.FloorCents += q.Total
 		r.CeilingCents += q.Total
+		if q.Ceiling > 0 {
+			r.FloorCents += q.Floor - q.Total
+			r.CeilingCents += q.Ceiling - q.Total
+		}
 		r.Partial = r.Partial || q.Partial
 		for _, m := range q.Missing {
 			r.Missing = append(r.Missing, q.Title+": "+m)

@@ -1,0 +1,599 @@
+{
+  "position": 0,
+  "key": "bolo-confeitado",
+  "name": "Bolo Confeitado",
+  "summary": "Bolo de festa montado pelo cliente, com recheios por camada, calda, cobertura e decoração.",
+  "commercial": "Venda por tamanho e peso, em até 3 andares. Cada andar pode ter massa e recheios próprios; a decoração e o acabamento são do bolo todo.",
+  "version": 1,
+  "type": {
+    "id": "bolo-confeitado",
+    "name": "Bolo Confeitado",
+    "summary": "Bolo de festa montado pelo cliente.",
+    "active": true,
+    "position": 0,
+    "baseCents": null,
+    "basePerKgCents": null,
+    "quantity": {
+      "min": 1,
+      "max": 20,
+      "step": 1
+    },
+    "groups": [
+      {
+        "id": "sabores",
+        "name": "Sabores",
+        "position": 0
+      },
+      {
+        "id": "acabamento",
+        "name": "Acabamento",
+        "position": 1
+      },
+      {
+        "id": "detalhes",
+        "name": "Detalhes",
+        "position": 2
+      }
+    ],
+    "attributes": [
+      {
+        "id": "formato",
+        "groupId": "acabamento",
+        "name": "Formato",
+        "active": true,
+        "position": 0,
+        "interaction": "single",
+        "required": true,
+        "min": 0,
+        "max": 0,
+        "options": [
+          {
+            "id": "redondo",
+            "name": "Redondo",
+            "active": true,
+            "position": 0,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": []
+          },
+          {
+            "id": "quadrado",
+            "name": "Quadrado",
+            "active": true,
+            "position": 1,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": []
+          }
+        ]
+      },
+      {
+        "id": "tamanho",
+        "groupId": "sabores",
+        "name": "Tamanho",
+        "active": true,
+        "position": 1,
+        "interaction": "size",
+        "required": true,
+        "min": 0,
+        "max": 0,
+        "options": [
+          {
+            "id": "pequeno-1-kg",
+            "name": "Pequeno (1 kg)",
+            "active": true,
+            "position": 0,
+            "charge": "fixed",
+            "priceCents": null,
+            "weightG": 1000,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": []
+          },
+          {
+            "id": "medio-2-kg",
+            "name": "Médio (2 kg)",
+            "active": true,
+            "position": 1,
+            "charge": "fixed",
+            "priceCents": null,
+            "weightG": 2000,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": []
+          },
+          {
+            "id": "grande-3-kg",
+            "name": "Grande (3 kg)",
+            "active": true,
+            "position": 2,
+            "charge": "fixed",
+            "priceCents": null,
+            "weightG": 3000,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": []
+          }
+        ],
+        "repeat": "tier"
+      },
+      {
+        "id": "massa",
+        "groupId": "sabores",
+        "name": "Massa",
+        "active": true,
+        "position": 2,
+        "interaction": "single",
+        "required": true,
+        "min": 0,
+        "max": 0,
+        "options": [
+          {
+            "id": "branca",
+            "name": "Branca",
+            "active": true,
+            "position": 0,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "vanilla"
+          },
+          {
+            "id": "chocolate",
+            "name": "Chocolate",
+            "active": true,
+            "position": 1,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "chocolate"
+          },
+          {
+            "id": "red-velvet",
+            "name": "Red velvet",
+            "active": true,
+            "position": 2,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "red-velvet"
+          },
+          {
+            "id": "cenoura",
+            "name": "Cenoura",
+            "active": true,
+            "position": 3,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "carrot"
+          }
+        ],
+        "repeat": "tier",
+        "visual": "sponge"
+      },
+      {
+        "id": "recheio",
+        "groupId": "sabores",
+        "name": "Recheios",
+        "active": true,
+        "position": 3,
+        "interaction": "multi",
+        "required": true,
+        "min": 1,
+        "max": 2,
+        "options": [
+          {
+            "id": "brigadeiro",
+            "name": "Brigadeiro",
+            "active": true,
+            "position": 0,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "brigadeiro"
+          },
+          {
+            "id": "ninho",
+            "name": "Ninho",
+            "active": true,
+            "position": 1,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "milk-powder"
+          },
+          {
+            "id": "doce-de-leite",
+            "name": "Doce de leite",
+            "active": true,
+            "position": 2,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "dulce-de-leche"
+          },
+          {
+            "id": "morango",
+            "name": "Morango",
+            "active": true,
+            "position": 3,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "strawberry"
+          }
+        ],
+        "repeat": "tier",
+        "visual": "filling",
+        "hint": "Até 2 recheios por andar."
+      },
+      {
+        "id": "calda",
+        "groupId": "sabores",
+        "name": "Calda",
+        "active": true,
+        "position": 4,
+        "interaction": "single",
+        "required": false,
+        "min": 0,
+        "max": 0,
+        "options": [
+          {
+            "id": "calda-de-leite",
+            "name": "Calda de leite",
+            "active": true,
+            "position": 0,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": []
+          },
+          {
+            "id": "calda-de-maracuja",
+            "name": "Calda de maracujá",
+            "active": true,
+            "position": 1,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": []
+          },
+          {
+            "id": "calda-de-cafe",
+            "name": "Calda de café",
+            "active": true,
+            "position": 2,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": []
+          }
+        ]
+      },
+      {
+        "id": "cobertura",
+        "groupId": "acabamento",
+        "name": "Cobertura",
+        "active": true,
+        "position": 5,
+        "interaction": "single",
+        "required": true,
+        "min": 0,
+        "max": 0,
+        "options": [
+          {
+            "id": "chantininho",
+            "name": "Chantininho",
+            "active": true,
+            "position": 0,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "whipped"
+          },
+          {
+            "id": "ganache",
+            "name": "Ganache",
+            "active": true,
+            "position": 1,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "ganache"
+          },
+          {
+            "id": "buttercream",
+            "name": "Buttercream",
+            "active": true,
+            "position": 2,
+            "charge": "per_kg",
+            "priceCents": null,
+            "edible": true,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "buttercream"
+          }
+        ],
+        "visual": "frosting"
+      },
+      {
+        "id": "cor",
+        "groupId": "acabamento",
+        "name": "Cor",
+        "active": true,
+        "position": 6,
+        "interaction": "single",
+        "required": false,
+        "min": 0,
+        "max": 0,
+        "options": [
+          {
+            "id": "marfim",
+            "name": "Marfim",
+            "active": true,
+            "position": 0,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "ivory"
+          },
+          {
+            "id": "rosa",
+            "name": "Rosa",
+            "active": true,
+            "position": 1,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "rose"
+          },
+          {
+            "id": "cacau",
+            "name": "Cacau",
+            "active": true,
+            "position": 2,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "cocoa"
+          },
+          {
+            "id": "azul",
+            "name": "Azul",
+            "active": true,
+            "position": 3,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "blue"
+          },
+          {
+            "id": "verde",
+            "name": "Verde",
+            "active": true,
+            "position": 4,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "green"
+          }
+        ],
+        "visual": "color"
+      },
+      {
+        "id": "decoracao",
+        "groupId": "detalhes",
+        "name": "Decoração",
+        "active": true,
+        "position": 7,
+        "interaction": "multi",
+        "required": false,
+        "min": 0,
+        "max": 4,
+        "options": [
+          {
+            "id": "flores",
+            "name": "Flores",
+            "active": true,
+            "position": 0,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "flowers"
+          },
+          {
+            "id": "morangos",
+            "name": "Morangos",
+            "active": true,
+            "position": 1,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "strawberries"
+          },
+          {
+            "id": "granulado",
+            "name": "Granulado",
+            "active": true,
+            "position": 2,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "sprinkles"
+          },
+          {
+            "id": "vela",
+            "name": "Vela",
+            "active": true,
+            "position": 3,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "candle"
+          },
+          {
+            "id": "topo-personalizado",
+            "name": "Topo personalizado",
+            "active": true,
+            "position": 4,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "generic"
+          },
+          {
+            "id": "tema-personalizado",
+            "name": "Tema personalizado",
+            "active": true,
+            "position": 5,
+            "charge": "fixed",
+            "priceCents": null,
+            "edible": false,
+            "allergensReviewed": false,
+            "contains": [],
+            "mayContain": [],
+            "look": "generic"
+          }
+        ],
+        "visual": "decoration"
+      },
+      {
+        "id": "texto-do-topo",
+        "groupId": "detalhes",
+        "name": "Texto do topo",
+        "active": true,
+        "position": 8,
+        "interaction": "text",
+        "required": false,
+        "min": 0,
+        "max": 0,
+        "options": [],
+        "visibleWhen": [
+          {
+            "attr": "decoracao",
+            "in": [
+              "topo-personalizado"
+            ]
+          }
+        ],
+        "hint": "Nome ou frase que vai no topo."
+      }
+    ],
+    "rules": [],
+    "tiers": {
+      "min": 1,
+      "max": 3
+    },
+    "tierFees": [
+      {
+        "tiers": 2,
+        "cents": null,
+        "extraLeadDays": 1,
+        "extraPoints": 1
+      },
+      {
+        "tiers": 3,
+        "cents": null,
+        "extraLeadDays": 2,
+        "extraPoints": 2
+      }
+    ],
+    "weightBands": [
+      {
+        "upToG": 2000,
+        "leadDays": 3,
+        "points": 1
+      },
+      {
+        "upToG": 4000,
+        "leadDays": 4,
+        "points": 2
+      },
+      {
+        "upToG": 8000,
+        "leadDays": 5,
+        "points": 3
+      }
+    ],
+    "weighing": {
+      "toleranceBps": 1000
+    }
+  }
+}

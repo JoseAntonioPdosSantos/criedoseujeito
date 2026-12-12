@@ -28,8 +28,8 @@ func bakery(t *testing.T) catalog.Document {
 	return d
 }
 
-const hundred = `{"kind":"savory_pack","packs":1,"kinds":[{"id":"coxinha","quantity":50},{"id":"empada","quantity":50}]}`
-const simple = `{"kind":"simple_cake","flavorId":"fuba","sizeId":"p","toppingId":"choc","quantity":1}`
+const hundred = `{"kind":"configured","productId":"cento-de-salgados","config":{"quantity":100,"answers":[{"attr":"salgados","options":[{"id":"coxinha","quantity":50},{"id":"empada","quantity":50}]}]}}`
+const simple = `{"kind":"configured","productId":"bolo-simples","config":{"quantity":1,"answers":[{"attr":"sabor","options":[{"id":"fuba"}]},{"attr":"tamanho","options":[{"id":"p"}]},{"attr":"cobertura","options":[{"id":"choc"}]}]}}`
 
 func TestOrderWithSeveralProducts(t *testing.T) {
 	e := setup(t)
@@ -43,7 +43,7 @@ func TestOrderWithSeveralProducts(t *testing.T) {
 
 	// The public catalogue offers the products without their prices.
 	w := e.do("GET", "/api/v1/public/catalog", "", customer)
-	if w.Code != 200 || strings.Contains(w.Body.String(), "12000") || !strings.Contains(w.Body.String(), `"savory"`) {
+	if w.Code != 200 || strings.Contains(w.Body.String(), "12000") || !strings.Contains(w.Body.String(), `"cento-de-salgados"`) {
 		t.Fatalf("public catalogue: %d %s", w.Code, w.Body)
 	}
 
@@ -67,7 +67,7 @@ func TestOrderWithSeveralProducts(t *testing.T) {
 	}
 
 	// Half a pack is refused by the server, whatever the page says.
-	half := `{"extras":[{"kind":"savory_pack","packs":1,"kinds":[{"id":"coxinha","quantity":50}]}]}`
+	half := `{"extras":[{"kind":"configured","productId":"cento-de-salgados","config":{"quantity":100,"answers":[{"attr":"salgados","options":[{"id":"coxinha","quantity":50}]}]}}]}`
 	w = e.do("POST", "/api/v1/public/price-preview", half, customer)
 	var inc struct{ Cart struct{ Complete bool } }
 	_ = json.Unmarshal(w.Body.Bytes(), &inc)
@@ -134,7 +134,7 @@ func TestCatalogueOfOtherProductsMustBeComplete(t *testing.T) {
 	d.Simple.Flavors[0].Reviewed = false
 	e.catalog("PUT", "", map[string]any{"revision": 0, "document": d}, a, 200)
 	w := e.do("POST", "/api/v1/shop/catalog/publish", `{"revision":1}`, a)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "Cento de salgados: falta o preço") || !strings.Contains(w.Body.String(), "revise os alergênicos") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "defina de onde vem o preço") || !strings.Contains(w.Body.String(), "revise os alergênicos") {
 		t.Fatalf("publish: %d %s", w.Code, w.Body)
 	}
 }

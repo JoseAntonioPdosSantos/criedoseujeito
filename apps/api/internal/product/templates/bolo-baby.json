@@ -1,0 +1,501 @@
+{
+ "position": 6,
+ "key": "bolo-baby",
+ "name": "Bolo Baby",
+ "summary": "Bolo para chá de bebê, mesversário e celebrações infantis, com decoração temática.",
+ "commercial": "Para ocasiões de bebê: o cliente informa a finalidade, escolhe o tema e a decoração. Tamanhos menores que o de festa.",
+ "version": 1,
+ "type": {
+  "id": "bolo-baby",
+  "name": "Bolo Baby",
+  "summary": "Bolo temático para celebrações de bebê.",
+  "active": true,
+  "position": 0,
+  "baseCents": null,
+  "basePerKgCents": null,
+  "quantity": {
+   "min": 1,
+   "max": 20,
+   "step": 1
+  },
+  "groups": [
+   {
+    "id": "bolo",
+    "name": "Bolo",
+    "position": 0
+   },
+   {
+    "id": "tema",
+    "name": "Tema",
+    "position": 1
+   }
+  ],
+  "attributes": [
+   {
+    "id": "finalidade",
+    "groupId": "bolo",
+    "name": "Finalidade",
+    "active": true,
+    "position": 0,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "cha-de-bebe",
+      "name": "Chá de bebê",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "mesversario",
+      "name": "Mesversário",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "cha-revelacao",
+      "name": "Chá revelação",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "batizado",
+      "name": "Batizado",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "tamanho",
+    "groupId": "bolo",
+    "name": "Tamanho",
+    "active": true,
+    "position": 1,
+    "interaction": "size",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "pequeno-800-g",
+      "name": "Pequeno (800 g)",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 800,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "medio-1-5-kg",
+      "name": "Médio (1,5 kg)",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 1500,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "grande-2-5-kg",
+      "name": "Grande (2,5 kg)",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 2500,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "massa",
+    "groupId": "bolo",
+    "name": "Massa",
+    "active": true,
+    "position": 2,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "branca",
+      "name": "Branca",
+      "active": true,
+      "position": 0,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "vanilla"
+     },
+     {
+      "id": "chocolate",
+      "name": "Chocolate",
+      "active": true,
+      "position": 1,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "chocolate"
+     },
+     {
+      "id": "red-velvet",
+      "name": "Red velvet",
+      "active": true,
+      "position": 2,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "red-velvet"
+     },
+     {
+      "id": "cenoura",
+      "name": "Cenoura",
+      "active": true,
+      "position": 3,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "carrot"
+     }
+    ],
+    "visual": "sponge"
+   },
+   {
+    "id": "recheio",
+    "groupId": "bolo",
+    "name": "Recheio",
+    "active": true,
+    "position": 3,
+    "interaction": "single",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "brigadeiro",
+      "name": "Brigadeiro",
+      "active": true,
+      "position": 0,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "brigadeiro"
+     },
+     {
+      "id": "ninho",
+      "name": "Ninho",
+      "active": true,
+      "position": 1,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "milk-powder"
+     },
+     {
+      "id": "doce-de-leite",
+      "name": "Doce de leite",
+      "active": true,
+      "position": 2,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "dulce-de-leche"
+     },
+     {
+      "id": "morango",
+      "name": "Morango",
+      "active": true,
+      "position": 3,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "strawberry"
+     }
+    ],
+    "visual": "filling"
+   },
+   {
+    "id": "cobertura",
+    "groupId": "tema",
+    "name": "Cobertura",
+    "active": true,
+    "position": 4,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "chantininho",
+      "name": "Chantininho",
+      "active": true,
+      "position": 0,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "whipped"
+     },
+     {
+      "id": "ganache",
+      "name": "Ganache",
+      "active": true,
+      "position": 1,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "ganache"
+     },
+     {
+      "id": "buttercream",
+      "name": "Buttercream",
+      "active": true,
+      "position": 2,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "buttercream"
+     }
+    ],
+    "visual": "frosting"
+   },
+   {
+    "id": "cor",
+    "groupId": "tema",
+    "name": "Cor",
+    "active": true,
+    "position": 5,
+    "interaction": "single",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "marfim",
+      "name": "Marfim",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "ivory"
+     },
+     {
+      "id": "rosa",
+      "name": "Rosa",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "rose"
+     },
+     {
+      "id": "cacau",
+      "name": "Cacau",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "cocoa"
+     },
+     {
+      "id": "azul",
+      "name": "Azul",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "blue"
+     },
+     {
+      "id": "verde",
+      "name": "Verde",
+      "active": true,
+      "position": 4,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "green"
+     }
+    ],
+    "visual": "color"
+   },
+   {
+    "id": "tema",
+    "groupId": "tema",
+    "name": "Decoração temática",
+    "active": true,
+    "position": 6,
+    "interaction": "multi",
+    "required": false,
+    "min": 0,
+    "max": 2,
+    "options": [
+     {
+      "id": "animais",
+      "name": "Animais",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "safari",
+      "name": "Safári",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "ursinho",
+      "name": "Ursinho",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "nuvens-e-estrelas",
+      "name": "Nuvens e estrelas",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "tema-personalizado",
+      "name": "Tema personalizado",
+      "active": true,
+      "position": 4,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ],
+    "visual": "decoration"
+   },
+   {
+    "id": "nome-do-bebe",
+    "groupId": "tema",
+    "name": "Nome do bebê",
+    "active": true,
+    "position": 7,
+    "interaction": "text",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [],
+    "hint": "Nome ou mês que vai no bolo."
+   }
+  ],
+  "rules": []
+ }
+}

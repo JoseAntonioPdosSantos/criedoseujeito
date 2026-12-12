@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeuCake — Plataforma</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/entrada.css">
+<link rel="stylesheet" href="/assets/admin.css">
+</head>
+<body class="entry admin">
+<main>
+  <a class="brand-top" href="/admin">MeuCake<small>Administração da plataforma</small></a>
+  <p id="message" class="message" role="status"></p>
+
+  <section id="login" hidden>
+    <h2>Entrar</h2>
+    <form id="login-form">
+      <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+      <label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary wide">Entrar</button>
+    </form>
+  </section>
+
+  <div id="home" hidden>
+    <header class="bar-top"><h1>Empresas</h1><button id="logout" type="button">Sair</button></header>
+    <ul id="counts" class="facts"></ul>
+
+    <section>
+      <h2>Cobrança e vendas</h2>
+      <ul id="money" class="facts"></ul>
+      <p class="hint">"Em débito" é quem passou do vencimento. Vendas são os pedidos confirmados pelas empresas nos últimos 30 dias; você vê só os totais, nunca os pedidos nem os clientes.</p>
+      <div id="chart" class="chart" role="img" aria-label="Pedidos por dia nos últimos 30 dias"></div>
+      <p id="chart-note" class="hint"></p>
+    </section>
+
+    <section>
+      <h2>Cadastrar uma empresa</h2>
+      <p class="hint">A empresa recebe uma senha provisória, mostrada só uma vez. Quem quiser se cadastrar sozinho usa o link <a href="/cadastro">/cadastro</a>.</p>
+      <form id="create-form">
+        <label>Nome da loja<input name="shopName" maxlength="80" required></label>
+        <label>Nome da dona ou do dono (opcional)<input name="ownerName" maxlength="80"></label>
+        <label>E-mail<input name="email" type="email" required></label>
+        <button class="primary">Cadastrar</button>
+      </form>
+      <div id="created" class="created" hidden></div>
+    </section>
+
+    <section id="library">
+      <h2>Biblioteca de modelos</h2>
+      <p class="hint">Os modelos que toda empresa nova recebe de cópia. Alterar um modelo cria uma versão nova e <strong>não muda as empresas que já têm a sua cópia</strong>.</p>
+      <ul id="templates" class="shops"></ul>
+      <button id="new-template" type="button">Novo modelo</button>
+      <form id="template-form" hidden>
+        <h3 id="template-title"></h3>
+        <label>Chave (não muda depois)<input name="key" maxlength="40" pattern="[a-z0-9\-]+" required></label>
+        <label>Nome<input name="name" maxlength="80" required></label>
+        <label>Descrição curta<input name="summary" maxlength="300"></label>
+        <label>Definição comercial<textarea name="commercial" maxlength="1000" rows="3"></textarea></label>
+        <label>Ordem na lista<input name="position" type="number" min="0" max="1000" value="0"></label>
+        <label class="check"><input name="active" type="checkbox" checked> Disponível para empresas novas</label>
+        <h3>Etapas, opções e regras do modelo</h3>
+        <div id="template-editor" class="pe"></div>
+        <details><summary>JSON do modelo (avançado)</summary>
+          <label>Definição do produto<textarea name="definition" rows="16" spellcheck="false" class="code"></textarea></label>
+        </details>
+        <p class="hint">Preço pode ficar vazio: o modelo é só um ponto de partida e a empresa define os valores.</p>
+        <button class="primary">Salvar nova versão</button>
+        <button id="template-cancel" type="button">Fechar</button>
+        <h3>Versões</h3>
+        <ul id="template-versions" class="plain"></ul>
+      </form>
+    </section>
+
+    <section>
+      <h2>Quem entrou</h2>
+      <form id="filter" class="filter-row" role="search">
+        <label class="grow">Buscar<input id="q" type="search" placeholder="Nome, endereço ou e-mail"></label>
+        <label>Situação
+          <select id="status"><option value="">Todas</option><option value="ATIVA">Ativas</option><option value="SUSPENSA">Suspensas</option></select>
+        </label>
+        <label>Cobrança
+          <select id="billing"><option value="">Todas</option><option value="EM_DEBITO">Em débito</option><option value="TESTE">Em teste</option><option value="EM_DIA">Em dia</option><option value="CANCELADA">Canceladas</option></select>
+        </label>
+      </form>
+      <ul id="shops" class="shops"></ul>
+      <p id="empty" class="hint" hidden>Nenhuma empresa encontrada.</p>
+      <button id="more" type="button" hidden>Mostrar mais</button>
+    </section>
+  </div>
+</main>
+<script src="/assets/tipoeditor.js"></script>
+<script src="/assets/admin.js"></script>
+</body>
+</html>

@@ -1,28 +1,23 @@
 package pricing
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
 
 	"meucake/api/internal/catalog"
+	"meucake/api/internal/product"
 )
 
 // ExtraSelection is one product line besides the festive cake. Like the cake
 // selection it carries ids and quantities only.
 type ExtraSelection struct {
-	Kind string `json:"kind"`
-	// simple_cake
-	FlavorID  string `json:"flavorId"`
-	SizeID    string `json:"sizeId"`
-	ToppingID string `json:"toppingId"` // empty: no topping
-	Quantity  int    `json:"quantity"`  // cakes
-	// savory_pack
-	Packs int    `json:"packs"` // whole packs (older carts)
-	Units int    `json:"units"` // savouries in all; wins over Packs
-	Kinds []Item `json:"kinds"` // Quantity is units of that savoury
-	// item
-	Items []Item `json:"items"`
+	Kind string `json:"kind"` // always "configured"
+	// ProductID names a product of the shop's own configuration, and Config has
+	// the answers of the customer (see package product).
+	ProductID string             `json:"productId"`
+	Config    *product.Selection `json:"config"`
 }
 
 // Detail is a choice written in words.
@@ -44,6 +39,13 @@ type ExtraQuote struct {
 	LeadDays  int       `json:"leadDays"`
 	Points    int       `json:"points"`
 	Allergens Allergens `json:"allergens"`
+	// Snapshot is the configured product as it was chosen, with the names and
+	// prices in use now (configured lines only).
+	Snapshot *product.Snapshot `json:"snapshot,omitempty"`
+	// Floor and Ceiling are the range the weighing may move the total to; both
+	// zero means the price is closed (the total).
+	Floor   int64 `json:"floorCents,omitempty"`
+	Ceiling int64 `json:"ceilingCents,omitempty"`
 }
 
 func newExtra(kind, title string) ExtraQuote {
@@ -51,37 +53,14 @@ func newExtra(kind, title string) ExtraQuote {
 		Allergens: Allergens{Contains: []string{}, MayContain: []string{}}}
 }
 
-// ComputeExtra prices one extra line. Missing choices leave it incomplete;
-// choices that do not exist or are not offered are errors.
+// ComputeExtra prices one extra line: a product the shop built with the
+// configuration engine. Missing choices leave it incomplete; choices that do
+// not exist or are not offered are errors.
 func ComputeExtra(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
-	if !d.Products.Sells(s.Kind) || s.Kind == catalog.FestiveCake {
+	if s.Kind != catalog.Configured {
 		return ExtraQuote{}, invalid("kind", "produto indisponível")
 	}
-	switch s.Kind {
-	case catalog.SimpleCake:
-		return simpleCake(d, s)
-	case catalog.SavoryPack:
-		return savoryPack(d, s)
-	case catalog.Item:
-		return shelfItems(d, s)
-	}
-	return ExtraQuote{}, invalid("kind", "produto indisponível")
-}
-
-func active(list []catalog.Entry, id string) (catalog.Entry, bool) {
-	i := slices.IndexFunc(list, func(e catalog.Entry) bool { return e.ID == id && e.Active })
-	if i < 0 {
-		return catalog.Entry{}, false
-	}
-	return list[i], true
-}
-
-func entryAllergens(list ...catalog.Entry) Allergens {
-	parts := make([]Allergens, 0, len(list))
-	for _, e := range list {
-		parts = append(parts, Allergens{Contains: e.Contains, MayContain: e.MayContain, Unknown: e.Edible && !e.Reviewed})
-	}
-	return merge(parts...)
+	return configured(d, s)
 }
 
 func (q *ExtraQuote) add(code, label, kind string, unit int64, qty int, price *int64) {
@@ -94,188 +73,56 @@ func (q *ExtraQuote) add(code, label, kind string, unit int64, qty int, price *i
 	q.Lines = append(q.Lines, l)
 }
 
-func simpleCake(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
-	c := d.Simple
-	q := newExtra(catalog.SimpleCake, "Bolo simples")
-	q.LeadDays, q.Points = c.LeadDays, c.Points
-	if s.Quantity < 1 || s.Quantity > c.MaxQuantity {
-		return q, invalid("quantity", "escolha de 1 a "+strconv.Itoa(c.MaxQuantity)+" bolos")
+// configured prices a line of a product built with the configuration engine.
+// The product must be on and complete as customers are offered it; the answers
+// carry ids and text only, and the price is the engine's.
+func configured(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
+	i := slices.IndexFunc(d.ProductTypes, func(t product.Type) bool { return t.ID == s.ProductID })
+	if i < 0 || s.Config == nil {
+		return ExtraQuote{}, invalid("productId", "produto indisponível")
 	}
-	q.Points *= s.Quantity
-	var parts []catalog.Entry
-	flavor, ok := active(c.Flavors, s.FlavorID)
-	switch {
-	case s.FlavorID == "":
-		q.Missing = append(q.Missing, "sabor")
-	case !ok:
-		return q, invalid("flavorId", "sabor indisponível")
-	default:
-		parts = append(parts, flavor)
-		q.Details = append(q.Details, Detail{"Sabor", flavor.Name})
+	t, ok := product.Offer(d.ProductTypes[i])
+	if !ok {
+		return ExtraQuote{}, invalid("productId", "produto indisponível")
 	}
-	size, ok := active(c.Sizes, s.SizeID)
-	switch {
-	case s.SizeID == "":
-		q.Missing = append(q.Missing, "tamanho")
-	case !ok:
-		return q, invalid("sizeId", "tamanho indisponível")
-	default:
-		value := size.Name
-		if size.Slices > 0 {
-			value += " (" + strconv.Itoa(size.Slices) + " fatias)"
+	q := newExtra(catalog.Configured, t.Name)
+	snap, err := product.TakeSnapshot(t, *s.Config, catalog.Allergens)
+	if err != nil {
+		var ce *product.ChoiceError
+		if errors.As(err, &ce) {
+			return q, invalid(ce.Field, ce.Message)
 		}
-		q.Details = append(q.Details, Detail{"Tamanho", value})
-		q.add("SIMPLE_SIZE", strings.TrimSpace("Bolo "+flavor.Name)+", "+size.Name, "unit", cents(size.PriceCents), s.Quantity, mul(size.PriceCents, s.Quantity))
+		return q, err
 	}
-	if s.ToppingID == "" {
-		q.Details = append(q.Details, Detail{"Cobertura", "sem cobertura"})
-	} else {
-		top, ok := active(c.Toppings, s.ToppingID)
-		if !ok {
-			return q, invalid("toppingId", "cobertura indisponível")
+	r := snap.Result
+	q.Total, q.Partial, q.Complete = r.TotalCents, r.Partial, r.Complete
+	q.Missing = r.Missing
+	q.LeadDays, q.Points = r.LeadDays, r.Points
+	if r.Terms.Mode == "by_weight" {
+		q.Floor, q.Ceiling = r.Terms.FloorCents, r.Terms.CeilingCents
+	}
+	q.Allergens = Allergens{Contains: r.Allergens.Contains, MayContain: r.Allergens.MayContain, Unknown: r.Allergens.Unknown}
+	for _, l := range r.Lines {
+		q.Lines = append(q.Lines, Line{Code: l.Code, Label: l.Label, Type: l.Charge, UnitCents: l.UnitCents, WeightG: l.WeightG,
+			Quantity: l.Quantity, AmountCents: l.AmountCents})
+	}
+	if s.Config.Quantity > 1 {
+		q.Details = append(q.Details, Detail{"Quantidade", strconv.Itoa(s.Config.Quantity)})
+	}
+	if snap.Tiers > 1 {
+		q.Details = append(q.Details, Detail{"Andares", strconv.Itoa(snap.Tiers)})
+	}
+	for _, it := range snap.Items {
+		label := it.Attr
+		if it.Tier > 0 || (snap.Tiers > 1 && slices.ContainsFunc(t.Attributes, func(a product.Attribute) bool { return a.Name == it.Attr && a.Repeat == product.RepeatTier })) {
+			label += " (andar " + strconv.Itoa(it.Tier+1) + ")"
 		}
-		parts = append(parts, top)
-		q.Details = append(q.Details, Detail{"Cobertura", top.Name})
-		q.add("SIMPLE_TOPPING", "Cobertura "+top.Name, "unit", cents(top.PriceCents), s.Quantity, mul(top.PriceCents, s.Quantity))
-	}
-	q.Details = append(q.Details, Detail{"Quantidade", strconv.Itoa(s.Quantity)})
-	q.Allergens = entryAllergens(parts...)
-	q.Complete = len(q.Missing) == 0
-	return q, nil
-}
-
-func cents(p *int64) int64 {
-	if p == nil {
-		return 0
-	}
-	return *p
-}
-
-func mul(p *int64, n int) *int64 {
-	if p == nil {
-		return nil
-	}
-	v := *p * int64(n)
-	return &v
-}
-
-// ratio is the price of n of size units, to the cent (half up).
-func ratio(p *int64, n, size int) *int64 {
-	if p == nil {
-		return nil
-	}
-	v := (*p*int64(n) + int64(size)/2) / int64(size)
-	return &v
-}
-
-func prorate(p *int64, n, size int) int64 {
-	if v := ratio(p, n, size); v != nil {
-		return *v
-	}
-	return 0
-}
-
-func savoryPack(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
-	c := d.Savory
-	q := newExtra(catalog.SavoryPack, "Cento de salgados")
-	if c.PackSize != 100 {
-		q.Title = "Pacote de " + strconv.Itoa(c.PackSize) + " salgados"
-	}
-	q.LeadDays = c.LeadDays
-	units := s.Units
-	if units == 0 {
-		units = s.Packs * c.PackSize
-	}
-	flexible := c.MinTotal > 0
-	packs := (units + c.PackSize - 1) / c.PackSize // packs it takes, for points and for kinds
-	switch {
-	case flexible && (units < c.MinTotal || units > c.MaxPacks*c.PackSize || units%max(c.StepPerKind, 1) != 0):
-		return q, invalid("units", "escolha de "+strconv.Itoa(c.MinTotal)+" a "+strconv.Itoa(c.MaxPacks*c.PackSize)+" salgados, de "+strconv.Itoa(c.StepPerKind)+" em "+strconv.Itoa(c.StepPerKind))
-	case !flexible && (units < c.PackSize || units%c.PackSize != 0 || packs > c.MaxPacks):
-		return q, invalid("packs", "escolha de 1 a "+strconv.Itoa(c.MaxPacks)+" pacotes")
-	}
-	q.Points = c.Points * packs
-	if flexible {
-		q.add("SAVORY_PACK", strconv.Itoa(units)+" salgados", "unit", prorate(c.PriceCents, units, c.PackSize), 1, ratio(c.PriceCents, units, c.PackSize))
-	} else {
-		q.add("SAVORY_PACK", strconv.Itoa(packs)+" × "+q.Title, "unit", cents(c.PriceCents), packs, mul(c.PriceCents, packs))
-	}
-	total := units
-	minimum := max(c.MinPerKind, c.StepPerKind)
-	var chosen []catalog.Entry
-	var words []string
-	sum := 0
-	seen := map[string]bool{}
-	for _, k := range s.Kinds {
-		if k.Quantity == 0 {
-			continue
+		value := strings.Join(it.Options, ", ")
+		if it.Text != "" {
+			value = it.Text
 		}
-		e, ok := active(c.Kinds, k.ID)
-		if !ok || seen[k.ID] {
-			return q, invalid("kinds", "salgado indisponível")
-		}
-		seen[k.ID] = true
-		if k.Quantity < 0 || k.Quantity%c.StepPerKind != 0 || k.Quantity < minimum {
-			return q, invalid("kinds", e.Name+": peça de "+strconv.Itoa(c.StepPerKind)+" em "+strconv.Itoa(c.StepPerKind)+", no mínimo "+strconv.Itoa(minimum))
-		}
-		sum += k.Quantity
-		chosen = append(chosen, e)
-		words = append(words, strconv.Itoa(k.Quantity)+" "+e.Name)
+		q.Details = append(q.Details, Detail{label, value})
 	}
-	if len(chosen) > c.KindsAllowed(units) {
-		return q, invalid("kinds", "no máximo "+strconv.Itoa(c.KindsAllowed(units))+" tipos diferentes para "+strconv.Itoa(units)+" salgados")
-	}
-	switch {
-	case sum > total:
-		return q, invalid("kinds", "passou de "+strconv.Itoa(total)+" salgados")
-	case sum < total:
-		q.Missing = append(q.Missing, "dividir os "+strconv.Itoa(total)+" salgados ("+strconv.Itoa(sum)+" escolhidos)")
-	}
-	if flexible {
-		q.Details = append(q.Details, Detail{"Quantidade", strconv.Itoa(units) + " salgados"})
-	} else {
-		q.Details = append(q.Details, Detail{"Pacotes", strconv.Itoa(packs) + " × " + strconv.Itoa(c.PackSize)})
-	}
-	if len(words) > 0 {
-		q.Details = append(q.Details, Detail{"Salgados", strings.Join(words, ", ")})
-	}
-	q.Allergens = entryAllergens(chosen...)
-	q.Complete = len(q.Missing) == 0
-	return q, nil
-}
-
-func shelfItems(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
-	c := d.Shelf
-	q := newExtra(catalog.Item, "Outros produtos")
-	q.Points = c.Points
-	if len(s.Items) == 0 {
-		q.Missing = append(q.Missing, "itens")
-	}
-	var chosen []catalog.Entry
-	var words []string
-	seen := map[string]bool{}
-	for _, it := range s.Items {
-		e, ok := active(c.Items, it.ID)
-		if !ok || seen[it.ID] {
-			return q, invalid("items", "produto indisponível")
-		}
-		seen[it.ID] = true
-		step, low, high := max(e.Step, 1), max(e.Min, 1), e.Max
-		if high == 0 {
-			high = 100
-		}
-		if it.Quantity < low || it.Quantity > high || it.Quantity%step != 0 {
-			return q, invalid("items", e.Name+": quantidade fora do permitido")
-		}
-		q.add("ITEM_"+e.ID, e.Name, "unit", cents(e.PriceCents), it.Quantity, mul(e.PriceCents, it.Quantity))
-		q.LeadDays = max(q.LeadDays, e.LeadDays)
-		chosen = append(chosen, e)
-		words = append(words, strconv.Itoa(it.Quantity)+" "+e.Name)
-	}
-	if len(words) > 0 {
-		q.Details = append(q.Details, Detail{"Itens", strings.Join(words, ", ")})
-	}
-	q.Allergens = entryAllergens(chosen...)
-	q.Complete = len(q.Missing) == 0
+	q.Snapshot = &snap
 	return q, nil
 }

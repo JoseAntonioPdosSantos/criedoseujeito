@@ -105,16 +105,13 @@ function paintProblems() {
 const SECTIONS = {
   festive_cake: [['Preços', ['precos']], ['O bolo', ['sponge', 'filling', 'frosting', 'color', 'finish']],
     ['Decoração e extras', ['decoration', 'accessory', 'syrup', 'shape']], ['Em breve para o cliente', ['structure', 'layers', 'size']]],
-  simple_cake: [['Bolo simples', ['simple-flavors', 'simple-sizes', 'simple-toppings', 'simple-rules']]],
-  savory_pack: [['Cento de salgados', ['savory-kinds', 'savory-rules']]],
-  item: [['Outros produtos', ['shelf-items', 'shelf-rules']]],
   general: [['Entrega', ['entrega']]],
 };
 // The product a section belongs to ('general' is what every product shares).
 const productOf = id => Object.entries(SECTIONS).find(([, groups]) => groups.some(([, ids]) => ids.includes(id)))?.[0];
 const productIsOn = kind => kind === 'general' || sells(kind);
 const NAV = () => tab === 'produtos' || !productOf(tab) ? [] : SECTIONS[productOf(tab)];
-const NAV_KINDS = {simple_cake: 'Bolo simples', savory_pack: 'Cento de salgados', item: 'Outros produtos'};
+const NAV_KINDS = {};
 // A pane is shown when its product is on.
 const paneOn = p => !p.kind || sells(p.kind);
 
@@ -133,7 +130,7 @@ function drawTabs() {
   $('catalog-layout').classList.toggle('hub', hub);
   $('facts').hidden = hub; // the product cards already say it
   const byId = Object.fromEntries(all.map(t => [t.id, t]));
-  const pendingGroups = new Set((last?.changes || []).flatMap(ch => ch.group === 'zones' ? ['entrega'] : ch.group === 'rules' ? ['precos', 'produtos'] : NAV_KINDS[ch.group] ? panes.filter(p => p.kind === ch.group).map(p => p.id) : [ch.group]));
+  const pendingGroups = new Set((last?.changes || []).flatMap(ch => ch.group === 'zones' ? ['entrega'] : ch.group === 'rules' ? ['precos', 'produtos'] : ch.group === 'products' ? ['produtos'] : NAV_KINDS[ch.group] ? panes.filter(p => p.kind === ch.group).map(p => p.id) : [ch.group]));
   const item = t => {
     const count = t.list ? t.list.filter(o => o.active).length + (t.id === 'shape' ? doc.shapes.length : 0) : null;
     const issues = t.issues ? t.issues() : groupIssues(t.id);
@@ -572,15 +569,12 @@ function render(data) {
   $('actions').hidden = false;
   const count = key => (doc.options[key] || []).filter(o => o.active).length;
   $('facts').replaceChildren(...[
-    ['Produtos à venda', String(KINDS.filter(([k]) => sells(k)).length)],
+    ['Produtos à venda', String(KINDS.filter(([k]) => sells(k)).length + typesOn())],
     ...(sells('festive_cake') ? [
       ['Preço base por quilo', doc.basePerKgCents == null ? 'sem valor' : 'R$ ' + reais(doc.basePerKgCents)],
       ['Peso permitido', `${kilos(doc.sizing.minG)} – ${kilos(doc.sizing.maxG)} kg`],
       ['Massas oferecidas', String(count('sponge'))],
       ['Recheios oferecidos', String(count('filling'))]] : []),
-    ...(sells('simple_cake') ? [['Sabores de bolo simples', String(doc.simpleCakes.flavors.filter(f => f.active).length)]] : []),
-    ...(sells('savory_pack') ? [['Tipos de salgado', String(doc.savory.kinds.filter(f => f.active).length)]] : []),
-    ...(sells('item') ? [['Outros itens', String(doc.shelf.items.filter(f => f.active).length)]] : []),
   ].map(([label, value]) => el('li', {}, el('small', {textContent: label}), el('strong', {textContent: value}))));
   policy();
   sizing();

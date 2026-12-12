@@ -1,0 +1,617 @@
+{
+ "position": 2,
+ "key": "bolo-casamento",
+ "name": "Bolo para Casamento",
+ "summary": "Bolo de vários andares independentes, com estrutura e personalização do evento.",
+ "commercial": "Cada andar tem seu tamanho, massa e recheios. A estrutura define como os andares se sustentam e pode limitar a decoração. Preço normalmente fechado por orçamento.",
+ "version": 1,
+ "type": {
+  "id": "bolo-casamento",
+  "name": "Bolo para Casamento",
+  "summary": "Andares independentes com estrutura própria.",
+  "active": true,
+  "position": 0,
+  "baseCents": null,
+  "basePerKgCents": null,
+  "quantity": {
+   "min": 1,
+   "max": 1,
+   "step": 1
+  },
+  "groups": [
+   {
+    "id": "andares",
+    "name": "Andares",
+    "position": 0
+   },
+   {
+    "id": "estrutura",
+    "name": "Estrutura",
+    "position": 1
+   },
+   {
+    "id": "decoracao-e-evento",
+    "name": "Decoração e evento",
+    "position": 2
+   }
+  ],
+  "attributes": [
+   {
+    "id": "tamanho",
+    "groupId": "andares",
+    "name": "Tamanho",
+    "active": true,
+    "position": 0,
+    "interaction": "size",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "1-5-kg",
+      "name": "1,5 kg",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 1500,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "2-kg",
+      "name": "2 kg",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 2000,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "3-kg",
+      "name": "3 kg",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 3000,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "4-kg",
+      "name": "4 kg",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 4000,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "6-kg",
+      "name": "6 kg",
+      "active": true,
+      "position": 4,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 6000,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ],
+    "repeat": "tier"
+   },
+   {
+    "id": "massa",
+    "groupId": "andares",
+    "name": "Massa",
+    "active": true,
+    "position": 1,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "branca",
+      "name": "Branca",
+      "active": true,
+      "position": 0,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "vanilla"
+     },
+     {
+      "id": "chocolate",
+      "name": "Chocolate",
+      "active": true,
+      "position": 1,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "chocolate"
+     },
+     {
+      "id": "red-velvet",
+      "name": "Red velvet",
+      "active": true,
+      "position": 2,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "red-velvet"
+     },
+     {
+      "id": "cenoura",
+      "name": "Cenoura",
+      "active": true,
+      "position": 3,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "carrot"
+     }
+    ],
+    "repeat": "tier",
+    "visual": "sponge"
+   },
+   {
+    "id": "recheio",
+    "groupId": "andares",
+    "name": "Recheios",
+    "active": true,
+    "position": 2,
+    "interaction": "multi",
+    "required": true,
+    "min": 1,
+    "max": 2,
+    "options": [
+     {
+      "id": "brigadeiro",
+      "name": "Brigadeiro",
+      "active": true,
+      "position": 0,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "brigadeiro"
+     },
+     {
+      "id": "ninho",
+      "name": "Ninho",
+      "active": true,
+      "position": 1,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "milk-powder"
+     },
+     {
+      "id": "doce-de-leite",
+      "name": "Doce de leite",
+      "active": true,
+      "position": 2,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "dulce-de-leche"
+     },
+     {
+      "id": "morango",
+      "name": "Morango",
+      "active": true,
+      "position": 3,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "strawberry"
+     },
+     {
+      "id": "frutas-vermelhas",
+      "name": "Frutas vermelhas",
+      "active": true,
+      "position": 4,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "creme-de-baunilha",
+      "name": "Creme de baunilha",
+      "active": true,
+      "position": 5,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ],
+    "repeat": "tier",
+    "visual": "filling"
+   },
+   {
+    "id": "formato",
+    "groupId": "estrutura",
+    "name": "Formato",
+    "active": true,
+    "position": 3,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "redondo",
+      "name": "Redondo",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "quadrado",
+      "name": "Quadrado",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "hexagonal",
+      "name": "Hexagonal",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "estrutura",
+    "groupId": "estrutura",
+    "name": "Estrutura",
+    "active": true,
+    "position": 4,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "andares-apoiados",
+      "name": "Andares apoiados",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "suportes-internos",
+      "name": "Suportes internos",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "colunas",
+      "name": "Colunas",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "cobertura",
+    "groupId": "decoracao-e-evento",
+    "name": "Cobertura",
+    "active": true,
+    "position": 5,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "pasta-americana",
+      "name": "Pasta americana",
+      "active": true,
+      "position": 0,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "buttercream"
+     },
+     {
+      "id": "chantininho",
+      "name": "Chantininho",
+      "active": true,
+      "position": 1,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "whipped"
+     },
+     {
+      "id": "ganache",
+      "name": "Ganache",
+      "active": true,
+      "position": 2,
+      "charge": "per_kg",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "ganache"
+     }
+    ],
+    "visual": "frosting"
+   },
+   {
+    "id": "cor",
+    "groupId": "decoracao-e-evento",
+    "name": "Cor",
+    "active": true,
+    "position": 6,
+    "interaction": "single",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "marfim",
+      "name": "Marfim",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "ivory"
+     },
+     {
+      "id": "rosa",
+      "name": "Rosa",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "rose"
+     },
+     {
+      "id": "cacau",
+      "name": "Cacau",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "cocoa"
+     },
+     {
+      "id": "azul",
+      "name": "Azul",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "blue"
+     },
+     {
+      "id": "verde",
+      "name": "Verde",
+      "active": true,
+      "position": 4,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "green"
+     }
+    ],
+    "visual": "color"
+   },
+   {
+    "id": "decoracao",
+    "groupId": "decoracao-e-evento",
+    "name": "Decoração",
+    "active": true,
+    "position": 7,
+    "interaction": "multi",
+    "required": false,
+    "min": 0,
+    "max": 5,
+    "options": [
+     {
+      "id": "flores-naturais",
+      "name": "Flores naturais",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "flowers"
+     },
+     {
+      "id": "flores-de-acucar",
+      "name": "Flores de açúcar",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "flowers"
+     },
+     {
+      "id": "colunas-decorativas",
+      "name": "Colunas decorativas",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "topo-de-noivos",
+      "name": "Topo de noivos",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "folhas-de-ouro",
+      "name": "Folhas de ouro",
+      "active": true,
+      "position": 4,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ],
+    "visual": "decoration"
+   },
+   {
+    "id": "personalizacao",
+    "groupId": "decoracao-e-evento",
+    "name": "Personalização do evento",
+    "active": true,
+    "position": 8,
+    "interaction": "text",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [],
+    "hint": "Nomes, data, paleta de cores ou tema do casamento."
+   }
+  ],
+  "rules": [
+   {
+    "kind": "requires",
+    "if": {
+     "attr": "decoracao",
+     "option": "colunas-decorativas"
+    },
+    "then": [
+     {
+      "attr": "estrutura",
+      "option": "colunas"
+     }
+    ],
+    "note": "Colunas decorativas pedem a estrutura com colunas."
+   }
+  ],
+  "tiers": {
+   "min": 2,
+   "max": 6
+  }
+ }
+}

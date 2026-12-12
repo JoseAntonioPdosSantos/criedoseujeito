@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"meucake/api/internal/product"
 )
 
 func TestAnOldCatalogueSellsTheFestiveCake(t *testing.T) {
@@ -20,114 +22,72 @@ func TestAnOldCatalogueSellsTheFestiveCake(t *testing.T) {
 	}
 }
 
-func TestProductsAreCheckedAndOrdered(t *testing.T) {
-	for name, enabled := range map[string][]string{
-		"unknown": {FestiveCake, "pizza"},
-	} {
-		d := Template()
-		d.Products.Enabled = enabled
-		if err := d.Valid(); err == nil {
-			t.Errorf("%s: expected a problem", name)
-		}
-	}
-	d := Template()
-	d.Products.Enabled = []string{FestiveCake, FestiveCake}
-	if err := d.Valid(); err != nil {
-		t.Fatalf("repeats are dropped, not refused: %v", err)
-	}
-	if len(d.Products.Enabled) != 1 {
-		t.Errorf("repeats kept: %v", d.Products.Enabled)
-	}
-}
-
 func TestProductsReachCustomersAndShowAsAChange(t *testing.T) {
 	d := Template()
 	if got := d.Offered().Products.Enabled; len(got) != 1 || got[0] != FestiveCake {
 		t.Errorf("customers should see the products: %v", got)
 	}
 	live, next := Template(), Template()
-	next.Products.Enabled = []string{FestiveCake, Item}
+	next.Products.Enabled = []string{}
 	if got := Pending(&live, &next); len(got) != 1 || got[0].Group != "rules" {
 		t.Errorf("a products change is a pending change: %+v", got)
 	}
 }
 
-func TestPendingMentionsOnlyProductsInUse(t *testing.T) {
-	d := Template()
-	for _, c := range Pending(nil, &d) {
-		if c.Group == SimpleCake || c.Group == SavoryPack || c.Group == Item {
-			t.Errorf("a product the shop does not sell is not a change: %+v", c)
-		}
+// A catalogue saved with the fixed kinds becomes products of the engine, once and without losing anything.
+func TestFixedKindsBecomeProducts(t *testing.T) {
+	var d Document
+	raw := `{"products":{"enabled":["festive_cake","simple_cake","savory_pack","item"]},
+	  "simpleCakes":{"flavors":[{"id":"fuba","name":"Fubá","active":true,"edible":true,"allergensReviewed":true,"contains":["gluten"]}],
+	    "sizes":[{"id":"p","name":"Pequeno","active":true,"priceCents":2500,"slices":8}],"toppings":[],"maxQuantity":5,"points":2},
+	  "savory":{"kinds":[{"id":"coxinha","name":"Coxinha","active":true,"category":"Fritos"}],"packSize":100,"priceCents":12000,"maxPacks":3,"maxKinds":4,"stepPerKind":25},
+	  "shelf":{"items":[{"id":"pao","name":"Pão","active":true,"priceCents":150,"min":6,"step":6,"max":60}]}}`
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		t.Fatal(err)
 	}
-	d.Products.Enabled = []string{FestiveCake, SavoryPack}
-	d.Savory.Kinds = []Entry{{ID: "coxinha", Name: "Coxinha", Active: true}}
-	found := false
-	for _, c := range Pending(nil, &d) {
-		found = found || c.Group == SavoryPack
+	d.Normalize()
+	if len(d.ProductTypes) != 3 || d.ProductTypes[0].ID != LegacySimple || !d.ProductTypes[0].Active {
+		t.Fatalf("products: %+v", d.ProductTypes)
 	}
-	if !found {
-		t.Error("turning a product on is a change")
+	if got := strings.Join(d.Products.Enabled, ","); got != FestiveCake {
+		t.Errorf("only the festive cake stays a fixed kind: %q", got)
 	}
-}
-
-func TestShelfAndPacksMustBeCompleteToPublish(t *testing.T) {
-	d := Template()
-	d.Products.Enabled = []string{FestiveCake, SavoryPack}
-	d.BasePerKgCents = new(int64)
-	for _, g := range Groups {
-		for i := range d.Options[g.Key] {
-			p := int64(0)
-			d.Options[g.Key][i].PriceCents, d.Options[g.Key][i].Reviewed = &p, true
-		}
+	if len(d.Simple.Flavors)+len(d.Savory.Kinds)+len(d.Shelf.Items) != 0 {
+		t.Error("the old blocks must be emptied: one source of truth")
 	}
-	err := d.Publishable()
-	if err == nil || !strings.Contains(err.Error(), "salgados") && !strings.Contains(err.Error(), "Cento") {
-		t.Fatalf("a pack with no price or kind cannot be sold: %v", err)
+	savory := d.ProductTypes[1]
+	if savory.Lot == nil || savory.Lot.Size != 100 || *savory.BaseCents != 12000 || savory.Attributes[0].Options[0].Category != "Fritos" {
+		t.Errorf("savoury: %+v", savory)
 	}
-	price := int64(12000)
-	d.Savory.PriceCents = &price
-	d.Savory.Kinds = []Entry{{ID: "coxinha", Name: "Coxinha", Active: true, Edible: true}}
-	if err := d.Publishable(); err == nil || !strings.Contains(err.Error(), "revise os alergênicos") {
-		t.Fatalf("an unreviewed savoury cannot be sold: %v", err)
-	}
-	d.Savory.Kinds[0].Reviewed = true
-	if err := d.Publishable(); err != nil {
-		t.Fatalf("complete: %v", err)
-	}
-	d.Products.Enabled = []string{SavoryPack} // no festive cake: its prices are not asked
-	d.BasePerKgCents = nil
-	if err := d.Publishable(); err != nil {
-		t.Fatalf("a shop without cakes does not need cake prices: %v", err)
+	again, _ := json.Marshal(d)
+	var back Document
+	_ = json.Unmarshal(again, &back)
+	back.Normalize()
+	if len(back.ProductTypes) != 3 {
+		t.Errorf("normalizing twice must not add products: %d", len(back.ProductTypes))
 	}
 }
 
-func TestASavouryIsFiledUnderAKnownCategory(t *testing.T) {
-	d := Template()
-	d.Products.Enabled = []string{FestiveCake, SavoryPack}
-	d.Savory.Kinds = []Entry{{ID: "coxinha", Name: "Coxinha", Active: true, Category: "Fritos", Edible: true, Reviewed: true}}
-	if err := d.Valid(); err != nil {
-		t.Fatalf("a known category: %v", err)
+// A shop that sold only savouries goes on selling only them: the festive cake does not come back.
+func TestAShopWithoutTheFestiveCakeStaysWithout(t *testing.T) {
+	var d Document
+	raw := `{"products":{"enabled":["savory_pack"]},"savory":{"kinds":[{"id":"coxinha","name":"Coxinha","active":true}],"packSize":100,"priceCents":9000,"maxPacks":2,"maxKinds":3,"stepPerKind":25}}`
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		t.Fatal(err)
 	}
-	d.Savory.Kinds[0].Category = ""
-	if err := d.Valid(); err != nil {
-		t.Fatalf("no category is allowed (shown under Outros): %v", err)
-	}
-	d.Savory.Kinds[0].Category = "Congelados"
-	if err := d.Valid(); err == nil || !strings.Contains(err.Error(), "categoria") {
-		t.Fatalf("an unknown category must be refused, got %v", err)
+	d.Normalize()
+	if d.Products.Sells(FestiveCake) || len(d.ProductTypes) != 1 || !d.ProductTypes[0].Active {
+		t.Fatalf("enabled %v, products %+v", d.Products.Enabled, d.ProductTypes)
 	}
 }
 
-func TestTheMinimumTotalOfSavouriesFitsTheLots(t *testing.T) {
-	for name, tc := range map[string]struct {
-		total int
-		ok    bool
-	}{"half pack": {50, true}, "none": {0, true}, "off the lot": {30, false}, "over the most": {600, false}, "below a kind's least": {10, false}} {
-		s := SavoryPacks{PackSize: 100, MaxPacks: 5, MaxKinds: 4, StepPerKind: 25, MinPerKind: 25, MinTotal: tc.total, LeadDays: 1}
-		var p problems
-		s.check(&p)
-		if (len(p) == 0) != tc.ok {
-			t.Errorf("%s: %v", name, p)
-		}
+// A product that is on must be priced before it can be published.
+func TestAConvertedProductMustBeCompleteToPublish(t *testing.T) {
+	d := Template()
+	d.ProductTypes = d.LegacyProducts()
+	d.ProductTypes[1].Active = true
+	d.ProductTypes[1].Attributes[0].Options = []product.Option{{ID: "coxinha", Name: "Coxinha", Active: true, Charge: product.Fixed, Contains: []string{}, MayContain: []string{}}}
+	if err := d.Publishable(); err == nil {
+		t.Error("a savoury pack without a price was publishable")
 	}
 }

@@ -55,7 +55,7 @@ func New(pool *pgxpool.Pool) (*Service, error) {
 }
 
 // activeMember is the condition for a person to act on a shop.
-const activeMember = `m.status = 'ACTIVE' AND u.status = 'ACTIVE' AND t.status NOT IN ('REJEITADA', 'ENCERRADA')`
+const activeMember = `m.status = 'ACTIVE' AND u.status = 'ACTIVE' AND t.status NOT IN ('REJEITADA', 'ENCERRADA', 'SUSPENSA')`
 
 // Login checks the credentials and opens a session, returning its token. A
 // person in more than one shop enters the oldest membership.

@@ -3,7 +3,10 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+
+	"meucake/api/internal/product"
 )
 
 // Change says what in the draft customers do not see yet.
@@ -30,14 +33,8 @@ func Pending(published, draft *Document) []Change {
 	if lines, ids := zoneLines(published.Zones, draft.Zones); len(lines) > 0 {
 		out = append(out, Change{Group: "zones", Title: "Entrega", Lines: lines, IDs: ids})
 	}
-	for _, k := range Kinds[1:] {
-		if !draft.Products.Sells(k.Key) && !published.Products.Sells(k.Key) {
-			continue
-		}
-		if a, b := block(published, k.Key), block(draft, k.Key); !same(a, b) {
-			out = append(out, Change{Group: k.Key, Title: k.Label,
-				Lines: []string{"Itens, preços ou regras de " + strings.ToLower(k.Label) + " foram alterados."}, IDs: []string{}})
-		}
+	if lines := productLines(published.ProductTypes, draft.ProductTypes); len(lines) > 0 {
+		out = append(out, Change{Group: "products", Title: "Produtos", Lines: lines, IDs: []string{}})
 	}
 	if same(rules(published), rules(draft)) {
 		return out
@@ -50,21 +47,28 @@ func Pending(published, draft *Document) []Change {
 func rules(d *Document) Document {
 	c := *d
 	c.Options, c.Zones = nil, nil
-	c.Simple, c.Savory, c.Shelf = SimpleCakes{}, SavoryPacks{}, Shelf{}
+	c.ProductTypes = nil
 	return c
 }
 
-// block is the part of the document that belongs to one product kind.
-func block(d *Document, kind string) any {
-	switch kind {
-	case SimpleCake:
-		return d.Simple
-	case SavoryPack:
-		return d.Savory
-	case Item:
-		return d.Shelf
+// productLines names the products that are new, changed or off the shelf.
+func productLines(published, draft []product.Type) []string {
+	var added, changed, removed []string
+	for _, t := range draft {
+		i := slices.IndexFunc(published, func(x product.Type) bool { return x.ID == t.ID })
+		switch {
+		case i < 0 && t.Active:
+			added = append(added, t.Name)
+		case i >= 0 && !same(published[i], t):
+			changed = append(changed, t.Name)
+		}
 	}
-	return nil
+	for _, t := range published {
+		if t.Active && !slices.ContainsFunc(draft, func(x product.Type) bool { return x.ID == t.ID && x.Active }) {
+			removed = append(removed, t.Name)
+		}
+	}
+	return summary(map[string][]string{"novos": added, "alterados": changed, "retirados": removed}, []string{"novos", "alterados", "retirados"})
 }
 
 func same(a, b any) bool {

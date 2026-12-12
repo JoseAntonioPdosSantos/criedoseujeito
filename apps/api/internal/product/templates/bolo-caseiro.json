@@ -1,0 +1,328 @@
+{
+ "position": 4,
+ "key": "bolo-caseiro",
+ "name": "Bolo Caseiro",
+ "summary": "Bolo de massa simples, com complementos e cobertura opcional. Sem recheio nem decoração.",
+ "commercial": "O bolo de café da tarde: escolhe o sabor, os complementos, a cobertura (se houver), o formato e o tamanho.",
+ "version": 1,
+ "type": {
+  "id": "bolo-caseiro",
+  "name": "Bolo Caseiro",
+  "summary": "Bolo simples de massa.",
+  "active": true,
+  "position": 0,
+  "baseCents": null,
+  "basePerKgCents": null,
+  "quantity": {
+   "min": 1,
+   "max": 20,
+   "step": 1
+  },
+  "groups": [
+   {
+    "id": "bolo",
+    "name": "Bolo",
+    "position": 0
+   }
+  ],
+  "attributes": [
+   {
+    "id": "sabor",
+    "groupId": "bolo",
+    "name": "Sabor",
+    "active": true,
+    "position": 0,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "fuba",
+      "name": "Fubá",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "cenoura",
+      "name": "Cenoura",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "laranja",
+      "name": "Laranja",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "chocolate",
+      "name": "Chocolate",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "limao",
+      "name": "Limão",
+      "active": true,
+      "position": 4,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "coco",
+      "name": "Coco",
+      "active": true,
+      "position": 5,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "complementos",
+    "groupId": "bolo",
+    "name": "Complementos",
+    "active": true,
+    "position": 1,
+    "interaction": "multi",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "coco-ralado",
+      "name": "Coco ralado",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "passas",
+      "name": "Passas",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "nozes",
+      "name": "Nozes",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "gotas-de-chocolate",
+      "name": "Gotas de chocolate",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "cobertura",
+    "groupId": "bolo",
+    "name": "Cobertura",
+    "active": true,
+    "position": 2,
+    "interaction": "single",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "chocolate",
+      "name": "Chocolate",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "goiabada",
+      "name": "Goiabada",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "acucar-e-canela",
+      "name": "Açúcar e canela",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "formato",
+    "groupId": "bolo",
+    "name": "Formato",
+    "active": true,
+    "position": 3,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "redondo",
+      "name": "Redondo",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "retangular",
+      "name": "Retangular",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "com-buraco",
+      "name": "Com buraco",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "tamanho",
+    "groupId": "bolo",
+    "name": "Tamanho",
+    "active": true,
+    "position": 4,
+    "interaction": "size",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "pequeno",
+      "name": "Pequeno",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 600,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "medio",
+      "name": "Médio",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 900,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "grande",
+      "name": "Grande",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 1300,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   }
+  ],
+  "rules": []
+ }
+}
