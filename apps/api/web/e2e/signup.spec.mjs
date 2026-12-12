@@ -90,6 +90,26 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await expect(row).toContainText('Cadastrada por você');
   await expect(row).toContainText('Ativa');
 
+  // Billing: a new shop is on trial; a payment moves it to "em dia".
+  await expect(row).toContainText('Em teste');
+  await row.getByRole('button', {name: 'Cobrança e vendas'}).click();
+  await row.getByLabel('Valor mensal (R$)').fill('49');
+  await row.getByRole('button', {name: 'Salvar assinatura'}).click();
+  await expect(page.locator('#message')).toContainText('Assinatura');
+  // The details stay open after the list reloads.
+  await row.getByLabel('Meses pagos').fill('2');
+  await row.getByLabel('Anotação').fill('Pix');
+  await row.getByRole('button', {name: 'Lançar pagamento'}).click();
+  await expect(page.locator('#message')).toContainText('Pagamento lançado');
+  await expect(row).toContainText('Em dia');
+  await expect(row).toContainText('R$');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); // details open
+  await page.locator('#billing').selectOption('EM_DEBITO');
+  await expect(row).toHaveCount(0);
+  await page.locator('#billing').selectOption('');
+  await expect(page.locator('#money')).toContainText('Em dia');
+  expect(await serious(page)).toEqual([]);
+
   // The new owner enters the panel with it, and a suspended shop is shut out.
   const owner = await page.context().newPage();
   await owner.goto('/painel');
@@ -107,7 +127,7 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await row.getByRole('button', {name: 'Reativar'}).click();
   await expect(row).toContainText('Ativa');
   // Search and filter narrow the list.
-  await page.getByLabel('Situação').selectOption('SUSPENSA');
+  await page.locator('#status').selectOption('SUSPENSA');
   await expect(page.locator('.shop', {hasText: name})).toHaveCount(0);
   await page.getByRole('button', {name: 'Sair'}).click();
   await expect(page.getByRole('heading', {name: 'Entrar'})).toBeVisible();

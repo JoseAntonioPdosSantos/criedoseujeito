@@ -32,6 +32,10 @@ func CreateShop(ctx context.Context, ownerURL, slug, name, email, passwordHash s
 			userID, tenantID); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `INSERT INTO subscription (tenant_id, state, period_end) VALUES ($1, 'TESTE', sp_today() + 14)`,
+			tenantID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenantID); err != nil {
 			return err
 		}

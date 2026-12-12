@@ -106,7 +106,7 @@ um pedido de teste, e, opcional, conectar o WhatsApp. O guia só lê; nada é co
 - Perfil da loja (cidade, WhatsApp, Instagram) tem API, mas ainda não tem tela no painel, por isso não é um passo do
   guia.
 
-## Próxima etapa (fora do escopo agora)
+## Próxima etapa (feita na [0012](0012-assinatura-pagamentos-e-vendas-da-plataforma.md))
 
 Gestão comercial das empresas:
 

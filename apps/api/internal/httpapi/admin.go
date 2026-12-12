@@ -95,6 +95,12 @@ type shopRow struct {
 	Status     string    `json:"status"`
 	Source     string    `json:"source"`
 	CreatedAt  time.Time `json:"createdAt"`
+	Billing    string    `json:"billing"`
+	Plan       string    `json:"plan"`
+	PriceCents int       `json:"priceCents"`
+	PeriodEnd  string    `json:"periodEnd"`
+	Orders30   int       `json:"orders30"`
+	Sold30     int64     `json:"soldCents30"`
 }
 
 // adminShops lists the shops, newest first, with a search and a status filter,
@@ -108,16 +114,23 @@ func (s *server) adminShops(w http.ResponseWriter, r *http.Request, _ identity.A
 	if len(search) > 80 {
 		search = search[:80]
 	}
-	status := q.Get("status")
+	status, billing := q.Get("status"), q.Get("billing")
 	rows, err := s.pool.Query(r.Context(), `
-		SELECT t.id, t.slug, t.display_name, t.owner_name, coalesce(o.email, ''), t.status, t.signup_source, t.created_at
+		SELECT t.id, t.slug, t.display_name, t.owner_name, coalesce(o.email, ''), t.status, t.signup_source, t.created_at,
+		       coalesce(b.billing, ''), coalesce(b.plan, ''), coalesce(b.price_cents, 0), coalesce(to_char(b.period_end, 'YYYY-MM-DD'), ''),
+		       coalesce(d.orders, 0), coalesce(d.cents, 0)
 		FROM tenant t
+		LEFT JOIN shop_billing b ON b.tenant_id = t.id
+		LEFT JOIN LATERAL (
+		  SELECT sum(orders)::int AS orders, sum(confirmed_cents)::bigint AS cents FROM shop_daily
+		  WHERE tenant_id = t.id AND day > sp_today() - 30) d ON true
 		LEFT JOIN LATERAL (
 		  SELECT u.email FROM membership m JOIN app_user u ON u.id = m.user_id
 		  WHERE m.tenant_id = t.id AND m.role = 'OWNER' ORDER BY m.created_at LIMIT 1) o ON true
 		WHERE ($1 = '' OR t.status = $1)
+		  AND ($5 = '' OR b.billing = $5 OR ($5 = 'EM_DEBITO' AND b.billing IN ('EM_ATRASO', 'INADIMPLENTE')))
 		  AND ($2 = '' OR t.display_name ILIKE '%' || $2 || '%' OR t.slug ILIKE '%' || $2 || '%' OR o.email ILIKE '%' || $2 || '%')
-		ORDER BY t.created_at DESC, t.id LIMIT $3 OFFSET $4`, status, escapeLike(search), limit+1, offset)
+		ORDER BY t.created_at DESC, t.id LIMIT $3 OFFSET $4`, status, escapeLike(search), limit+1, offset, billing)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -131,7 +144,8 @@ func (s *server) adminShops(w http.ResponseWriter, r *http.Request, _ identity.A
 	}{Shops: []shopRow{}, Counts: map[string]int{}, Created: map[string]int{}}
 	for rows.Next() {
 		var x shopRow
-		if err := rows.Scan(&x.ID, &x.Slug, &x.Name, &x.OwnerName, &x.OwnerEmail, &x.Status, &x.Source, &x.CreatedAt); err != nil {
+		if err := rows.Scan(&x.ID, &x.Slug, &x.Name, &x.OwnerName, &x.OwnerEmail, &x.Status, &x.Source, &x.CreatedAt,
+			&x.Billing, &x.Plan, &x.PriceCents, &x.PeriodEnd, &x.Orders30, &x.Sold30); err != nil {
 			s.fail(w, r, err)
 			return
 		}

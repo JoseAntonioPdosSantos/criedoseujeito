@@ -37,7 +37,7 @@ func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := identity.HashPassword(in.Password)
 	if err != nil {
-		s.fieldProblem(w, r, "password", "Use uma senha de 10 a 200 caracteres.")
+		s.fieldProblem(w, r, "password", "Use uma senha de 6 a 200 caracteres.")
 		return
 	}
 	slug, err := tenant.Register(r.Context(), s.pool, tenant.Signup{

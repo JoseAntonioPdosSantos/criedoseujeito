@@ -27,6 +27,14 @@
     <ul id="counts" class="facts"></ul>
 
     <section>
+      <h2>Cobrança e vendas</h2>
+      <ul id="money" class="facts"></ul>
+      <p class="hint">"Em débito" é quem passou do vencimento. Vendas são os pedidos confirmados pelas empresas nos últimos 30 dias; você vê só os totais, nunca os pedidos nem os clientes.</p>
+      <div id="chart" class="chart" role="img" aria-label="Pedidos por dia nos últimos 30 dias"></div>
+      <p id="chart-note" class="hint"></p>
+    </section>
+
+    <section>
       <h2>Cadastrar uma empresa</h2>
       <p class="hint">A empresa recebe uma senha provisória, mostrada só uma vez. Quem quiser se cadastrar sozinho usa o link <a href="/cadastro">/cadastro</a>.</p>
       <form id="create-form">
@@ -44,6 +52,9 @@
         <label class="grow">Buscar<input id="q" type="search" placeholder="Nome, endereço ou e-mail"></label>
         <label>Situação
           <select id="status"><option value="">Todas</option><option value="ATIVA">Ativas</option><option value="SUSPENSA">Suspensas</option></select>
+        </label>
+        <label>Cobrança
+          <select id="billing"><option value="">Todas</option><option value="EM_DEBITO">Em débito</option><option value="TESTE">Em teste</option><option value="EM_DIA">Em dia</option><option value="CANCELADA">Canceladas</option></select>
         </label>
       </form>
       <ul id="shops" class="shops"></ul>
