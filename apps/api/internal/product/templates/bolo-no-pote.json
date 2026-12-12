@@ -1,0 +1,388 @@
+{
+ "position": 5,
+ "key": "bolo-no-pote",
+ "name": "Bolo no Pote",
+ "summary": "Camadas montadas dentro de um pote, com recheios e finalização.",
+ "commercial": "Vendido por unidade, em potes de capacidades diferentes. O cliente escolhe a base, monta as camadas e finaliza.",
+ "version": 1,
+ "type": {
+  "id": "bolo-no-pote",
+  "name": "Bolo no Pote",
+  "summary": "Bolo em camadas dentro de um pote.",
+  "active": true,
+  "position": 0,
+  "baseCents": null,
+  "basePerKgCents": null,
+  "quantity": {
+   "min": 1,
+   "max": 100,
+   "step": 1
+  },
+  "groups": [
+   {
+    "id": "montagem",
+    "name": "Montagem",
+    "position": 0
+   },
+   {
+    "id": "pote",
+    "name": "Pote",
+    "position": 1
+   }
+  ],
+  "attributes": [
+   {
+    "id": "base",
+    "groupId": "montagem",
+    "name": "Base",
+    "active": true,
+    "position": 0,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "massa-branca",
+      "name": "Massa branca",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "massa-de-chocolate",
+      "name": "Massa de chocolate",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ],
+    "visual": "sponge"
+   },
+   {
+    "id": "camadas",
+    "groupId": "montagem",
+    "name": "Camadas",
+    "active": true,
+    "position": 1,
+    "interaction": "layers",
+    "required": true,
+    "min": 2,
+    "max": 6,
+    "options": [
+     {
+      "id": "massa-branca",
+      "name": "Massa branca",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "massa-de-chocolate",
+      "name": "Massa de chocolate",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "brigadeiro",
+      "name": "Brigadeiro",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "ninho",
+      "name": "Ninho",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "morango",
+      "name": "Morango",
+      "active": true,
+      "position": 4,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "doce-de-leite",
+      "name": "Doce de leite",
+      "active": true,
+      "position": 5,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "mousse",
+      "name": "Mousse",
+      "active": true,
+      "position": 6,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ],
+    "hint": "Monte de baixo para cima; pode repetir."
+   },
+   {
+    "id": "recheios",
+    "groupId": "montagem",
+    "name": "Recheios",
+    "active": true,
+    "position": 2,
+    "interaction": "multi",
+    "required": true,
+    "min": 1,
+    "max": 2,
+    "options": [
+     {
+      "id": "brigadeiro",
+      "name": "Brigadeiro",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "brigadeiro"
+     },
+     {
+      "id": "ninho",
+      "name": "Ninho",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "milk-powder"
+     },
+     {
+      "id": "doce-de-leite",
+      "name": "Doce de leite",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "dulce-de-leche"
+     }
+    ],
+    "visual": "filling"
+   },
+   {
+    "id": "finalizacao",
+    "groupId": "montagem",
+    "name": "Finalização",
+    "active": true,
+    "position": 3,
+    "interaction": "multi",
+    "required": false,
+    "min": 0,
+    "max": 2,
+    "options": [
+     {
+      "id": "granulado",
+      "name": "Granulado",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "raspas-de-chocolate",
+      "name": "Raspas de chocolate",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "morango",
+      "name": "Morango",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "chantilly",
+      "name": "Chantilly",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "recipiente",
+    "groupId": "pote",
+    "name": "Recipiente",
+    "active": true,
+    "position": 4,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "vidro",
+      "name": "Vidro",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "plastico",
+      "name": "Plástico",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "pote-com-tampa",
+      "name": "Pote com tampa",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "capacidade",
+    "groupId": "pote",
+    "name": "Capacidade",
+    "active": true,
+    "position": 5,
+    "interaction": "size",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "150-ml",
+      "name": "150 ml",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 200,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "250-ml",
+      "name": "250 ml",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 330,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "350-ml",
+      "name": "350 ml",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 450,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   }
+  ],
+  "rules": []
+ }
+}

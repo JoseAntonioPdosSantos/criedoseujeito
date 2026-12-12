@@ -159,13 +159,77 @@ async function load(reset) {
   $('empty').hidden = $('shops').children.length > 0;
 }
 
+// Product model library.
+let editing = null; // {key, version} of the model open in the form, null for a new one
+async function templates() {
+  const data = await api('GET', '/templates');
+  vocab = data.vocab || {};
+  $('templates').replaceChildren(...data.templates.map(t => el('li', {className: 'shop' + (t.active ? '' : ' off')},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: t.name}),
+      el('small', {textContent: `${t.key} · versão ${t.version} · ${t.attributes} atributos · ${t.summary}`})),
+    el('span', {className: 'badge' + (t.active ? '' : ' off'), textContent: t.active ? 'Ativo' : 'Desativado'}),
+    el('button', {type: 'button', textContent: 'Editar', onclick: guard(() => openTemplate(t.key))}))));
+}
+function fillTemplate(t, title) {
+  const f = $('template-form');
+  f.hidden = false;
+  $('template-title').textContent = title;
+  f.key.value = t.key; f.key.readOnly = !!editing;
+  f.name.value = t.name; f.summary.value = t.summary; f.commercial.value = t.commercial;
+  f.position.value = t.position; f.active.checked = t.active;
+  f.definition.value = JSON.stringify(t.definition, null, 2);
+  mountTemplateEditor(t.definition);
+}
+let vocab = {};
+// The visual editor works on the definition; the JSON box follows it, and typing valid JSON there redraws the editor.
+function mountTemplateEditor(def) {
+  const f = $('template-form');
+  ProductEditor.mount($('template-editor'), def, {vocab, notify: say,
+    onChange: d => { f.definition.value = JSON.stringify(d, null, 2); }});
+}
+async function openTemplate(key) {
+  const d = await api('GET', `/templates/${key}`);
+  editing = {key, version: d.template.version};
+  fillTemplate(d.template, `${d.template.name} · versão ${d.template.version}`);
+  $('template-versions').replaceChildren(...d.versions.map(v => el('li', {},
+    `Versão ${v.version} · ${day(v.createdAt)}${v.by ? ' · ' + v.by : ''} `,
+    v.version === d.template.version ? el('em', {textContent: '(atual)'}) :
+      el('button', {type: 'button', textContent: 'Carregar no formulário', onclick: guard(async () => {
+        const old = await api('GET', `/templates/${key}/versions/${v.version}`);
+        fillTemplate(old, `Versão ${v.version} carregada: salvar cria a versão ${d.template.version + 1}`);
+      })}))));
+  $('template-form').scrollIntoView({behavior: 'smooth'});
+}
+$('new-template').onclick = () => {
+  editing = null;
+  fillTemplate({key: '', name: '', summary: '', commercial: '', position: 0, active: true, definition: {
+    id: '', name: '', summary: '', active: true, position: 0, baseCents: null, basePerKgCents: null,
+    quantity: {min: 1, max: 20, step: 1}, groups: [], attributes: [], rules: []}}, 'Novo modelo');
+  $('template-versions').replaceChildren();
+};
+$('template-form').definition.oninput = e => {
+  try { mountTemplateEditor(JSON.parse(e.target.value)); } catch { /* still being typed */ }
+};
+$('template-cancel').onclick = () => { $('template-form').hidden = true; };
+$('template-form').onsubmit = guard(async e => {
+  const f = e.target;
+  let definition;
+  try { definition = JSON.parse(f.definition.value); } catch { throw new Error('A definição não é um JSON válido.'); }
+  const body = {key: f.key.value, name: f.name.value, summary: f.summary.value, commercial: f.commercial.value,
+    position: Number(f.position.value), active: f.active.checked, version: editing ? editing.version : 0, definition};
+  const r = editing ? await api('PUT', `/templates/${editing.key}`, body) : await api('POST', '/templates', body);
+  say(`Modelo salvo: versão ${r.version}. As empresas que já copiaram não mudam.`);
+  await templates();
+  await openTemplate(body.key);
+});
+
 $('login-form').onsubmit = guard(async e => {
   const f = e.target;
   await api('POST', '/auth/login', {email: f.email.value, password: f.password.value});
   f.password.value = '';
   say('');
   show(true);
-  await Promise.all([load(true), summary()]);
+  await Promise.all([load(true), summary(), templates()]);
 });
 $('logout').onclick = guard(async () => { await api('POST', '/auth/logout'); show(false); });
 $('more').onclick = guard(() => load(false));
@@ -196,6 +260,6 @@ $('create-form').onsubmit = guard(async e => {
   try {
     await api('GET', '/me');
     show(true);
-    await Promise.all([load(true), summary()]);
+    await Promise.all([load(true), summary(), templates()]);
   } catch { show(false); }
 })();

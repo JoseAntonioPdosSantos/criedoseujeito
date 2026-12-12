@@ -46,6 +46,32 @@
       <div id="created" class="created" hidden></div>
     </section>
 
+    <section id="library">
+      <h2>Biblioteca de modelos</h2>
+      <p class="hint">Os modelos que toda empresa nova recebe de cópia. Alterar um modelo cria uma versão nova e <strong>não muda as empresas que já têm a sua cópia</strong>.</p>
+      <ul id="templates" class="shops"></ul>
+      <button id="new-template" type="button">Novo modelo</button>
+      <form id="template-form" hidden>
+        <h3 id="template-title"></h3>
+        <label>Chave (não muda depois)<input name="key" maxlength="40" pattern="[a-z0-9\-]+" required></label>
+        <label>Nome<input name="name" maxlength="80" required></label>
+        <label>Descrição curta<input name="summary" maxlength="300"></label>
+        <label>Definição comercial<textarea name="commercial" maxlength="1000" rows="3"></textarea></label>
+        <label>Ordem na lista<input name="position" type="number" min="0" max="1000" value="0"></label>
+        <label class="check"><input name="active" type="checkbox" checked> Disponível para empresas novas</label>
+        <h3>Etapas, opções e regras do modelo</h3>
+        <div id="template-editor" class="pe"></div>
+        <details><summary>JSON do modelo (avançado)</summary>
+          <label>Definição do produto<textarea name="definition" rows="16" spellcheck="false" class="code"></textarea></label>
+        </details>
+        <p class="hint">Preço pode ficar vazio: o modelo é só um ponto de partida e a empresa define os valores.</p>
+        <button class="primary">Salvar nova versão</button>
+        <button id="template-cancel" type="button">Fechar</button>
+        <h3>Versões</h3>
+        <ul id="template-versions" class="plain"></ul>
+      </form>
+    </section>
+
     <section>
       <h2>Quem entrou</h2>
       <form id="filter" class="filter-row" role="search">
@@ -63,6 +89,7 @@
     </section>
   </div>
 </main>
+<script src="/assets/tipoeditor.js"></script>
 <script src="/assets/admin.js"></script>
 </body>
 </html>

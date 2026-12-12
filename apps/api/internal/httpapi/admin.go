@@ -215,6 +215,7 @@ func (s *server) adminCreateShop(w http.ResponseWriter, r *http.Request, _ ident
 		s.fail(w, r, err)
 		return
 	}
+	s.seedShop(r, slug)
 	writeJSON(w, http.StatusCreated, map[string]string{"slug": slug, "email": strings.ToLower(strings.TrimSpace(in.Email)), "password": password})
 }
 

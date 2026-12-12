@@ -27,3 +27,7 @@ body.admin main{max-width:900px}
 .chart.small{height:60px}
 .chart span{flex:1;background:var(--action);border-radius:3px 3px 0 0;min-width:2px}
 .chart span.zero{background:var(--line)}
+#template-form{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-top:12px}
+#template-form textarea{width:100%}
+.code{font:13px/1.4 ui-monospace,monospace}
+.check{display:flex;align-items:center;min-height:44px}

@@ -27,6 +27,21 @@ d.savory.kinds = [entry('coxinha', 'Coxinha', {category: 'Fritos', contains: ['g
   entry('empada', 'Empada', {category: 'Assados', contains: ['gluten', 'leite']}), entry('quibe', 'Quibe', {category: 'Fritos', contains: ['gluten']}),
   entry('quiche', 'Quiche', {category: 'Folhados', contains: ['gluten', 'leite', 'ovos']}), entry('mini-pizza', 'Mini pizza', {contains: ['gluten', 'leite']})];
 d.shelf.items = [entry('pao', 'Pão de queijo', {priceCents: 300, min: 6, step: 6, max: 60, contains: ['leite']})];
+// A product the shop built with the configuration engine, with an answer that depends on another.
+const choice = (id, position, name, extra = {}) => ({id, name, active: true, position, charge: 'fixed', priceCents: 0, edible: true, allergensReviewed: true, contains: [], mayContain: [], ...extra});
+d.productTypes = [{
+  id: 'torta', name: 'Torta de limão', summary: 'Torta gelada, feita no dia.', active: true, position: 1, baseCents: 3500, basePerKgCents: null,
+  quantity: {min: 1, max: 3, step: 1}, leadDays: 1, groups: [{id: 'g1', name: 'Torta', position: 1}], rules: [],
+  attributes: [
+    {id: 'massa', groupId: 'g1', name: 'Massa', active: true, position: 1, interaction: 'single', required: true, min: 0, max: 0, options: [
+      choice('tradicional', 1, 'Tradicional', {contains: ['gluten', 'ovos']}), choice('chocolate', 2, 'Chocolate', {priceCents: 400, contains: ['gluten', 'leite']})]},
+    {id: 'calda', groupId: 'g1', name: 'Calda', active: true, position: 2, interaction: 'single', required: true, min: 0, max: 0,
+      visibleWhen: [{attr: 'massa', in: ['chocolate']}], options: [choice('quente', 1, 'Quente'), choice('fria', 2, 'Fria')]},
+    {id: 'velas', groupId: 'g1', name: 'Velas', active: true, position: 3, interaction: 'multi', required: false, min: 0, max: 0, options: [
+      choice('vela', 1, 'Vela de aniversário', {charge: 'per_unit', priceCents: 200, maxQuantity: 3, edible: false})]},
+    {id: 'recado', groupId: 'g1', name: 'Recado', active: true, position: 4, interaction: 'text', required: false, min: 0, max: 0, options: []},
+  ],
+}];
 ({draft} = await call('PUT', '/catalog', {revision: draft.revision, document: d}));
 await call('POST', '/catalog/publish', {revision: draft.revision});
 await call('PUT', '/schedule', {capacity: [30, 30, 30, 30, 30, 30, 30], windows: ['09:00-12:00', '14:00-18:00'], horizonDays: 45, holdHours: 48});

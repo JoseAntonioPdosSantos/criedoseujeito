@@ -27,3 +27,32 @@ label .hint,.hint{display:block;margin-top:4px;font-size:13px;color:var(--muted)
 .step-body p{margin:0 0 10px;color:var(--muted);font-size:15px}
 .step-body .badge{margin-left:10px}
 .again a,.hint a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
+.models{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+.model{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.model-main{flex:1 1 240px;min-width:0;display:flex;flex-direction:column}
+.model-main small{color:var(--muted);font-size:13px}
+.badge.warn{background:var(--cream);color:var(--ink);border-color:var(--action)}
+#review{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 16px 12px}
+.plain{list-style:none;padding:0}
+.check{display:flex;align-items:center;gap:6px;min-height:44px}
+.savebar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;background:var(--bg);padding:8px 0}
+.problems{background:#FBEAEA;border:1px solid var(--err);border-radius:14px;padding:8px 16px;margin:8px 0}
+.row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 10px}
+.row>label{flex:1 1 200px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0 12px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:0 12px}
+.pstep,.opt,.rule{border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin:8px 0;background:var(--surface)}
+.pstep.off,.opt.off,.preview li.off{opacity:.65}
+.pstep-title{flex:1 1 220px;display:flex;flex-direction:column}
+.pstep-title small,.preview small{color:var(--muted);font-size:13px}
+.group h3{margin-top:16px}
+.allergens{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+.allergens legend{font-weight:700;font-size:14px}
+.cond{border-top:1px dashed var(--line);margin-top:8px;padding-top:4px}
+.danger{border-color:var(--err);color:var(--err)}
+.preview{padding-left:20px}.preview li{margin:6px 0}.preview li small{display:block}
+h4{margin:12px 0 4px;font-size:15px}
+.pe *{min-width:0;max-width:100%}
+.pe .row>label{flex:1 1 min(100%,200px)}
+.pe label.check{flex-wrap:wrap}
+.pe input[type=checkbox]{flex:none;width:20px;height:20px;min-width:20px}

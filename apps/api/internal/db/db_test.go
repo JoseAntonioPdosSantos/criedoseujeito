@@ -123,7 +123,7 @@ func TestEveryTableIsClassified(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 
-	global := []string{"admin_session", "app_user", "chat_device", "customer_session", "link_route", "membership", "payment", "platform_admin", "schema_migration", "shop_daily", "staff_session", "subscription", "tenant"}
+	global := []string{"admin_session", "app_user", "chat_device", "customer_session", "link_route", "membership", "payment", "platform_admin", "product_template", "product_template_version", "schema_migration", "shop_daily", "staff_session", "subscription", "tenant"}
 	rows, err := conn.Query(ctx, `
 		SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')

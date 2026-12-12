@@ -1,0 +1,345 @@
+{
+ "position": 1,
+ "key": "bolo-tradicional",
+ "name": "Bolo Tradicional",
+ "summary": "Bolo de massa com sabor, recheio e cobertura opcionais.",
+ "commercial": "Para quem quer um bolo simples e bonito: escolhe o sabor, o tamanho e, se quiser, recheio, cobertura e complementos.",
+ "version": 1,
+ "type": {
+  "id": "bolo-tradicional",
+  "name": "Bolo Tradicional",
+  "summary": "Bolo de massa com recheio e cobertura opcionais.",
+  "active": true,
+  "position": 0,
+  "baseCents": null,
+  "basePerKgCents": null,
+  "quantity": {
+   "min": 1,
+   "max": 20,
+   "step": 1
+  },
+  "groups": [
+   {
+    "id": "sabor",
+    "name": "Sabor",
+    "position": 0
+   },
+   {
+    "id": "acabamento",
+    "name": "Acabamento",
+    "position": 1
+   }
+  ],
+  "attributes": [
+   {
+    "id": "sabor",
+    "groupId": "sabor",
+    "name": "Sabor da massa",
+    "active": true,
+    "position": 0,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "baunilha",
+      "name": "Baunilha",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "vanilla"
+     },
+     {
+      "id": "chocolate",
+      "name": "Chocolate",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "chocolate"
+     },
+     {
+      "id": "cenoura",
+      "name": "Cenoura",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "carrot"
+     },
+     {
+      "id": "laranja",
+      "name": "Laranja",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "coco",
+      "name": "Coco",
+      "active": true,
+      "position": 4,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ],
+    "visual": "sponge"
+   },
+   {
+    "id": "tamanho",
+    "groupId": "sabor",
+    "name": "Tamanho",
+    "active": true,
+    "position": 1,
+    "interaction": "size",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "pequeno-1-kg",
+      "name": "Pequeno (1 kg)",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 1000,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "medio-2-kg",
+      "name": "Médio (2 kg)",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 2000,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "grande-3-kg",
+      "name": "Grande (3 kg)",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 3000,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "recheio",
+    "groupId": "sabor",
+    "name": "Recheio",
+    "active": true,
+    "position": 2,
+    "interaction": "single",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "brigadeiro",
+      "name": "Brigadeiro",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "brigadeiro"
+     },
+     {
+      "id": "ninho",
+      "name": "Ninho",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "milk-powder"
+     },
+     {
+      "id": "doce-de-leite",
+      "name": "Doce de leite",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "dulce-de-leche"
+     },
+     {
+      "id": "morango",
+      "name": "Morango",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "strawberry"
+     }
+    ],
+    "visual": "filling"
+   },
+   {
+    "id": "cobertura",
+    "groupId": "acabamento",
+    "name": "Cobertura",
+    "active": true,
+    "position": 3,
+    "interaction": "single",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "chocolate",
+      "name": "Chocolate",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "ganache"
+     },
+     {
+      "id": "chantininho",
+      "name": "Chantininho",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "whipped"
+     },
+     {
+      "id": "acucar-de-confeiteiro",
+      "name": "Açúcar de confeiteiro",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ],
+    "visual": "frosting"
+   },
+   {
+    "id": "complementos",
+    "groupId": "acabamento",
+    "name": "Complementos",
+    "active": true,
+    "position": 4,
+    "interaction": "multi",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "granulado",
+      "name": "Granulado",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "frutas",
+      "name": "Frutas",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "velas",
+      "name": "Velas",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "cartao-de-felicitacoes",
+      "name": "Cartão de felicitações",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   }
+  ],
+  "rules": []
+ }
+}

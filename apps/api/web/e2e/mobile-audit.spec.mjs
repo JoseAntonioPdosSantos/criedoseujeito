@@ -58,20 +58,20 @@ for (const width of [320, 390]) {
     await page.goto(link);
     await expect(page.getByRole('heading', {name: 'Faça seu pedido'})).toBeVisible();
     await check('menu');
-    await page.locator('#product-simple_cake').click();
+    await page.locator('#product-bolo-simples').click();
     await page.getByRole('radio', {name: /Fubá/}).check();
     await page.getByRole('radio', {name: /Grande/}).check();
     await page.getByRole('radio', {name: /Chocolate/}).check();
     await check('bolo simples');
     await page.locator('#add-line').click();
-    await page.locator('#product-savory_pack').click();
+    await page.locator('#product-cento-de-salgados').click();
     await check('cento vazio');
-    await plus(page, 'salgados').click();
-    await plus(page, 'salgados').click();
+    await plus(page, 'quantidade').click();
+    await plus(page, 'quantidade').click();
     for (const n of ['Coxinha', 'Coxinha', 'Risole', 'Empada']) await plus(page, n).click();
     await check('cento completo');
     await page.locator('#add-line').click();
-    await page.locator('#product-item').click();
+    await page.locator('#product-outros-produtos').click();
     await plus(page, 'Pão de queijo').click();
     await check('outros produtos');
     await page.locator('#add-line').click();
@@ -96,7 +96,7 @@ for (const width of [320, 390]) {
     await expect(page.getByRole('heading', {name: 'Seus produtos'})).toBeVisible();
     const findings = [];
     findings.push(...await audit(page, 'painel produtos', width));
-    const entries = ['Bolo confeitado', 'Bolo simples', 'Cento de salgados', 'Outros produtos'].map(n => `Configurar ${n}`).concat('Configurar entrega');
+    const entries = ['Configurar Bolo confeitado', 'Configurar entrega'];
     for (const entry of entries) {
       await page.getByRole('button', {name: entry}).click();
       const names = await page.evaluate(() => [...document.querySelectorAll('#tabs .nav-item')].map(e => e.textContent.trim()));

@@ -51,6 +51,15 @@ test('a new shop signs up alone and is guided to its first steps', async ({page}
   // The guide stays one tap away.
   await page.getByRole('link', {name: 'Primeiros passos'}).click();
   await expect(page.locator('#progress-text')).toBeVisible();
+
+  // The new shop already holds a copy of each library model, switched off.
+  await page.getByRole('link', {name: 'Modelos de produto'}).click();
+  await expect(page.getByRole('heading', {name: 'Modelos de produto'})).toBeVisible();
+  await expect(page.locator('.model')).toHaveCount(7);
+  await expect(page.locator('.model .badge', {hasText: 'Em dia'})).toHaveCount(7);
+  await expect(page.locator('.model', {hasText: 'Bolo Caseiro'})).toContainText('Sua cópia: versão 1');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await serious(page)).toEqual([]);
 });
 
 test('a signup never takes an account that exists', async ({page}) => {
@@ -75,6 +84,25 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await expect(page.getByRole('heading', {name: 'Empresas'})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await serious(page)).toEqual([]);
+
+  // The model library: seven models, editable, each save a new version.
+  await expect(page.locator('#templates .shop')).toHaveCount(7);
+  const caseiro = page.locator('#templates .shop', {hasText: 'Bolo Caseiro'});
+  await expect(caseiro).toContainText('versão 1');
+  await caseiro.getByRole('button', {name: 'Editar'}).click();
+  const form = page.locator('#template-form');
+  await expect(form.locator('[name=definition]')).toHaveValue(/"complementos"/);
+  await form.locator('[name=summary]').fill(`Bolo simples ${stamp}`);
+  await form.getByRole('button', {name: 'Salvar nova versão'}).click();
+  await expect(page.locator('#message')).toContainText('versão 2');
+  await expect(page.locator('#template-versions li')).toHaveCount(2);
+  await expect(form.locator('.pstep').first()).toBeVisible(); // the visual editor shows the model's steps
+  await form.getByText('JSON do modelo (avançado)').click();
+  await form.locator('[name=definition]').fill('{ quebrado');
+  await form.getByRole('button', {name: 'Salvar nova versão'}).click();
+  await expect(page.locator('#message')).toContainText('JSON válido');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await form.getByRole('button', {name: 'Fechar'}).click();
 
   // Creating one shows the first password once.
   const name = `Bolos da Bia ${stamp}`;

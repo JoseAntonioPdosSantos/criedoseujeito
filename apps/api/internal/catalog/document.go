@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"meucake/api/internal/product"
 )
 
 // Option groups. The platform fixes them; the shop fills them.
@@ -120,6 +122,10 @@ type Document struct {
 	Simple   SimpleCakes `json:"simpleCakes"`
 	Savory   SavoryPacks `json:"savory"`
 	Shelf    Shelf       `json:"shelf"`
+	// ProductTypes are the shop's own copies of library models and the ones it
+	// made itself, run by the configuration engine (decision 0013). A copy
+	// starts off: the shop prices it and turns it on.
+	ProductTypes []product.Type `json:"productTypes"`
 }
 
 // Policy is the shop's price model.
@@ -223,10 +229,17 @@ func (d *Document) Normalize() {
 			*f.got = f.def
 		}
 	}
-	d.Products.normalize()
+	if d.ProductTypes == nil {
+		d.ProductTypes = []product.Type{}
+	}
+	for i := range d.ProductTypes {
+		d.ProductTypes[i].Normalize()
+	}
 	d.Simple.normalize()
 	d.Savory.normalize()
 	d.Shelf.normalize()
+	d.adoptLegacy()
+	d.Products.normalize()
 	if d.Shapes == nil {
 		d.Shapes = []string{}
 	}
@@ -286,10 +299,14 @@ func (d *Document) Valid() error {
 	}
 
 	d.Normalize()
-	d.Products.check(p.add)
-	d.Simple.check(&p)
-	d.Savory.check(&p)
-	d.Shelf.check(&p)
+	active := 0
+	for _, t := range d.ProductTypes {
+		if t.Active {
+			active++
+		}
+	}
+	d.Products.check(p.add, active)
+	d.checkProductTypes(&p, false)
 	pt := d.Portion
 	p.between("gramas de uma fatia", pt.SliceG, 30, 400)
 	p.between("gramas por convidado, só o bolo", pt.OnlyG, 20, 500)
@@ -356,15 +373,7 @@ func (d *Document) Publishable() error {
 		return err
 	}
 	var p problems
-	if d.Products.Sells(SimpleCake) {
-		d.Simple.publishable(&p)
-	}
-	if d.Products.Sells(SavoryPack) {
-		d.Savory.publishable(&p)
-	}
-	if d.Products.Sells(Item) {
-		d.Shelf.publishable(&p)
-	}
+	d.checkProductTypes(&p, true)
 	if !d.Products.Sells(FestiveCake) {
 		return p.err()
 	}
@@ -411,9 +420,12 @@ func (d *Document) Offered() Document {
 		Policy: d.Policy, Shapes: d.Shapes, SingleFlavor: d.SingleFlavor,
 		MaxFillings: d.MaxFillings, MaxDecorations: d.MaxDecorations,
 		Options: map[string][]Option{}, AllergenNote: d.AllergenNote, Portion: d.Portion, Products: d.Products,
-		Simple: SimpleCakes{Flavors: offeredEntries(d.Simple.Flavors, false), Sizes: offeredEntries(d.Simple.Sizes, true), Toppings: offeredEntries(d.Simple.Toppings, false), MaxQuantity: d.Simple.MaxQuantity},
-		Savory: SavoryPacks{Kinds: offeredEntries(d.Savory.Kinds, false), PackSize: d.Savory.PackSize, MaxPacks: d.Savory.MaxPacks, MaxKinds: d.Savory.MaxKinds, StepPerKind: d.Savory.StepPerKind, MinPerKind: d.Savory.MinPerKind, MinTotal: d.Savory.MinTotal},
-		Shelf:  Shelf{Items: offeredEntries(d.Shelf.Items, false)},
+	}
+	out.ProductTypes = []product.Type{}
+	for _, t := range d.ProductTypes {
+		if offered, ok := product.Offer(t); ok {
+			out.ProductTypes = append(out.ProductTypes, withoutPrices(offered))
+		}
 	}
 	out.Sizing = d.Sizing
 	out.Sizing.Tiers = nil
@@ -462,4 +474,23 @@ func Template() Document {
 	}
 	d.Normalize()
 	return d
+}
+
+// withoutPrices is what customers may see of a product: choices, limits and
+// rules, never the shop's prices. Prices reach the browser only as results of
+// the price engine.
+func withoutPrices(t product.Type) product.Type {
+	t.BaseCents, t.BasePerKgCents = nil, nil
+	attrs := make([]product.Attribute, len(t.Attributes))
+	for i, a := range t.Attributes {
+		opts := make([]product.Option, len(a.Options))
+		for j, o := range a.Options {
+			o.PriceCents, o.ExtraPoints = nil, 0
+			opts[j] = o
+		}
+		a.Options = opts
+		attrs[i] = a
+	}
+	t.Attributes = attrs
+	return t
 }
