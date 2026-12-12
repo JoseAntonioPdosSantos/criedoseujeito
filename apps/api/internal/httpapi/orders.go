@@ -124,10 +124,15 @@ func (s *server) notify(r *http.Request, tenantID, phone, text string) bool {
 
 // availability lists the days for the cake being built.
 func (s *server) availability(w http.ResponseWriter, r *http.Request) {
-	var in pricing.Selection
-	if !decode(w, r, &in) {
+	// The cake's fields stay at the top level, as before; extras are added.
+	var body struct {
+		pricing.Selection
+		Extras []pricing.ExtraSelection `json:"extras"`
+	}
+	if !decode(w, r, &body) {
 		return
 	}
+	in := pricing.Cart{Selection: body.Selection, Extras: body.Extras}
 	token := customerToken(r)
 	if !s.byPrice.Allow(token) {
 		w.Header().Set("Retry-After", "900")

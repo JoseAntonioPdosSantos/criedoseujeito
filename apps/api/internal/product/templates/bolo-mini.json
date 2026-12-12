@@ -1,0 +1,381 @@
+{
+ "position": 3,
+ "key": "bolo-mini",
+ "name": "Bolo Mini",
+ "summary": "Bolo individual ou para poucas pessoas, com embalagem.",
+ "commercial": "Vendido por unidade, em tamanhos pequenos, com embalagem escolhida pelo cliente. Bom para presentes e lembranças.",
+ "version": 1,
+ "type": {
+  "id": "bolo-mini",
+  "name": "Bolo Mini",
+  "summary": "Bolo pequeno com embalagem.",
+  "active": true,
+  "position": 0,
+  "baseCents": null,
+  "basePerKgCents": null,
+  "quantity": {
+   "min": 1,
+   "max": 50,
+   "step": 1
+  },
+  "groups": [
+   {
+    "id": "bolo",
+    "name": "Bolo",
+    "position": 0
+   },
+   {
+    "id": "acabamento",
+    "name": "Acabamento",
+    "position": 1
+   },
+   {
+    "id": "entrega",
+    "name": "Entrega",
+    "position": 2
+   }
+  ],
+  "attributes": [
+   {
+    "id": "tamanho",
+    "groupId": "bolo",
+    "name": "Tamanho",
+    "active": true,
+    "position": 0,
+    "interaction": "size",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "mini-10-cm",
+      "name": "Mini 10 cm",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 300,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "mini-12-cm",
+      "name": "Mini 12 cm",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "weightG": 450,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   },
+   {
+    "id": "massa",
+    "groupId": "bolo",
+    "name": "Massa",
+    "active": true,
+    "position": 1,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "branca",
+      "name": "Branca",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "vanilla"
+     },
+     {
+      "id": "chocolate",
+      "name": "Chocolate",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "chocolate"
+     },
+     {
+      "id": "red-velvet",
+      "name": "Red velvet",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "red-velvet"
+     },
+     {
+      "id": "cenoura",
+      "name": "Cenoura",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "carrot"
+     }
+    ],
+    "visual": "sponge"
+   },
+   {
+    "id": "recheio",
+    "groupId": "bolo",
+    "name": "Recheio",
+    "active": true,
+    "position": 2,
+    "interaction": "single",
+    "required": false,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "brigadeiro",
+      "name": "Brigadeiro",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "brigadeiro"
+     },
+     {
+      "id": "ninho",
+      "name": "Ninho",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "milk-powder"
+     },
+     {
+      "id": "doce-de-leite",
+      "name": "Doce de leite",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "dulce-de-leche"
+     },
+     {
+      "id": "morango",
+      "name": "Morango",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "strawberry"
+     }
+    ],
+    "visual": "filling"
+   },
+   {
+    "id": "cobertura",
+    "groupId": "acabamento",
+    "name": "Cobertura",
+    "active": true,
+    "position": 3,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "chantininho",
+      "name": "Chantininho",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "whipped"
+     },
+     {
+      "id": "ganache",
+      "name": "Ganache",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "ganache"
+     },
+     {
+      "id": "buttercream",
+      "name": "Buttercream",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": true,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "buttercream"
+     }
+    ],
+    "visual": "frosting"
+   },
+   {
+    "id": "decoracao",
+    "groupId": "acabamento",
+    "name": "Decoração",
+    "active": true,
+    "position": 4,
+    "interaction": "multi",
+    "required": false,
+    "min": 0,
+    "max": 3,
+    "options": [
+     {
+      "id": "flores",
+      "name": "Flores",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "flowers"
+     },
+     {
+      "id": "morangos",
+      "name": "Morangos",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "strawberries"
+     },
+     {
+      "id": "granulado",
+      "name": "Granulado",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "sprinkles"
+     },
+     {
+      "id": "vela",
+      "name": "Vela",
+      "active": true,
+      "position": 3,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": [],
+      "look": "candle"
+     }
+    ],
+    "visual": "decoration"
+   },
+   {
+    "id": "embalagem",
+    "groupId": "entrega",
+    "name": "Embalagem",
+    "active": true,
+    "position": 5,
+    "interaction": "single",
+    "required": true,
+    "min": 0,
+    "max": 0,
+    "options": [
+     {
+      "id": "caixinha",
+      "name": "Caixinha",
+      "active": true,
+      "position": 0,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "caixa-com-laco",
+      "name": "Caixa com laço",
+      "active": true,
+      "position": 1,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     },
+     {
+      "id": "kit-presente",
+      "name": "Kit presente",
+      "active": true,
+      "position": 2,
+      "charge": "fixed",
+      "priceCents": null,
+      "edible": false,
+      "allergensReviewed": false,
+      "contains": [],
+      "mayContain": []
+     }
+    ]
+   }
+  ],
+  "rules": []
+ }
+}

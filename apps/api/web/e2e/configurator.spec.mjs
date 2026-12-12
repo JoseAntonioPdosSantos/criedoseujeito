@@ -42,11 +42,13 @@ async function size(page, grams, tiers) {
 async function oneTier(page) {
   await size(page, 1500, 1);
   await radio(page, 'Redondo').check();
-  await step(page, /Sabores/).click();
+  await step(page, /Montagem/).click();
   await radio(page, /Chocolate/).check();
+  await step(page, /Montagem/).click();
   await box(page, /Brigadeiro/).check();
-  await step(page, /Cobertura/).click();
+  await step(page, /Montagem/).click();
   await radio(page, /Chantilly/).check();
+  await step(page, /Montagem/).click();
   await radio(page, /Liso/).check();
 }
 
@@ -156,6 +158,7 @@ test('prices the cake from the server and keeps the choices after reload', async
   await expect(price(page)).toContainText('127,50');
   await page.reload();
   await expect(price(page)).toContainText('127,50');
+  await step(page, /Montagem/).click();
   await expect(radio(page, /Chantilly/)).toBeChecked();
 });
 
@@ -163,14 +166,17 @@ test('two tiers keep their own flavours', async ({page}) => {
   await open(page);
   await size(page, 3500, 2);
   await radio(page, 'Quadrado').check();
-  await step(page, /Sabores/).click();
+  await step(page, /Montagem/).click();
   await radio(page, /Chocolate/).check();
-  await box(page, /Brigadeiro/).check();
   await radio(page, /De cima/).check();
   await expect(page.locator('#panel input[name=sponge]:checked')).toHaveCount(0);
   await radio(page, /Red velvet/).check();
+  await step(page, /Montagem/).click();
+  await expect(page.getByRole('radio', {name: /De cima/})).toBeChecked();
   await box(page, /Morango/).check();
   await radio(page, /De baixo/).check();
+  await box(page, /Brigadeiro/).check();
+  await step(page, /Montagem/).click();
   await expect(radio(page, /Chocolate/)).toBeChecked();
   await expect(page.locator('#viewport')).toHaveAttribute('aria-label', /Andar 1: massa Chocolate.*Andar 2: massa Red velvet, recheio Morango/);
 });
@@ -178,7 +184,7 @@ test('two tiers keep their own flavours', async ({page}) => {
 test('limits fillings and explains why', async ({page}) => {
   await open(page);
   await size(page, 1500, 1);
-  await step(page, /Sabores/).click();
+  await step(page, /Montagem/).click();
   await box(page, /Brigadeiro/).check();
   await box(page, /Morango/).check();
   await expect(box(page, /Ninho/)).toBeDisabled();
@@ -187,7 +193,8 @@ test('limits fillings and explains why', async ({page}) => {
 
 test('the optional colour can be taken off', async ({page}) => {
   await open(page);
-  await step(page, /Cobertura/).click();
+  await size(page, 1500, 1);
+  await step(page, /Montagem/).click();
   await radio(page, 'Rosa').check();
   await page.getByRole('button', {name: 'Tirar a cor'}).click();
   await expect(page.locator('#panel input[name=color]:checked')).toHaveCount(0);
@@ -197,20 +204,22 @@ test('never shows the allergens of another cake when the price fails', async ({p
   await open(page);
   await oneTier(page);
   await step(page, /Revisão/).click();
-  await expect(page.locator('#quote')).toContainText('Contém: leite.');
+  await expect(page.locator('#quote')).toContainText('ALÉRGICOS: CONTÉM LEITE.');
+  await expect(page.locator('#quote')).toContainText('ALÉRGICOS: PODE CONTER CASTANHAS E NOZES.');
+  await expect(page.locator('#quote .allergen-warning')).toBeVisible();
   await page.route('**/price-preview', route => route.abort());
   await step(page, /Data/).click();
   await radio(page, /Centro/).check();
   await step(page, /Revisão/).click();
   await expect(price(page)).toHaveText('Preço indisponível');
   await expect(page.locator('#quote')).toContainText('Não foi possível confirmar os alergênicos');
-  await expect(page.locator('#quote')).not.toContainText('Contém:');
+  await expect(page.locator('#quote')).not.toContainText('CONTÉM');
   await page.getByRole('button', {name: 'Alergênicos'}).click();
-  await expect(page.locator('#sheet')).not.toContainText('Contém:');
+  await expect(page.locator('#sheet')).not.toContainText('CONTÉM');
   await page.locator('#sheet').getByRole('button', {name: 'Fechar'}).click();
   await page.unroute('**/price-preview');
   await page.getByRole('button', {name: 'Tentar de novo'}).click();
-  await expect(page.locator('#quote')).toContainText('Contém: leite.');
+  await expect(page.locator('#quote')).toContainText('ALÉRGICOS: CONTÉM LEITE.');
 });
 
 test('reloads when the shop publishes again and refuses an old choice', async ({page}) => {
@@ -315,7 +324,7 @@ test('the shop sees the order, confirms it and keeps its agenda', async ({page})
   await page.getByLabel('E-mail').fill('tela@exemplo.test');
   await page.getByLabel('Senha').fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
-  await page.getByRole('link', {name: 'Pedidos e agenda'}).click();
+  await page.getByRole('link', {name: 'Pedidos', exact: true}).click();
   const order = page.locator('fieldset.order').first();
   await expect(order).toContainText('Aguardando sua resposta');
   await expect(order).toContainText('Frase no bolo: Parabéns');
@@ -333,6 +342,7 @@ test('the shop sees the order, confirms it and keeps its agenda', async ({page})
   await person.getByRole('button', {name: /Tocar de novo/}).click();
   await expect(page.locator('#message')).toContainText('pedido em andamento');
   await expect(person).toContainText('Cliente Teste');
+  await page.getByRole('link', {name: 'Agenda', exact: true}).click();
   await page.getByLabel(/Datas fechadas/).fill('24/12/2030');
   await page.getByRole('button', {name: 'Salvar agenda'}).click();
   await expect(page.locator('#message')).toHaveText('Agenda salva.');
@@ -417,7 +427,7 @@ test('works without WebGL', async ({page}) => {
 test('has no serious accessibility violations in any step', async ({page}) => {
   await open(page);
   await oneTier(page);
-  for (const name of [/Data/, /Tamanho/, /Sabores/, /Cobertura/, /Decoração/, /Revisão/]) {
+  for (const name of [/Data/, /Tamanho/, /Montagem/, /Decoração/, /Revisão/]) {
     await step(page, name).click();
     await expect(price(page)).toContainText('127,50');
     const {violations} = await new AxeBuilder({page}).analyze();
@@ -430,7 +440,7 @@ test('fits narrow and wide screens', async ({page}) => {
   await oneTier(page);
   for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1440, 900], [844, 390]]) {
     await page.setViewportSize({width, height});
-    for (const name of [/Data/, /Sabores/, /Revisão/]) {
+    for (const name of [/Data/, /Montagem/, /Revisão/]) {
       await step(page, name).click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px`).toBeLessThanOrEqual(width);
     }

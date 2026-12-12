@@ -1,0 +1,213 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+
+	"meucake/api/internal/catalog"
+	"meucake/api/internal/identity"
+	"meucake/api/internal/product"
+)
+
+// The platform's library of product models (decisão 0013). Only the platform's
+// administrators change it; a shop copies a model once and then owns the copy.
+
+var templateKey = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
+
+var productVocab = product.Vocab{Looks: catalog.Looks, Allergens: catalog.Allergens}
+
+type templateSummary struct {
+	Key        string    `json:"key"`
+	Name       string    `json:"name"`
+	Summary    string    `json:"summary"`
+	Position   int       `json:"position"`
+	Active     bool      `json:"active"`
+	Version    int       `json:"version"`
+	Attributes int       `json:"attributes"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+}
+
+func (s *server) adminTemplates(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT key, name, summary, position, active, version, jsonb_array_length(coalesce(definition->'attributes', '[]')), updated_at
+		FROM product_template ORDER BY position, key`)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer rows.Close()
+	out := []templateSummary{}
+	for rows.Next() {
+		var t templateSummary
+		if err := rows.Scan(&t.Key, &t.Name, &t.Summary, &t.Position, &t.Active, &t.Version, &t.Attributes, &t.UpdatedAt); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		out = append(out, t)
+	}
+	if rows.Err() != nil {
+		s.fail(w, r, rows.Err())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"templates": out, "vocab": vocab()})
+}
+
+type templateBody struct {
+	Key        string          `json:"key"`
+	Name       string          `json:"name"`
+	Summary    string          `json:"summary"`
+	Commercial string          `json:"commercial"`
+	Position   int             `json:"position"`
+	Active     bool            `json:"active"`
+	Version    int             `json:"version"`
+	Definition json.RawMessage `json:"definition"`
+}
+
+type templateVersionRow struct {
+	Version   int       `json:"version"`
+	CreatedAt time.Time `json:"createdAt"`
+	By        string    `json:"by"`
+}
+
+func (s *server) adminTemplate(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
+	var t templateBody
+	err := s.pool.QueryRow(r.Context(), `
+		SELECT key, name, summary, commercial, position, active, version, definition
+		FROM product_template WHERE key = $1`, r.PathValue("key")).
+		Scan(&t.Key, &t.Name, &t.Summary, &t.Commercial, &t.Position, &t.Active, &t.Version, &t.Definition)
+	if errors.Is(err, pgx.ErrNoRows) {
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Modelo não encontrado")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	rows, err := s.pool.Query(r.Context(), `
+		SELECT v.version, v.created_at, coalesce(u.email, '')
+		FROM product_template_version v LEFT JOIN app_user u ON u.id = v.created_by
+		WHERE v.key = $1 ORDER BY v.version DESC`, t.Key)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer rows.Close()
+	versions := []templateVersionRow{}
+	for rows.Next() {
+		var v templateVersionRow
+		if err := rows.Scan(&v.Version, &v.CreatedAt, &v.By); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		versions = append(versions, v)
+	}
+	if rows.Err() != nil {
+		s.fail(w, r, rows.Err())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"template": t, "versions": versions})
+}
+
+func (s *server) adminTemplateVersion(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
+	n, err := strconv.Atoi(r.PathValue("version"))
+	if err != nil {
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Versão não encontrada")
+		return
+	}
+	var t templateBody
+	err = s.pool.QueryRow(r.Context(), `
+		SELECT key, name, summary, commercial, position, active, version, definition
+		FROM product_template_version WHERE key = $1 AND version = $2`, r.PathValue("key"), n).
+		Scan(&t.Key, &t.Name, &t.Summary, &t.Commercial, &t.Position, &t.Active, &t.Version, &t.Definition)
+	if errors.Is(err, pgx.ErrNoRows) {
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Versão não encontrada")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+// adminSaveTemplate creates a model (POST, version 0) or saves a new version of
+// one (PUT, with the version the editor saw). The definition must be a valid
+// draft: prices may be missing, since a model is a starting point.
+func (s *server) adminSaveTemplate(w http.ResponseWriter, r *http.Request, a identity.Admin) {
+	var in templateBody
+	if !decodeUpTo(w, r, &in, 1<<20) {
+		return
+	}
+	if r.Method == http.MethodPut {
+		in.Key = r.PathValue("key")
+	}
+	in.Name, in.Summary, in.Commercial = strings.TrimSpace(in.Name), strings.TrimSpace(in.Summary), strings.TrimSpace(in.Commercial)
+	switch {
+	case !templateKey.MatchString(in.Key):
+		s.fieldProblem(w, r, "key", "Use de 1 a 40 letras minúsculas, números ou hífen.")
+		return
+	case utf8.RuneCountInString(in.Name) < 1 || utf8.RuneCountInString(in.Name) > 80:
+		s.fieldProblem(w, r, "name", "Informe o nome (até 80 caracteres).")
+		return
+	case utf8.RuneCountInString(in.Summary) > 300:
+		s.fieldProblem(w, r, "summary", "Use até 300 caracteres.")
+		return
+	case utf8.RuneCountInString(in.Commercial) > 1000:
+		s.fieldProblem(w, r, "commercial", "Use até 1000 caracteres.")
+		return
+	case in.Position < 0 || in.Position > 1000:
+		s.fieldProblem(w, r, "position", "Posição de 0 a 1000.")
+		return
+	case r.Method == http.MethodPost && in.Version != 0, r.Method == http.MethodPut && in.Version < 1:
+		s.fieldProblem(w, r, "version", "Versão inválida.")
+		return
+	}
+	var def product.Type
+	dec := json.NewDecoder(strings.NewReader(string(in.Definition)))
+	dec.DisallowUnknownFields()
+	if len(in.Definition) == 0 || dec.Decode(&def) != nil {
+		s.fieldProblem(w, r, "definition", "A definição não é um produto válido (JSON com os campos do modelo).")
+		return
+	}
+	if def.ID != in.Key {
+		s.fieldProblem(w, r, "definition", "O id do produto na definição precisa ser igual à chave do modelo.")
+		return
+	}
+	if err := product.Check(def, false, productVocab); err != nil {
+		var ve *product.ValidationError
+		if errors.As(err, &ve) {
+			problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", strings.Join(ve.Problems, "; "))
+			return
+		}
+		s.fail(w, r, err)
+		return
+	}
+	canonical, err := json.Marshal(def) // stored in the engine's own shape, nothing else
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var version int
+	if err := s.pool.QueryRow(r.Context(), `SELECT admin_save_template($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid)`,
+		in.Key, in.Name, in.Summary, in.Commercial, in.Position, in.Active, canonical, in.Version, a.UserID).Scan(&version); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if version < 0 {
+		problem(w, r, http.StatusConflict, "VERSION_CONFLICT", "Outra pessoa salvou este modelo antes. Recarregue e refaça a alteração.")
+		return
+	}
+	status := http.StatusOK
+	if r.Method == http.MethodPost {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, map[string]int{"version": version})
+}

@@ -27,6 +27,7 @@ const guard = fn => async event => {
 function show(logged) {
   $('login').hidden = logged;
   $('panel').hidden = !logged;
+  $('menu').hidden = !logged; // the other pages need the session
   if (!logged) clearInterval(timer);
 }
 
@@ -40,6 +41,18 @@ const field = (label, input) => el('label', {}, label, input);
 const bind = (tag, object, key, props = {}) => el(tag, {...props, value: object[key] ?? '',
   oninput: e => { object[key] = e.target.value; preview(); }});
 
+const opened = new Set(); // options left open, kept when the list is redrawn
+// A destructive button asks twice: the first touch only arms it.
+function confirmable(text, run) {
+  const button = el('button', {type: 'button', textContent: text, onclick: () => {
+    if (button.dataset.armed) return run();
+    button.dataset.armed = '1';
+    button.textContent = 'Confirmar: ' + text.toLowerCase();
+    setTimeout(() => { if (button.isConnected) { delete button.dataset.armed; button.textContent = text; } }, 4000);
+  }});
+  return button;
+}
+
 function renderNodes() {
   $('nodes').replaceChildren(...menu.nodes.map((node, i) => {
     const set = el('fieldset', {}, el('legend', {}, i === 0 ? 'Tela inicial' : `Tela "${node.id}"`),
@@ -48,7 +61,15 @@ function renderNodes() {
       const action = el('select', {onchange: e => { option.action = e.target.value; renderNodes(); }},
         ...Object.entries(ACTIONS).map(([value, label]) => el('option', {value, textContent: label})));
       action.value = option.action;
-      const box = el('div', {className: 'option'}, field(`Opção ${j + 1}`, bind('input', option, 'label', {maxLength: 60})), field('O que faz', action));
+      const key = `${i}.${j}`;
+      const head = el('summary', {});
+      const title = () => { head.textContent = `${j + 1}. ${option.label || '(sem nome)'} · ${ACTIONS[option.action]}`; };
+      title();
+      const name = bind('input', option, 'label', {maxLength: 60});
+      const typed = name.oninput;
+      name.oninput = e => { typed(e); title(); };
+      const box = el('details', {className: 'option', open: opened.has(key), ontoggle: () => { box.open ? opened.add(key) : opened.delete(key); }},
+        head, field('Texto da opção', name), field('O que faz', action));
       if (option.action === 'submenu') {
         const target = el('select', {onchange: e => { option.target = e.target.value; }},
           ...menu.nodes.map(n => el('option', {value: n.id, textContent: n.id})));
@@ -58,12 +79,12 @@ function renderNodes() {
       } else {
         box.append(field(option.action === 'text' ? 'Resposta' : 'Texto antes (opcional)', bind('textarea', option, 'text', {maxLength: 1000})));
       }
-      box.append(el('button', {type: 'button', textContent: 'Remover opção', onclick: () => { node.options.splice(j, 1); renderNodes(); }}));
+      box.append(confirmable('Remover opção', () => { node.options.splice(j, 1); opened.clear(); renderNodes(); }));
       set.append(box);
     });
     if (node.options.length < 9) set.append(el('button', {type: 'button', textContent: '+ Opção',
       onclick: () => { node.options.push({label: 'Nova opção', action: 'text', text: ''}); renderNodes(); }}));
-    if (i > 0) set.append(el('button', {type: 'button', textContent: 'Remover tela', onclick: () => { menu.nodes.splice(i, 1); renderNodes(); }}));
+    if (i > 0) set.append(confirmable('Remover tela', () => { menu.nodes.splice(i, 1); opened.clear(); renderNodes(); }));
     return set;
   }));
   preview();

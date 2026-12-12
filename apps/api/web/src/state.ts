@@ -56,7 +56,7 @@ export function restore(raw: string | null, version: number, doc: Catalog): Stat
     zoneId: zone,
     day: /^\d{4}-\d{2}-\d{2}$/.test(saved.day) ? saved.day : '',
     window: typeof saved.window === 'string' ? saved.window : '',
-    step: Number.isInteger(saved.step) ? Math.min(5, Math.max(0, saved.step)) : 0,
+    step: Number.isInteger(saved.step) ? Math.min(8, Math.max(0, saved.step)) : 0,
     editing: Number.isInteger(saved.editing) ? Math.min(2, Math.max(0, saved.editing)) : 0,
     plan: restorePlan(saved.plan),
   };

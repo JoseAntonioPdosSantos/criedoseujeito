@@ -28,6 +28,7 @@ import (
 const (
 	sessionCookie = "__Host-mc_shop"
 	maxBody       = 64 << 10
+	maxCatalog    = 2 << 20 // a full catalogue: many groups of up to 200 options
 )
 
 // WhatsApp is the part of the session manager the API drives.
@@ -52,6 +53,9 @@ type server struct {
 	// Failed logins are limited per address, and per address and email.
 	byIP    *identity.Limiter
 	byLogin *identity.Limiter
+	// Signups: per address, and all together.
+	bySignup    *identity.Limiter
+	bySignupAll *identity.Limiter
 }
 
 // New builds the API handler.
@@ -62,12 +66,14 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	}
 	s := &server{
 		pool: pool, identity: ids, log: log, links: links, whatsapp: wa, store: store,
-		byLink:  identity.NewLimiter(60, 15*time.Minute),
-		byPrice: identity.NewLimiter(600, 15*time.Minute),
-		byOrder: identity.NewLimiter(20, 15*time.Minute),
-		byPhoto: identity.NewLimiter(12, 15*time.Minute),
-		byIP:    identity.NewLimiter(30, 15*time.Minute),
-		byLogin: identity.NewLimiter(5, 15*time.Minute),
+		byLink:      identity.NewLimiter(60, 15*time.Minute),
+		byPrice:     identity.NewLimiter(600, 15*time.Minute),
+		byOrder:     identity.NewLimiter(20, 15*time.Minute),
+		byPhoto:     identity.NewLimiter(12, 15*time.Minute),
+		byIP:        identity.NewLimiter(30, 15*time.Minute),
+		byLogin:     identity.NewLimiter(5, 15*time.Minute),
+		bySignup:    identity.NewLimiter(10, time.Hour),
+		bySignupAll: identity.NewLimiter(300, time.Hour),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
@@ -92,12 +98,33 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("GET /api/v1/shop/catalog", s.staff(s.getCatalog, owner, desk))
 	mux.Handle("PUT /api/v1/shop/catalog", s.staff(s.putCatalog, owner))
 	mux.Handle("POST /api/v1/shop/catalog/publish", s.staff(s.publishCatalog, owner))
+	mux.Handle("GET /api/v1/shop/library", s.staff(s.shopLibrary, owner, desk))
+	mux.Handle("POST /api/v1/shop/library/{key}/add", s.staff(s.libraryAdd, owner))
+	mux.Handle("GET /api/v1/shop/library/{key}/changes", s.staff(s.libraryChanges, owner, desk))
+	mux.Handle("POST /api/v1/shop/library/{key}/apply", s.staff(s.libraryApply, owner))
 	mux.Handle("POST /api/v1/shop/catalog/preview", s.staff(s.previewDraft, owner, desk))
 	mux.Handle("GET /api/v1/shop/schedule", s.staff(s.getSchedule, owner, desk))
 	mux.Handle("PUT /api/v1/shop/schedule", s.staff(s.putSchedule, owner))
 	mux.Handle("GET /api/v1/shop/orders", s.staff(s.listOrders, owner, desk))
 	mux.Handle("POST /api/v1/shop/orders/{id}/decision", s.staff(s.decideOrder, owner, desk))
 	mux.Handle("GET /api/v1/shop/orders/{id}/photos/{photo}", s.staff(s.orderPhoto, owner, desk))
+	mux.Handle("GET /api/v1/shop/onboarding", s.staff(s.onboarding, identity.RoleOwner))
+	mux.HandleFunc("POST /api/v1/public/signup", s.signup)
+	mux.HandleFunc("POST /api/v1/admin/auth/login", s.adminLogin)
+	mux.Handle("POST /api/v1/admin/auth/logout", s.admin(s.adminLogout))
+	mux.Handle("GET /api/v1/admin/me", s.admin(s.adminMe))
+	mux.Handle("GET /api/v1/admin/shops", s.admin(s.adminShops))
+	mux.Handle("POST /api/v1/admin/shops", s.admin(s.adminCreateShop))
+	mux.Handle("POST /api/v1/admin/shops/{id}/status", s.admin(s.adminShopStatus))
+	mux.Handle("GET /api/v1/admin/templates", s.admin(s.adminTemplates))
+	mux.Handle("POST /api/v1/admin/templates", s.admin(s.adminSaveTemplate))
+	mux.Handle("GET /api/v1/admin/templates/{key}", s.admin(s.adminTemplate))
+	mux.Handle("PUT /api/v1/admin/templates/{key}", s.admin(s.adminSaveTemplate))
+	mux.Handle("GET /api/v1/admin/templates/{key}/versions/{version}", s.admin(s.adminTemplateVersion))
+	mux.Handle("GET /api/v1/admin/summary", s.admin(s.adminSummary))
+	mux.Handle("GET /api/v1/admin/shops/{id}", s.admin(s.adminShopDetail))
+	mux.Handle("POST /api/v1/admin/shops/{id}/payments", s.admin(s.adminPayment))
+	mux.Handle("PUT /api/v1/admin/shops/{id}/subscription", s.admin(s.adminSubscription))
 	mux.HandleFunc("POST /api/v1/public/photos", s.uploadPhoto)
 	mux.HandleFunc("DELETE /api/v1/public/photos/{id}", s.deletePhoto)
 	mux.HandleFunc("POST /api/v1/public/availability", s.availability)
@@ -318,11 +345,15 @@ func setCookie(w http.ResponseWriter, value string, maxAge int) {
 // decode reads a JSON body. Unknown fields are ignored, so a tenant id sent by
 // the browser has nowhere to go.
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeUpTo(w, r, v, maxBody)
+}
+
+func decodeUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
 	if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
 		problem(w, r, http.StatusUnsupportedMediaType, "VALIDATION_ERROR", "Envie application/json")
 		return false
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v); err != nil {
 		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Corpo inválido")
 		return false
 	}

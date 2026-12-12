@@ -3,9 +3,12 @@
 import {blank, clampQuantity, describe, find, options, restore, selection, sized, tierCount, TIER_NAMES, visual, type State} from './state';
 import {kgText, minFor, tiersFor, tiersText} from './sizing';
 import {pricer, type Pricing} from './pricing';
+import {createShop} from './shop';
+import {lines, loadLines, onlyCake, setLines, words} from './extras';
 import {createHelper} from './helper';
 import {advise, perGuest} from './portion';
 import {createStage} from './stage';
+import {layout, MANY, type ListGroup} from './steps';
 import {$, brl, el} from './dom';
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
 import {discard, MAX as MAX_PHOTOS, upload, type Picture} from './photos';
@@ -15,15 +18,16 @@ import type {Catalog, Customer, Group, Option, Quote} from './types';
 
 const ALLERGENS: Record<string, string> = {gluten: 'glúten', leite: 'leite', lactose: 'lactose', ovos: 'ovos', soja: 'soja',
   amendoim: 'amendoim', castanhas: 'castanhas e nozes', peixes: 'peixes', crustaceos: 'crustáceos', latex: 'látex'};
-const STEPS = ['Tamanho', 'Sabores', 'Cobertura', 'Decoração', 'Data', 'Revisão'];
-const [SIZE, FLAVOURS, COATING, DECORATION, DATE, REVIEW] = STEPS.keys();
 const slug = location.pathname.split('/')[1];
+let popular = new Set<string>(); // options this shop's customers choose most
 
 // Opening another link in a page already open only changes the fragment.
 addEventListener('hashchange', () => location.reload());
 
 function stop(code: string) {
   $('app').hidden = true;
+  $('home').hidden = true;
+  $('menu-bar').hidden = true;
   $('message').hidden = false;
   if (code === 'NOT_PUBLISHED') {
     $('message').textContent = 'A confeitaria ainda está preparando o cardápio. Volte em breve.';
@@ -61,20 +65,61 @@ async function open() {
       link.append(el('span', {className: 'sr', textContent: ' (abre em nova aba)'}));
       link.hidden = false;
     }
-    const menu: { version: number; document: Catalog } = await json('/api/v1/public/catalog');
-    $('message').textContent = customer.name ? `Olá, ${customer.name}! Vamos montar seu bolo.` : 'Olá! Vamos montar seu bolo.';
-    builder(menu.version, menu.document, customer.name || '', await myOrders());
+    const menu: { version: number; document: Catalog; popular?: string[] } = await json('/api/v1/public/catalog');
+    popular = new Set(menu.popular || []);
+    const orders = await myOrders();
+    loadLines(slug, menu.version, menu.document);
+    if (onlyCake(menu.document)) {
+      $('message').textContent = customer.name ? `Olá, ${customer.name}! Vamos montar seu bolo.` : 'Olá! Vamos montar seu bolo.';
+      builder(menu.version, menu.document, customer.name || '', orders);
+      return;
+    }
+    // More than the festive cake: a menu of the shop's products comes first.
+    document.title = `Faça seu pedido · ${customer.shopName}`;
+    $('message').textContent = customer.name ? `Olá, ${customer.name}!` : 'Olá!';
+    let cake: ReturnType<typeof builder> | undefined;
+    const shop = createShop({
+      version: menu.version, doc: menu.document, name: customer.name || '', orders,
+      openCake() {
+        shop.hide();
+        $('menu-bar').hidden = false;
+        cake ? cake.refresh() : (cake = builder(menu.version, menu.document, customer.name || '', orders));
+        $('app').hidden = false;
+        scrollTo({top: 0, behavior: 'auto'});
+      },
+      cakeNote: () => cakeNote(menu.document),
+      stale: () => location.reload(),
+      gone: () => stop('LINK_UNAVAILABLE'),
+    });
+    $('to-menu').onclick = () => { $('app').hidden = true; $('menu-bar').hidden = true; shop.show(); shop.refresh(); scrollTo({top: 0, behavior: 'auto'}); };
+    shop.show();
   } catch (e) {
     stop((e as Error).message);
   }
+}
+
+// What is known of a festive cake already begun in this visit.
+function cakeNote(doc: Catalog): string {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(`cake.v7:${slug}`) || 'null');
+    if (saved && saved.weightG > 0 && saved.tierCount > 0) return `Bolo em andamento: ${kgText(saved.weightG)}, ${tiersText(saved.tierCount)}.`;
+  } catch { /* nothing kept */ }
+  return '';
 }
 
 function builder(version: number, doc: Catalog, name: string, orders: SentOrder[]) {
   const key = `cake.v7:${slug}`;
   let saved: string | null = null;
   try { saved = sessionStorage.getItem(key); } catch { /* private mode */ }
+  // Which pages there are depends on how long this shop's lists are.
+  const pages = layout(g => options(doc, g).length);
+  const pageKind = (kind: string) => pages.findIndex(p => p.kind === kind);
+  const pageOf = (group: ListGroup) => Math.max(0, pages.findIndex(p => p.groups.includes(group)));
+  const [SIZE, DECORATION, DATE, REVIEW] = [pageKind('size'), pageKind('decoration'), pageKind('date'), pageKind('review')];
+  const cutView = (step: number) => pages[step].groups.some(g => g === 'sponge' || g === 'filling');
   let state: State = restore(saved, version, doc);
-  let view: Mode = state.step === FLAVOURS ? 'cut' : 'whole';
+  state.step = Math.min(state.step, pages.length - 1);
+  let view: Mode = cutView(state.step) ? 'cut' : 'whole';
   let pricing: Pricing = {status: 'loading'};
   let asked = '';
   let agenda: Agenda = {status: 'loading'};
@@ -94,7 +139,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     change(kind, can3d) {
       $('toggle3d').hidden = !can3d;
       $('toggle3d').setAttribute('aria-pressed', String(kind === '3d'));
-      for (const id of ['left', 'right', 'closer', 'farther']) $(id).hidden = kind !== '3d';
+      for (const id of ['left', 'right', 'reset', 'closer', 'farther']) $(id).hidden = kind !== '3d';
     },
     tap: () => { if (!$<HTMLDialogElement>('viewer').open) enlarge(); },
   });
@@ -117,8 +162,11 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   // True while the wanted date is known to take this cake.
   const dateFits = () => agenda.status === 'ok' && agenda.days.includes(state.day) && agenda.windows.includes(state.window);
 
+  // The cake and whatever else is in the order, as the server prices them.
+  const wholeOrder = () => ({...selection(doc, state), extras: lines()});
+
   function askPrice(again = false) {
-    const body = selection(doc, state);
+    const body = wholeOrder();
     const signature = JSON.stringify(body);
     if (signature === asked && !again) return;
     asked = signature;
@@ -153,13 +201,13 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     refresh();
     paintCake();
     askPrice();
-    dates.ask(selection(doc, state));
+    dates.ask(selection(doc, state), false, lines());
   }
 
   function go(step: number) {
     change(() => {
       state.step = step;
-      view = step === FLAVOURS ? 'cut' : 'whole';
+      view = cutView(step) ? 'cut' : 'whole';
     });
     const heading = $('step-title');
     heading.focus({preventScroll: true});
@@ -168,21 +216,22 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   }
 
   const complete = (step: number): boolean => {
+    const page = pages[step];
     const tiers = state.tiers.slice(0, tierCount(doc, state));
-    return [
-      !!sized(state) && !!state.shape,
-      tiers.length > 0 && tiers.every(t => t.spongeId && t.fillingIds.length),
-      !!state.frostingId && !!state.finishId,
-      state.decorations.length > 0,
-      dateFits(),
-      false,
-    ][step];
+    const done: Record<ListGroup, boolean> = {
+      sponge: tiers.length > 0 && tiers.every(t => !!t.spongeId),
+      filling: tiers.length > 0 && tiers.every(t => t.fillingIds.length > 0),
+      frosting: !!state.frostingId, color: !!state.colorId, finish: !!state.finishId,
+    };
+    if (page.kind === 'list') return page.groups.every(g => done[g]);
+    return {size: !!sized(state) && !!state.shape, decoration: state.decorations.length > 0, date: dateFits(), review: false}[page.kind];
   };
 
   function paintSteps() {
     $('app').dataset.step = String(state.step);
+    $('app').dataset.list = pages[state.step].kind === 'list' ? '1' : '';
     $('app').dataset.sent = sent ? '1' : '';
-    $('steps').replaceChildren(...STEPS.map((name, i) => {
+    $('steps').replaceChildren(...pages.map(({name}, i) => {
       const button = el('button', {type: 'button', id: `step-${i}`, onclick: () => go(i)},
         el('span', {className: 'number', textContent: complete(i) ? '✓' : String(i + 1)}), el('span', {textContent: name}));
       if (i === state.step) button.setAttribute('aria-current', 'step');
@@ -190,38 +239,88 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       return el('li', {}, button);
     }));
     $<HTMLButtonElement>('back').hidden = state.step === 0;
-    const last = state.step === STEPS.length - 1, next = $<HTMLButtonElement>('next');
+    const last = state.step === pages.length - 1, next = $<HTMLButtonElement>('next');
     next.textContent = sending ? 'Enviando…' : last ? 'Enviar pedido' : 'Continuar';
     next.disabled = sending;
     $('steps').parentElement!.hidden = !!sent;
     document.querySelector<HTMLElement>('.bar')!.hidden = !!sent;
   }
 
-  interface Choice { value: string; name: string; note?: string; swatch?: string; checked: boolean; disabled?: boolean; }
+  interface Choice { value: string; name: string; note?: string; swatch?: string; checked: boolean; disabled?: boolean; category?: string; popular?: boolean; }
 
-  function choices(title: string, name: string, multiple: boolean, items: Choice[], pick: (value: string, on: boolean) => void, hint = '') {
-    return el('fieldset', {}, el('legend', {textContent: title}),
-      el('div', {className: 'options'}, ...items.map(item => {
-        const input = el('input', {type: multiple ? 'checkbox' : 'radio', name, value: item.value, id: `${name}-${item.value}`,
-          checked: item.checked, disabled: !!item.disabled});
-        input.onchange = () => change(() => pick(item.value, input.checked));
-        const label = el('label', {className: 'option'}, input);
-        if (item.swatch) {
-          const dot = el('span', {className: 'swatch'});
-          dot.style.background = item.swatch;
-          label.append(dot);
-        }
-        label.append(el('span', {className: 'name'}, item.name, ...(item.note ? [el('small', {textContent: item.note})] : [])));
-        return label;
-      })),
-      ...(hint ? [el('p', {className: 'hint', textContent: hint})] : []));
+  // Long lists get a search box and a line with what is chosen, so nobody scrolls to find it.
+  const searches = new Map<string, string>();
+  const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  const shelf = new Map<string, string>();
+  const ALL = '', TOP = '★';
+
+  function choices(title: string, name: string, multiple: boolean, given: Choice[], pick: (value: string, on: boolean) => void, hint = '') {
+    const many = given.length > MANY;
+    // The most chosen come first (up to 6), marked; the rest keep the shop's order.
+    const top = many ? given.filter(i => i.popular).slice(0, 6) : [];
+    const items = many ? [...top, ...given.filter(i => !top.includes(i))] : given;
+    const labels = items.map(item => {
+      const input = el('input', {type: multiple ? 'checkbox' : 'radio', name, value: item.value, id: `${name}-${item.value}`,
+        checked: item.checked, disabled: !!item.disabled});
+      input.onchange = () => change(() => pick(item.value, input.checked));
+      const label = el('label', {className: 'option'}, input);
+      if (item.swatch) {
+        const dot = el('span', {className: 'swatch'});
+        dot.style.background = item.swatch;
+        label.append(dot);
+      }
+      const note = [top.includes(item) ? '★ mais pedida' : '', item.note || ''].filter(Boolean).join(' · ');
+      label.append(el('span', {className: 'name'}, item.name, ...(note ? [el('small', {textContent: note})] : [])));
+      return label;
+    });
+    const set = el('fieldset', {}, el('legend', {textContent: title}));
+    if (many) {
+      const chosen = items.filter(i => i.checked).map(i => i.name);
+      const none = el('p', {className: 'none-found', textContent: 'Nada encontrado. Tente outra palavra.', hidden: true});
+      const search = el('input', {type: 'search', className: 'search', placeholder: `Buscar entre ${items.length}…`, value: searches.get(name) || ''});
+      search.setAttribute('aria-label', `Buscar: ${title}`);
+      const cats = [...new Set(items.map(i => i.category).filter((c): c is string => !!c))];
+      const chips: [string, string][] = [[ALL, 'Todas'], ...(top.length ? [[TOP, '★ Mais pedidas'] as [string, string]] : []),
+        ...(cats.length > 1 ? cats.map(c => [c, c] as [string, string]) : [])];
+      const bar = el('div', {className: 'chips', role: 'group'});
+      bar.setAttribute('aria-label', `Filtrar: ${title}`);
+      const filter = () => {
+        const q = fold(search.value.trim()), pick_ = shelf.get(name) || ALL;
+        searches.set(name, search.value);
+        let shown = 0;
+        items.forEach((item, i) => {
+          const inShelf = pick_ === ALL || (pick_ === TOP ? top.includes(item) : item.category === pick_);
+          const hit = item.checked || (inShelf && (!q || fold(item.name).includes(q)));
+          labels[i].hidden = !hit;
+          if (hit) shown++;
+        });
+        none.hidden = shown > 0;
+        for (const b of bar.querySelectorAll('button')) b.setAttribute('aria-pressed', String((b.dataset.shelf || ALL) === pick_));
+      };
+      for (const [value, text] of chips.length > 1 ? chips : []) {
+        const b = el('button', {type: 'button', className: 'chip', textContent: text});
+        b.dataset.shelf = value;
+        b.onclick = () => { shelf.set(name, value); filter(); };
+        bar.append(b);
+      }
+      search.oninput = filter;
+      set.append(el('p', {className: 'chosen-line', role: 'status', textContent: chosen.length ? `Escolhida${chosen.length > 1 ? 's' : ''}: ${chosen.join(', ')}` : 'Nenhuma escolhida ainda.'}), search);
+      if (bar.childElementCount) set.append(bar);
+      set.append(el('div', {className: 'options many'}, ...labels), none);
+      filter();
+    } else {
+      set.append(el('div', {className: 'options'}, ...labels));
+    }
+    if (hint) set.append(el('p', {className: 'hint', textContent: hint}));
+    return set;
   }
 
   const note = (o: Option) => (o.charge === 'on_request' ? 'sob consulta' : '');
   const swatch = (group: 'sponge' | 'filling' | 'color', o: Option) => COLORS[group][o.look] || COLORS[group].generic;
   const single = (title: string, group: Group, current: string, pick: (id: string) => void) =>
     choices(title, group, false, options(doc, group).map(o => ({
-      value: o.id, name: o.name, note: note(o), checked: o.id === current,
+      value: o.id, name: o.name, note: note(o), checked: o.id === current, category: o.category, popular: popular.has(o.id),
       swatch: group === 'sponge' || group === 'color' ? swatch(group, o) : undefined,
     })), pick);
 
@@ -252,7 +351,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     else if (agenda.status === 'error') {
       parts.push(el('p', {textContent: 'Não foi possível consultar a agenda.'}),
         el('button', {type: 'button', className: 'link', textContent: 'Tentar de novo',
-          onclick: () => dates.ask(selection(doc, state), true)}));
+          onclick: () => dates.ask(selection(doc, state), true, lines())}));
     } else if (!agenda.open) {
       parts.push(el('p', {className: 'notice', textContent: 'Esta confeitaria ainda não recebe pedidos por aqui. Fale com ela pelo WhatsApp.'}));
     } else if (!agenda.days.length) {
@@ -358,11 +457,9 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     ];
   }
 
-  function flavourStep() {
-    const n = tierCount(doc, state);
-    if (!n) return [needSize()];
-    state.editing = Math.max(0, Math.min(state.editing, n - 1));
-    const tier = state.tiers[state.editing], names = TIER_NAMES(n), parts: HTMLElement[] = [];
+  // A list page: the tier tabs once, then each group of the page.
+  function tierTabs(n: number, parts: HTMLElement[]) {
+    const names = TIER_NAMES(n);
     if (n > 1 && !doc.singleFlavor) {
       const tabs = choices('Qual andar?', 'tier', false, names.map((name, i) => ({
         value: String(i), name: name + (state.tiers[i].spongeId && state.tiers[i].fillingIds.length ? ' ✓' : ''), checked: i === state.editing,
@@ -370,33 +467,47 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       tabs.className = 'tabs';
       parts.push(tabs);
     }
-    const suffix = n > 1 && !doc.singleFlavor ? ` — ${names[state.editing].toLowerCase()}` : '';
-    const full = doc.maxFillings > 1 && tier.fillingIds.length >= doc.maxFillings;
-    parts.push(
-      single('Massa' + suffix, 'sponge', tier.spongeId, id => edit(t => { t.spongeId = id; })),
-      choices('Recheio' + suffix + (doc.maxFillings > 1 ? ' (até 2)' : ''), 'filling', doc.maxFillings > 1,
-        options(doc, 'filling').map(o => ({
-          value: o.id, name: o.name, note: note(o), swatch: swatch('filling', o),
-          checked: tier.fillingIds.includes(o.id), disabled: full && !tier.fillingIds.includes(o.id),
-        })), (id, on) => {
-          const next = doc.maxFillings === 1 ? [id] : on ? [...tier.fillingIds, id] : tier.fillingIds.filter(x => x !== id);
-          edit(t => { t.fillingIds = [...next]; });
-        }, full ? `Máximo de ${doc.maxFillings} recheios: desmarque um para trocar.` : ''));
-    return parts;
+    return n > 1 && !doc.singleFlavor ? ` — ${names[state.editing].toLowerCase()}` : '';
   }
 
-  function coatingStep() {
-    const parts: HTMLElement[] = [single('Cobertura', 'frosting', state.frostingId, id => { state.frostingId = id; })];
-    if (options(doc, 'color').length) {
-      const colors = single('Cor (opcional)', 'color', state.colorId, id => { state.colorId = id; });
-      if (state.colorId) {
-        colors.append(el('button', {type: 'button', className: 'link', id: 'no-color', textContent: 'Tirar a cor',
-          onclick: () => change(() => { state.colorId = ''; })}));
+  function groupView(group: ListGroup, suffix: string): HTMLElement {
+    const tier = state.tiers[state.editing];
+    switch (group) {
+      case 'sponge': return single('Massa' + suffix, 'sponge', tier.spongeId, id => edit(t => { t.spongeId = id; }));
+      case 'filling': {
+        const full = doc.maxFillings > 1 && tier.fillingIds.length >= doc.maxFillings;
+        return choices('Recheio' + suffix + (doc.maxFillings > 1 ? ' (até 2)' : ''), 'filling', doc.maxFillings > 1,
+          options(doc, 'filling').map(o => ({
+            value: o.id, name: o.name, note: note(o), swatch: swatch('filling', o), category: o.category, popular: popular.has(o.id),
+            checked: tier.fillingIds.includes(o.id), disabled: full && !tier.fillingIds.includes(o.id),
+          })), (id, on) => {
+            const next = doc.maxFillings === 1 ? [id] : on ? [...tier.fillingIds, id] : tier.fillingIds.filter(x => x !== id);
+            edit(t => { t.fillingIds = [...next]; });
+          }, full ? `Máximo de ${doc.maxFillings} recheios: desmarque um para trocar.` : '');
       }
-      parts.push(colors);
+      case 'frosting': return single('Cobertura', 'frosting', state.frostingId, id => { state.frostingId = id; });
+      case 'color': {
+        const colors = single('Cor (opcional)', 'color', state.colorId, id => { state.colorId = id; });
+        if (state.colorId) {
+          colors.append(el('button', {type: 'button', className: 'link', id: 'no-color', textContent: 'Tirar a cor',
+            onclick: () => change(() => { state.colorId = ''; })}));
+        }
+        return colors;
+      }
+      case 'finish': return single('Acabamento', 'finish', state.finishId, id => { state.finishId = id; });
     }
-    parts.push(single('Acabamento', 'finish', state.finishId, id => { state.finishId = id; }));
-    return parts;
+  }
+
+  function listStep(groups: ListGroup[]) {
+    const parts: HTMLElement[] = [];
+    let suffix = '';
+    if (groups.some(g => g === 'sponge' || g === 'filling')) {
+      const n = tierCount(doc, state);
+      if (!n) return [needSize()];
+      state.editing = Math.max(0, Math.min(state.editing, n - 1));
+      suffix = tierTabs(n, parts);
+    }
+    return [...parts, ...groups.map(g => groupView(g, suffix))];
   }
 
   function decorationStep() {
@@ -435,8 +546,10 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       ['Receber', zone ? 'Entrega: ' + zone.name : 'Vou retirar', DATE],
       ['Tamanho', [sized(state) ? `${kgText(state.weightG)}, ${tiersText(state.tierCount)}` : '', {round: 'redondo', square: 'quadrado'}[state.shape as 'round']].filter(Boolean).join(', '), SIZE],
       ...tiers.map((t, i): [string, string, number] => [tiers.length > 1 ? `Andar ${titles[i].toLowerCase()}` : 'Sabor',
-        [names('sponge', [t.spongeId]), names('filling', t.fillingIds)].filter(Boolean).join(' com '), FLAVOURS]),
-      ['Cobertura', [names('frosting', [state.frostingId]), names('color', [state.colorId]), names('finish', [state.finishId])].filter(Boolean).join(', '), COATING],
+        [names('sponge', [t.spongeId]), names('filling', t.fillingIds)].filter(Boolean).join(' com '), pageOf('sponge')]),
+      ['Cobertura', names('frosting', [state.frostingId]), pageOf('frosting')],
+      ...(options(doc, 'color').length ? [['Cor', names('color', [state.colorId]) || 'Sem cor', pageOf('color')] as [string, string, number]] : []),
+      ['Acabamento', names('finish', [state.finishId]), pageOf('finish')],
       ['Decoração', state.decorations.map(d => find(doc, 'decoration', d.id)!.name + (d.quantity > 1 ? ` × ${d.quantity}` : '')).join(', ') || 'Nenhuma', DECORATION],
     ];
     const summary = el('dl', {className: 'summary'}, ...rows.flatMap(([term, value, step]) => [
@@ -444,7 +557,11 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       el('dd', {}, el('span', {textContent: value || 'A escolher'}),
         el('button', {type: 'button', className: 'link', onclick: () => go(step)}, 'Alterar', el('span', {className: 'sr', textContent: ` ${term}`}))),
     ]));
-    return [summary, el('div', {id: 'quote'}), ...checkout(),
+    const also = lines().length ? [el('h3', {textContent: 'Também no seu pedido'}),
+      el('ul', {className: 'cart-lines'}, ...lines().map(l => { const w = words(doc, l);
+        return el('li', {className: 'cart-line'}, el('div', {}, el('strong', {textContent: w.title}), el('small', {textContent: w.detail}))); })),
+      el('button', {type: 'button', className: 'link', id: 'change-products', textContent: 'Alterar os outros produtos', onclick: () => $('to-menu').click()})] : [];
+    return [summary, ...also, el('div', {id: 'quote'}), ...checkout(),
       el('button', {type: 'button', className: 'link', textContent: 'Começar de novo',
         onclick: () => change(() => { state = blank(version); view = 'whole'; trouble = ''; })})];
   }
@@ -458,7 +575,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
       uploading ? 'esperar o envio das fotos' : '',
       !contact.name.trim() ? 'seu nome' : '',
       state.zoneId !== '-' && !contact.address.trim() ? 'o endereço de entrega' : '',
-      accepted !== JSON.stringify(selection(doc, state)) ? 'marcar que leu o valor e os alergênicos' : '',
+      accepted !== JSON.stringify(wholeOrder()) ? 'marcar que leu o valor e os alergênicos' : '',
     ].filter(Boolean);
   }
 
@@ -504,7 +621,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   }
 
   function checkout(): HTMLElement[] {
-    const cake = JSON.stringify(selection(doc, state));
+    const cake = JSON.stringify(wholeOrder());
     const check = el('input', {type: 'checkbox', id: 'accept', checked: accepted === cake,
       onchange: () => { accepted = check.checked ? cake : ''; }});
     if (agenda.status === 'ok' && !agenda.open) {
@@ -537,7 +654,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     paintSteps();
     refresh();
     const outcome = await send({
-      selection: selection(doc, state), catalogVersion: version, day: state.day, window: state.window,
+      selection: selection(doc, state), extras: lines(), catalogVersion: version, day: state.day, window: state.window,
       name: contact.name, address: state.zoneId === '-' ? '' : contact.address, cakeMessage: contact.cakeMessage, notes: contact.notes,
       totalCents: quote.totalCents, ceilingCents: quote.terms.ceilingCents, accepted: true,
       photoIds: pictures.map(p => p.id),
@@ -547,6 +664,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     if (outcome.ok) {
       sent = outcome.order;
       pictures = [];
+      setLines([]);
       orders = [sent, ...orders.filter(o => o.protocol !== sent!.protocol)];
       try { sessionStorage.removeItem(key); } catch { /* nothing kept */ }
       paintSteps();
@@ -563,7 +681,7 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
     if (outcome.code === 'PRICE_CHANGED') askPrice(true);
     if (outcome.code !== 'SLOT_UNAVAILABLE') setTimeout(() => document.getElementById('trouble')?.scrollIntoView({block: 'center'}));
     if (outcome.code === 'SLOT_UNAVAILABLE') {
-      dates.ask(selection(doc, state), true);
+      dates.ask(selection(doc, state), true, lines());
       return go(DATE); // the reason shows there
     }
     refresh();
@@ -583,17 +701,19 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
         sent = undefined;
         accepted = '';
         change(() => { state = blank(version); view = 'whole'; });
-        dates.ask(selection(doc, state), true);
+        dates.ask(selection(doc, state), true, lines());
         scrollTo({top: 0, behavior: 'auto'});
       }}),
     ];
   }
 
   function paintPanel() {
-    const content = sent ? doneScreen(sent) : [sizeStep, flavourStep, coatingStep, decorationStep, dateStep, reviewStep][state.step]();
-    const title = el('h2', {id: 'step-title', tabIndex: -1,
-      textContent: sent ? 'Pedido enviado com sucesso!'
-        : ['Tamanho e formato', 'Massa e recheio', 'Cobertura e acabamento', 'Decoração', 'Data e entrega', 'Revise e envie o pedido'][state.step]});
+    const page = pages[state.step];
+    const content = sent ? doneScreen(sent) : page.kind === 'list' ? listStep(page.groups)
+      : {size: sizeStep, decoration: decorationStep, date: dateStep, review: reviewStep}[page.kind]();
+    const heading = page.kind === 'list' ? `Escolha ${page.groups.length > 1 ? 'as opções' : {sponge: 'a massa', filling: 'o recheio', frosting: 'a cobertura', color: 'a cor (opcional)', finish: 'o acabamento'}[page.groups[0]]}`
+      : {size: 'Tamanho e formato', decoration: 'Decoração', date: 'Data e entrega', review: 'Revise e envie o pedido'}[page.kind];
+    const title = el('h2', {id: 'step-title', tabIndex: -1, textContent: sent ? 'Pedido enviado com sucesso!' : heading});
     $('panel').replaceChildren(title, ...content);
     paintQuote();
   }
@@ -606,14 +726,21 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
         : 'A lista aparece depois que você escolher tamanho e formato.';
       return [title, el('p', {textContent: why})];
     }
-    const a = quote.allergens, list = (codes: string[]) => codes.map(c => ALLERGENS[c] || c).join(', ');
-    const lines = [
-      a.contains.length ? `Contém: ${list(a.contains)}.` : quote.complete ? 'Nenhum alergênico da lista foi declarado pela loja.' : '',
-      a.mayContain.length ? `Pode conter: ${list(a.mayContain)}.` : '',
-      a.unknown ? 'Há itens sem informação: pergunte à confeiteira.' : '',
-      quote.complete ? '' : 'A lista ainda está incompleta: termine as escolhas.',
-    ].filter(Boolean);
-    return [title, el('p', {textContent: lines.join(' ')}), el('p', {className: 'notice', textContent: quote.allergenNotice})];
+    const a = quote.allergens;
+    // The wording of the legal warning: capital letters, only what the shop declared.
+    const list = (codes: string[]) => codes.map(code => (ALLERGENS[code] || code).toUpperCase()).join(', ').replace(/, ([^,]*)$/, ' E $1');
+    const warning: string[] = [];
+    if (a.contains.length) warning.push(`ALÉRGICOS: CONTÉM ${list(a.contains)}.`);
+    if (a.mayContain.length) warning.push(`ALÉRGICOS: PODE CONTER ${list(a.mayContain)}.`);
+    if (a.contains.includes('gluten')) warning.push('CONTÉM GLÚTEN.');
+    if (a.contains.includes('lactose')) warning.push('CONTÉM LACTOSE.');
+    const out = [title];
+    if (warning.length) out.push(el('div', {className: 'allergen-warning', role: 'note'}, ...warning.map(w => el('p', {textContent: w}))));
+    else if (quote.complete && !a.unknown) out.push(el('p', {textContent: 'A confeitaria não declarou alergênicos para este bolo. Isso não garante ausência de contaminação cruzada: se houver alergia, fale com a confeiteira.'}));
+    if (a.unknown) out.push(el('p', {className: 'allergen-unknown', textContent: 'Alguns itens ainda estão sem informação de alergênicos. Pergunte à confeiteira antes de pedir.'}));
+    if (!quote.complete) out.push(el('p', {textContent: 'A lista ainda está incompleta: termine as escolhas para ver todos os alergênicos.'}));
+    out.push(el('p', {className: 'notice', textContent: quote.allergenNotice}));
+    return out;
   }
 
   function breakdown(quote: Quote | undefined): HTMLElement[] {
@@ -676,10 +803,11 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   $('toggle3d').onclick = () => stage.toggle();
   $('left').onclick = () => stage.rotate(-Math.PI / 4);
   $('right').onclick = () => stage.rotate(Math.PI / 4);
+  $('reset').onclick = () => stage.reset();
   $('closer').onclick = () => stage.zoom(1.25);
   $('farther').onclick = () => stage.zoom(.8);
   $('back').onclick = () => go(state.step - 1);
-  $('next').onclick = () => (state.step === STEPS.length - 1 ? submit() : go(state.step + 1));
+  $('next').onclick = () => (state.step === pages.length - 1 ? submit() : go(state.step + 1));
   $('price').onclick = () => sheet('price');
   $('allergens').onclick = () => sheet('allergens');
   $('retry').onclick = () => askPrice(true);
@@ -693,7 +821,11 @@ function builder(version: number, doc: Catalog, name: string, orders: SentOrder[
   stage.start();
   paintCake();
   askPrice();
-  dates.ask(selection(doc, state));
+  dates.ask(selection(doc, state), false, lines());
+  return {
+    // Back from the other products: what is in the order may have changed.
+    refresh() { asked = ''; paintSteps(); refresh(); askPrice(true); dates.ask(selection(doc, state), true, lines()); },
+  };
 }
 
 void open();

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeuCake — Editar produto</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/entrada.css">
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand" href="/painel">MeuCake<small>Seu bolo, do seu jeito</small></a>
+  <ul id="menu">
+    <li><a class="nav" href="/painel/comecar" >Primeiros passos</a></li>
+    <li><a class="nav" href="/painel/pedidos">Pedidos</a></li>
+    <li><a class="nav" href="/painel/agenda">Agenda</a></li>
+    <li><a class="nav" href="/painel/catalogo">Catálogo e preços</a></li>
+    <li><a class="nav" href="/painel/modelos" aria-current="page">Modelos de produto</a></li>
+    <li><a class="nav" href="/painel">WhatsApp</a></li>
+  </ul>
+</nav>
+<main>
+  <header class="page-head"><div><h1 id="title">Editar produto</h1><p class="sub" id="sub">Mude etapas, opções, preços e regras. Nada vai para o cliente até você publicar o catálogo.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+  <div id="problems" class="problems" hidden></div>
+  <div class="savebar">
+    <button id="save" class="primary" type="button" disabled>Salvar rascunho</button>
+    <a class="button" href="/painel/modelos">Voltar</a>
+    <a class="button" href="/painel/catalogo">Ir para publicar</a>
+    <span id="dirty" class="hint" role="status"></span>
+  </div>
+  <div id="editor" class="pe"></div>
+</main>
+</div>
+<script src="/assets/tipoeditor.js"></script>
+<script src="/assets/editar.js"></script>
+</body>
+</html>

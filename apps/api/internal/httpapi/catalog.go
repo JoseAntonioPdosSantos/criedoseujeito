@@ -17,10 +17,12 @@ type catalogView struct {
 	PublishedVersion int             `json:"publishedVersion"` // 0: none yet
 	// Problems are what still blocks publication.
 	Problems []string `json:"problems"`
+	// Changes are what the saved draft has that customers do not see yet.
+	Changes []catalog.Change `json:"changes"`
 }
 
 func viewCatalog(r *http.Request, tx pgx.Tx) (catalogView, error) {
-	v := catalogView{Problems: []string{}}
+	v := catalogView{Problems: []string{}, Changes: []catalog.Change{}}
 	var err error
 	if v.Draft, err = catalog.Draft(r.Context(), tx); err != nil {
 		return v, err
@@ -30,6 +32,13 @@ func viewCatalog(r *http.Request, tx pgx.Tx) (catalogView, error) {
 		return v, err
 	}
 	v.PublishedVersion = published.Version
+	var live *catalog.Document
+	if published.Version > 0 {
+		live = &published.Document
+	}
+	if changes := catalog.Pending(live, &v.Draft.Document); changes != nil {
+		v.Changes = changes
+	}
 	var invalid *catalog.ValidationError
 	if errors.As(v.Draft.Document.Publishable(), &invalid) {
 		v.Problems = invalid.Problems
@@ -55,7 +64,7 @@ func (s *server) putCatalog(w http.ResponseWriter, r *http.Request, p identity.P
 		Revision int              `json:"revision"`
 		Document catalog.Document `json:"document"`
 	}
-	if !decode(w, r, &in) {
+	if !decodeUpTo(w, r, &in, maxCatalog) {
 		return
 	}
 	var out catalogView
@@ -118,10 +127,18 @@ func (s *server) previewDraft(w http.ResponseWriter, r *http.Request, p identity
 }
 
 func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
-	var out catalog.Version
+	var out struct {
+		catalog.Version
+		// Popular are the options this shop's customers choose most, for long lists.
+		Popular []string `json:"popular"`
+	}
 	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, _ attendance.Customer) error {
 		v, err := catalog.Published(r.Context(), tx)
-		out = catalog.Version{Version: v.Version, Document: v.Document.Offered()}
+		out.Version = catalog.Version{Version: v.Version, Document: v.Document.Offered()}
+		if err != nil {
+			return err
+		}
+		out.Popular, err = catalog.PopularIDs(r.Context(), tx, 2, 40)
 		return err
 	})
 	if err != nil {
@@ -132,9 +149,14 @@ func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
 }
 
 // pricePreview prices what the customer is building. The request carries only
-// ids; shop and prices come from the session and the published catalogue.
+// ids; shop and prices come from the session and the published catalogue. The
+// cake's fields stay at the top level, as before, and the answer keeps the
+// cake's price at the top; "cart" has the whole order.
 func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
-	var in pricing.Selection
+	var in struct {
+		pricing.Selection
+		Extras []pricing.ExtraSelection `json:"extras"`
+	}
 	if !decode(w, r, &in) {
 		return
 	}
@@ -146,16 +168,25 @@ func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	var out struct {
 		pricing.Result
-		CatalogVersion int `json:"catalogVersion"`
+		CatalogVersion int                `json:"catalogVersion"`
+		Cart           pricing.CartResult `json:"cart"`
 	}
+	cart := pricing.Cart{Selection: in.Selection, Extras: in.Extras}
 	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, _ attendance.Customer) error {
 		v, err := catalog.Published(r.Context(), tx)
 		if err != nil {
 			return err
 		}
 		out.CatalogVersion = v.Version
-		out.Result, err = pricing.Compute(&v.Document, in)
-		return err
+		if out.Cart, err = pricing.ComputeCart(&v.Document, cart); err != nil {
+			return err
+		}
+		if out.Cart.Cake != nil {
+			out.Result = *out.Cart.Cake
+		} else {
+			out.Result = pricing.Result{Lines: []pricing.Line{}, Missing: []string{}}
+		}
+		return nil
 	})
 	if err != nil {
 		s.catalogError(w, r, err)

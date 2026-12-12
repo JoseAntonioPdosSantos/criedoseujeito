@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"meucake/api/internal/product"
 )
 
 // Option groups. The platform fixes them; the shop fills them.
@@ -18,6 +20,15 @@ const (
 	Color      = "color"      // whole cake, optional
 	Finish     = "finish"     // whole cake
 	Decoration = "decoration" // whole cake, optional
+
+	// Types the shop can register and price, that customers cannot pick yet:
+	// the order flow, the price engine and the drawing do not read them.
+	Shape     = "shape"     // formats beyond the round and square ones drawn today
+	Structure = "structure" // how the cake is built
+	Layers    = "layers"
+	Size      = "size" // sizes in centimetres
+	Accessory = "accessory"
+	Syrup     = "syrup" // moistening syrup
 )
 
 // How an option is charged.
@@ -49,6 +60,12 @@ var Groups = []Group{
 	{Color, "Cor", []string{Fixed}, false},
 	{Finish, "Acabamento", []string{Fixed, OnRequest}, true},
 	{Decoration, "Decoração", []string{Fixed, PerUnit, OnRequest}, false},
+	{Shape, "Formato", []string{Fixed, OnRequest}, false},
+	{Structure, "Estrutura", []string{Fixed, OnRequest}, false},
+	{Layers, "Camadas", []string{Fixed, OnRequest}, false},
+	{Size, "Tamanho em cm", []string{Fixed, OnRequest}, false},
+	{Accessory, "Acessório", []string{Fixed, PerUnit, OnRequest}, false},
+	{Syrup, "Calda", []string{Fixed, OnRequest}, false},
 }
 
 // Shapes the platform knows how to draw.
@@ -63,6 +80,12 @@ var Looks = map[string][]string{
 	Color:      {"ivory", "rose", "cocoa", "blue", "green"},
 	Finish:     {"smooth", "drip", "naked"},
 	Decoration: {"generic", "none", "strawberries", "flowers", "sprinkles", "candle"},
+	Shape:      {"generic"},
+	Structure:  {"generic"},
+	Layers:     {"generic"},
+	Size:       {"generic"},
+	Accessory:  {"generic"},
+	Syrup:      {"generic"},
 }
 
 // Allergens is the platform's controlled list.
@@ -94,6 +117,15 @@ type Document struct {
 	Zones          []Zone              `json:"zones"`
 	AllergenNote   string              `json:"allergenNote"`
 	Portion        Portion             `json:"portion"`
+	// Products are the kinds of product the shop sells (see products.go).
+	Products Products    `json:"products"`
+	Simple   SimpleCakes `json:"simpleCakes"`
+	Savory   SavoryPacks `json:"savory"`
+	Shelf    Shelf       `json:"shelf"`
+	// ProductTypes are the shop's own copies of library models and the ones it
+	// made itself, run by the configuration engine (decision 0013). A copy
+	// starts off: the shop prices it and turns it on.
+	ProductTypes []product.Type `json:"productTypes"`
 }
 
 // Policy is the shop's price model.
@@ -108,7 +140,12 @@ type Option struct {
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
 	Look   string `json:"look"`
-	Charge string `json:"charge"`
+	// Type is the library type this option came from, if any: the panel uses
+	// it to show which types the shop works with.
+	Type string `json:"type,omitempty"`
+	// Category is the shelf the option sits on in long lists (e.g. "Especiais").
+	Category string `json:"category,omitempty"`
+	Charge   string `json:"charge"`
 	// PriceCents absent means "not priced yet", which is never read as free.
 	PriceCents  *int64 `json:"priceCents"`
 	Included    int    `json:"included,omitempty"`    // per_unit: free units
@@ -132,8 +169,9 @@ type Zone struct {
 }
 
 const (
-	maxCents = 10_000_000 // R$ 100.000,00
-	maxTiers = 3
+	maxCents   = 10_000_000 // R$ 100.000,00
+	maxTiers   = 3
+	maxOptions = 200 // per group: the library alone has over a hundred decorations
 	// [PREMISSA] a sanity limit; the shop chooses the percentage.
 	maxToleranceBps = 5000
 )
@@ -191,6 +229,17 @@ func (d *Document) Normalize() {
 			*f.got = f.def
 		}
 	}
+	if d.ProductTypes == nil {
+		d.ProductTypes = []product.Type{}
+	}
+	for i := range d.ProductTypes {
+		d.ProductTypes[i].Normalize()
+	}
+	d.Simple.normalize()
+	d.Savory.normalize()
+	d.Shelf.normalize()
+	d.adoptLegacy()
+	d.Products.normalize()
 	if d.Shapes == nil {
 		d.Shapes = []string{}
 	}
@@ -250,6 +299,14 @@ func (d *Document) Valid() error {
 	}
 
 	d.Normalize()
+	active := 0
+	for _, t := range d.ProductTypes {
+		if t.Active {
+			active++
+		}
+	}
+	d.Products.check(p.add, active)
+	d.checkProductTypes(&p, false)
 	pt := d.Portion
 	p.between("gramas de uma fatia", pt.SliceG, 30, 400)
 	p.between("gramas por convidado, só o bolo", pt.OnlyG, 20, 500)
@@ -271,13 +328,16 @@ func (d *Document) Valid() error {
 		}
 	}
 	for _, g := range Groups {
-		if len(d.Options[g.Key]) > 60 {
-			p.add("%s: limite de 60 opções", g.Label)
+		if len(d.Options[g.Key]) > maxOptions {
+			p.add("%s: limite de %d opções", g.Label, maxOptions)
 		}
 		seen := map[string]bool{}
 		for _, o := range d.Options[g.Key] {
 			what := g.Label + " " + o.Name
 			p.item(what, o.ID, o.Name, seen)
+			if utf8.RuneCountInString(o.Category) > 40 || strings.ContainsRune(o.Category, 0) {
+				p.add("%s: a categoria pode ter até 40 letras", what)
+			}
 			if !slices.Contains(g.Charges, o.Charge) {
 				p.add("%s: forma de cobrança não permitida", what)
 			}
@@ -313,6 +373,10 @@ func (d *Document) Publishable() error {
 		return err
 	}
 	var p problems
+	d.checkProductTypes(&p, true)
+	if !d.Products.Sells(FestiveCake) {
+		return p.err()
+	}
 	if len(d.Shapes) == 0 {
 		p.add("escolha pelo menos um formato")
 	}
@@ -355,7 +419,13 @@ func (d *Document) Offered() Document {
 	out := Document{
 		Policy: d.Policy, Shapes: d.Shapes, SingleFlavor: d.SingleFlavor,
 		MaxFillings: d.MaxFillings, MaxDecorations: d.MaxDecorations,
-		Options: map[string][]Option{}, AllergenNote: d.AllergenNote, Portion: d.Portion,
+		Options: map[string][]Option{}, AllergenNote: d.AllergenNote, Portion: d.Portion, Products: d.Products,
+	}
+	out.ProductTypes = []product.Type{}
+	for _, t := range d.ProductTypes {
+		if offered, ok := product.Offer(t); ok {
+			out.ProductTypes = append(out.ProductTypes, withoutPrices(offered))
+		}
 	}
 	out.Sizing = d.Sizing
 	out.Sizing.Tiers = nil
@@ -404,4 +474,23 @@ func Template() Document {
 	}
 	d.Normalize()
 	return d
+}
+
+// withoutPrices is what customers may see of a product: choices, limits and
+// rules, never the shop's prices. Prices reach the browser only as results of
+// the price engine.
+func withoutPrices(t product.Type) product.Type {
+	t.BaseCents, t.BasePerKgCents = nil, nil
+	attrs := make([]product.Attribute, len(t.Attributes))
+	for i, a := range t.Attributes {
+		opts := make([]product.Option, len(a.Options))
+		for j, o := range a.Options {
+			o.PriceCents, o.ExtraPoints = nil, 0
+			opts[j] = o
+		}
+		a.Options = opts
+		attrs[i] = a
+	}
+	t.Attributes = attrs
+	return t
 }

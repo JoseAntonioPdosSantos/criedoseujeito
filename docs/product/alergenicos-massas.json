@@ -1,0 +1,591 @@
+{
+ "_fonte": "Guia de Alergênicos — Massas de Bolo (RDC 727/2022 e Lei 10.674/2003). Valores marcados em cada massa ao entrar da biblioteca, já como conferidos pela dona.",
+ "padrao": [
+  "gluten",
+  "ovos",
+  "leite"
+ ],
+ "massas": {
+  "Baunilha": {},
+  "Chocolate": {},
+  "Chocolate meio amargo": {},
+  "Chocolate branco": {},
+  "Red Velvet": {},
+  "Cenoura": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Branca": {},
+  "Amanteigada": {},
+  "Pão de ló": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Pão de ló de chocolate": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Coco": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Limão": {},
+  "Laranja": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Maracujá": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Abacaxi": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Morango": {
+   "contem": [
+    "gluten",
+    "ovos"
+   ]
+  },
+  "Mesclada": {},
+  "Formigueiro": {},
+  "Fubá": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Milho": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Mandioca": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Banana": {},
+  "Maçã com canela": {},
+  "Nozes": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Amêndoas": {
+   "contem": [
+    "castanhas",
+    "ovos",
+    "leite"
+   ]
+  },
+  "Castanha-do-pará": {
+   "contem": [
+    "castanhas",
+    "ovos",
+    "leite"
+   ]
+  },
+  "Café": {},
+  "Canela": {},
+  "Especiarias": {},
+  "Mel": {},
+  "Pistache": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Amendoim": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "amendoim"
+   ]
+  },
+  "Avelã": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Macadâmia": {
+   "contem": [
+    "gluten",
+    "ovos",
+    "leite",
+    "castanhas"
+   ]
+  },
+  "Damasco": {},
+  "Frutas vermelhas": {},
+  "Blueberry (mirtilo)": {},
+  "Framboesa": {},
+  "Cereja": {},
+  "Limão siciliano": {},
+  "Churros": {},
+  "Paçoca": {
+   "contem": [
+    "amendoim",
+    "ovos"
+   ]
+  },
+  "Doce de leite": {},
+  "Cappuccino": {},
+  "Tiramisù": {},
+  "Matcha": {},
+  "Rum": {},
+  "Baunilha com fava": {},
+  "Sem glúten": {
+   "contem": [
+    "ovos",
+    "leite"
+   ]
+  },
+  "Sem lactose": {},
+  "Vegana": {
+   "contem": []
+  },
+  "Integral": {},
+  "Sem açúcar adicionado": {},
+  "Low carb": {
+   "contem": [
+    "castanhas",
+    "ovos",
+    "leite"
+   ]
+  }
+ },
+ "recheios": {
+  "Brigadeiro tradicional": [
+   "leite"
+  ],
+  "Brigadeiro gourmet": [
+   "leite"
+  ],
+  "Brigadeiro meio amargo": [
+   "leite"
+  ],
+  "Brigadeiro branco": [
+   "leite"
+  ],
+  "Brigadeiro de chocolate belga": [
+   "leite"
+  ],
+  "Ganache ao leite": [
+   "leite"
+  ],
+  "Ganache meio amargo": [
+   "leite"
+  ],
+  "Ganache branca": [
+   "leite"
+  ],
+  "Mousse de chocolate": [
+   "leite",
+   "ovos"
+  ],
+  "Trufa de chocolate": [
+   "leite",
+   "soja"
+  ],
+  "Chocolate com avelã": [
+   "castanhas",
+   "leite"
+  ],
+  "Nutella": [
+   "castanhas",
+   "leite"
+  ],
+  "Creme de Ovomaltine": [
+   "leite",
+   "gluten"
+  ],
+  "Creme de Oreo": [
+   "gluten",
+   "soja"
+  ],
+  "Chocolate com crocante": [
+   "leite",
+   "soja"
+  ],
+  "Leite Ninho": [
+   "leite"
+  ],
+  "Ninho com Nutella": [
+   "leite",
+   "castanhas"
+  ],
+  "Ninho com morango": [
+   "leite"
+  ],
+  "Ninho com uva": [
+   "leite"
+  ],
+  "Creme belga": [
+   "leite",
+   "ovos"
+  ],
+  "Creme de confeiteiro": [
+   "leite",
+   "ovos"
+  ],
+  "Creme de baunilha": [
+   "leite",
+   "ovos"
+  ],
+  "Creme quatro leites": [
+   "leite"
+  ],
+  "Creme de leite condensado": [
+   "leite"
+  ],
+  "Mousse de leite em pó": [
+   "leite"
+  ],
+  "Mousse de baunilha": [
+   "leite",
+   "ovos"
+  ],
+  "Mousse de maracujá": [
+   "leite"
+  ],
+  "Mousse de limão": [
+   "leite"
+  ],
+  "Mousse de morango": [
+   "leite",
+   "ovos"
+  ],
+  "Mousse de coco": [
+   "leite"
+  ],
+  "Cream cheese": [
+   "leite"
+  ],
+  "Mascarpone": [
+   "leite"
+  ],
+  "Morango": [],
+  "Abacaxi": [],
+  "Pêssego": [],
+  "Ameixa": [],
+  "Cereja": [],
+  "Framboesa": [],
+  "Amora": [],
+  "Mirtilo": [],
+  "Maracujá": [],
+  "Limão": [],
+  "Coco": [],
+  "Damasco": [],
+  "Frutas vermelhas": [],
+  "Banana caramelizada": [],
+  "Maçã com canela": [],
+  "Geleia de frutas": [],
+  "Doce de leite": [
+   "leite"
+  ],
+  "Doce de leite com ameixa": [
+   "leite"
+  ],
+  "Beijinho": [],
+  "Cajuzinho": [
+   "amendoim"
+  ],
+  "Paçoca": [
+   "amendoim"
+  ],
+  "Pé de moleque": [
+   "amendoim"
+  ],
+  "Cocada cremosa": [],
+  "Romeu e Julieta": [
+   "leite"
+  ],
+  "Goiabada cremosa": [],
+  "Doce de abóbora com coco": [],
+  "Churros": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Caramelo salgado": [],
+  "Pistache": [
+   "castanhas"
+  ],
+  "Pistache com chocolate branco": [
+   "castanhas",
+   "leite"
+  ],
+  "Avelã": [
+   "castanhas"
+  ],
+  "Amêndoas": [
+   "castanhas"
+  ],
+  "Nozes": [
+   "castanhas"
+  ],
+  "Macadâmia": [
+   "castanhas"
+  ],
+  "Café": [],
+  "Cappuccino": [
+   "leite"
+  ],
+  "Tiramisù": [
+   "leite",
+   "ovos",
+   "gluten"
+  ],
+  "Praliné": [
+   "castanhas"
+  ],
+  "Caramelo": [],
+  "Crocante de castanhas": [
+   "castanhas"
+  ],
+  "Creme de especiarias": []
+ },
+ "coberturas": {
+  "Chantilly tradicional": [
+   "leite"
+  ],
+  "Chantilly vegetal": [],
+  "Chantilly de chocolate": [
+   "leite"
+  ],
+  "Chantilly de leite Ninho": [
+   "leite"
+  ],
+  "Nata": [
+   "leite"
+  ],
+  "Ganache ao leite": [
+   "leite"
+  ],
+  "Ganache meio amargo": [
+   "leite"
+  ],
+  "Ganache branca": [
+   "leite"
+  ],
+  "Brigadeiro": [
+   "leite"
+  ],
+  "Brigadeiro branco": [
+   "leite"
+  ],
+  "Beijinho": [],
+  "Doce de leite": [
+   "leite"
+  ],
+  "Buttercream americano": [
+   "leite"
+  ],
+  "Buttercream suíço": [
+   "leite",
+   "ovos"
+  ],
+  "Buttercream italiano": [
+   "leite",
+   "ovos"
+  ],
+  "Buttercream francês": [
+   "leite",
+   "ovos"
+  ],
+  "Buttercream alemão": [
+   "leite",
+   "ovos"
+  ],
+  "Cream cheese frosting": [
+   "leite"
+  ],
+  "Merengue suíço": [
+   "ovos"
+  ],
+  "Merengue italiano": [
+   "ovos"
+  ],
+  "Merengue francês": [
+   "ovos"
+  ],
+  "Marshmallow": [],
+  "Glacê real": [
+   "ovos"
+  ],
+  "Glacê simples": [],
+  "Pasta americana": [],
+  "Pasta de leite em pó": [
+   "leite"
+  ],
+  "Marzipã": [
+   "castanhas"
+  ],
+  "Ganache aerada": [
+   "leite"
+  ],
+  "Ganache espelhada": [
+   "leite"
+  ],
+  "Glacê espelhado (Mirror Glaze)": [],
+  "Glacê de frutas": [],
+  "Calda de chocolate": [],
+  "Calda de caramelo": [],
+  "Cobertura de limão": [],
+  "Cobertura de cream cheese": [
+   "leite"
+  ],
+  "Cobertura de iogurte": [
+   "leite"
+  ]
+ },
+ "decoracoes": {
+  "Morango": [],
+  "Uva": [],
+  "Cereja": [],
+  "Framboesa": [],
+  "Mirtilo": [],
+  "Amora": [],
+  "Kiwi": [],
+  "Manga": [],
+  "Abacaxi": [],
+  "Pêssego": [],
+  "Figo": [],
+  "Frutas vermelhas": [],
+  "Physalis": [],
+  "Limão": [],
+  "Laranja": [],
+  "Coco": [],
+  "Coco ralado": [],
+  "Granulado tradicional": [
+   "leite"
+  ],
+  "Granulado belga": [
+   "leite"
+  ],
+  "Raspas de chocolate": [
+   "leite"
+  ],
+  "Lascas de chocolate": [
+   "leite"
+  ],
+  "Gotas de chocolate": [
+   "leite"
+  ],
+  "Mini chocolates": [
+   "leite"
+  ],
+  "Bombons": [
+   "leite"
+  ],
+  "Trufas": [
+   "leite"
+  ],
+  "Brigadeiros": [
+   "leite"
+  ],
+  "Pirulitos de chocolate": [
+   "leite"
+  ],
+  "Cestinhas de chocolate": [
+   "leite"
+  ],
+  "Placas de chocolate": [
+   "leite"
+  ],
+  "Arabescos de chocolate": [
+   "leite"
+  ],
+  "Fios de chocolate": [
+   "leite"
+  ],
+  "Raspas nas laterais": [
+   "leite"
+  ],
+  "Granulado nas laterais": [
+   "leite"
+  ],
+  "Granulado colorido": [],
+  "Confetes": [],
+  "Drageados": [],
+  "Pérolas de açúcar": [],
+  "Pérolas comestíveis": [],
+  "Rosas de açúcar": [],
+  "Folhas de açúcar": [],
+  "Renda de açúcar": [],
+  "Beijinhos": [],
+  "Wafer": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "KitKat": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Bis": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Biscoitos decorados": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Cookies": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Farofa de biscoito": [
+   "gluten",
+   "leite",
+   "ovos"
+  ],
+  "Oreo": [
+   "gluten",
+   "soja"
+  ],
+  "Castanhas trituradas": [
+   "castanhas"
+  ],
+  "Crocante de castanhas": [
+   "castanhas"
+  ],
+  "Suspiros": [
+   "ovos"
+  ],
+  "Merengues": [
+   "ovos"
+  ]
+ }
+}

@@ -1,7 +1,7 @@
 // The 3D viewer: camera, light, gestures and drawing on demand. Loaded apart
 // from the page, only where WebGL works.
 import {
-  DirectionalLight, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator,
+  DirectionalLight, HemisphereLight, NeutralToneMapping, PCFSoftShadowMap, PerspectiveCamera, PMREMGenerator,
   Scene, WebGLRenderer,
 } from 'three';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -27,7 +27,7 @@ export function createViewer(canvas: HTMLCanvasElement, hooks: { fail(): void; t
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, modest ? 1.5 : 2));
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.type = PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
 
   const scene = new Scene();
@@ -35,7 +35,7 @@ export function createViewer(canvas: HTMLCanvasElement, hooks: { fail(): void; t
   const pmrem = new PMREMGenerator(renderer);
   const environment = pmrem.fromScene(room, .04);
   scene.environment = environment.texture;
-  scene.environmentIntensity = .52;
+  scene.environmentIntensity = .6;
 
   const sun = new DirectionalLight('#FFF3E2', 1.9);
   sun.position.set(-3, 5.5, 3.5);
@@ -45,7 +45,10 @@ export function createViewer(canvas: HTMLCanvasElement, hooks: { fail(): void; t
   sun.shadow.normalBias = .02;
   sun.shadow.radius = 4;
   Object.assign(sun.shadow.camera, {left: -2.4, right: 2.4, top: 4.2, bottom: -1.8, near: 1, far: 14});
-  scene.add(sun, new HemisphereLight('#FFF8EF', '#B79C86', .35));
+  // A weak cool fill from the right keeps the shaded side from going flat.
+  const fill = new DirectionalLight('#EAF0FF', .35);
+  fill.position.set(4, 2.5, 2);
+  scene.add(sun, fill, new HemisphereLight('#FFF8EF', '#B79C86', .35));
 
   const camera = new PerspectiveCamera(26, 1, .1, 60);
   const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -193,7 +196,9 @@ export function createViewer(canvas: HTMLCanvasElement, hooks: { fail(): void; t
       model?.dispose();
       environment.dispose();
       pmrem.dispose();
+      room.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
     },
   };
   resize();

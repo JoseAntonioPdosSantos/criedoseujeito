@@ -7,8 +7,20 @@
 <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand" href="/painel">MeuCake<small>Seu bolo, do seu jeito</small></a>
+  <ul id="menu" hidden>
+    <li><a class="nav" href="/painel/comecar">Primeiros passos</a></li>
+    <li><a class="nav" href="/painel/pedidos">Pedidos</a></li>
+    <li><a class="nav" href="/painel/agenda">Agenda</a></li>
+    <li><a class="nav" href="/painel/catalogo">Catálogo e preços</a></li>
+    <li><a class="nav" href="/painel/modelos">Modelos de produto</a></li>
+    <li><a class="nav" href="/painel" aria-current="page">WhatsApp</a></li>
+  </ul>
+</nav>
 <main>
-  <h1>MeuCake</h1>
+  <header class="page-head"><div><h1>WhatsApp e menu</h1><p class="sub">Conecte o WhatsApp e monte o menu de atendimento do robô.</p></div></header>
   <p id="message" class="message" role="status"></p>
 
   <section id="login" hidden>
@@ -21,8 +33,6 @@
   </section>
 
   <div id="panel" hidden>
-    <a class="button primary" href="/painel/pedidos">Pedidos e agenda</a>
-    <a class="button" href="/painel/catalogo">Catálogo e preços</a>
     <section id="whatsapp">
       <h2>WhatsApp</h2>
       <p id="wa-status"></p>
@@ -32,6 +42,7 @@
       <p class="message">Conexão não oficial: o WhatsApp pode bloquear o número. Para testar, use um número de teste.</p>
     </section>
 
+    <div class="menu-area">
     <section>
       <h2>Menu de atendimento</h2>
       <label><input id="enabled" type="checkbox">Robô ligado</label>
@@ -42,9 +53,12 @@
       <div id="nodes"></div>
       <button id="add-node">+ Nova tela</button>
       <button id="save" class="primary">Salvar menu</button>
-      <h2>Como o cliente vê a tela inicial</h2>
-      <pre id="preview"></pre>
     </section>
+    <aside class="phone" aria-labelledby="phone-title">
+      <h2 id="phone-title">Como o cliente vê a tela inicial</h2>
+      <pre id="preview"></pre>
+    </aside>
+    </div>
 
     <section>
       <h2>Enviar um link à mão</h2>
@@ -59,6 +73,7 @@
     <button id="logout">Sair</button>
   </div>
 </main>
+</div>
 <script src="/assets/painel.js"></script>
 </body>
 </html>

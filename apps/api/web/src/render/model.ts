@@ -153,6 +153,12 @@ export function build(spec: Spec, mode: Mode): Model {
     Object.assign(material, extra);
     return material;
   };
+  // Frosting is soft and velvety: a little sheen at grazing angles, no shine.
+  const creamy = (color: string, roughness: number, extra: Partial<MeshPhysicalMaterial> = {}) => {
+    const material = own(new MeshPhysicalMaterial({color: new Color(color), roughness, side: DoubleSide, sheen: .5, sheenRoughness: .6, sheenColor: new Color('#FFF6EA')}));
+    Object.assign(material, extra);
+    return material;
+  };
   const glossy = (color: string, roughness = .22, clearcoat = .8) =>
     own(new MeshPhysicalMaterial({color: new Color(color), roughness, clearcoat, clearcoatRoughness: .18, side: DoubleSide}));
   const add = (geometry: BufferGeometry, material: Material, parent: Object3D = group, shadows = true) => {
@@ -165,9 +171,8 @@ export function build(spec: Spec, mode: Mode): Model {
 
   const color = hue('color', spec.color), running = dripColor(spec.color);
   const bump = relief(spec.frosting);
-  if (bump) own(bump);
   const frosting: Material = spec.frosting === 'ganache' ? glossy(color, .28)
-    : standard(color, spec.frosting === 'buttercream' ? .55 : spec.frosting === 'whipped' ? .82 : .68,
+    : creamy(color, spec.frosting === 'buttercream' ? .55 : spec.frosting === 'whipped' ? .82 : .68,
       bump ? {bumpMap: bump, bumpScale: spec.frosting === 'whipped' ? .9 : 1.4} : {});
   const chocolate = glossy(running, .36, .3); // glossy, without mirroring the room
 

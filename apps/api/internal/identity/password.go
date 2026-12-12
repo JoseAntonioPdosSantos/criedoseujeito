@@ -19,7 +19,7 @@ const (
 	argonThreads = 1
 	argonKeyLen  = 32
 
-	MinPasswordLen = 10
+	MinPasswordLen = 6
 	MaxPasswordLen = 200
 )
 

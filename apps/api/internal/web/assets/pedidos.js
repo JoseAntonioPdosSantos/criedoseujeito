@@ -1,6 +1,5 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const STATUS = {ENVIADO: 'Aguardando sua resposta', CONFIRMADO: 'Confirmado', RECUSADO: 'Recusado',
   EXPIRADO: 'Venceu sem resposta', CANCELADO: 'Cancelado'};
 const ALLERGENS = {gluten: 'glúten', castanhas: 'castanhas e nozes', crustaceos: 'crustáceos', latex: 'látex'};
@@ -138,37 +137,11 @@ async function loadCustomers() {
   }) : [el('p', {textContent: 'Nenhum cliente com dados guardados.'})]));
 }
 
-async function loadAgenda() {
-  const {open, settings} = await api('GET', '/schedule');
-  $('closed').hidden = open;
-  $('weekdays').replaceChildren(...WEEKDAYS.map((name, i) =>
-    el('label', {}, name, el('input', {id: 'day' + i, type: 'number', min: 0, max: 1000, value: settings.capacity[i]}))));
-  $('windows').value = settings.windows.join('\n');
-  $('blocked').value = settings.blocked.map(d => d.split('-').reverse().join('/')).join('\n');
-  $('horizon').value = settings.horizonDays;
-  $('hold').value = settings.holdHours;
-}
-
-const list = id => $(id).value.split('\n').map(t => t.trim()).filter(Boolean);
-
-$('save').onclick = guard(async () => {
-  await api('PUT', '/schedule', {
-    capacity: WEEKDAYS.map((_, i) => Number($('day' + i).value)),
-    windows: list('windows').map(w => w.replace(/\s*(-|–|às|as)\s*/i, '-')),
-    blocked: list('blocked').map(d => d.split('/').reverse().join('-')),
-    horizonDays: Number($('horizon').value),
-    holdHours: Number($('hold').value),
-  });
-  await loadAgenda();
-  say('Agenda salva.');
-  $('message').scrollIntoView({block: 'center'});
-});
 $('reload').onclick = guard(async () => { await loadOrders(); say('Lista atualizada.'); });
 
 guard(async () => {
   const me = await api('GET', '/me');
-  await Promise.all([loadOrders(), loadAgenda(), loadCustomers()]);
+  await Promise.all([loadOrders(), loadCustomers()]);
   if (me.role !== 'OWNER') $('privacy').hidden = true;
-  if (me.role !== 'OWNER') $('save').hidden = true;
   $('panel').hidden = false;
 })();
