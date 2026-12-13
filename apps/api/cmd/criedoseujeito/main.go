@@ -1,4 +1,4 @@
-// Command meucake runs the API and its administrative tasks.
+// Command criedoseujeito runs the API and its administrative tasks.
 package main
 
 import (
@@ -18,30 +18,30 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/attendance"
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/chat"
-	"meucake/api/internal/db"
-	"meucake/api/internal/httpapi"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/photos"
-	"meucake/api/internal/retention"
-	"meucake/api/internal/tenant"
-	"meucake/api/internal/whatsapp"
+	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/chat"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/httpapi"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/retention"
+	"criedoseujeito/api/internal/tenant"
+	"criedoseujeito/api/internal/whatsapp"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "meucake:", err)
+		fmt.Fprintln(os.Stderr, "criedoseujeito:", err)
 		os.Exit(1)
 	}
 }
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("use: meucake serve | migrate | create-shop | create-admin | load-catalog")
+		return errors.New("use: criedoseujeito serve | migrate | create-shop | create-admin | load-catalog")
 	}
 	switch args[0] {
 	case "serve":

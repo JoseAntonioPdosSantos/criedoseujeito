@@ -55,10 +55,14 @@ func Check(t Type, publish bool, v Vocab) error {
 	for _, f := range t.TierFees {
 		lo, hi := t.tierBounds()
 		switch {
-		case f.Tiers < max(2, lo) || f.Tiers > hi:
+		case f.Tiers < max(1, lo) || f.Tiers > hi:
 			p.add("taxa por andares: %d andares fora do que o produto oferece", f.Tiers)
 		case seenFee[f.Tiers]:
 			p.add("taxa por andares repetida para %d andares", f.Tiers)
+		case f.MinG < 0 || f.MinG > 100_000:
+			p.add("peso mínimo inválido para %d andares", f.Tiers)
+		case len(f.SplitBps) > 0 && !validSplit(f.SplitBps, f.Tiers):
+			p.add("%d andares: a divisão do peso deve ter uma parte por andar, somando 100%%", f.Tiers)
 		case f.Cents != nil && (*f.Cents < 0 || *f.Cents > maxCents), f.ExtraLeadDays < 0 || f.ExtraLeadDays > 365, f.ExtraPoints < 0 || f.ExtraPoints > 1000:
 			p.add("taxa por andares com valor inválido para %d andares", f.Tiers)
 		}
@@ -296,4 +300,15 @@ func checkRules(t Type, attrs map[string]Attribute, label string, p *problems) {
 			p.add("%s: regra aponta para si mesma", label)
 		}
 	}
+}
+
+func validSplit(parts []int, tiers int) bool {
+	sum := 0
+	for _, bps := range parts {
+		if bps < 1 {
+			return false
+		}
+		sum += bps
+	}
+	return len(parts) == tiers && sum == 10000
 }

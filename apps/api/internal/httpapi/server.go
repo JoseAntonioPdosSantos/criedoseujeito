@@ -16,13 +16,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"meucake/api/internal/attendance"
-	"meucake/api/internal/db"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/photos"
-	"meucake/api/internal/tenant"
-	"meucake/api/internal/web"
-	"meucake/api/internal/whatsapp"
+	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/tenant"
+	"criedoseujeito/api/internal/web"
+	"criedoseujeito/api/internal/whatsapp"
 )
 
 const (
@@ -102,12 +102,20 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("POST /api/v1/shop/library/{key}/add", s.staff(s.libraryAdd, owner))
 	mux.Handle("GET /api/v1/shop/library/{key}/changes", s.staff(s.libraryChanges, owner, desk))
 	mux.Handle("POST /api/v1/shop/library/{key}/apply", s.staff(s.libraryApply, owner))
-	mux.Handle("POST /api/v1/shop/catalog/preview", s.staff(s.previewDraft, owner, desk))
 	mux.Handle("GET /api/v1/shop/schedule", s.staff(s.getSchedule, owner, desk))
 	mux.Handle("PUT /api/v1/shop/schedule", s.staff(s.putSchedule, owner))
 	mux.Handle("GET /api/v1/shop/orders", s.staff(s.listOrders, owner, desk))
 	mux.Handle("POST /api/v1/shop/orders/{id}/decision", s.staff(s.decideOrder, owner, desk))
 	mux.Handle("GET /api/v1/shop/orders/{id}/photos/{photo}", s.staff(s.orderPhoto, owner, desk))
+	mux.Handle("GET /api/v1/shop/theme", s.staff(s.getTheme, owner, desk))
+	mux.Handle("GET /api/v1/shop/branding", s.staff(s.getBranding, owner, desk))
+	mux.Handle("PUT /api/v1/shop/branding/draft", s.staff(s.putBrandingDraft, owner))
+	mux.Handle("POST /api/v1/shop/branding/validate", s.staff(s.validateBranding, owner))
+	mux.Handle("POST /api/v1/shop/branding/assets", s.staff(s.uploadBrandAsset, owner))
+	mux.Handle("GET /api/v1/shop/branding/assets/{id}", s.staff(s.getBrandAsset, owner, desk))
+	mux.Handle("POST /api/v1/shop/branding/publish", s.staff(s.publishBranding, owner))
+	mux.Handle("POST /api/v1/shop/branding/restore", s.staff(s.restoreBranding, owner))
+	mux.Handle("POST /api/v1/shop/branding/reset", s.staff(s.resetBranding, owner))
 	mux.Handle("GET /api/v1/shop/onboarding", s.staff(s.onboarding, identity.RoleOwner))
 	mux.HandleFunc("POST /api/v1/public/signup", s.signup)
 	mux.HandleFunc("POST /api/v1/admin/auth/login", s.adminLogin)
@@ -125,6 +133,8 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("GET /api/v1/admin/shops/{id}", s.admin(s.adminShopDetail))
 	mux.Handle("POST /api/v1/admin/shops/{id}/payments", s.admin(s.adminPayment))
 	mux.Handle("PUT /api/v1/admin/shops/{id}/subscription", s.admin(s.adminSubscription))
+	mux.HandleFunc("GET /api/v1/public/branding", s.publicBranding)
+	mux.HandleFunc("GET /api/v1/public/branding/assets/{id}", s.publicBrandAsset)
 	mux.HandleFunc("POST /api/v1/public/photos", s.uploadPhoto)
 	mux.HandleFunc("DELETE /api/v1/public/photos/{id}", s.deletePhoto)
 	mux.HandleFunc("POST /api/v1/public/availability", s.availability)

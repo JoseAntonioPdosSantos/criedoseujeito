@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"meucake/api/internal/catalog"
+	"criedoseujeito/api/internal/catalog"
 )
 
 type catalogReply struct {
@@ -82,7 +82,7 @@ func TestCatalogAndPrice(t *testing.T) {
 	_, _, cookies := e.open(token)
 	customer := cookies[0]
 	price := func(body string) (int, string) {
-		w := e.do("POST", "/api/v1/public/price-preview", body, customer)
+		w := e.do("POST", "/api/v1/public/price-preview", cakeQuery(body), customer)
 		return w.Code, w.Body.String()
 	}
 	if code, body := price(oneTier + "}"); code != http.StatusNotFound || !strings.Contains(body, "NOT_PUBLISHED") {
@@ -96,8 +96,9 @@ func TestCatalogAndPrice(t *testing.T) {
 	}
 
 	// Anything the browser adds about money or shop is ignored.
-	forged := fmt.Sprintf(`%s,"totalCents":1,"basePerKgCents":1,"tenantId":%q}`, oneTier, e.ids["b"])
-	code, body := price(forged)
+	forged := fmt.Sprintf(`%s,"totalCents":1,"basePerKgCents":1,"tenantId":%q}`, strings.TrimSuffix(cakeQuery(oneTier), "}"), e.ids["b"])
+	w := e.do("POST", "/api/v1/public/price-preview", forged, customer)
+	code, body := w.Code, w.Body.String()
 	if code != 200 || !strings.Contains(body, `"totalCents":12750`) || !strings.Contains(body, `"catalogVersion":1`) {
 		t.Errorf("price: %d %s", code, body)
 	}
@@ -113,7 +114,7 @@ func TestCatalogAndPrice(t *testing.T) {
 	if w := e.do("GET", "/api/v1/public/catalog", "", customer); w.Code != 200 || strings.Contains(w.Body.String(), `"basePerKgCents":8500`) {
 		t.Errorf("customer catalogue: %d %s", w.Code, w.Body)
 	}
-	if w := e.do("POST", "/api/v1/public/price-preview", oneTier+"}", nil); w.Code != http.StatusNotFound {
+	if w := e.do("POST", "/api/v1/public/price-preview", cakeQuery(oneTier), nil); w.Code != http.StatusNotFound {
 		t.Errorf("price without a link: %d", w.Code)
 	}
 
@@ -123,9 +124,6 @@ func TestCatalogAndPrice(t *testing.T) {
 	e.catalog("PUT", "", map[string]any{"revision": 0, "document": doc}, a, 200)
 	if _, body := price(oneTier + "}"); !strings.Contains(body, `"totalCents":12750`) {
 		t.Errorf("draft leaked to the customer: %s", body)
-	}
-	if w := e.do("POST", "/api/v1/shop/catalog/preview", oneTier+"}", a); !strings.Contains(w.Body.String(), `"totalCents":15000`) {
-		t.Errorf("shop preview of the draft: %s", w.Body)
 	}
 	if got := e.catalog("POST", "/publish", map[string]any{"revision": 1}, a, 200); got.PublishedVersion != 2 {
 		t.Errorf("second publication: %+v", got)
@@ -201,7 +199,7 @@ func TestPopularOptionsComeFromOwnOrders(t *testing.T) {
 		t.Fatalf("no orders yet: %q", got)
 	}
 	total, ceiling := e.price(customer)
-	days := e.days(customer, oneTier+"}").Days
+	days := e.days(customer, cakeQuery(oneTier)).Days
 	body := func(day string) string {
 		return strings.Replace(orderBody(day, total, ""), fmt.Sprintf(`"ceilingCents":%d`, total*11/10),
 			fmt.Sprintf(`"ceilingCents":%d`, ceiling), 1)
@@ -227,17 +225,21 @@ func TestBigCatalogCanBeSaved(t *testing.T) {
 	e := setup(t)
 	a := e.login("a@exemplo.test")
 	doc := reviewed(t)
-	for _, group := range []string{catalog.Sponge, catalog.Filling, catalog.Color} {
-		base := doc.Options[group][0]
-		list := []catalog.Option{}
+	doc.Normalize()
+	for n := range doc.ProductTypes[0].Attributes {
+		attr := &doc.ProductTypes[0].Attributes[n]
+		if attr.ID != "massa" && attr.ID != "recheio" && attr.ID != "cor" {
+			continue
+		}
+		base := attr.Options[0]
+		attr.Options = nil
 		for i := 0; i < 150; i++ {
 			o := base
-			o.ID = fmt.Sprintf("%s-%d", group[:3], i)
+			o.ID = fmt.Sprintf("%s-%d", attr.ID, i)
 			o.Name = fmt.Sprintf("Opção de teste com nome comprido %d", i)
 			o.Contains, o.MayContain = []string{"leite", "ovos"}, []string{"castanhas"}
-			list = append(list, o)
+			attr.Options = append(attr.Options, o)
 		}
-		doc.Options[group] = list
 	}
 	if raw := mustJSON(map[string]any{"revision": 0, "document": doc}); len(raw) < 64<<10 {
 		t.Fatalf("the test must exceed the ordinary body limit, got %d bytes", len(raw))

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/product"
 )
 
 // Option groups. The platform fixes them; the shop fills them.
@@ -80,7 +80,7 @@ var Looks = map[string][]string{
 	Color:      {"ivory", "rose", "cocoa", "blue", "green"},
 	Finish:     {"smooth", "drip", "naked"},
 	Decoration: {"generic", "none", "strawberries", "flowers", "sprinkles", "candle"},
-	Shape:      {"generic"},
+	Shape:      {"generic", "round", "square"},
 	Structure:  {"generic"},
 	Layers:     {"generic"},
 	Size:       {"generic"},
@@ -216,7 +216,8 @@ func (p *problems) item(what, id, name string, seen map[string]bool) {
 	}
 }
 
-// Normalize fills empty collections, so the JSON never carries null lists.
+// Normalize fills empty collections, so the JSON never carries null lists, and
+// moves what the old fixed kinds held into products.
 func (d *Document) Normalize() {
 	for _, f := range []struct {
 		got *int
@@ -240,42 +241,9 @@ func (d *Document) Normalize() {
 	d.Shelf.normalize()
 	d.adoptLegacy()
 	d.Products.normalize()
-	if d.Shapes == nil {
-		d.Shapes = []string{}
-	}
-	if d.Sizing.StepG == 0 && len(d.Sizing.Tiers) == 0 {
-		d.Sizing = DefaultSizing() // catalogues saved before weights were free
-	}
-	if d.Sizing.Tiers == nil {
-		d.Sizing.Tiers = []TierRule{}
-	}
-	if d.Sizing.Bands == nil {
-		d.Sizing.Bands = []Band{}
-	}
-	for i := range d.Sizing.Tiers {
-		if d.Sizing.Tiers[i].SplitBps == nil {
-			d.Sizing.Tiers[i].SplitBps = []int{}
-		}
-	}
+	d.adoptCake()
 	if d.Zones == nil {
 		d.Zones = []Zone{}
-	}
-	if d.Options == nil {
-		d.Options = map[string][]Option{}
-	}
-	for _, g := range Groups {
-		if d.Options[g.Key] == nil {
-			d.Options[g.Key] = []Option{}
-		}
-		for i := range d.Options[g.Key] {
-			o := &d.Options[g.Key][i]
-			if o.Contains == nil {
-				o.Contains = []string{}
-			}
-			if o.MayContain == nil {
-				o.MayContain = []string{}
-			}
-		}
 	}
 }
 
@@ -286,26 +254,12 @@ func (d *Document) Valid() error {
 		p.add("escolha o modelo de preço")
 	}
 	p.between("variação de peso (centésimos de %%)", d.Policy.ToleranceBps, 0, maxToleranceBps)
-	p.money("preço por quilo", d.BasePerKgCents)
-	for _, s := range d.Shapes {
-		if !slices.Contains(Shapes, s) {
-			p.add("formato desconhecido: %q", s)
-		}
-	}
-	p.between("recheios por andar", d.MaxFillings, 1, 2)
-	p.between("decorações por bolo", d.MaxDecorations, 0, 3)
 	if utf8.RuneCountInString(d.AllergenNote) > 500 {
 		p.add("aviso de alergênicos com mais de 500 letras")
 	}
 
 	d.Normalize()
-	active := 0
-	for _, t := range d.ProductTypes {
-		if t.Active {
-			active++
-		}
-	}
-	d.Products.check(p.add, active)
+	d.Products.check(p.add)
 	d.checkProductTypes(&p, false)
 	pt := d.Portion
 	p.between("gramas de uma fatia", pt.SliceG, 30, 400)
@@ -319,46 +273,7 @@ func (d *Document) Valid() error {
 	if len(d.Zones) > 40 {
 		p.add("limite de 40 regiões")
 	}
-	d.Sizing.valid(&p)
 	seen := map[string]bool{}
-
-	for key := range d.Options {
-		if !slices.ContainsFunc(Groups, func(g Group) bool { return g.Key == key }) {
-			p.add("grupo desconhecido: %q", key)
-		}
-	}
-	for _, g := range Groups {
-		if len(d.Options[g.Key]) > maxOptions {
-			p.add("%s: limite de %d opções", g.Label, maxOptions)
-		}
-		seen := map[string]bool{}
-		for _, o := range d.Options[g.Key] {
-			what := g.Label + " " + o.Name
-			p.item(what, o.ID, o.Name, seen)
-			if utf8.RuneCountInString(o.Category) > 40 || strings.ContainsRune(o.Category, 0) {
-				p.add("%s: a categoria pode ter até 40 letras", what)
-			}
-			if !slices.Contains(g.Charges, o.Charge) {
-				p.add("%s: forma de cobrança não permitida", what)
-			}
-			if !slices.Contains(Looks[g.Key], o.Look) {
-				p.add("%s: desenho desconhecido", what)
-			}
-			p.money(what, o.PriceCents)
-			p.between(what+", dias de antecedência", o.LeadDays, 0, 365)
-			p.between(what+", pontos extras", o.ExtraPoints, 0, 100)
-			if o.Charge == PerUnit {
-				p.between(what+", quantidade máxima", o.MaxQuantity, 1, 500)
-				p.between(what+", unidades incluídas", o.Included, 0, o.MaxQuantity)
-			}
-			for _, a := range slices.Concat(o.Contains, o.MayContain) {
-				if !slices.Contains(Allergens, a) {
-					p.add("%s: alergênico fora da lista (%q)", what, a)
-				}
-			}
-		}
-	}
-	seen = map[string]bool{}
 	for _, z := range d.Zones {
 		p.item("região "+z.Name, z.ID, z.Name, seen)
 		p.money("região "+z.Name, z.FeeCents)
@@ -373,75 +288,20 @@ func (d *Document) Publishable() error {
 		return err
 	}
 	var p problems
+	if !slices.ContainsFunc(d.ProductTypes, func(t product.Type) bool { return t.Active }) {
+		p.add("escolha ao menos um produto para vender")
+	}
 	d.checkProductTypes(&p, true)
-	if !d.Products.Sells(FestiveCake) {
-		return p.err()
-	}
-	if len(d.Shapes) == 0 {
-		p.add("escolha pelo menos um formato")
-	}
-	if d.BasePerKgCents == nil {
-		p.add("falta o preço por quilo")
-	}
-	active := 0
-	for _, r := range d.Sizing.Tiers {
-		if r.Active && d.Sizing.MaxG >= max(d.Sizing.MinG, r.MinG) {
-			active++
-		}
-	}
-	if active == 0 {
-		p.add("ative pelo menos uma opção de andares")
-	}
-	for _, g := range Groups {
-		count := 0
-		for _, o := range d.Options[g.Key] {
-			if !o.Active {
-				continue
-			}
-			count++
-			if o.Charge != OnRequest && o.PriceCents == nil {
-				p.add("%s %s: falta o preço (0 se for sem custo)", g.Label, o.Name)
-			}
-			if o.Edible && !o.Reviewed {
-				p.add("%s %s: revise os alergênicos", g.Label, o.Name)
-			}
-		}
-		if g.Required && count == 0 {
-			p.add("%s: ative pelo menos uma opção", g.Label)
-		}
-	}
 	return p.err()
 }
 
 // Offered is the catalogue as customers see it: active items only, no prices.
 // Prices reach the browser only as results of the price engine.
 func (d *Document) Offered() Document {
-	out := Document{
-		Policy: d.Policy, Shapes: d.Shapes, SingleFlavor: d.SingleFlavor,
-		MaxFillings: d.MaxFillings, MaxDecorations: d.MaxDecorations,
-		Options: map[string][]Option{}, AllergenNote: d.AllergenNote, Portion: d.Portion, Products: d.Products,
-	}
-	out.ProductTypes = []product.Type{}
+	out := Document{Policy: d.Policy, AllergenNote: d.AllergenNote, Portion: d.Portion, ProductTypes: []product.Type{}}
 	for _, t := range d.ProductTypes {
 		if offered, ok := product.Offer(t); ok {
 			out.ProductTypes = append(out.ProductTypes, withoutPrices(offered))
-		}
-	}
-	out.Sizing = d.Sizing
-	out.Sizing.Tiers = nil
-	for _, r := range d.Sizing.Tiers {
-		if r.Active {
-			r.AssemblyCents, r.ExtraLeadDays, r.ExtraPoints = 0, 0, 0
-			out.Sizing.Tiers = append(out.Sizing.Tiers, r)
-		}
-	}
-	out.Sizing.Bands = nil // production figures stay with the shop
-	for _, g := range Groups {
-		for _, o := range d.Options[g.Key] {
-			if o.Active {
-				o.PriceCents, o.ExtraPoints = nil, 0
-				out.Options[g.Key] = append(out.Options[g.Key], o)
-			}
 		}
 	}
 	for _, z := range d.Zones {
@@ -454,24 +314,10 @@ func (d *Document) Offered() Document {
 	return out
 }
 
-// Template is the starting point of a new shop: names to adjust, and no price
-// or allergen declaration, which only the confectioner can give.
+// Template is the starting point of a new shop: the price model, and no product.
+// Products are copies of the library's models or made by the shop.
 func Template() Document {
-	opt := func(id, name, look, charge string, edible bool) Option {
-		return Option{ID: id, Name: name, Look: look, Charge: charge, Edible: edible, Active: true}
-	}
-	d := Document{
-		Policy: Policy{Mode: ByWeight, ToleranceBps: 1000},
-		Shapes: []string{"round", "square"}, MaxFillings: 1, MaxDecorations: 2,
-		Sizing: DefaultSizing(),
-		Options: map[string][]Option{
-			Sponge:   {opt("baunilha", "Baunilha", "vanilla", PerKg, true), opt("chocolate", "Chocolate", "chocolate", PerKg, true)},
-			Filling:  {opt("brigadeiro", "Brigadeiro", "brigadeiro", PerKg, true), opt("doce-de-leite", "Doce de leite", "dulce-de-leche", PerKg, true)},
-			Frosting: {opt("chantilly", "Chantilly", "whipped", PerKg, true)},
-			Color:    {opt("marfim", "Marfim", "ivory", Fixed, false)},
-			Finish:   {opt("liso", "Liso", "smooth", Fixed, false)},
-		},
-	}
+	d := Document{Policy: Policy{Mode: ByWeight, ToleranceBps: 1000}, Products: Products{Enabled: []string{}}}
 	d.Normalize()
 	return d
 }
@@ -481,6 +327,11 @@ func Template() Document {
 // the price engine.
 func withoutPrices(t product.Type) product.Type {
 	t.BaseCents, t.BasePerKgCents = nil, nil
+	fees := slices.Clone(t.TierFees)
+	for i := range fees {
+		fees[i].Cents, fees[i].ExtraLeadDays, fees[i].ExtraPoints = nil, 0, 0
+	}
+	t.TierFees, t.WeightBands = fees, nil // production figures stay with the shop
 	attrs := make([]product.Attribute, len(t.Attributes))
 	for i, a := range t.Attributes {
 		opts := make([]product.Option, len(a.Options))

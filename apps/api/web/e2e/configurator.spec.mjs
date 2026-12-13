@@ -188,7 +188,7 @@ test('limits fillings and explains why', async ({page}) => {
   await box(page, /Brigadeiro/).check();
   await box(page, /Morango/).check();
   await expect(box(page, /Ninho/)).toBeDisabled();
-  await expect(page.getByText('Máximo de 2 recheios')).toBeVisible();
+  await expect(page.getByText('Máximo de 2: desmarque')).toBeVisible();
 });
 
 test('the optional colour can be taken off', async ({page}) => {
@@ -239,9 +239,9 @@ test('a draft with unknown choices is cleaned, and kept per shop', async ({page}
   await open(page);
   await oneTier(page);
   await page.evaluate(() => {
-    const draft = JSON.parse(sessionStorage.getItem('cake.v7:tela'));
-    Object.assign(draft, {frostingId: 'x', decorations: [{id: 'x', quantity: 9}], tiers: [{spongeId: 'x', fillingIds: ['x']}]});
-    sessionStorage.setItem('cake.v7:tela', JSON.stringify(draft));
+    const draft = JSON.parse(sessionStorage.getItem('cake.v8:tela:bolo-confeitado'));
+    draft.config.answers = draft.config.answers.map(a => a.attr === 'tamanho' || a.attr === 'formato' ? a : {...a, options: [{id: 'x'}]});
+    sessionStorage.setItem('cake.v8:tela:bolo-confeitado', JSON.stringify(draft));
   });
   await page.reload();
   await expect(price(page)).toContainText('Faltam');

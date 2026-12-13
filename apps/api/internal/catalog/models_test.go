@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/product"
 )
 
 func modelsOfTheLibrary(t *testing.T) []catalog.Model {

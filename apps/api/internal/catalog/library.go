@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/product"
 )
 
 // Vocab is what the product engine needs from the platform's fixed lists.

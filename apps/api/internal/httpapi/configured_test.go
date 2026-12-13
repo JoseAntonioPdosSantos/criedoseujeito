@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/product"
 )
 
 // tarte is a product the shop built itself: one required question, one optional

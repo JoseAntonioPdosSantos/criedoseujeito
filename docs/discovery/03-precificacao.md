@@ -1,4 +1,4 @@
-# MeuCake — Precificação (discovery)
+# Crie do Seu Jeito — Precificação (discovery)
 
 > **Parcialmente superado** por `12-decisoes-do-cliente.md`, que prevalece.
 

@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/db"
+	"criedoseujeito/api/internal/db"
 )
 
 // DB holds the connection strings of a test database, one per role.

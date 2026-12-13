@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"meucake/api/internal/identity"
+	"criedoseujeito/api/internal/identity"
 )
 
 type billingShop struct {
@@ -107,7 +107,7 @@ func TestBillingAndSalesForThePlatform(t *testing.T) {
 	owner := e.login("a@exemplo.test")
 	e.publish(owner, 6)
 	customer := e.customerOf("a", ana)
-	days := e.days(customer, oneTier+"}").Days
+	days := e.days(customer, cakeQuery(oneTier)).Days
 	sent := e.place(customer, key1, days[0])
 	if got := e.adminShops(c, "")["loja-a"]; got.Orders30 != 1 || got.SoldCents30 != 0 {
 		t.Errorf("a sent order: %+v", got)

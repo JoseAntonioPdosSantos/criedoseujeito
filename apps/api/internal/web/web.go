@@ -17,7 +17,7 @@ var assets embed.FS
 
 var contentTypes = map[string]string{
 	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-	".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
+	".woff2": "font/woff2", ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
 }
 
 // Register adds the pages to the mux.
@@ -29,7 +29,7 @@ func Register(mux *http.ServeMux) {
 			panic(err)
 		}
 		var packed []byte
-		if ext := path.Ext(file); ext != ".woff2" {
+		if ext := path.Ext(file); ext != ".woff2" && ext != ".png" {
 			var buf bytes.Buffer
 			zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 			_, _ = zw.Write(body)
@@ -81,6 +81,16 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /assets/biblioteca.json", page("biblioteca.json", ""))
 	mux.HandleFunc("GET /assets/painel.js", page("painel.js", ""))
 	mux.HandleFunc("GET /assets/app.css", page("app.css", ""))
+	mux.HandleFunc("GET /assets/marca.css", page("marca.css", ""))
+	mux.HandleFunc("GET /assets/tema.js", page("tema.js", ""))
+	mux.HandleFunc("GET /painel/aparencia", page("aparencia.html", ""))
+	mux.HandleFunc("GET /assets/aparencia.js", page("aparencia.js", ""))
+	// Fixed names: the pages that carry the institutional identity point at them.
+	for _, f := range []string{"brand/logo-institucional.png", "brand/logo-institucional-pequeno.png",
+		"fonts/plus-jakarta-sans-400.woff2", "fonts/plus-jakarta-sans-500.woff2",
+		"fonts/plus-jakarta-sans-600.woff2", "fonts/plus-jakarta-sans-700.woff2"} {
+		mux.HandleFunc("GET /assets/"+f, page(f, "public, max-age=86400"))
+	}
 	mux.HandleFunc("GET /{slug}/a", page("app/index.html", ""))
 
 	// Built files carry a hash in their names. Each gets its own route: a

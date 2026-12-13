@@ -33,7 +33,7 @@ func TestReferencePhotos(t *testing.T) {
 	e.publish(a, 6)
 	customer, stranger := e.customerOf("a", ana), e.customerOf("a", "+5581911112222")
 	total, ceiling := e.price(customer)
-	day := e.days(customer, oneTier+"}").Days[0]
+	day := e.days(customer, cakeQuery(oneTier)).Days[0]
 	order := func(extra string) string {
 		return strings.Replace(orderBody(day, total, extra), fmt.Sprintf(`"ceilingCents":%d`, total*11/10),
 			fmt.Sprintf(`"ceilingCents":%d`, ceiling), 1)

@@ -12,8 +12,8 @@ await call('POST', '/auth/login', {email: 'padaria@exemplo.test', password: 'sen
 let {draft} = await call('GET', '/catalog');
 const d = draft.document;
 const entry = (id, name, extra = {}) => ({id, name, active: true, priceCents: null, edible: true, allergensReviewed: true, contains: [], mayContain: [], ...extra});
-for (const group of Object.values(d.options)) {
-  for (const o of group) if (o.edible) Object.assign(o, {allergensReviewed: true, contains: ['leite'], mayContain: []});
+for (const o of d.productTypes.flatMap(t => t.attributes.flatMap(a => a.options))) {
+  if (o.edible) Object.assign(o, {allergensReviewed: true, contains: ['leite'], mayContain: []});
 }
 d.products = {enabled: ['festive_cake', 'simple_cake', 'savory_pack', 'item']};
 d.simpleCakes.flavors = [entry('fuba', 'Fubá', {contains: ['gluten', 'ovos']}), entry('cenoura', 'Cenoura', {contains: ['gluten', 'ovos']})];
@@ -29,7 +29,7 @@ d.savory.kinds = [entry('coxinha', 'Coxinha', {category: 'Fritos', contains: ['g
 d.shelf.items = [entry('pao', 'Pão de queijo', {priceCents: 300, min: 6, step: 6, max: 60, contains: ['leite']})];
 // A product the shop built with the configuration engine, with an answer that depends on another.
 const choice = (id, position, name, extra = {}) => ({id, name, active: true, position, charge: 'fixed', priceCents: 0, edible: true, allergensReviewed: true, contains: [], mayContain: [], ...extra});
-d.productTypes = [{
+d.productTypes = [...d.productTypes, {
   id: 'torta', name: 'Torta de limão', summary: 'Torta gelada, feita no dia.', active: true, position: 1, baseCents: 3500, basePerKgCents: null,
   quantity: {min: 1, max: 3, step: 1}, leadDays: 1, groups: [{id: 'g1', name: 'Torta', position: 1}], rules: [],
   attributes: [

@@ -1,4 +1,4 @@
-# MeuCake — Discovery consolidado
+# Crie do Seu Jeito — Discovery consolidado
 
 **Seu bolo. Sua criação. Sua experiência.**
 
@@ -114,7 +114,7 @@ flowchart TD
 
 - Fraunces nos títulos, Inter na interface. Base 360 px, alvos de 44 px, WCAG 2.2 AA como meta.
 - A confeiteira personaliza logo, capa e uma cor; o servidor ajusta a cor se o contraste falhar.
-- A marca da loja domina a tela do cliente; "feito com MeuCake" fica discreto.
+- A marca da loja domina a tela do cliente; "feito com Crie do Seu Jeito" fica discreto.
 - Linguagem: "estimativa", "ainda não confirmado", "ilustração".
 
 ## 6. Plano de implementação (em entregas pequenas)
@@ -146,7 +146,7 @@ Testes, gates de CI e definição de pronto: `discovery/11` parte B.
 | Cadastro de catálogo trabalhoso | modelo inicial pronto |
 | Acesso cruzado entre lojas | RLS, FK composta, testes A × B |
 | Alergênico errado; direito do consumidor; LGPD | revisão obrigatória, avisos claros, parecer antes do piloto |
-| Nome "MeuCake" não verificado | checar INPI, domínio e redes |
+| Nome "Crie do Seu Jeito" não verificado | checar INPI, domínio e redes |
 
 ## 8. O que ainda falta de você
 

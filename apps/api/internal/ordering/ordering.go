@@ -17,10 +17,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/photos"
-	"meucake/api/internal/pricing"
-	"meucake/api/internal/scheduling"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/pricing"
+	"criedoseujeito/api/internal/scheduling"
 )
 
 // States of an order.
@@ -84,8 +84,8 @@ type Snapshot struct {
 	Selection      pricing.Selection `json:"selection"`
 	Items          []Item            `json:"items"`
 	Zone           string            `json:"zone"` // empty: pickup
-	// Quote is the festive cake's price, empty when the order has none; its
-	// allergens are those of the whole order, which is what the panel reads.
+	// Quote holds the allergens of the whole order, which the panel reads; orders
+	// of the old festive cake also have its price here.
 	Quote  pricing.Result       `json:"quote"`
 	Extras []pricing.ExtraQuote `json:"extras,omitempty"`
 }
@@ -118,40 +118,20 @@ type Order struct {
 	Erased        bool           `json:"erased"` // the personal data was erased
 }
 
-// Availability lists the days that take the cake being built. While there is
-// no weight, tiers and shape yet, the quickest the shop sells stands in.
+// Availability lists the days that take the order being built. With nothing in
+// it yet, the agenda's own notice period stands.
 func Availability(ctx context.Context, tx pgx.Tx, doc *catalog.Document, c pricing.Cart, now time.Time) (days, windows []string, err error) {
-	s := c.Selection
 	agenda, err := scheduling.Get(ctx, tx)
 	if err != nil {
 		return nil, nil, err
 	}
-	need, lead := 1, -1
-	switch {
-	case len(c.Extras) > 0 || !c.HasCake():
-		// The cart as it stands; a festive cake still being built counts only
-		// once its size is known.
-		if c.HasCake() && !(s.WeightG > 0 && s.TierCount > 0 && s.Shape != "") {
-			c.Selection = pricing.Selection{}
-		}
-		quote, err := pricing.ComputeCart(doc, c)
-		if err != nil {
-			return nil, nil, err
-		}
-		need, lead = max(quote.Points, 1), quote.LeadDays
-		if lead == 0 {
-			lead = -1
-		}
-	case s.WeightG > 0 && s.TierCount > 0 && s.Shape != "":
-		quote, err := pricing.Compute(doc, s)
-		if err != nil {
-			return nil, nil, err
-		}
-		need, lead = quote.Points, quote.LeadDays
-	default:
-		if len(doc.Sizing.Bands) > 0 {
-			lead = doc.Sizing.Bands[0].LeadDays
-		}
+	quote, err := pricing.ComputeCart(doc, c)
+	if err != nil {
+		return nil, nil, err
+	}
+	need, lead := max(quote.Points, 1), quote.LeadDays
+	if lead == 0 {
+		lead = -1
 	}
 	first, last := agenda.Range(lead, now)
 	used, err := usage(ctx, tx, first, last, now)
@@ -345,10 +325,7 @@ func contactOf(req Request, phone string) (Contact, error) {
 // price line. The selection was already accepted by the price engine.
 func describe(d *catalog.Document, c pricing.Cart, q pricing.CartResult) Snapshot {
 	out := Snapshot{Items: []Item{}, Selection: c.Selection}
-	if c.HasCake() {
-		out = describeCake(d, c.Selection)
-		out.Quote = *q.Cake
-	}
+	// The panel reads the allergens of the whole order here.
 	out.Quote.Allergens, out.Quote.AllergenNotice = q.Allergens, q.Notice
 	for _, e := range q.Extras {
 		for _, det := range e.Details {
@@ -356,7 +333,7 @@ func describe(d *catalog.Document, c pricing.Cart, q pricing.CartResult) Snapsho
 		}
 	}
 	out.Extras = q.Extras
-	if c.Selection.Delivery && !c.HasCake() {
+	if c.Selection.Delivery {
 		out.Zone = zoneName(d, c.Selection.ZoneID)
 	}
 	return out
@@ -369,67 +346,6 @@ func zoneName(d *catalog.Document, id string) string {
 		}
 	}
 	return "região a combinar"
-}
-
-func describeCake(d *catalog.Document, s pricing.Selection) Snapshot {
-	name := func(group string, ids ...string) string {
-		var names []string
-		for _, id := range ids {
-			for _, o := range d.Options[group] {
-				if o.ID == id {
-					names = append(names, o.Name)
-				}
-			}
-		}
-		return strings.Join(names, " e ")
-	}
-	out := Snapshot{Selection: s, Items: []Item{}}
-	add := func(label, value string) {
-		if value != "" {
-			out.Items = append(out.Items, Item{label, value})
-		}
-	}
-	if s.WeightG > 0 && s.TierCount > 0 {
-		tiers := strconv.Itoa(s.TierCount) + " andares"
-		if s.TierCount == 1 {
-			tiers = "1 andar"
-		}
-		kg := strings.Replace(strconv.FormatFloat(float64(s.WeightG)/1000, 'f', -1, 64), ".", ",", 1)
-		add("Tamanho", kg+" kg, "+tiers+", "+map[string]string{"round": "redondo", "square": "quadrado"}[s.Shape])
-	}
-	for i, tier := range s.Tiers {
-		label := "Sabor"
-		if len(s.Tiers) > 1 {
-			label = "Andar " + strconv.Itoa(i+1)
-		}
-		add(label, name(catalog.Sponge, tier.SpongeID)+" com "+name(catalog.Filling, tier.FillingIDs...))
-	}
-	add("Cobertura", name(catalog.Frosting, s.FrostingID))
-	add("Cor", name(catalog.Color, s.ColorID))
-	add("Acabamento", name(catalog.Finish, s.FinishID))
-	var decorations []string
-	for _, item := range s.Decorations {
-		for _, o := range d.Options[catalog.Decoration] {
-			if o.ID != item.ID {
-				continue
-			}
-			if o.Charge == catalog.PerUnit {
-				decorations = append(decorations, o.Name+" × "+strconv.Itoa(item.Quantity))
-			} else {
-				decorations = append(decorations, o.Name)
-			}
-		}
-	}
-	add("Decoração", strings.Join(decorations, ", "))
-	if s.Delivery {
-		out.Zone = "região a combinar"
-		for _, z := range d.Zones {
-			if z.ID == s.ZoneID {
-				out.Zone = z.Name
-			}
-		}
-	}
-	return out
 }
 
 // protocol is a short random code, without letters that are mistaken for one

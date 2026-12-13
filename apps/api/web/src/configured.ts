@@ -2,6 +2,7 @@
 // questions are asked now, how a tap changes the answers, what is still open.
 // Pure helpers. The server decides what is allowed and what it costs; this only
 // keeps the page from offering what the server would refuse.
+import {kgText} from './sizing';
 import type {Catalog, ProductType, PChoice, PQuestion} from './types';
 
 export interface Pick { id: string; quantity?: number; }
@@ -19,7 +20,20 @@ export function blank(t: ProductType): ConfiguredLine {
   return {kind: 'configured', productId: t.id, config: {quantity: min, tiers: t.tiers ? Math.max(1, t.tiers.min) : 0, answers: []}};
 }
 
-const tiersOf = (t: ProductType, c: Config) => (t.tiers ? Math.max(1, c.tiers) : 1);
+export const tiersOf = (t: ProductType, c: Config) => (t.tiers ? Math.max(1, c.tiers) : 1);
+export const sizeOf = (t: ProductType) => t.attributes.find(a => a.interaction === 'size');
+// The weight the size answers add up to; 0 while none is chosen.
+export function weightOf(t: ProductType, c: Config): number {
+  const attr = sizeOf(t);
+  if (!attr) return 0;
+  let grams = 0;
+  for (let tier = 0; tier < (attr.repeat === 'tier' ? tiersOf(t, c) : 1); tier++) {
+    for (const p of c.answers.find(a => a.attr === attr.id && (a.tier ?? 0) === tier)?.options ?? []) {
+      grams += attr.options.find(o => o.id === p.id)?.weightG ?? 0;
+    }
+  }
+  return grams;
+}
 const reply = (c: Config, attr: string, tier: number) => c.answers.find(a => a.attr === attr && (a.tier ?? 0) === tier);
 const picked = (t: ProductType, c: Config, attr: PQuestion, tier: number) =>
   (reply(c, attr.id, attr.repeat === 'tier' ? tier : 0)?.options ?? []).map(o => o.id);
@@ -171,6 +185,10 @@ type Pick2 = {quantity: number; tiers: number};
 // What the rules say about the answers now: the shop's own sentence for each one broken.
 export function broken(t: ProductType, c: Config): string[] {
   const out: string[] = [];
+  const rule = t.tierFees?.find(f => f.tiers === tiersOf(t, c));
+  if (rule?.off) out.push('Esta quantidade de andares não está disponível.');
+  const grams = weightOf(t, c);
+  if (rule?.minG && grams && grams < rule.minG) out.push(`Para ${tiersOf(t, c)} andares o mínimo é ${kgText(rule.minG)}.`);
   for (let tier = 0; tier < tiersOf(t, c); tier++) {
     const has = (r: {attr: string; option: string}) => {
       const attr = t.attributes.find(a => a.id === r.attr);

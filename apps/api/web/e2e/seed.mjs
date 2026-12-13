@@ -10,8 +10,8 @@ async function call(method, path, body) {
 }
 await call('POST', '/auth/login', {email: 'tela@exemplo.test', password: 'senha-de-teste-e2e'});
 let {draft} = await call('GET', '/catalog');
-for (const group of Object.values(draft.document.options)) {
-  for (const o of group) if (o.edible) Object.assign(o, {allergensReviewed: true, contains: ['leite'], mayContain: ['castanhas']});
+for (const o of draft.document.productTypes.flatMap(t => t.attributes.flatMap(a => a.options))) {
+  if (o.edible) Object.assign(o, {allergensReviewed: true, contains: ['leite'], mayContain: ['castanhas']});
 }
 ({draft} = await call('PUT', '/catalog', {revision: draft.revision, document: draft.document}));
 await call('POST', '/catalog/publish', {revision: draft.revision});

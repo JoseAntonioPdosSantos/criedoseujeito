@@ -77,7 +77,7 @@ test('words and restore', () => {
 
 // ---- a quantity divided among options ----
 import {bumpSplit, bumpUnits, splitRules, splitSum} from './configured';
-import {onlyCake, restoreLines, sells} from './extras';
+import {restoreLines} from './extras';
 
 const kind = (id: string, name: string, category?: string) => ({id, name, charge: 'fixed', ...(category ? {category} : {})});
 const cento: ProductType = {
@@ -119,11 +119,7 @@ test('a per-unit option goes to its least first, then by its step', () => {
   expect(bumpUnits(pao, 12, -1)).toBe(6);
 });
 
-test('a shop with only products of its own has no cake page, and the festive cake alone is the old page', () => {
-  expect(sells({products: {enabled: []}} as unknown as Catalog)).toEqual([]);
-  expect(onlyCake({products: {enabled: ['festive_cake']}} as unknown as Catalog)).toBe(true);
-  expect(onlyCake({products: {enabled: ['festive_cake']}, productTypes: [tarte]} as unknown as Catalog)).toBe(false);
-  expect(onlyCake({products: {enabled: []}, productTypes: [tarte]} as unknown as Catalog)).toBe(false);
+test('a saved cart keeps only what this catalogue version still offers', () => {
   const raw = JSON.stringify({version: 3, lines: [{kind: 'configured', productId: 't', config: {quantity: 1, tiers: 1, answers: [{attr: 'tipo', tier: 0, options: [{id: 'a'}]}]}}, {kind: 'simple_cake'}]});
   expect(restoreLines(raw, 3, doc)).toHaveLength(1);
   expect(restoreLines(raw, 4, doc)).toEqual([]);

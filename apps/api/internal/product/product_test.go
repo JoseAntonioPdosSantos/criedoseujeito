@@ -3,14 +3,12 @@ package product_test
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/pricing"
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/product"
 )
 
 var vocab = product.Vocab{Looks: catalog.Looks, Allergens: catalog.Allergens}
@@ -503,9 +501,9 @@ func TestCheckCatchesBrokenConfigurations(t *testing.T) {
 			c.Attributes[0].VisibleWhen = []product.Condition{{Attr: "texto-do-topo", In: []string{"x"}}}
 		},
 		"condition unknown": func(c *product.Type) {
-			c.Attributes[8].VisibleWhen = []product.Condition{{Attr: "fantasma", In: []string{"x"}}}
+			c.Attributes[9].VisibleWhen = []product.Condition{{Attr: "fantasma", In: []string{"x"}}}
 		},
-		"condition option": func(c *product.Type) { c.Attributes[8].VisibleWhen[0].In = []string{"fantasma"} },
+		"condition option": func(c *product.Type) { c.Attributes[9].VisibleWhen[0].In = []string{"fantasma"} },
 		"rule dangling": func(c *product.Type) {
 			c.Rules = []product.Rule{{Kind: "requires", If: product.Ref{Attr: "x", Option: "y"}, Then: []product.Ref{{Attr: "x", Option: "z"}}}}
 		},
@@ -595,108 +593,14 @@ func TestAllergensAreDeclaredNotAssumed(t *testing.T) {
 	}
 }
 
-// The new engine must price a cake like the one in production does.
-func TestItPricesTheCurrentCakeTheSame(t *testing.T) {
-	raw, err := os.ReadFile("../../../../docs/product/catalogo-ficticio.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var d catalog.Document
-	if err := json.Unmarshal(raw, &d); err != nil {
-		t.Fatal(err)
-	}
-	d.Normalize()
-	if err := d.Valid(); err != nil {
-		t.Fatal(err)
-	}
-	convert := func(group string) []product.Option {
-		var out []product.Option
-		for _, o := range d.Options[group] {
-			out = append(out, product.Option{ID: o.ID, Name: o.Name, Active: o.Active, Charge: o.Charge, PriceCents: o.PriceCents,
-				Included: o.Included, MaxQuantity: o.MaxQuantity, LeadDays: o.LeadDays, ExtraPoints: o.ExtraPoints,
-				Edible: o.Edible, Reviewed: o.Reviewed, Contains: o.Contains, MayContain: o.MayContain})
-		}
-		return out
-	}
-	cases := []struct{ weight, tiers int }{{1500, 1}, {3500, 2}, {6000, 3}}
-	var sizes []product.Option
-	for _, c := range cases {
-		rule, _ := d.Sizing.Rule(c.tiers)
-		for _, w := range rule.Split(c.weight) {
-			id := "w" + strings.TrimSpace(strings.Repeat(" ", 0)) + itoa(w)
-			if !slices.ContainsFunc(sizes, func(o product.Option) bool { return o.ID == id }) {
-				sizes = append(sizes, product.Option{ID: id, Name: id, Active: true, Charge: product.Fixed, PriceCents: cents(0), WeightG: w})
-			}
-		}
-	}
-	ty := product.Type{ID: "festa", Name: "Bolo", Active: true, BasePerKgCents: d.BasePerKgCents, Tiers: &product.TierRange{Min: 1, Max: 3},
-		Groups: []product.Group{{ID: "g", Name: "G"}},
-		Attributes: []product.Attribute{
-			{ID: "tam", GroupID: "g", Name: "Tamanho", Active: true, Interaction: product.Size, Required: true, Repeat: "tier", Options: sizes},
-			{ID: "massa", GroupID: "g", Name: "Massa", Active: true, Position: 1, Interaction: product.Single, Required: true, Repeat: "tier", Options: convert(catalog.Sponge)},
-			{ID: "recheio", GroupID: "g", Name: "Recheio", Active: true, Position: 2, Interaction: product.Multi, Required: true, Min: 1, Max: d.MaxFillings, Repeat: "tier", Options: convert(catalog.Filling)},
-			{ID: "cobertura", GroupID: "g", Name: "Cobertura", Active: true, Position: 3, Interaction: product.Single, Required: true, Options: convert(catalog.Frosting)},
-			{ID: "cor", GroupID: "g", Name: "Cor", Active: true, Position: 4, Interaction: product.Single, Options: convert(catalog.Color)},
-			{ID: "acabamento", GroupID: "g", Name: "Acabamento", Active: true, Position: 5, Interaction: product.Single, Required: true, Options: convert(catalog.Finish)},
-			{ID: "decoracao", GroupID: "g", Name: "Decoração", Active: true, Position: 6, Interaction: product.Multi, Max: d.MaxDecorations, Options: convert(catalog.Decoration)},
-		}}
-	// What the old sizing table charged by tier count, and the shop's weighing policy, are now the product's own.
-	for _, r := range d.Sizing.Tiers {
-		if r.Active && r.Count > 1 {
-			fee := r.AssemblyCents
-			ty.TierFees = append(ty.TierFees, product.TierFee{Tiers: r.Count, Cents: &fee, ExtraLeadDays: r.ExtraLeadDays, ExtraPoints: r.ExtraPoints})
-		}
-	}
-	for _, b := range d.Sizing.Bands {
-		ty.WeightBands = append(ty.WeightBands, product.WeightBand{UpToG: b.UpToG, LeadDays: b.LeadDays, Points: b.Points})
-	}
-	if d.Policy.Mode == catalog.ByWeight {
-		ty.Weighing = &product.Weighing{ToleranceBps: d.Policy.ToleranceBps}
-	}
-	for _, c := range cases {
-		rule, _ := d.Sizing.Rule(c.tiers)
-		old, err := pricing.Compute(&d, pricing.Selection{WeightG: c.weight, TierCount: c.tiers, Shape: "round", FrostingID: "chantilly",
-			ColorID: "marfim", FinishID: "liso", Decorations: []pricing.Item{{ID: "morangos"}},
-			Tiers: slices.Repeat([]pricing.Tier{{SpongeID: "baunilha", FillingIDs: []string{"brigadeiro"}}}, c.tiers)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		sel := product.Selection{Quantity: 1, Tiers: c.tiers, Answers: []product.Answer{
-			{Attr: "cobertura", Options: []product.Chosen{{ID: "chantilly"}}}, {Attr: "cor", Options: []product.Chosen{{ID: "marfim"}}},
-			{Attr: "acabamento", Options: []product.Chosen{{ID: "liso"}}}, {Attr: "decoracao", Options: []product.Chosen{{ID: "morangos"}}}}}
-		for tier, w := range rule.Split(c.weight) {
-			sel.Answers = append(sel.Answers,
-				product.Answer{Attr: "tam", Tier: tier, Options: []product.Chosen{{ID: "w" + itoa(w)}}},
-				product.Answer{Attr: "massa", Tier: tier, Options: []product.Chosen{{ID: "baunilha"}}},
-				product.Answer{Attr: "recheio", Tier: tier, Options: []product.Chosen{{ID: "brigadeiro"}}})
-		}
-		got := compute(t, ty, sel)
-		if got.TotalCents != old.TotalCents || !got.Complete || got.WeightG != c.weight {
-			t.Errorf("%d g in %d tiers: new %d, old %d", c.weight, c.tiers, got.TotalCents, old.TotalCents)
-		}
-		if got.LeadDays != old.LeadDays || got.Points != old.Points {
-			t.Errorf("%d g in %d tiers: lead %d/%d points %d/%d", c.weight, c.tiers, got.LeadDays, old.LeadDays, got.Points, old.Points)
-		}
-		nt, ot := got.Terms, old.Terms
-		if nt.Mode != ot.Mode || nt.ToleranceBps != ot.ToleranceBps || nt.MinWeightG != ot.MinWeightG || nt.MaxWeightG != ot.MaxWeightG ||
-			nt.FloorCents != ot.FloorCents || nt.CeilingCents != ot.CeilingCents {
-			t.Errorf("%d g in %d tiers: terms new %+v, old %+v", c.weight, c.tiers, nt, ot)
-		}
-	}
-}
-
-func itoa(n int) string {
-	b, _ := json.Marshal(n)
-	return string(b)
-}
-
 func TestTierFeesAndWeightBandsAreChecked(t *testing.T) {
 	base := func() product.Type {
 		return product.Type{ID: "bolo", Name: "Bolo", Active: true, BaseCents: cents(1000), Tiers: &product.TierRange{Min: 1, Max: 3}}
 	}
 	bad := map[string]func(*product.Type){
-		"fee for one tier": func(x *product.Type) { x.TierFees = []product.TierFee{{Tiers: 1, Cents: cents(100)}} },
-		"fee out of range": func(x *product.Type) { x.TierFees = []product.TierFee{{Tiers: 4, Cents: cents(100)}} },
+		"fee for no tier":     func(x *product.Type) { x.TierFees = []product.TierFee{{Tiers: 0, Cents: cents(100)}} },
+		"split not adding up": func(x *product.Type) { x.TierFees = []product.TierFee{{Tiers: 2, SplitBps: []int{6000, 3000}}} },
+		"fee out of range":    func(x *product.Type) { x.TierFees = []product.TierFee{{Tiers: 4, Cents: cents(100)}} },
 		"fee repeated": func(x *product.Type) {
 			x.TierFees = []product.TierFee{{Tiers: 2, Cents: cents(1)}, {Tiers: 2, Cents: cents(2)}}
 		},
@@ -717,5 +621,28 @@ func TestTierFeesAndWeightBandsAreChecked(t *testing.T) {
 	x.Weighing = &product.Weighing{ToleranceBps: 1000}
 	if err := product.Check(x, false, vocab); err != nil {
 		t.Errorf("a valid configuration was refused: %v", err)
+	}
+}
+
+// A size chosen once for the whole product is shared between the tiers as the
+// shop says; a number of tiers may ask a least weight or be off the shelf.
+func TestTierRulesShapeASingleSize(t *testing.T) {
+	ty := product.Type{ID: "bolo", Name: "Bolo", Active: true, BasePerKgCents: cents(10000), Tiers: &product.TierRange{Min: 1, Max: 3},
+		TierFees: []product.TierFee{{Tiers: 2, Cents: cents(0), MinG: 2500, SplitBps: []int{6000, 4000}}, {Tiers: 3, Off: true}},
+		Groups:   []product.Group{{ID: "g", Name: "G"}},
+		Attributes: []product.Attribute{{ID: "tam", GroupID: "g", Name: "Tamanho", Active: true, Interaction: product.Size, Required: true,
+			Options: []product.Option{{ID: "a", Name: "2 kg", Active: true, Charge: product.Fixed, PriceCents: cents(0), WeightG: 2000},
+				{ID: "b", Name: "3 kg", Active: true, Charge: product.Fixed, PriceCents: cents(0), WeightG: 3000}}}}}
+	sel := func(size string, tiers int) product.Selection {
+		return product.Selection{Quantity: 1, Tiers: tiers, Answers: []product.Answer{{Attr: "tam", Options: []product.Chosen{{ID: size}}}}}
+	}
+	got := compute(t, ty, sel("b", 2))
+	if got.TotalCents != 30000 || len(got.Lines) != 2 || got.Lines[0].WeightG != 1800 || got.Lines[1].WeightG != 1200 {
+		t.Errorf("split: %+v", got.Lines)
+	}
+	for name, s := range map[string]product.Selection{"under the least weight": sel("a", 2), "tiers off the shelf": sel("b", 3)} {
+		if _, err := product.Compute(ty, s, nil); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
 	}
 }

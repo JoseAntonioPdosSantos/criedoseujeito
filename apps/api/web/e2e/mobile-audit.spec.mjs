@@ -96,9 +96,10 @@ for (const width of [320, 390]) {
     await expect(page.getByRole('heading', {name: 'Seus produtos'})).toBeVisible();
     const findings = [];
     findings.push(...await audit(page, 'painel produtos', width));
-    const entries = ['Configurar Bolo confeitado', 'Configurar entrega'];
+    const entries = ['Configurar entrega'];
     for (const entry of entries) {
       await page.getByRole('button', {name: entry}).click();
+      await expect(page.locator('#catnav')).toBeVisible(); // the section opens on the next tick
       const names = await page.evaluate(() => [...document.querySelectorAll('#tabs .nav-item')].map(e => e.textContent.trim()));
       for (const n of names) {
         const toggle = page.locator('#catnav-toggle');

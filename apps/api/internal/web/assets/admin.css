@@ -7,11 +7,11 @@ body.admin main{max-width:900px}
 .filter-row label{flex:0 1 180px}
 .filter-row .grow{flex:1 1 220px}
 .shops{list-style:none;margin:8px 0;padding:0;display:grid;gap:8px}
-.shop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.shop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:12px 14px}
 .shop.off{background:var(--bg)}
 .shop-main{flex:1 1 220px;min-width:0;display:flex;flex-direction:column}
 .shop-main small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
-.created{background:var(--cream);border-radius:14px;padding:12px 16px;margin-top:12px}
+.created{background:var(--cream);border-radius:var(--radius-md);padding:12px 16px;margin-top:12px}
 .created dl{margin:8px 0}
 .created dt{font-size:13px;color:var(--muted)}
 .created dd{margin:0 0 8px;overflow-wrap:anywhere}
@@ -23,11 +23,11 @@ body.admin main{max-width:900px}
 .sub-form label{flex:1 1 150px}
 .sub-form button{flex:0 0 auto;margin-bottom:12px}
 .plain{margin:4px 0;padding-left:18px;font-size:14px}
-.chart{display:flex;align-items:flex-end;gap:2px;height:90px;margin:8px 0;padding:6px;background:var(--cream);border-radius:12px}
+.chart{display:flex;align-items:flex-end;gap:2px;height:90px;margin:8px 0;padding:6px;background:var(--cream);border-radius:var(--radius-md)}
 .chart.small{height:60px}
 .chart span{flex:1;background:var(--action);border-radius:3px 3px 0 0;min-width:2px}
 .chart span.zero{background:var(--line)}
-#template-form{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-top:12px}
+#template-form{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:12px 16px;margin-top:12px}
 #template-form textarea{width:100%}
 .code{font:13px/1.4 ui-monospace,monospace}
 .check{display:flex;align-items:center;min-height:44px}

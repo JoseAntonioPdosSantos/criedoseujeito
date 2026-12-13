@@ -71,6 +71,7 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 	// Weight of each tier comes from its size answer; a size that does not
 	// repeat is the weight of the whole product, shared evenly.
 	weights := make([]int, s.tiers)
+	tierRule, _ := t.fee(s.tiers)
 	haveSize, sizeRepeats := false, false
 	for _, attr := range s.order {
 		if attr.Interaction != Size || !s.shown(attr, 0) {
@@ -86,8 +87,10 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 			if attr.Repeat == RepeatTier {
 				sizeRepeats = true
 				weights[tier] += o.WeightG
-			} else {
-				weights[tier] += o.WeightG / s.tiers
+			} else if tier == 0 {
+				for i, w := range tierRule.split(o.WeightG, s.tiers) {
+					weights[i] += w
+				}
 			}
 		}
 	}
@@ -96,6 +99,9 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 		total += w
 	}
 	r.WeightG = total
+	if total > 0 && total < tierRule.MinG {
+		return r, invalid("tiers", "para %d andares o mínimo é %s", s.tiers, kilos(tierRule.MinG))
+	}
 
 	needSize := false
 	multiplier := int64(sel.Quantity)
@@ -142,7 +148,7 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 	}
 	if t.BasePerKgCents != nil && *t.BasePerKgCents > 0 {
 		switch {
-		case sizeRepeats: // each tier is its own line, rounded on its own
+		case sizeRepeats || (haveSize && len(tierRule.SplitBps) == s.tiers): // each tier is its own line, rounded on its own
 			for tier, w := range weights {
 				if w > 0 {
 					perKg(&r, "BASE", t.Name+tierSuffix(tier, s.tiers), *t.BasePerKgCents, w)
@@ -234,6 +240,10 @@ func hasAnswerFor(s *state, interaction string) bool {
 	return slices.ContainsFunc(s.t.Attributes, func(a Attribute) bool {
 		return a.Interaction == interaction && len(s.chosenIDs(a, 0)) > 0
 	})
+}
+
+func kilos(g int) string {
+	return strings.Replace(strconv.FormatFloat(float64(g)/1000, 'f', -1, 64), ".", ",", 1) + " kg"
 }
 
 func code(id string) string { return strings.ToUpper(strings.ReplaceAll(id, "-", "_")) }

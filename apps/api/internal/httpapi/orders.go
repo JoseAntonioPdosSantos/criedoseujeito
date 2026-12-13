@@ -10,14 +10,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/attendance"
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/ordering"
-	"meucake/api/internal/photos"
-	"meucake/api/internal/pricing"
-	"meucake/api/internal/retention"
-	"meucake/api/internal/scheduling"
+	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/ordering"
+	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/pricing"
+	"criedoseujeito/api/internal/retention"
+	"criedoseujeito/api/internal/scheduling"
 )
 
 type scheduleBody struct {

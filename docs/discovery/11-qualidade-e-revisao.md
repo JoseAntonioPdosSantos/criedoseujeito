@@ -1,4 +1,4 @@
-# MeuCake — Qualidade e revisão cruzada (discovery)
+# Crie do Seu Jeito — Qualidade e revisão cruzada (discovery)
 
 > **Parcialmente superado** por `12-decisoes-do-cliente.md`, que prevalece.
 

@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/db"
-	"meucake/api/internal/testdb"
-	"meucake/api/internal/whatsapp"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/testdb"
+	"criedoseujeito/api/internal/whatsapp"
 )
 
 // The session store must work with its own role, and that role must not read

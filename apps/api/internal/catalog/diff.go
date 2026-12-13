@@ -6,12 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/product"
 )
 
 // Change says what in the draft customers do not see yet.
 type Change struct {
-	Group string   `json:"group"` // an option group key, "zones" or "rules"
+	Group string   `json:"group"` // "products", "zones" or "rules"
 	Title string   `json:"title"`
 	Lines []string `json:"lines"`
 	IDs   []string `json:"ids"` // new or changed items still hidden from customers
@@ -25,11 +25,6 @@ func Pending(published, draft *Document) []Change {
 		published = &empty
 	}
 	var out []Change
-	for _, g := range Groups {
-		if lines, ids := optionLines(published.Options[g.Key], draft.Options[g.Key]); len(lines) > 0 {
-			out = append(out, Change{Group: g.Key, Title: g.Label, Lines: lines, IDs: ids})
-		}
-	}
 	if lines, ids := zoneLines(published.Zones, draft.Zones); len(lines) > 0 {
 		out = append(out, Change{Group: "zones", Title: "Entrega", Lines: lines, IDs: ids})
 	}
@@ -39,14 +34,14 @@ func Pending(published, draft *Document) []Change {
 	if same(rules(published), rules(draft)) {
 		return out
 	}
-	return append(out, Change{Group: "rules", Title: "Preços e tamanho",
-		Lines: []string{"Regras de preço, tamanho, porção ou formatos foram alteradas."}, IDs: []string{}})
+	return append(out, Change{Group: "rules", Title: "Regras gerais",
+		Lines: []string{"Regras gerais (preço por pesagem, porções ou aviso de alergênicos) foram alteradas."}, IDs: []string{}})
 }
 
 // rules is the document without the lists that have their own comparison.
 func rules(d *Document) Document {
 	c := *d
-	c.Options, c.Zones = nil, nil
+	c.Zones = nil
 	c.ProductTypes = nil
 	return c
 }
@@ -75,37 +70,6 @@ func same(a, b any) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
-}
-
-func optionLines(published, draft []Option) ([]string, []string) {
-	before := map[string]Option{}
-	for _, o := range published {
-		before[o.ID] = o
-	}
-	var added, removed, changed, ids []string
-	seen := map[string]bool{}
-	for _, o := range draft {
-		seen[o.ID] = true
-		old, had := before[o.ID]
-		switch {
-		case o.Active && (!had || !old.Active):
-			added = append(added, o.Name)
-			ids = append(ids, o.ID)
-		case !o.Active && had && old.Active:
-			removed = append(removed, o.Name)
-			ids = append(ids, o.ID)
-		case o.Active && had && !same(old, o):
-			changed = append(changed, o.Name)
-			ids = append(ids, o.ID)
-		}
-	}
-	for _, o := range published {
-		if o.Active && !seen[o.ID] {
-			removed = append(removed, o.Name)
-		}
-	}
-	return summary(map[string][]string{"novas": added, "retiradas": removed, "alteradas": changed},
-		[]string{"novas", "retiradas", "alteradas"}), orEmpty(ids)
 }
 
 func orEmpty(ids []string) []string {

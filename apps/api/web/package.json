@@ -1,5 +1,5 @@
 {
-  "name": "meucake-web",
+  "name": "criedoseujeito-web",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,8 +11,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@fontsource/cormorant-garamond": "5",
-    "@fontsource/dm-sans": "5",
+    "@fontsource/plus-jakarta-sans": "5",
     "@playwright/test": "1.65.2",
     "@types/three": "0.187.0",
     "typescript": "5"

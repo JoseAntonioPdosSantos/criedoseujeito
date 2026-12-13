@@ -8,10 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"meucake/api/internal/db"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/tenant"
-	"meucake/api/internal/testdb"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/tenant"
+	"criedoseujeito/api/internal/testdb"
 )
 
 // twoShops creates shops A and B and returns their ids.

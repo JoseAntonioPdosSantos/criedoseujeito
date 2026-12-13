@@ -10,7 +10,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
-	_ "image/png" // registers the decoder
+	"image/png"
 )
 
 const (
@@ -39,7 +39,7 @@ func Process(data []byte) (out []byte, width, height int, err error) {
 	if err != nil {
 		return nil, 0, 0, ErrImage
 	}
-	dst := shrink(src)
+	dst := shrink(src, MaxEdge)
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: quality}); err != nil {
 		return nil, 0, 0, err
@@ -48,14 +48,37 @@ func Process(data []byte) (out []byte, width, height int, err error) {
 	return buf.Bytes(), b.Dx(), b.Dy(), nil
 }
 
+// Mark cleans a logo or icon the same way and returns a PNG whose longest side
+// is at most edge. Only the picture's content is kept; transparency becomes white.
+func Mark(data []byte, edge int) (out []byte, width, height int, err error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (format != "jpeg" && format != "png") {
+		return nil, 0, 0, ErrImage
+	}
+	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels || cfg.Width > 4096 || cfg.Height > 4096 {
+		return nil, 0, 0, ErrImage
+	}
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, 0, ErrImage
+	}
+	dst := shrink(src, edge)
+	var buf bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, dst); err != nil {
+		return nil, 0, 0, err
+	}
+	b := dst.Bounds()
+	return buf.Bytes(), b.Dx(), b.Dy(), nil
+}
+
 // shrink averages the source over each destination pixel and lays it on
 // white, so a transparent picture does not turn black.
-func shrink(src image.Image) *image.RGBA {
+func shrink(src image.Image, edge int) *image.RGBA {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	dw, dh := w, h
-	if long := max(w, h); long > MaxEdge {
-		dw, dh = max(1, w*MaxEdge/long), max(1, h*MaxEdge/long)
+	if long := max(w, h); long > edge {
+		dw, dh = max(1, w*edge/long), max(1, h*edge/long)
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
 	for y := 0; y < dh; y++ {

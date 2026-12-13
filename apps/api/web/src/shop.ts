@@ -1,25 +1,22 @@
-// The page of a shop that sells more than the festive cake: a menu of its
-// products, one screen to configure each, and the order (cart) with date,
-// contact and send. The server prices every line; nothing here calculates.
-import {$, brl, el} from './dom';
+// The shop's menu: its products, one screen to configure each, and the order
+// (cart) with date, contact and send. The server prices every line; nothing
+// here calculates.
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
+import {allergenBlock} from './allergens';
+import {isDrawn} from './cake';
+import {blank, broken, pending, productsOf, resize, slots, typeOf, type Config, type ConfiguredLine} from './configured';
+import {$, brl, el} from './dom';
+import {lines, setLines, words, type ExtraLine} from './extras';
 import {send, STATUS, type SentOrder} from './order';
 import {pricer, type Pricing} from './pricing';
-import {lines, sells, setLines, words, type ExtraLine} from './extras';
-import {
-  blank, broken, bumpSplit, bumpUnits, clear, countOf, isOn, pending, resize, setText, setUnits, slots, splitOf, splitRules, splitSum, stack, textOf, toggle, typeOf, unitsOf, productsOf,
-  type Config, type ConfiguredLine, type Slot,
-} from './configured';
+import {createQuestions, stepper} from './questions';
 import type {Catalog, ProductType, Quote} from './types';
-
-const ALLERGENS: Record<string, string> = {gluten: 'glúten', leite: 'leite', lactose: 'lactose', ovos: 'ovos', soja: 'soja',
-  amendoim: 'amendoim', castanhas: 'castanhas e nozes', peixes: 'peixes', crustaceos: 'crustáceos', latex: 'látex'};
 
 export interface ShopOptions {
   version: number; doc: Catalog; name: string; orders: SentOrder[];
-  // The festive cake is a page of its own.
-  openCake(): void;
-  cakeNote(): string; // what is known of a cake being built, or ''
+  // A product with a drawing is a page of its own.
+  openCake(id: string): void;
+  begun(): {id: string; text: string}[]; // what is known of one being built
   stale(): void; gone(): void;
 }
 type Screen = 'menu' | 'configured' | 'cart' | 'sent';
@@ -33,7 +30,6 @@ export function createShop(o: ShopOptions) {
   let orders = o.orders;
   let sent: SentOrder | undefined;
   let trouble = '';
-  let find = {group: '', words: ''}; // what the customer is looking for among the options of a divided quantity
   let sending = false;
   let pricing: Pricing = {status: 'idle', next: ''}; // of the screen's line
   let cartPricing: Pricing = {status: 'idle', next: ''};
@@ -48,14 +44,20 @@ export function createShop(o: ShopOptions) {
   const body = (extras: ExtraLine[]) => ({delivery: zoneId !== '-', zoneId: zoneId === '-' ? '' : zoneId, extras});
   const quoteOf = (p: Pricing): Quote | undefined => (p.status === 'fresh' ? p.quote : undefined);
 
+  const fields = createQuestions({
+    type: () => typeOf(doc, (draft as ConfiguredLine).productId)!, config: () => (draft as ConfiguredLine).config, none: 'radio',
+    set: c => { (draft as ConfiguredLine).config = c; paint(); ask(); },
+    typed: c => { (draft as ConfiguredLine).config = c; ask(); },
+  });
+
   function askCart() {
     if (!lines().length) { cartPrice.idle('Seu pedido está vazio'); return; }
     cartPrice.ask(body(lines()), version);
-    dates.ask({weightG: 0, tierCount: 0, shape: '', ...body(lines())} as never, true, lines());
+    dates.ask(body(lines()), true);
   }
 
   function go(next: Screen) {
-    if (next === 'configured' && screen !== 'configured') find = {group: '', words: ''};
+    if (next === 'configured' && screen !== 'configured') fields.reset();
     screen = next;
     trouble = '';
     paint();
@@ -64,13 +66,6 @@ export function createShop(o: ShopOptions) {
   }
 
   // ---- shared pieces ----
-  // lot: how much one click moves, written on the buttons when it is more than one ("+25").
-  const stepper = (label: string, value: number, less: () => void, more: () => void, canLess: boolean, canMore: boolean, text?: string, lot = 1) =>
-    el('div', {className: 'stepper' + (lot > 1 ? ' lot' : '')},
-      el('button', {type: 'button', ariaLabel: `Diminuir ${label}`, textContent: lot > 1 ? `−${lot}` : '−', disabled: !canLess, onclick: less}),
-      el('output', {className: 'count', ariaLive: 'polite', textContent: text ?? String(value)}),
-      el('button', {type: 'button', ariaLabel: `Aumentar ${label}`, textContent: lot > 1 ? `+${lot}` : '+', disabled: !canMore, onclick: more}));
-
   const radio = (name: string, entries: {value: string; name: string; note?: string}[], current: string, pick: (v: string) => void) =>
     el('div', {className: 'options'}, ...entries.map(e => {
       const input = el('input', {type: 'radio', name, value: e.value, id: `${name}-${e.value || 'none'}`, checked: e.value === current});
@@ -79,48 +74,29 @@ export function createShop(o: ShopOptions) {
         el('span', {className: 'name'}, e.name, ...(e.note ? [el('small', {textContent: e.note})] : [])));
     }));
 
-  function allergens(q: Quote | undefined): HTMLElement[] {
-    if (!q) return [];
-    const a = q.allergens;
-    const list = (codes: string[]) => codes.map(c => (ALLERGENS[c] || c).toUpperCase()).join(', ').replace(/, ([^,]*)$/, ' E $1');
-    const out: HTMLElement[] = [el('h3', {textContent: 'Alergênicos'})];
-    const warning: string[] = [];
-    if (a.contains.length) warning.push(`ALÉRGICOS: CONTÉM ${list(a.contains)}.`);
-    if (a.mayContain.length) warning.push(`ALÉRGICOS: PODE CONTER ${list(a.mayContain)}.`);
-    if (a.contains.includes('gluten')) warning.push('CONTÉM GLÚTEN.');
-    if (a.contains.includes('lactose')) warning.push('CONTÉM LACTOSE.');
-    if (warning.length) out.push(el('div', {className: 'allergen-warning', role: 'note'}, ...warning.map(w => el('p', {textContent: w}))));
-    else if (!a.unknown) out.push(el('p', {textContent: 'A confeitaria não declarou alergênicos aqui. Isso não garante ausência de contaminação cruzada: se houver alergia, fale com ela antes de pedir.'}));
-    if (a.unknown) out.push(el('p', {className: 'allergen-unknown', textContent: 'Alguns itens ainda estão sem informação de alergênicos. Pergunte à confeitaria antes de pedir.'}));
-    out.push(el('p', {className: 'notice', textContent: q.allergenNotice}));
-    return out;
-  }
+  const allergens = (q: Quote | undefined) => (q ? allergenBlock(q.cart, true) : []);
 
   // ---- screens ----
   const back = (to: Screen, text: string) => el('button', {type: 'button', className: 'link back-link', textContent: `← ${text}`, onclick: () => go(to)});
 
   function menu(): HTMLElement[] {
     const count = lines().length;
-    const cards = sells(doc).filter(kind => kind === 'festive_cake').map(() => {
-      const note = o.cakeNote();
-      return el('li', {}, el('button', {type: 'button', className: 'product', id: 'product-festive_cake', onclick: () => o.openCake()},
-        el('span', {className: 'product-name', textContent: 'Bolo confeitado'}),
-        el('span', {className: 'product-about', textContent: 'Monte o bolo da sua festa e veja a prévia.'}),
-        ...(note ? [el('span', {className: 'product-note', textContent: note})] : []),
-        el('span', {className: 'product-go', ariaHidden: 'true', textContent: 'Escolher →'})));
-    });
     const own = productsOf(doc).map(t => {
-      const inCart = lines().filter(l => l.kind === 'configured' && l.productId === t.id).length;
+      const inCart = lines().filter(l => l.productId === t.id).length;
+      const note = isDrawn(t) ? o.begun().find(b => b.id === t.id)?.text : inCart ? `${inCart} no seu pedido` : '';
       return el('li', {}, el('button', {type: 'button', className: 'product', id: `product-${t.id}`,
-        onclick: () => { draft = blank(t); editing = -1; pricing = {status: 'idle', next: ''}; go('configured'); ask(); }},
+        onclick: () => {
+          if (isDrawn(t)) return o.openCake(t.id);
+          draft = blank(t); editing = -1; pricing = {status: 'idle', next: ''}; go('configured'); ask();
+        }},
         el('span', {className: 'product-name', textContent: t.name}),
         ...(t.summary ? [el('span', {className: 'product-about', textContent: t.summary})] : []),
-        ...(inCart ? [el('span', {className: 'product-note', textContent: `${inCart} no seu pedido`})] : []),
+        ...(note ? [el('span', {className: 'product-note', textContent: note})] : []),
         el('span', {className: 'product-go', ariaHidden: 'true', textContent: 'Escolher →'})));
     });
     return [
       el('p', {className: 'lead', textContent: 'O que você quer pedir hoje? Você pode juntar vários produtos no mesmo pedido, para o mesmo dia.'}),
-      el('ul', {className: 'products'}, ...cards, ...own),
+      el('ul', {className: 'products'}, ...own),
       ...(count ? [el('div', {className: 'cartbar'}, el('span', {textContent: `${count} ${count === 1 ? 'item' : 'itens'} no pedido`}),
         el('button', {type: 'button', className: 'primary', id: 'to-cart', textContent: 'Revisar e enviar', onclick: () => { askCart(); go('cart'); }}))] : []),
       ...pastOrders(),
@@ -139,7 +115,7 @@ export function createShop(o: ShopOptions) {
   function paintPrice() {
     const box = document.getElementById('line-price');
     if (!box || !draft) return;
-    const q = quoteOf(pricing), line = q?.cart?.extras[0];
+    const q = quoteOf(pricing), line = q?.cart.extras[0];
     const ready = !!line?.complete;
     box.dataset.status = pricing.status;
     $('line-total').textContent = pricing.status === 'loading' ? 'Calculando…' : pricing.status === 'error' ? 'Preço indisponível'
@@ -151,11 +127,8 @@ export function createShop(o: ShopOptions) {
 
   function ask() {
     if (!draft) return;
-    const extra = draft;
-    if (extra.kind === 'configured') {
-      const t = typeOf(doc, extra.productId), problem = t && broken(t, extra.config)[0];
-      if (problem) price.idle(problem); else price.ask({extras: [extra]}, version);
-    }
+    const t = typeOf(doc, draft.productId), problem = t && broken(t, draft.config)[0];
+    if (problem) price.idle(problem); else price.ask({extras: [draft]}, version);
     paintPrice();
   }
 
@@ -175,8 +148,7 @@ export function createShop(o: ShopOptions) {
         }}));
   }
 
-  // A product the shop built: the questions come from its configuration, one block for each
-  // question still open. Nothing here knows what a cake or a tart is.
+  // A product without a drawing: every question still open, on one page.
   function configured(): HTMLElement[] {
     const line = draft as ConfiguredLine, found = typeOf(doc, line.productId);
     if (!found) return [back('menu', 'Voltar aos produtos'), el('p', {textContent: 'Este produto não está mais disponível.'})];
@@ -184,7 +156,8 @@ export function createShop(o: ShopOptions) {
     const set = (c: Config) => { line.config = c; paint(); ask(); };
     const q = t.quantity, step = Math.max(1, q.step), min = Math.max(1, q.min);
     const c = line.config;
-    const head: HTMLElement[] = [
+    const problems = broken(t, c), left = pending(t, c);
+    return [
       back('menu', 'Voltar aos produtos'),
       ...(t.summary ? [el('p', {className: 'hint', textContent: t.summary})] : []),
       ...(q.max > min ? [el('fieldset', {}, el('legend', {textContent: 'Quantidade'}),
@@ -193,110 +166,7 @@ export function createShop(o: ShopOptions) {
       ...(t.tiers && t.tiers.max > t.tiers.min ? [el('fieldset', {}, el('legend', {textContent: 'Andares'}),
         stepper('andares', c.tiers, () => set(resize(t, c, {tiers: c.tiers - 1})), () => set(resize(t, c, {tiers: c.tiers + 1})),
           c.tiers > t.tiers.min, c.tiers < t.tiers.max))] : []),
-    ];
-    const block = (s: Slot) => {
-      const {attr, tier} = s, name = `q-${attr.id}-${tier}`;
-      const legend = el('legend', {textContent: attr.name === s.title ? attr.name : s.title}, ...(attr.required ? [] : [el('small', {textContent: ' (opcional)'})]));
-      const hint = [attr.hint, attr.max > 0 && (attr.interaction === 'multi' || attr.interaction === 'layers') ? `Até ${attr.max}.` : ''].filter(Boolean).join(' ');
-      const note = (o: ProductType['attributes'][number]['options'][number]) => [o.weightG ? `${o.weightG} g` : '', o.charge === 'on_request' ? 'valor a combinar' : ''].filter(Boolean).join(' · ');
-      let body: HTMLElement;
-      if (attr.interaction === 'split') {
-        return splitBlock(s);
-      } else if (attr.interaction === 'text') {
-        const input = el('textarea', {id: name, rows: 2, maxLength: 200, value: textOf(c, attr, tier), ariaLabel: s.title});
-        input.oninput = () => { line.config = setText(t, line.config, attr, tier, input.value); ask(); };
-        body = input;
-      } else if (attr.interaction === 'single' || attr.interaction === 'size') {
-        const chosen = attr.options.find(o => isOn(c, attr, tier, o.id))?.id ?? '';
-        const unitOpt = attr.options.find(o => o.id === chosen && o.charge === 'per_unit');
-        body = el('div', {}, radio(name, [...(attr.required ? [] : [{value: '', name: 'Sem esta escolha'}]),
-          ...attr.options.map(o => ({value: o.id, name: o.name, note: note(o)}))], chosen,
-          v => set(v ? toggle(t, line.config, attr, tier, v) : clear(t, line.config, attr, tier))),
-        ...(unitOpt ? [unitStepper(unitOpt, attr, tier)] : []));
-      } else {
-        body = el('ul', {className: 'kind-rows'}, ...attr.options.map(o => {
-          const on = isOn(c, attr, tier, o.id);
-          if (attr.interaction === 'layers') {
-            const n = countOf(c, attr, tier, o.id);
-            return el('li', {className: 'kind-row' + (n ? ' on' : '')}, el('span', {className: 'name'}, o.name),
-              stepper(o.name, n, () => set(stack(t, line.config, attr, tier, o.id, -1)), () => set(stack(t, line.config, attr, tier, o.id, 1)), n > 0, true));
-          }
-          if (o.charge === 'per_unit') return el('li', {className: 'kind-row' + (on ? ' on' : '')}, el('span', {className: 'name'}, o.name,
-            ...(o.included ? [el('small', {textContent: `${o.included} sem custo`})] : [])), unitStepper(o, attr, tier));
-          const input = el('input', {type: 'checkbox', id: `${name}-${o.id}`, checked: on});
-          input.onchange = () => set(toggle(t, line.config, attr, tier, o.id));
-          return el('li', {}, el('label', {className: 'option'}, input, el('span', {className: 'name'}, o.name, ...(note(o) ? [el('small', {textContent: note(o)})] : []))));
-        }));
-      }
-      return el('fieldset', {}, legend, ...(hint ? [el('p', {className: 'hint', textContent: hint})] : []), body);
-    };
-    // A quantity divided among many options, such as a hundred savouries: a meter, a filter by
-    // heading and a search. It only shows and hides rows, so typing is never interrupted by a redraw.
-    const plain = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    function splitBlock(s: Slot): HTMLElement {
-      const attr = s.attr, r = splitRules(t, line.config, attr), used = splitSum(line.config, attr), left = r.units - used;
-      const chosenKinds = line.config.answers.find(a => a.attr === attr.id)?.options?.length ?? 0;
-      const heading = (o: ProductType['attributes'][number]['options'][number]) => o.category || 'Outros';
-      const headings = [...new Set(attr.options.map(heading))].sort((x, y) => (x === 'Outros' ? 1 : 0) - (y === 'Outros' ? 1 : 0));
-      const pick = (c: Config) => set(c);
-      const meter = el('div', {className: 'meter', role: 'progressbar', ariaLabel: 'Quantidade escolhida'});
-      meter.setAttribute('aria-valuemin', '0'); meter.setAttribute('aria-valuemax', String(r.units)); meter.setAttribute('aria-valuenow', String(used));
-      const bar = el('span'); bar.style.width = `${Math.min(100, used / Math.max(r.units, 1) * 100)}%`;
-      meter.append(bar);
-      const rows = attr.options.map(o => {
-        const n = splitOf(line.config, attr, o.id);
-        const canMore = n === 0 ? chosenKinds < r.maxKinds && left >= r.min : left >= r.step;
-        const li = el('li', {className: 'kind-row' + (n ? ' on' : '')},
-          el('span', {className: 'name'}, o.name, ...(o.note ? [el('small', {textContent: o.note})] : [])),
-          stepper(o.name, n, () => pick(bumpSplit(t, line.config, attr, o.id, -1)), () => pick(bumpSplit(t, line.config, attr, o.id, 1)), n > 0, canMore, undefined, r.step));
-        return {o, n, li};
-      });
-      const sections = headings.map(h => ({name: h, title: el('h3', {textContent: h}), list: el('ul', {className: 'kind-rows'}), rows: rows.filter(x => heading(x.o) === h)}));
-      sections.forEach(sec => sec.list.append(...sec.rows.map(x => x.li)));
-      const empty = el('p', {className: 'hint', role: 'status', textContent: 'Nada encontrado.'});
-      const chips = el('div', {className: 'chips', role: 'group', ariaLabel: 'Filtrar'});
-      const apply = () => {
-        let any = false;
-        for (const sec of sections) {
-          let shown = 0;
-          for (const x of sec.rows) {
-            const hide = (find.group === 'Escolhidos' && x.n === 0) || (!!find.group && find.group !== 'Escolhidos' && find.group !== sec.name)
-              || !plain(find.words).split(/\s+/).filter(Boolean).every(w => plain(x.o.name).includes(w));
-            x.li.hidden = hide;
-            if (!hide) shown++;
-          }
-          sec.title.hidden = !shown || sections.length === 1;
-          sec.list.hidden = !shown;
-          any ||= shown > 0;
-        }
-        empty.hidden = any;
-        for (const b of chips.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.group === find.group));
-      };
-      const chip = (group: string, text: string) => {
-        const b = el('button', {type: 'button', className: 'chip', textContent: text, onclick: () => { find.group = group; apply(); }});
-        b.dataset.group = group;
-        return b;
-      };
-      chips.append(chip('', `Todos (${attr.options.length})`), ...(chosenKinds || find.group === 'Escolhidos' ? [chip('Escolhidos', `Escolhidos (${chosenKinds})`)] : []),
-        ...sections.map(sec => chip(sec.name, `${sec.name} (${sec.rows.length})`)));
-      const search = el('input', {type: 'search', className: 'find', placeholder: 'Buscar…', ariaLabel: 'Buscar', value: find.words,
-        oninput: () => { find.words = search.value; apply(); }});
-      queueMicrotask(apply);
-      return el('fieldset', {}, el('legend', {textContent: attr.name}),
-        el('div', {className: 'meter-box'},
-          el('p', {className: 'meter-text', role: 'status', textContent: left === 0 ? `Pronto: ${r.units} escolhidos` : `${used} de ${r.units} escolhidos`}), meter,
-          el('p', {className: 'hint', textContent: `De ${r.step} em ${r.step}, mínimo ${r.min} de cada, até ${r.maxKinds} tipos.${left > 0 ? ` Faltam ${left}.` : ''}`})),
-        ...(attr.options.length > 6 || headings.length > 1 ? [el('div', {className: 'filter'}, search, chips)] : []),
-        ...sections.flatMap(sec => [sec.title, sec.list]), empty);
-    }
-    const unitStepper = (o: ProductType['attributes'][number]['options'][number], attr: ProductType['attributes'][number], tier: number) => {
-      const n = unitsOf(c, attr, tier, o.id), max = o.maxQuantity ?? 1;
-      const more = bumpUnits(o, n, 1), less = bumpUnits(o, n, -1), lot = Math.max(o.step ?? 1, 1);
-      return stepper(o.name, n, () => set(setUnits(t, line.config, attr, tier, o.id, less)), () => set(setUnits(t, line.config, attr, tier, o.id, more)), n > 0, more > n && n < max, undefined, lot);
-    };
-    const problems = broken(t, c), left = pending(t, c);
-    return [
-      ...head, ...slots(t, c).map(block),
+      ...slots(t, c).map(s => fields.block(s)),
       ...problems.map(p => el('p', {className: 'warning', role: 'alert', textContent: p})),
       ...(left.length && !problems.length ? [el('p', {className: 'hint', textContent: `Falta escolher: ${left.join(', ')}.`})] : []),
       el('div', {id: 'line-allergens'}),
@@ -310,7 +180,7 @@ export function createShop(o: ShopOptions) {
       const w = words(doc, l);
       return el('li', {className: 'cart-line'},
         el('div', {}, el('strong', {textContent: w.title}), el('small', {textContent: w.detail})),
-        el('span', {className: 'cart-amount', textContent: q?.cart?.extras[i] ? brl(q.cart.extras[i].totalCents) : ''}),
+        el('span', {className: 'cart-amount', textContent: q?.cart.extras[i] ? brl(q.cart.extras[i].totalCents) : ''}),
         el('div', {className: 'cart-actions'},
           el('button', {type: 'button', className: 'link', textContent: 'Alterar', onclick: () => {
             draft = structuredClone(l); editing = i; pricing = {status: 'idle', next: ''};
@@ -324,13 +194,14 @@ export function createShop(o: ShopOptions) {
     const parts: HTMLElement[] = [
       back('menu', 'Adicionar mais produtos'),
       el('ul', {className: 'cart-lines'}, ...rows),
-      el('p', {className: 'cart-total', role: 'status'}, 'Total ', el('strong', {textContent: q?.cart ? brl(q.cart.totalCents) + (q.cart.partial ? ' + itens a calcular' : '') : cartPricing.status === 'loading' ? 'Calculando…' : '—'})),
+      el('p', {className: 'cart-total', role: 'status'}, 'Total ', el('strong', {textContent: q ? brl(q.cart.totalCents) + (q.cart.partial ? ' + itens a calcular' : '') : cartPricing.status === 'loading' ? 'Calculando…' : '—'})),
     ];
-    if (q?.cart && q.cart.ceilingCents > q.cart.totalCents) {
-      parts.push(el('p', {className: 'notice', textContent: `Estimativa. O valor final segue o peso do que for pesado e fica entre ${brl(q.cart.floorCents ?? q.cart.totalCents)} e ${brl(q.cart.ceilingCents)}. Acima disso, só com a sua aprovação.`}));
+    if (q && q.cart.ceilingCents > q.cart.totalCents) {
+      parts.push(el('p', {className: 'notice', textContent: `Estimativa. O valor final segue o peso do que for pesado e fica entre ${brl(q.cart.floorCents)} e ${brl(q.cart.ceilingCents)}. Acima disso, só com a sua aprovação.`}));
     }
-    const note = o.cakeNote();
-    if (note) parts.push(el('div', {className: 'notice'}, `${note} `, el('button', {type: 'button', className: 'link', textContent: 'Continuar o bolo e enviar tudo junto', onclick: () => o.openCake()})));
+    for (const b of o.begun()) {
+      parts.push(el('div', {className: 'notice'}, `${b.text} `, el('button', {type: 'button', className: 'link', textContent: 'Continuar e enviar tudo junto', onclick: () => o.openCake(b.id)})));
+    }
     if (trouble) parts.push(el('p', {className: 'warning', role: 'alert', id: 'trouble', textContent: trouble}));
     // delivery
     if (doc.zones?.length) {
@@ -373,7 +244,7 @@ export function createShop(o: ShopOptions) {
     return [
       agenda.status === 'ok' && !agenda.open ? 'a confeitaria ainda não abriu a agenda de pedidos'
         : !(agenda.status === 'ok' && agenda.days.includes(day) && agenda.windows.includes(window_)) ? 'a data e o horário' : '',
-      !q?.cart ? 'o preço' : q.cart.missing.join(', '),
+      !q ? 'o preço' : q.cart.missing.join(', '),
       !contact.name.trim() ? 'seu nome' : '',
       zoneId !== '-' && !contact.address.trim() ? 'o endereço de entrega' : '',
       contact.accepted !== JSON.stringify(body(lines())) ? 'marcar que leu o valor e os alergênicos' : '',
@@ -382,7 +253,7 @@ export function createShop(o: ShopOptions) {
 
   async function submit() {
     const left = missing(), q = quoteOf(cartPricing);
-    if (left.length || !q?.cart) {
+    if (left.length || !q) {
       trouble = `Falta: ${left.join('; ')}.`;
       paint();
       return document.getElementById('trouble')?.scrollIntoView({block: 'center'});
@@ -405,7 +276,7 @@ export function createShop(o: ShopOptions) {
     if (outcome.code === 'LINK_UNAVAILABLE') return o.gone();
     if (outcome.code === 'CATALOG_CHANGED') return o.stale();
     if (outcome.code === 'PRICE_CHANGED') cartPrice.ask(body(lines()), version);
-    if (outcome.code === 'SLOT_UNAVAILABLE') dates.ask({weightG: 0, tierCount: 0, shape: '', ...body(lines())} as never, true, lines());
+    if (outcome.code === 'SLOT_UNAVAILABLE') dates.ask(body(lines()), true);
     paint();
     setTimeout(() => document.getElementById('trouble')?.scrollIntoView({block: 'center'}));
   }

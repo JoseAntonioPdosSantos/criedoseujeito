@@ -18,8 +18,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"meucake/api/internal/db"
-	"meucake/api/internal/phone"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/phone"
 )
 
 const (

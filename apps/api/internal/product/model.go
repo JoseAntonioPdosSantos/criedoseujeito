@@ -102,6 +102,13 @@ type TierFee struct {
 	Cents         *int64 `json:"cents"`
 	ExtraLeadDays int    `json:"extraLeadDays,omitempty"`
 	ExtraPoints   int    `json:"extraPoints,omitempty"`
+	// MinG is the lightest product that can have this many tiers (0: any).
+	MinG int `json:"minG,omitempty"`
+	// SplitBps is each tier's share of a size that is chosen once for the whole
+	// product, bottom first, adding to 10000; empty shares it evenly.
+	SplitBps []int `json:"splitBps,omitempty"`
+	// Off takes this number of tiers out of the ones on sale.
+	Off bool `json:"off,omitempty"`
 }
 
 // Lot is how many units BaseCents pays for.
@@ -287,4 +294,32 @@ func (t Type) tierBounds() (lo, hi int) {
 		return 1, 1
 	}
 	return t.Tiers.Min, t.Tiers.Max
+}
+
+// fee is what the product says about a number of tiers.
+func (t Type) fee(tiers int) (TierFee, bool) {
+	i := slices.IndexFunc(t.TierFees, func(f TierFee) bool { return f.Tiers == tiers })
+	if i < 0 {
+		return TierFee{}, false
+	}
+	return t.TierFees[i], true
+}
+
+// split shares a weight between tiers. With the shares given, the last tier takes
+// what rounding leaves, so the parts always add up to the whole.
+func (f TierFee) split(grams, tiers int) []int {
+	out := make([]int, tiers)
+	left := grams
+	for i := range out {
+		switch {
+		case i == tiers-1:
+			out[i] = left
+		case len(f.SplitBps) == tiers:
+			out[i] = grams * f.SplitBps[i] / 10000
+		default:
+			out[i] = grams / tiers
+		}
+		left -= out[i]
+	}
+	return out
 }

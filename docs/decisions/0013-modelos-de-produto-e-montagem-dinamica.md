@@ -128,7 +128,7 @@ Decisões tomadas na implementação:
   imutável por gatilho). Tabelas globais, listadas de propósito no teste de classificação. A API só **lê**; salvar é
   `admin_save_template` (`SECURITY DEFINER`), que usa a versão que quem edita viu e devolve conflito se outra pessoa
   salvou antes (nada muda).
-- Semeadura: `meucake migrate` insere os 7 modelos de `internal/product/templates/*.json` que ainda não existem.
+- Semeadura: `criedoseujeito migrate` insere os 7 modelos de `internal/product/templates/*.json` que ainda não existem.
   Nunca sobrescreve o que a administração já editou.
 - API do admin: `GET/POST /admin/templates`, `GET/PUT /admin/templates/{key}`, `GET .../versions/{n}`. Salvar valida a
   definição como rascunho (preço pode faltar) e guarda no formato do motor. Modelos não são apagados: desativa-se.
@@ -214,14 +214,24 @@ o prazo, os pontos e a faixa de pesagem (1, 2 e 3 andares): iguais.
   (`TestConvertedProductsKeepTheirPrices`, `...RefuseWhatTheFixedKindsRefused`).
 - **Regra nova:** produto ligado com opção comestível sem alergênicos conferidos não publica ("revise os alergênicos"), como
   já era nos tipos antigos.
-- **O que NÃO foi migrado, de propósito:** o **bolo confeitado** (montador com prévia 3D, tamanho por peso e andares com
-  divisão própria). O motor já reproduz o preço dele (paridade), mas o desenho e o 3D ainda dependem do motor próprio; trocar
-  agora tiraria a prévia exigida pelo produto. Migra quando o `visual` ligar o desenho aos produtos configurados.
+- **Bolo confeitado:** ficou para a etapa seguinte (6.7), porque o desenho e o 3D dependiam do motor próprio.
+
+**6.7 feita (2026-12-13): o bolo confeitado também é um produto do motor.**
+
+- **Conversão:** `catalog/legacy_cake.go` (`adoptCake`) transforma o bolo antigo no produto `bolo-confeitado` ao carregar o
+  catálogo. Se a loja também tinha copiado o modelo da biblioteca, fica um só: a cópia quando tem preço, senão o bolo que ela já
+  vendia. Preço, prazo, pontos, alergênicos e faixa da pesagem têm teste de paridade (`legacy_cake_test.go`).
+- **Motor:** `TierFee` ganhou `minG` (peso mínimo por quantidade de andares), `splitBps` (divisão do peso) e `off`.
+- **3D e desenho:** ligados pelo papel `visual` das perguntas (`web/src/cake.ts`). Todo produto com massa ou cobertura abre o
+  montador em passos com prévia (`web/src/builder.ts`); os outros, a tela única (`shop.ts`).
+- **Painel:** as telas de massa, recheio etc. e o simulador de preço saíram; tudo se edita no editor de produto, que ganhou a
+  biblioteca de opções, o gerador de pesos e as regras por andar. Entrega, aviso de alergênicos e porções continuam no catálogo.
+- **Removido:** motor de preço antigo, `POST /shop/catalog/preview` e o montador antigo do cliente.
+- **Atenção:** loja nova começa sem nenhum produto ligado (escolhe um modelo). O modelo `bolo-confeitado` da biblioteca ganhou
+  formato desenhado e acabamento, mas um banco já semeado mantém a versão anterior (a semeadura nunca sobrescreve).
 
 ## Riscos e pontos em aberto
 
-- **Bolo confeitado atual** tem preço por peso e andares com regras próprias; precisa caber no motor sem mudar o
-  preço de quem já vende. É a primeira prova (fase 1 inclui reproduzir os preços atuais em testes).
 - **Salgados por cento** (soma por tipo, mínimo, proporcional) não são só "escolha múltipla": entram como componente
   `quantity-split` do vocabulário, não como exceção no código.
 - **Alergênicos** continuam por opção, com "não revisado" distinto de "sem alergênico".

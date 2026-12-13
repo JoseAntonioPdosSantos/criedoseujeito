@@ -1,4 +1,4 @@
-module meucake/api
+module criedoseujeito/api
 
 go 1.26.0
 

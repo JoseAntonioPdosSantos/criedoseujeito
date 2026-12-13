@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"meucake/api/internal/identity"
-	"meucake/api/internal/tenant"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/tenant"
 )
 
 const adminCookie = "__Host-mc_admin"

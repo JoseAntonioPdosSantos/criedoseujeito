@@ -6,10 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/db"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/tenant"
-	"meucake/api/internal/whatsapp"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/tenant"
+	"criedoseujeito/api/internal/whatsapp"
 )
 
 // signup opens a shop from the public page and signs its owner in. Anyone may

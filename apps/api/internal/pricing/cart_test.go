@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/product"
 )
 
 func money(v int64) *int64 { return &v }
@@ -160,8 +160,8 @@ func TestCartSumsLinesAndDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Cake != nil || r.TotalCents != 12000+900+800 || !r.Complete {
-		t.Errorf("no cake: %+v", r)
+	if r.TotalCents != 12000+900+800 || !r.Complete {
+		t.Errorf("sum: %+v", r)
 	}
 	if r.Points != 3+1 || r.LeadDays != 0 && r.LeadDays < 1 {
 		t.Errorf("points %d lead %d", r.Points, r.LeadDays)
@@ -202,5 +202,12 @@ func TestConfiguredProductIsDelivered(t *testing.T) {
 	}
 	if r.DeliveryCents != 1200 || r.TotalCents != 3000+1200 {
 		t.Errorf("delivery %d total %d", r.DeliveryCents, r.TotalCents)
+	}
+}
+
+// A page opened before the cake became a product is told to reload.
+func TestAnOldCakeSelectionIsRefused(t *testing.T) {
+	if _, err := ComputeCart(bakery(), Cart{Selection: Selection{WeightG: 1500, TierCount: 1}}); err == nil {
+		t.Error("the old cake selection was accepted")
 	}
 }

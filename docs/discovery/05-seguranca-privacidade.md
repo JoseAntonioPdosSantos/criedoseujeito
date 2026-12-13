@@ -1,4 +1,4 @@
-# MeuCake — Segurança e Privacidade (discovery)
+# Crie do Seu Jeito — Segurança e Privacidade (discovery)
 
 > **Parcialmente superado** por `12-decisoes-do-cliente.md`, que prevalece.
 
@@ -152,8 +152,8 @@ Negar por padrão. Tenant suspenso: links e página pública indisponíveis, equ
 ## 8. LGPD
 
 ### 8.1 Papéis (a validar)
-- **Confeiteira: controladora** dos dados dos seus clientes. **MeuCake: operadora**, agindo sob contrato/instruções (cláusulas de tratamento no termo de uso).
-- **MeuCake: controladora** de contas de confeiteiras e equipe, cobrança, logs de segurança, antiabuso e métricas próprias.
+- **Confeiteira: controladora** dos dados dos seus clientes. **Crie do Seu Jeito: operadora**, agindo sob contrato/instruções (cláusulas de tratamento no termo de uso).
+- **Crie do Seu Jeito: controladora** de contas de confeiteiras e equipe, cobrança, logs de segurança, antiabuso e métricas próprias.
 - Usar dados de cliente final para fins da plataforma (marketing, base cruzada entre lojas) mudaria o papel: **proibido no MVP**.
 - Publicar suboperadores (hospedagem, storage, SMS, e-mail, anti-bot); avaliar transferência internacional [VERIFICAR]. Aviso de privacidade no fluxo do cliente, identificando a loja e a plataforma.
 

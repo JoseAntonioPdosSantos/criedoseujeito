@@ -1,14 +1,9 @@
-// The lines of an order besides the festive cake: every one is a product the
-// shop configured. Pure helpers; the server prices everything.
-import {productsOf, restore, typeOf, words as configuredWords, type ConfiguredLine} from './configured';
+// The lines of an order: products the shop configured, waiting to be sent. Pure
+// helpers; the server prices everything.
+import {restore, typeOf, words as configuredWords, type ConfiguredLine} from './configured';
 import type {Catalog} from './types';
 
 export type ExtraLine = ConfiguredLine;
-
-// The fixed kinds a shop sells: only the festive cake is still one.
-export const sells = (doc: Catalog): string[] => doc.products?.enabled ?? ['festive_cake'];
-// Only the festive cake: the page is the cake builder, as it always was.
-export const onlyCake = (doc: Catalog) => sells(doc).every(k => k === 'festive_cake') && sells(doc).length > 0 && !productsOf(doc).length;
 
 // ---- what a saved cart is worth ----
 // Only what the catalogue still offers is kept.

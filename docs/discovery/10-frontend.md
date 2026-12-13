@@ -1,4 +1,4 @@
-# MeuCake — Frontend (discovery)
+# Crie do Seu Jeito — Frontend (discovery)
 
 > **Parcialmente superado** por `12-decisoes-do-cliente.md`, que prevalece.
 
