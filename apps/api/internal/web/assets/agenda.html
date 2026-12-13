@@ -15,6 +15,7 @@
   <ul>
     <li><a class="nav" href="/painel/comecar">Primeiros passos</a></li>
     <li><a class="nav" href="/painel/pedidos">Pedidos</a></li>
+    <li><a class="nav" href="/painel/hoje">Pronta entrega</a></li>
     <li><a class="nav" href="/painel/agenda" aria-current="page">Agenda</a></li>
     <li><a class="nav" href="/painel/catalogo">Catálogo e preços</a></li>
     <li><a class="nav" href="/painel/modelos">Modelos de produto</a></li>
@@ -23,23 +24,55 @@
   </ul>
 </nav>
 <main>
-  <header class="page-head"><div><h1>Agenda</h1><p class="sub">Defina quantos bolos você produz por dia e quando atende.</p></div></header>
+  <header class="page-head"><div><h1>Agenda</h1><p class="sub">Os dias em que o cliente pode encomendar.</p></div></header>
   <p id="message" class="message" role="status"></p>
 
-  <div id="panel" hidden>
-    <section id="agenda">
-      <h2>Agenda</h2>
-      <p id="closed" class="error" hidden>A agenda ainda não foi salva: a loja não recebe pedidos pelo link.</p>
-      <p class="message">Capacidade de cada dia em pontos de produção. Cada tamanho de bolo gasta os pontos definidos no catálogo. Zero = fechado.</p>
-      <fieldset>
-        <legend>Capacidade por dia da semana</legend>
-        <div id="weekdays"></div>
-      </fieldset>
-      <label>Horários de retirada ou entrega, um por linha (ex.: 09:00-12:00)<textarea id="windows"></textarea></label>
-      <label>Datas fechadas, uma por linha (ex.: 24/12/2026)<textarea id="blocked"></textarea></label>
-      <label>Até quantos dias à frente o cliente pode pedir<input id="horizon" type="number" min="1" max="365"></label>
-      <label>Horas que a vaga fica guardada esperando sua resposta<input id="hold" type="number" min="1" max="168"></label>
-      <button id="save" class="primary">Salvar agenda</button>
+  <div id="panel" class="agenda" hidden>
+    <p id="closed" class="error" hidden>A agenda ainda não foi salva: a loja não recebe pedidos pelo link. Confira abaixo e salve.</p>
+
+    <section>
+      <h2>Dias em que atendo</h2>
+      <div id="days" class="chips" role="group" aria-label="Dias em que atendo"></div>
+    </section>
+
+    <section>
+      <h2>Horários</h2>
+      <p class="hint">Faixas de retirada ou entrega que o cliente escolhe.</p>
+      <div id="windows"></div>
+      <button type="button" id="add-window">Adicionar horário</button>
+    </section>
+
+    <section>
+      <h2>Quantidade de produção</h2>
+      <label><input id="limited" type="checkbox">Limitar quanto produzo por dia</label>
+      <p class="hint" id="limit-hint"></p>
+      <div id="lines"></div>
+      <button type="button" id="add-line" hidden>Adicionar produção</button>
+    </section>
+
+    <section>
+      <h2>Datas fechadas</h2>
+      <p class="hint">Folgas, feriados e férias.</p>
+      <div class="inline">
+        <input id="new-blocked" type="date" aria-label="Data a fechar">
+        <button type="button" id="add-blocked">Fechar data</button>
+      </div>
+      <div id="blocked" class="chips"></div>
+    </section>
+
+    <section>
+      <h2>Prazos</h2>
+      <label class="inline">Pedidos até <input id="horizon" type="number" min="1" max="365" inputmode="numeric"> dias à frente</label>
+      <label class="inline">Guardo a vaga por <input id="hold" type="number" min="1" max="168" inputmode="numeric"> horas</label>
+      <p class="hint">É o prazo para você aceitar ou recusar um pedido novo.</p>
+    </section>
+
+    <button id="save" class="primary">Salvar agenda</button>
+
+    <section id="preview-box" hidden>
+      <h2>Próximos dias</h2>
+      <p class="hint">Como está a agenda salva.</p>
+      <ol id="preview" class="preview"></ol>
     </section>
   </div>
 </main>

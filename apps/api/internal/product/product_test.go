@@ -41,6 +41,11 @@ func priced(t product.Type) product.Type {
 				o.PriceCents = cents(50)
 			case product.Fixed:
 				o.PriceCents = cents(100)
+			case product.BySize:
+				o.Prices = map[string]product.Price{}
+				for _, c := range t.SizeColumns() {
+					o.Prices[c] = product.Price{Cents: cents(100)}
+				}
 			}
 		}
 	}
@@ -98,7 +103,7 @@ func TestTheLibraryHasTheSevenModels(t *testing.T) {
 	var names []string
 	for _, tpl := range list {
 		names = append(names, tpl.Name)
-		if tpl.Commercial == "" || tpl.Summary == "" || tpl.Version != 1 {
+		if tpl.Commercial == "" || tpl.Summary == "" || tpl.Version < 1 {
 			t.Errorf("%s: description, commercial definition and version are part of a model", tpl.Name)
 		}
 		// A model is a starting point: valid, but not priced, so not for sale yet.

@@ -249,12 +249,14 @@ $('width').onclick = () => { phone = !phone; $('width').setAttribute('aria-press
 // ---- actions
 const armed = (button, label, run) => {
   const original = button.textContent;
+  let timer = 0; // of the confirmation now waiting: an earlier one must not undo it
   button.onclick = guard(async () => {
     if (!button.dataset.armed) {
       button.dataset.armed = '1'; button.textContent = label;
-      setTimeout(() => { if (button.isConnected) { delete button.dataset.armed; button.textContent = original; } }, 4000);
+      timer = setTimeout(() => { delete button.dataset.armed; button.textContent = original; }, 4000);
       return;
     }
+    clearTimeout(timer);
     delete button.dataset.armed; button.textContent = original;
     await run();
   });

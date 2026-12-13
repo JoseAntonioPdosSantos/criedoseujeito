@@ -90,7 +90,7 @@ async function review(m) {
   $('review-title').textContent = `${m.name}: da versão ${m.shopVersion} para a ${data.latestVersion}`;
   $('changes').replaceChildren(...(data.changes.length ? data.changes.map(c => el('li', {},
     el('label', {className: 'check'}, el('input', {type: 'checkbox', value: c.id, checked: !c.conflict}),
-      c.label + (c.conflict ? ' · você mexeu nisto: aplicar substitui a sua alteração' : '')))) :
+      c.label + (c.conflict ? ' · você mexeu nisto ou já pôs preço: aplicar substitui o que é seu' : '')))) :
     [el('li', {textContent: 'Nada a trazer para o seu modelo. Ao aplicar, ele passa para a versão nova.'})]));
   $('review').scrollIntoView({behavior: 'smooth'});
 }

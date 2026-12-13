@@ -34,8 +34,12 @@ func TestCopiedModelsStartOffAndNeverBlockPublishing(t *testing.T) {
 	if len(d.ProductTypes) != 7 || d.AddModel(modelsOfTheLibrary(t)[0]) {
 		t.Fatalf("copies: %d (and a second copy of one must be refused)", len(d.ProductTypes))
 	}
+	latest := map[string]int{}
+	for _, m := range modelsOfTheLibrary(t) {
+		latest[m.Key] = m.Version
+	}
 	for _, p := range d.ProductTypes {
-		if p.Active || p.Origin == nil || p.Origin.Version != 1 {
+		if p.Active || p.Origin == nil || p.Origin.Version != latest[p.ID] {
 			t.Errorf("%s: a copy starts off and remembers its origin: %+v", p.ID, p.Origin)
 		}
 	}
@@ -73,7 +77,7 @@ func TestCopiedModelsStartOffAndNeverBlockPublishing(t *testing.T) {
 	}
 	// Entries tell what the shop has.
 	models := modelsOfTheLibrary(t)
-	models[1].Version = 2
+	models[1].Version++ // bolo-tradicional
 	entries := d.Entries(models)
 	states := map[string]string{}
 	for _, e := range entries {
@@ -87,5 +91,20 @@ func TestCopiedModelsStartOffAndNeverBlockPublishing(t *testing.T) {
 		if e.Key == "bolo-baby" && e.State != catalog.ModelNew {
 			t.Errorf("a model the shop removed: %+v", e)
 		}
+	}
+}
+
+func TestOnSaleListsTheProductsSwitchedOnAndWhatStillMissesSomething(t *testing.T) {
+	d := catalog.Template()
+	for _, m := range modelsOfTheLibrary(t) {
+		d.AddModel(m)
+	}
+	if list := d.OnSale(); len(list) != 0 {
+		t.Errorf("nothing is on sale: %+v", list)
+	}
+	d.ProductTypes[2].Active, d.ProductTypes[1].Active = true, true
+	list := d.OnSale()
+	if len(list) != 2 || list[0].ID != d.ProductTypes[1].ID || list[1].ID != d.ProductTypes[2].ID || !list[0].Pending {
+		t.Errorf("on sale: %+v", list)
 	}
 }

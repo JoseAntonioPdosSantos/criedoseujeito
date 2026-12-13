@@ -337,6 +337,14 @@ func withoutPrices(t product.Type) product.Type {
 		opts := make([]product.Option, len(a.Options))
 		for j, o := range a.Options {
 			o.PriceCents, o.ExtraPoints = nil, 0
+			// Of a price table the customer learns only what is not made.
+			notMade := map[string]product.Price{}
+			for column, cell := range o.Prices {
+				if cell.Off {
+					notMade[column] = product.Price{Off: true}
+				}
+			}
+			o.Prices = notMade
 			opts[j] = o
 		}
 		a.Options = opts

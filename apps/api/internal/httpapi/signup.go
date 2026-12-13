@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/tenant"
@@ -72,16 +73,17 @@ func (s *server) fieldProblem(w http.ResponseWriter, r *http.Request, field, mes
 // has saved. The guide page draws it; nothing here changes anything.
 func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var out struct {
-		Slug        string `json:"slug"`
-		Name        string `json:"name"`
-		Profile     bool   `json:"profile"`   // city or WhatsApp given
-		Products    bool   `json:"products"`  // the shop saved its catalogue (the first draft, with the models, does not count)
-		Ready       bool   `json:"ready"`     // nothing blocks publishing
-		Published   bool   `json:"published"` // customers can order
-		Schedule    bool   `json:"schedule"`  // days and capacity set
-		Link        bool   `json:"link"`      // a customer link was made
-		WhatsappOn  bool   `json:"whatsapp"`  // paired
-		ProblemsLen int    `json:"problemCount"`
+		Slug        string             `json:"slug"`
+		Name        string             `json:"name"`
+		Profile     bool               `json:"profile"`   // city or WhatsApp given
+		Products    bool               `json:"products"`  // the shop saved its catalogue (the first draft, with the models, does not count)
+		Ready       bool               `json:"ready"`     // nothing blocks publishing
+		Published   bool               `json:"published"` // customers can order
+		Schedule    bool               `json:"schedule"`  // days and capacity set
+		Link        bool               `json:"link"`      // a customer link was made
+		WhatsappOn  bool               `json:"whatsapp"`  // paired
+		ProblemsLen int                `json:"problemCount"`
+		OnSale      []catalog.SaleItem `json:"onSale"` // the products switched on
 	}
 	err := db.WithTenant(r.Context(), s.pool, p.TenantID, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(r.Context(), `
@@ -99,6 +101,7 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 		}
 		out.ProblemsLen = len(view.Problems)
 		out.Ready = out.ProblemsLen == 0
+		out.OnSale = view.Draft.Document.OnSale()
 		return nil
 	})
 	if err != nil {

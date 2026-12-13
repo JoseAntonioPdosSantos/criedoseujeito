@@ -162,7 +162,7 @@ legend{font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:upperc
 .field{display:block;margin-top:12px;font-size:14px;color:var(--muted)}
 .field input,.field textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;border:1px solid var(--control);border-radius:12px;background:var(--surface);color:var(--ink);font:16px var(--sans)}
 .field textarea{min-height:80px;resize:vertical}
-.option.accept{margin-top:12px;border:0}
+.option.accept{margin-top:12px;border:0;width:fit-content;max-width:100%}
 button.wide{width:100%;min-height:52px;font-size:17px}
 .protocol{font-size:28px;letter-spacing:.12em}
 .success{text-align:center;padding:20px 16px;border:1px solid var(--line,#d9cbb8);border-radius:16px;margin-bottom:12px}
@@ -263,7 +263,7 @@ dialog form{text-align:center;margin-top:12px}
 .helper .mini .option:has(input:checked){border-color:var(--action);box-shadow:inset 0 0 0 1px var(--action)}
 .helper .mini .option input{position:absolute;opacity:0;width:1px;height:1px}
 .helper .mini .option:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
-.helper .kids{margin-top:8px;border:0}
+.helper .kids{margin-top:8px;border:0;width:fit-content;max-width:100%}
 .helper .meter{margin:20px 4px 30px;position:relative}
 .helper .track{height:12px;border-radius:999px;background:var(--cream);overflow:hidden}
 .helper .fill{height:100%;width:0;border-radius:999px;background:var(--gold);transition:width .6s var(--ease)}
@@ -447,3 +447,13 @@ button.primary:disabled{box-shadow:none}
 .top{flex-wrap:wrap}
 .assinatura{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--muted);padding:16px 16px 96px}
 .assinatura img{height:26px;width:auto;mix-blend-mode:multiply}
+
+/* Ready-made today: a band above the menu, and its own sheet. */
+.ready-banner{display:block;margin:8px auto 12px;width:min(100% - 32px,528px);min-height:52px;border:1px solid var(--action);background:var(--chosen);font-weight:700}
+#ready .kind-rows{list-style:none;padding:0}
+#ready .kind-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;border-bottom:1px solid var(--line)}
+#ready .name{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+#ready small{font-size:13px;color:var(--muted)}
+#ready .field{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:14px}
+#ready .warning::first-letter{text-transform:uppercase}
+#ready .field input{min-height:44px;width:100%;padding:8px 12px;border:1px solid var(--control);border-radius:12px;background:var(--card);color:var(--ink);font:16px var(--sans)}

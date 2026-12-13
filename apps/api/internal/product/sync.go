@@ -60,6 +60,7 @@ type optionContent struct {
 	Name                  string
 	Look, Charge          string
 	WeightG               int
+	ByWeight              bool
 	Edible                bool
 	Contains, MayContain  []string
 	LeadDays, ExtraPoints int
@@ -67,7 +68,7 @@ type optionContent struct {
 }
 
 func contentOf(o Option) optionContent {
-	return optionContent{o.Name, o.Look, o.Charge, o.WeightG, o.Edible, nonNil(o.Contains), nonNil(o.MayContain),
+	return optionContent{o.Name, o.Look, o.Charge, o.WeightG, o.ByWeight, o.Edible, nonNil(o.Contains), nonNil(o.MayContain),
 		o.LeadDays, o.ExtraPoints, o.Included, o.MaxQuantity}
 }
 
@@ -129,7 +130,9 @@ func Diff(base, latest, ours Type) []Change {
 				case !inB && inO:
 					add("opt+"+la.ID+"/"+lo.ID, AddOption, fmt.Sprintf("Nova opção em %s: %s (você já tem uma com este código)", la.Name, lo.Name), true)
 				case inO && !same(contentOf(bo), contentOf(lo)):
-					add("opt~"+la.ID+"/"+lo.ID, ChangeOption, fmt.Sprintf("Opção alterada em %s: %s", la.Name, lo.Name), !same(contentOf(oo), contentOf(bo)))
+					// Another way of charging erases the shop's values: that is the shop's call too.
+					erases := oo.Charge != lo.Charge && (oo.PriceCents != nil || len(oo.Prices) > 0)
+					add("opt~"+la.ID+"/"+lo.ID, ChangeOption, fmt.Sprintf("Opção alterada em %s: %s", la.Name, lo.Name), erases || !same(contentOf(oo), contentOf(bo)))
 				}
 			}
 			for _, bo := range ba.Options {
@@ -220,7 +223,7 @@ func applyOne(ours *Type, latest Type, id string) bool {
 		}
 		a := clone(latest.Attributes[li])
 		for j := range a.Options {
-			a.Options[j].PriceCents = nil // the shop prices what it receives
+			a.Options[j].PriceCents, a.Options[j].Prices = nil, nil // the shop prices what it receives
 		}
 		if !slices.ContainsFunc(ours.Groups, func(g Group) bool { return g.ID == a.GroupID }) {
 			gi := slices.IndexFunc(latest.Groups, func(g Group) bool { return g.ID == a.GroupID })
@@ -269,7 +272,7 @@ func applyOne(ours *Type, latest Type, id string) bool {
 				return false
 			}
 			n := clone(lo)
-			n.PriceCents = nil
+			n.PriceCents, n.Prices = nil, nil
 			a.Options = append(a.Options, n)
 		case "opt-":
 			if oj < 0 {
@@ -283,11 +286,11 @@ func applyOne(ours *Type, latest Type, id string) bool {
 			o := &a.Options[oj]
 			priceStays := o.Charge == lo.Charge
 			allergensMoved := !same(nonNil(o.Contains), nonNil(lo.Contains)) || !same(nonNil(o.MayContain), nonNil(lo.MayContain))
-			o.Name, o.Look, o.Charge, o.WeightG, o.Edible = lo.Name, lo.Look, lo.Charge, lo.WeightG, lo.Edible
+			o.Name, o.Look, o.Charge, o.WeightG, o.ByWeight, o.Edible = lo.Name, lo.Look, lo.Charge, lo.WeightG, lo.ByWeight, lo.Edible
 			o.Contains, o.MayContain = clone(lo.Contains), clone(lo.MayContain)
 			o.LeadDays, o.ExtraPoints, o.Included, o.MaxQuantity = lo.LeadDays, lo.ExtraPoints, lo.Included, lo.MaxQuantity
 			if !priceStays {
-				o.PriceCents = nil // another way of charging: the old value means nothing
+				o.PriceCents, o.Prices = nil, nil // another way of charging: the old value means nothing
 			}
 			if allergensMoved {
 				o.Reviewed = false // new allergens must be checked again by the shop

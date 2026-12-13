@@ -40,9 +40,10 @@ section{background:var(--surface);border:1px solid var(--line);border-radius:var
 label{display:block;margin:8px 0;font-size:14px;color:var(--muted)}
 input,textarea,select{display:block;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--control);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);font:16px var(--sans)}
 textarea{min-height:88px}
-label:has(>input[type=checkbox]){display:flex;align-items:center;min-height:44px}
+/* A box or a dot answers only to itself and its words, not to the empty rest of the line. */
+label:has(>input[type=checkbox]){display:flex;align-items:center;min-height:44px;width:fit-content;max-width:100%}
 input[type=checkbox],input[type=radio]{display:inline;width:auto;min-height:0;margin-right:8px;accent-color:var(--action)}
-label:has(>input[type=radio]){display:flex;align-items:center;min-height:44px}
+label:has(>input[type=radio]){display:flex;align-items:center;min-height:44px;width:fit-content;max-width:100%}
 input[type=radio]{width:20px;height:20px;flex:none}
 button,.button{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;margin:4px 4px 4px 0;border:1px solid var(--control);border-radius:999px;background:transparent;color:var(--ink);font:500 15px var(--sans);cursor:pointer;text-decoration:none}
 button:disabled{opacity:.5;cursor:default}
@@ -257,3 +258,52 @@ button.nav-item[aria-current=page]{background:var(--ink);color:var(--bg)}
 .assinatura img{mix-blend-mode:multiply}
 @media (min-width:1024px){.assinatura{padding-left:270px}}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* Price of an option in each size: one small block per column, side by side when there is room. */
+.price-table{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;margin:8px 0}
+.price-cell{display:grid;gap:4px;align-content:start;border:1px solid var(--line);border-radius:var(--radius-md);padding:6px;background:var(--surface);min-width:0}
+.price-cell select{padding-left:6px;padding-right:2px;font-size:13px}
+.price-cell strong{font-size:13px;overflow-wrap:anywhere}
+.price-cell input,.price-cell select,.price-table input{width:100%;min-width:0;margin:0}
+.price-controls{display:grid;gap:8px;justify-items:start;margin:8px 0}
+.price-controls details{justify-self:stretch}
+.hint.warn{color:var(--action);font-weight:600}
+
+/* Agenda: short fields, one card per production, the week side by side. */
+.agenda{max-width:620px}
+.agenda h2{margin:20px 0 4px}
+.agenda .hint{margin:2px 0 8px}
+.agenda label.inline,.agenda .inline{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:auto}
+.agenda .inline input{width:auto;margin:0}
+.agenda .inline input[type=number]{width:76px;text-align:center}
+.agenda .window{margin-bottom:8px}
+.agenda .window{flex-wrap:nowrap}
+.agenda .window input{flex:1 1 0;min-width:0;max-width:150px;padding:8px 6px}
+.agenda .window button{flex:none;width:44px;padding:0;justify-content:center;text-align:center;font-size:20px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chips label.chip{display:flex;align-items:center;gap:6px;margin:0;min-height:40px;padding:0 12px;border:1px solid var(--control);border-radius:999px;background:var(--surface);color:var(--ink);cursor:pointer}
+.chips label.chip:has(input:checked){border-color:var(--action);box-shadow:inset 0 0 0 1px var(--action);font-weight:600}
+.chips label.chip input{margin:0}
+.agenda .line{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);padding:10px;margin:8px 0}
+.agenda .line input[type=text]{margin-top:4px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0}
+.week label{margin:0;text-align:center;font-size:12px;min-width:0}
+.week input{width:100%;min-width:0;margin:2px 0 0;padding:6px 0;text-align:center;-moz-appearance:textfield;appearance:textfield}
+.week input::-webkit-inner-spin-button{-webkit-appearance:none}
+.week input:disabled{opacity:.4}
+.preview{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.preview li{display:grid;gap:2px;align-content:start;border:1px solid var(--line);border-radius:var(--radius-md);padding:8px;background:var(--surface);font-size:13px;min-width:0}
+.preview li.closed{background:var(--cream);color:var(--muted)}
+.preview li.full{border-color:var(--action)}
+.preview li.full span,.preview small.full{color:var(--action);font-weight:700}
+.preview small{overflow-wrap:anywhere}
+
+/* Ready-made sales: one line per item, big − and + for the thumb. */
+.stock{list-style:none;padding:0;margin:8px 0}
+.stock li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);padding:10px;margin:6px 0}
+.stock li>div:first-child{flex:1 1 180px;min-width:0}
+.stock strong{overflow-wrap:anywhere}
+.stock small{display:block;color:var(--muted)}
+.stock .count{display:flex;align-items:center;gap:6px}
+.stock .count button{width:44px;min-height:44px;padding:0;justify-content:center;text-align:center;font-size:20px}
+.stock output{min-width:2.2em;text-align:center;font-size:20px;font-weight:700}

@@ -30,4 +30,4 @@ body.admin main{max-width:900px}
 #template-form{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:12px 16px;margin-top:12px}
 #template-form textarea{width:100%}
 .code{font:13px/1.4 ui-monospace,monospace}
-.check{display:flex;align-items:center;min-height:44px}
+.check{display:flex;align-items:center;min-height:44px;width:fit-content;max-width:100%}

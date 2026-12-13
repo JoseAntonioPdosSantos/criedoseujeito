@@ -23,17 +23,41 @@ import (
 type scheduleBody struct {
 	Open     bool                `json:"open"` // false: never saved, no orders
 	Settings scheduling.Settings `json:"settings"`
+	// What the agenda screen shows besides the settings.
+	Products []scheduleProduct  `json:"products,omitempty"`
+	Preview  []ordering.DayView `json:"preview,omitempty"`
+}
+
+// scheduleProduct is a product on sale, to say which production makes it.
+type scheduleProduct struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 func (s *server) getSchedule(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	out := scheduleBody{Open: true}
 	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
 		out.Settings, err = scheduling.Get(r.Context(), tx)
-		if errors.Is(err, scheduling.ErrNotSet) {
+		switch {
+		case errors.Is(err, scheduling.ErrNotSet):
 			out = scheduleBody{Settings: scheduling.Suggestion()}
-			return nil
+		case err != nil:
+			return err
+		default:
+			if out.Preview, err = ordering.Preview(r.Context(), tx, out.Settings, 14, time.Now()); err != nil {
+				return err
+			}
 		}
-		return err
+		draft, err := catalog.Draft(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		for _, t := range draft.Document.ProductTypes {
+			if t.Active {
+				out.Products = append(out.Products, scheduleProduct{ID: t.ID, Name: t.Name})
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -242,6 +266,10 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 			map[string]string{"field": field.Field, "message": field.Message})
 	case errors.Is(err, ordering.ErrCatalogChanged):
 		problem(w, r, http.StatusConflict, "CATALOG_CHANGED", "A confeitaria atualizou o cardápio. Revise seu bolo.")
+	case errors.Is(err, ordering.ErrSalesClosed):
+		problem(w, r, http.StatusConflict, "SALES_CLOSED", "A pronta entrega de hoje já foi encerrada.")
+	case errors.Is(err, ordering.ErrSoldOut):
+		problem(w, r, http.StatusConflict, "SOLD_OUT", "Acabou ou restam menos do que você pediu. Confira a lista.")
 	case errors.Is(err, ordering.ErrPriceChanged):
 		problem(w, r, http.StatusConflict, "PRICE_CHANGED", "O valor mudou. Confira antes de enviar.")
 	case errors.Is(err, ordering.ErrUnavailable), errors.Is(err, scheduling.ErrNotSet):

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Pronta entrega</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/tema.js"></script>
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+  <ul>
+    <li><a class="nav" href="/painel/comecar">Primeiros passos</a></li>
+    <li><a class="nav" href="/painel/pedidos">Pedidos</a></li>
+    <li><a class="nav" href="/painel/hoje" aria-current="page">Pronta entrega</a></li>
+    <li><a class="nav" href="/painel/agenda">Agenda</a></li>
+    <li><a class="nav" href="/painel/catalogo">Catálogo e preços</a></li>
+    <li><a class="nav" href="/painel/modelos">Modelos de produto</a></li>
+    <li><a class="nav" href="/painel/aparencia">Aparência e marca</a></li>
+    <li><a class="nav" href="/painel">WhatsApp</a></li>
+  </ul>
+</nav>
+<main>
+  <header class="page-head"><div><h1>Pronta entrega</h1><p class="sub">O que já está pronto hoje, para o cliente reservar e buscar.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+
+  <div id="panel" class="agenda" hidden>
+    <section>
+      <h2>Vendas de hoje</h2>
+      <p id="state" class="badge" aria-live="polite"></p>
+      <div class="inline">
+        <label class="inline">Vendo até <input id="closes" type="time"></label>
+        <label class="inline">Reserva espera <input id="hold" type="number" min="10" max="720" inputmode="numeric"> min</label>
+      </div>
+      <button type="button" id="toggle" class="primary"></button>
+    </section>
+
+    <section>
+      <h2>O que tem hoje</h2>
+      <p class="hint">Use − quando vender no balcão. Reservas feitas pelo link já saem da conta.</p>
+      <button type="button" id="repeat">Repetir as quantidades de ontem</button>
+      <ul id="items" class="stock"></ul>
+    </section>
+
+    <details id="editor" class="bulk">
+      <summary>Adicionar item</summary>
+      <form id="item">
+        <label id="from-label">Começar de um sabor do catálogo (opcional)<select id="from"></select></label>
+        <label>Nome<input id="name" maxlength="80" required></label>
+        <label>Preço (R$)<input id="price" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+        <fieldset><legend>Contém</legend><div id="contains" class="chips"></div></fieldset>
+        <fieldset><legend>Pode conter</legend><div id="may" class="chips"></div></fieldset>
+        <label><input id="reviewed" type="checkbox">Conferi os alergênicos deste item</label>
+        <button id="save-item" class="primary">Salvar item</button>
+        <button type="button" id="cancel-item" hidden>Cancelar</button>
+        <button type="button" id="remove-item" hidden>Tirar da lista</button>
+      </form>
+    </details>
+  </div>
+</main>
+</div>
+<script src="/assets/hoje.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+</body>
+</html>

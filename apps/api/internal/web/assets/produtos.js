@@ -5,15 +5,20 @@ const typesOn = () => (doc.productTypes || []).filter(t => t.active).length;
 // What still stops a product from being published: options without a price or with allergens to check.
 function typeIssues(t) {
   let n = 0;
+  // The columns of the price tables: each size sold by the unit, and the kilo.
+  const columns = [...new Set(t.attributes.filter(a => a.active && a.interaction === 'size')
+    .flatMap(a => a.options.filter(o => o.active).map(o => o.byWeight ? '*' : o.id)))];
+  const filled = c => !!c && (c.off || c.onRequest || (c.cents !== null && c.cents !== undefined));
   for (const a of t.attributes) {
     if (!a.active) continue;
     for (const o of a.options) {
       if (!o.active) continue;
-      if (a.interaction !== 'split' && o.charge !== 'on_request' && o.priceCents == null) n++;
+      if (o.charge === 'by_size') { if (!columns.length || columns.some(c => !filled(o.prices?.[c]))) n++; }
+      else if (a.interaction !== 'split' && o.charge !== 'on_request' && o.priceCents == null) n++;
       if (o.edible && !o.allergensReviewed) n++;
     }
   }
-  if (t.baseCents == null && t.basePerKgCents == null && !t.attributes.some(a => a.options.some(o => o.active && o.priceCents > 0))) n++;
+  if (t.baseCents == null && t.basePerKgCents == null && !t.attributes.some(a => a.options.some(o => o.active && (o.priceCents > 0 || Object.values(o.prices || {}).some(c => c.cents > 0))))) n++;
   return n;
 }
 

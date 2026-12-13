@@ -12,6 +12,8 @@ export interface PChoice {
   id: string; name: string; look?: string; charge: string; included?: number; maxQuantity?: number; weightG?: number;
   edible?: boolean; contains?: string[]; mayContain?: string[]; allergensReviewed?: boolean;
   minQuantity?: number; step?: number; category?: string; note?: string;
+  byWeight?: boolean; // a size sold by the kilo
+  prices?: Record<string, {off?: boolean}>; // of a price table only what is not made
 }
 export interface PQuestion {
   id: string; groupId: string; name: string; hint?: string; interaction: 'single' | 'multi' | 'layers' | 'size' | 'text' | 'split';

@@ -7,6 +7,7 @@ import {productsOf, typeOf} from './configured';
 import {$, el} from './dom';
 import {lines, loadLines} from './extras';
 import {myOrders} from './order';
+import {readyMade} from './ready';
 import {createShop} from './shop';
 import type {Catalog, Customer} from './types';
 
@@ -49,6 +50,8 @@ async function open() {
       : await json('/api/v1/public/me');
     const shopName = await applyBrand(customer.shopName);
     $('shop').textContent = shopName;
+    // What is ready today does not wait for the menu, nor depend on it.
+    void readyMade(customer.name || '');
     document.title = `Monte seu bolo · ${shopName}`;
     if (customer.instagramUrl) {
       const link = $<HTMLAnchorElement>('instagram');

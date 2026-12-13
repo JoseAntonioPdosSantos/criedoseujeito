@@ -27,7 +27,16 @@ const (
 	PerKg     = "per_kg"
 	PerUnit   = "per_unit"
 	OnRequest = "on_request"
+	// BySize takes the value from Option.Prices, by the size that was chosen.
+	BySize = "by_size"
 )
+
+// ByKilo is the column of Option.Prices for the sizes sold by the kilo: its
+// value is per kilogram. Every other column is the id of a size option.
+const ByKilo = "*"
+
+// Highest, in Attribute.PriceRule, charges only the dearest of the options chosen.
+const Highest = "highest"
 
 // RepeatTier makes an attribute be answered once for each tier of the product.
 const RepeatTier = "tier"
@@ -166,6 +175,9 @@ type Attribute struct {
 	// color, finish, decoration); empty when there is no art for it.
 	Visual      string      `json:"visual,omitempty"`
 	VisibleWhen []Condition `json:"visibleWhen,omitempty"`
+	// PriceRule says how several chosen options are charged: empty adds them
+	// up, Highest charges only the dearest. Per-unit options are always added.
+	PriceRule string `json:"priceRule,omitempty"`
 	// Split is set when Interaction is Split.
 	Split   *SplitRule `json:"split,omitempty"`
 	Options []Option   `json:"options"`
@@ -186,20 +198,57 @@ type Option struct {
 	Look     string `json:"look,omitempty"`
 	Charge   string `json:"charge"`
 	// PriceCents absent means "not priced yet", never free.
-	PriceCents  *int64   `json:"priceCents"`
-	Included    int      `json:"included,omitempty"`    // per_unit: free units
-	MaxQuantity int      `json:"maxQuantity,omitempty"` // per_unit
-	WeightG     int      `json:"weightG,omitempty"`     // size
-	MinQuantity int      `json:"minQuantity,omitempty"` // per_unit: the least once chosen
-	Step        int      `json:"step,omitempty"`        // per_unit: lots it comes in
-	Category    string   `json:"category,omitempty"`    // heading the options are filed under
-	Note        string   `json:"note,omitempty"`        // a few words shown beside the name
-	LeadDays    int      `json:"leadDays,omitempty"`
-	ExtraPoints int      `json:"extraPoints,omitempty"`
-	Edible      bool     `json:"edible"`
-	Reviewed    bool     `json:"allergensReviewed"`
-	Contains    []string `json:"contains"`
-	MayContain  []string `json:"mayContain"`
+	PriceCents  *int64 `json:"priceCents"`
+	Included    int    `json:"included,omitempty"`    // per_unit: free units
+	MaxQuantity int    `json:"maxQuantity,omitempty"` // per_unit
+	WeightG     int    `json:"weightG,omitempty"`     // size: optional when nothing depends on the weight
+	ByWeight    bool   `json:"byWeight,omitempty"`    // size: sold by the kilo, not by the unit
+	// Prices is the price table of a BySize option, one cell per column.
+	Prices      map[string]Price `json:"prices,omitempty"`
+	MinQuantity int              `json:"minQuantity,omitempty"` // per_unit: the least once chosen
+	Step        int              `json:"step,omitempty"`        // per_unit: lots it comes in
+	Category    string           `json:"category,omitempty"`    // heading the options are filed under
+	Note        string           `json:"note,omitempty"`        // a few words shown beside the name
+	LeadDays    int              `json:"leadDays,omitempty"`
+	ExtraPoints int              `json:"extraPoints,omitempty"`
+	Edible      bool             `json:"edible"`
+	Reviewed    bool             `json:"allergensReviewed"`
+	Contains    []string         `json:"contains"`
+	MayContain  []string         `json:"mayContain"`
+}
+
+// Price is one cell of a price table. Off means the shop does not make the
+// option in that size; OnRequest that it works the value out later. Cents absent,
+// without either, means "not priced yet", never free.
+type Price struct {
+	Cents     *int64 `json:"cents"`
+	OnRequest bool   `json:"onRequest,omitempty"`
+	Off       bool   `json:"off,omitempty"`
+}
+
+// Column is where a size option is found in the price tables.
+func (o Option) Column() string {
+	if o.ByWeight {
+		return ByKilo
+	}
+	return o.ID
+}
+
+// SizeColumns are the columns a price table of this product has: one for each
+// size sold by the unit and one for all the sizes sold by the kilo.
+func (t Type) SizeColumns() []string {
+	out := []string{}
+	for _, a := range t.Ordered() {
+		if a.Interaction != Size || !a.Active {
+			continue
+		}
+		for _, o := range a.ActiveOptions() {
+			if !slices.Contains(out, o.Column()) {
+				out = append(out, o.Column())
+			}
+		}
+	}
+	return out
 }
 
 // Ref points at an option of an attribute.

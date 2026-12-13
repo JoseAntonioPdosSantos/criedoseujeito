@@ -3,8 +3,8 @@
 // from the product's own questions.
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
 import {allergenBlock} from './allergens';
-import {answerNames, describe, isDrawn, sized, visual} from './cake';
-import {blank, broken, clear, pending, resize, restore, sizeOf, slots, tiersOf, toggle, weightOf, type Config} from './configured';
+import {answerNames, describe, isDrawn, sized, sizeText, visual} from './cake';
+import {blank, broken, clear, pending, resize, restore, sizeMode, sizeModes, sizeOf, slots, tiersOf, toggle, unavailable, weightOf, type Config, type SizeMode} from './configured';
 import {$, brl, el} from './dom';
 import {lines, setLines, words} from './extras';
 import {createHelper, type Helper} from './helper';
@@ -25,7 +25,9 @@ export interface BuilderOptions {
 }
 
 interface State {
-  version: number; config: Config; tiered: boolean; // a number of tiers was chosen zoneId: string; day: string; window: string; step: number; editing: number; plan: Plan;
+  version: number; config: Config; zoneId: string; day: string; window: string; step: number; editing: number; plan: Plan;
+  tiered: boolean; // a number of tiers was chosen
+  mode: SizeMode | ''; // by size or by the kilo, when sold both ways
 }
 
 const storageKey = (slug: string, id: string) => `cake.v8:${slug}:${id}`;
@@ -36,8 +38,8 @@ export function begun(slug: string, doc: Catalog): {id: string; text: string}[] 
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey(slug, t.id)) || 'null');
       const line = saved && restore(doc, {productId: t.id, config: saved.config});
-      if (!line || !weightOf(t, line.config)) return [];
-      return [{id: t.id, text: `${t.name} em andamento: ${kgText(weightOf(t, line.config))}, ${tiersText(tiersOf(t, line.config))}.`}];
+      if (!line || !sizeText(t, line.config)) return [];
+      return [{id: t.id, text: [`${t.name} em andamento: ${sizeText(t, line.config)}`, t.tiers ? tiersText(tiersOf(t, line.config)) : ''].filter(Boolean).join(', ') + '.'}];
     } catch { return []; }
   });
 }
@@ -75,7 +77,7 @@ export function createBuilder(o: BuilderOptions) {
   const DATE = pages.findIndex(p => p.kind === 'date');
   const question = (id: string) => t.attributes.find(a => a.id === id)!;
   const cutView = (step: number) => pages[step].questions.some(id => ['sponge', 'filling'].includes(question(id).visual ?? ''));
-  const fresh = (): State => ({version, config: blank(t).config, tiered: false, zoneId: '-', day: '', window: '', step: 0, editing: 0, plan: blankPlan()});
+  const fresh = (): State => ({version, config: blank(t).config, tiered: false, mode: '', zoneId: '-', day: '', window: '', step: 0, editing: 0, plan: blankPlan()});
   // A saved draft is only trusted as far as the catalogue confirms it.
   function saved(): State {
     let raw: any;
@@ -83,7 +85,7 @@ export function createBuilder(o: BuilderOptions) {
     if (!raw || raw.version !== version) return fresh();
     return {
       version, config: restore(doc, {productId: t.id, config: raw.config})?.config ?? blank(t).config,
-      tiered: raw.tiered === true,
+      tiered: raw.tiered === true, mode: raw.mode === 'unit' || raw.mode === 'kilo' ? raw.mode : '',
       zoneId: (doc.zones ?? []).some(z => z.id === raw.zoneId) ? raw.zoneId : '-',
       day: /^\d{4}-\d{2}-\d{2}$/.test(raw.day) ? raw.day : '', window: typeof raw.window === 'string' ? raw.window : '',
       step: Number.isInteger(raw.step) ? Math.max(0, Math.min(raw.step, pages.length - 1)) : 0,
@@ -118,6 +120,13 @@ export function createBuilder(o: BuilderOptions) {
   const fields = createQuestions({
     type: () => t, config: () => state.config, popular: o.popular, none: 'button',
     set: next => change(() => { state.config = next; }),
+    mode: () => state.mode,
+    setMode: next => change(() => {
+      state.mode = next;
+      // The size of the other way no longer applies.
+      for (let i = 0; size && i < (size.repeat === 'tier' ? tiersOf(t, state.config) : 1); i++) state.config = clear(t, state.config, size, i);
+      sizeNotice = '';
+    }),
     typed: next => { state.config = next; keep(); askPrice(); },
   });
 
@@ -260,10 +269,14 @@ export function createBuilder(o: BuilderOptions) {
   const tierChoices = () => t.tiers ? Array.from({length: t.tiers.max - t.tiers.min + 1}, (_, i) => t.tiers!.min + i).filter(n => !fee(n)?.off) : [1];
   // One weight for the whole product, in many steps, moves with − and +; a few
   // sizes, or one size per tier, are picked from a list.
-  const weights: PChoice[] = size && size.repeat !== 'tier' ? [...size.options].sort((a, b) => (a.weightG ?? 0) - (b.weightG ?? 0)) : [];
+  const both = !!size && sizeModes(size).length > 1;
+  const weighed = !size || size.repeat === 'tier' ? [] : size.options.filter(w => !both || w.byWeight);
+  const weights: PChoice[] = weighed.every(w => w.weightG) ? [...weighed].sort((a, b) => (a.weightG ?? 0) - (b.weightG ?? 0)) : [];
   const stepped = weights.length > 6;
+  // The − and + are on screen: there are many weights and the customer buys by weight.
+  const stepping = () => stepped && (!both || sizeMode(state.config, size!, state.mode) === 'kilo');
   const minOf = (tiers: number) => Math.max(weights[0]?.weightG ?? 0, fee(tiers)?.minG ?? 0);
-  const fitting = () => weights.filter(w => (w.weightG ?? 0) >= minOf(tiersOf(t, state.config)));
+  const fitting = () => weights.filter(w => (w.weightG ?? 0) >= minOf(tiersOf(t, state.config)) && !unavailable(t, state.config, size!, 0, w, state.mode));
   const grams = () => weightOf(t, state.config);
   const top = () => weights[weights.length - 1]?.weightG ?? 0;
 
@@ -283,7 +296,7 @@ export function createBuilder(o: BuilderOptions) {
     state.config = resize(t, state.config, {tiers: n});
     state.tiered = true;
     sizeNotice = '';
-    if (stepped && grams() && grams() < minOf(n)) {
+    if (stepping() && grams() && grams() < minOf(n)) {
       const w = fitting()[0];
       if (w) { state.config = withWeight(state.config, w); sizeNotice = `Para ${tiersText(n)} o mínimo é ${kgText(w.weightG!)}: ajustamos o peso.`; }
     }
@@ -330,11 +343,12 @@ export function createBuilder(o: BuilderOptions) {
   function sizeStep(page: Page) {
     helper?.update();
     const parts: HTMLElement[] = [...pastOrders()];
-    if (stepped) parts.push(helper!.node, weightField());
+    if (stepping()) parts.push(...(both ? [fields.modeChoice(size!)] : []), helper!.node, weightField());
+    else if (stepped) parts.push(...slots(t, state.config).filter(s => s.attr.id === size!.id).map(s => fields.block(s, s.attr.name)));
     if (tierChoices().length > 1) {
       parts.push(fields.choices('Quantos andares?', 'tiers', false, tierChoices().map(n => ({
         value: String(n), name: tiersText(n),
-        note: stepped && minOf(n) > minOf(tierChoices()[0]) ? `a partir de ${kgText(minOf(n))}` : '',
+        note: stepping() && minOf(n) > minOf(tierChoices()[0]) ? `a partir de ${kgText(minOf(n))}` : '',
         checked: n === tiersOf(t, state.config) && (state.tiered || !size || grams() > 0),
       })), n => change(() => setTiers(Number(n)))));
     }
@@ -367,7 +381,8 @@ export function createBuilder(o: BuilderOptions) {
       ['Receber', zone ? 'Entrega: ' + zone.name : 'Vou retirar', DATE],
     ];
     if (size || n > 1) {
-      rows.push(['Tamanho', [weightOf(t, c) ? `${kgText(weightOf(t, c))}, ${tiersText(n)}` : '', shape ? answerNames(c, shape, 0).toLowerCase() : ''].filter(Boolean).join(', '), 0]);
+      const chosenSize = sizeText(t, c);
+      rows.push(['Tamanho', [chosenSize, chosenSize && t.tiers ? tiersText(n) : '', shape ? answerNames(c, shape, 0).toLowerCase() : ''].filter(Boolean).join(', '), 0]);
     }
     const open = slots(t, c).filter(s => s.attr.interaction !== 'size' && s.attr.visual !== 'shape');
     const flavour = (i: number) => open.filter(s => s.attr.repeat === 'tier' && s.tier === i);

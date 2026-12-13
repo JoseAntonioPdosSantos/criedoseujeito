@@ -1,7 +1,7 @@
 // What a configured product looks like: the drawing and the 3D model read the
 // "visual" role of each question, never its name. Only the platform's look keys
 // reach the renderers.
-import {isOn, sizeOf, tiersOf, weightOf, type Config} from './configured';
+import {isOn, sizeChosen, sizeOf, tiersOf, weightOf, type Config} from './configured';
 import type {Mode, Spec} from './render/shared';
 import {kgText, tiersText} from './sizing';
 import type {PQuestion, ProductType} from './types';
@@ -9,7 +9,7 @@ import type {PQuestion, ProductType} from './types';
 // A product with a drawing is built step by step, beside its preview.
 export const isDrawn = (t: ProductType) => t.attributes.some(a => a.visual === 'sponge' || a.visual === 'frosting');
 // The drawing appears once the size is known (at once for a product without sizes).
-export const sized = (t: ProductType, c: Config) => !sizeOf(t) || weightOf(t, c) > 0;
+export const sized = (t: ProductType, c: Config) => !sizeOf(t) || sizeChosen(t, c);
 
 const MAX_TIERS = 3; // what the renderers draw
 
@@ -33,6 +33,17 @@ export function visual(t: ProductType, c: Config): Spec {
   };
 }
 
+// The size in words: the shop's own name of a size sold by the unit ("20 cm"),
+// the weight of one sold by the kilo, and the total weight across tiers.
+export function sizeText(t: ProductType, c: Config): string {
+  const size = sizeOf(t);
+  if (!size) return '';
+  const id = c.answers.find(a => a.attr === size.id && a.options?.length)?.options![0].id;
+  const byUnit = size.repeat !== 'tier' && size.options.some(o => o.id === id && !o.byWeight);
+  if (!byUnit && weightOf(t, c)) return kgText(weightOf(t, c));
+  return Array.from({length: size.repeat === 'tier' ? tiersOf(t, c) : 1}, (_, i) => answerNames(c, size, i)).filter(Boolean).join(' e ');
+}
+
 export const answerNames = (c: Config, attr: PQuestion, tier: number) => {
   const reply = c.answers.find(a => a.attr === attr.id && (a.tier ?? 0) === (attr.repeat === 'tier' ? tier : 0));
   if (attr.interaction === 'text') return reply?.text?.trim() ?? '';
@@ -46,7 +57,7 @@ export function describe(t: ProductType, c: Config, mode: Mode): string {
   if (!sized(t, c)) return 'Suporte vazio: escolha o tamanho para ver o bolo.';
   const spec = visual(t, c);
   const shape = chosen(t, c, 'shape', 0).length ? {round: ' redondo', square: ' quadrado'}[spec.shape as 'round' | 'square'] || '' : '';
-  const size = [weightOf(t, c) ? kgText(weightOf(t, c)) : '', `em ${tiersText(tiersOf(t, c))}`].filter(Boolean).join(' ');
+  const size = [sizeText(t, c), `em ${tiersText(tiersOf(t, c))}`].filter(Boolean).join(' ');
   const parts = [`Bolo${shape}, ${size}, vista ${{whole: 'inteira', cut: 'em corte', layers: 'em camadas'}[mode]}.`];
   const names = (role: string, tier: number) => chosen(t, c, role, tier).map(o => o.name).join(' e ');
   spec.tiers.forEach((_, i) => parts.push(`Andar ${i + 1}: massa ${names('sponge', i) || 'não escolhida'}, recheio ${names('filling', i) || 'não escolhido'}.`));

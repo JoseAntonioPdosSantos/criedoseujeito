@@ -24,7 +24,14 @@ func priced(t product.Type) bool {
 		return true
 	}
 	return slices.ContainsFunc(t.Attributes, func(a product.Attribute) bool {
-		return slices.ContainsFunc(a.Options, func(o product.Option) bool { return set(o.PriceCents) })
+		return slices.ContainsFunc(a.Options, func(o product.Option) bool {
+			for _, cell := range o.Prices {
+				if set(cell.Cents) {
+					return true
+				}
+			}
+			return set(o.PriceCents)
+		})
 	})
 }
 

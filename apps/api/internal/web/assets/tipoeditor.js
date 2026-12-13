@@ -6,7 +6,9 @@
 const ProductEditor = (() => {
   const INTERACTIONS = {single: 'Escolha uma opção', multi: 'Escolha várias', layers: 'Montar camadas (pode repetir)',
     size: 'Tamanho (com peso)', text: 'Texto livre', split: 'Dividir a quantidade entre as opções'};
-  const CHARGES = {fixed: 'Valor fixo', per_kg: 'Por quilo', per_unit: 'Por unidade', on_request: 'Sob consulta'};
+  const CHARGES = {fixed: 'Valor fixo', per_kg: 'Por quilo', per_unit: 'Por unidade', on_request: 'Sob consulta', by_size: 'Por tamanho (tabela)'};
+  const BY_KILO = '*'; // the column of a price table for the sizes sold by the kilo
+  const CELL = {value: 'Tem preço', ask: 'Sob consulta', off: 'Não faço'};
   const ROLES = {sponge: 'Massa', filling: 'Recheio', frosting: 'Cobertura', color: 'Cor', finish: 'Acabamento', decoration: 'Decoração', shape: 'Formato'};
   const ALLERGENS = {gluten: 'Glúten', leite: 'Leite', lactose: 'Lactose', ovos: 'Ovos', soja: 'Soja', amendoim: 'Amendoim',
     castanhas: 'Castanhas', peixes: 'Peixes', crustaceos: 'Crustáceos', latex: 'Látex'};
@@ -110,12 +112,15 @@ const ProductEditor = (() => {
     // ---- bulk helpers: what usually blocks publishing a whole product
     function bulkCard() {
       const opts = () => type.attributes.flatMap(a => a.options.map(o => ({a, o})));
-      const noPrice = opts().filter(({a, o}) => o.active && a.interaction !== 'split' && o.charge !== 'on_request' && o.priceCents == null).length;
+      const single = ({a, o}) => o.active && a.interaction !== 'split' && o.charge !== 'on_request' && o.charge !== 'by_size' && o.priceCents == null;
+      const noPrice = opts().filter(single).length;
+      const cols = columns();
+      const gaps = opts().filter(({o}) => o.active && o.charge === 'by_size' && (!cols.length || missingCells(o, cols))).length;
       const toReview = opts().filter(({o}) => o.active && o.edible && !o.allergensReviewed).length;
-      if (!noPrice && !toReview) return null;
+      if (!noPrice && !toReview && !gaps) return null;
       return el('section', {}, el('h2', {textContent: 'Resolver em lote'}),
-        el('p', {className: 'hint', textContent: `${noPrice} opções sem valor e ${toReview} com alergênicos por conferir. Confira cada alergênico antes de marcar: o cliente confia nesta informação.`}),
-        noPrice ? button('Preços vazios começam em R$ 0,00', () => { opts().forEach(({a, o}) => { if (o.active && a.interaction !== 'split' && o.charge !== 'on_request' && o.priceCents == null) o.priceCents = 0; }); redo(); }) : null,
+        el('p', {className: 'hint', textContent: `${noPrice} opções sem valor, ${gaps} com a tabela de preço incompleta e ${toReview} com alergênicos por conferir. Confira cada alergênico antes de marcar: o cliente confia nesta informação.`}),
+        noPrice ? button('Preços vazios começam em R$ 0,00', () => { opts().filter(single).forEach(({o}) => { o.priceCents = 0; }); redo(); }) : null,
         toReview ? button('Marcar todos os alergênicos como conferidos', () => { opts().forEach(({o}) => { if (o.active && o.edible) o.allergensReviewed = true; }); redo(); }) : null);
     }
 
@@ -221,7 +226,10 @@ const ProductEditor = (() => {
 
     // Weights in equal steps, keeping what each one already had.
     function sizeGenerator(a) {
-      const weights = a.options.map(o => o.weightG).filter(Boolean).sort((x, y) => x - y);
+      // Only the sizes sold by weight are replaced: "P", "20 cm" and the like stay.
+      const kilo = a.options.some(o => o.byWeight);
+      const weighed = o => (kilo ? !!o.byWeight : !!o.weightG);
+      const weights = a.options.filter(weighed).map(o => o.weightG).filter(Boolean).sort((x, y) => x - y);
       const range = {from: (weights[0] || 1000) / 1000, to: (weights.at(-1) || 6000) / 1000, step: ((weights[1] - weights[0]) || 500) / 1000};
       const input = key => el('input', {type: 'number', min: 0.1, max: 100, step: 0.1, value: range[key], oninput: e => { range[key] = Number(e.target.value); }});
       return el('details', {}, el('summary', {textContent: 'Gerar pesos de quanto em quanto'}),
@@ -231,19 +239,129 @@ const ProductEditor = (() => {
           if (!(from > 0 && to >= from && step > 0) || (to - from) / step > 199) { notify('Confira os pesos: menor, maior e o intervalo (até 200 tamanhos).', true); return; }
           const next = [];
           for (let g = from; g <= to; g += step) {
-            next.push(a.options.find(o => o.weightG === g) || {id: unique('g' + g, a.options.map(o => o.id)), name: `${String(g / 1000).replace('.', ',')} kg`,
-              active: true, charge: 'fixed', priceCents: 0, weightG: g, edible: false, allergensReviewed: false, contains: [], mayContain: []});
+            next.push(a.options.find(o => weighed(o) && o.weightG === g) || {id: unique('g' + g, a.options.map(o => o.id)), name: `${String(g / 1000).replace('.', ',')} kg`,
+              active: true, charge: 'fixed', priceCents: 0, weightG: g, byWeight: true, edible: false, allergensReviewed: false, contains: [], mayContain: []});
           }
-          a.options.filter(o => !next.includes(o)).forEach(o => removeOption(a, o));
-          a.options.splice(0, a.options.length, ...next.map((o, i) => ({...o, position: i})));
+          const kept = a.options.filter(o => !weighed(o));
+          a.options.filter(o => weighed(o) && !next.includes(o)).forEach(o => removeOption(a, o));
+          a.options.splice(0, a.options.length, ...[...kept, ...next.map(o => ({...o, byWeight: true}))].map((o, i) => ({...o, position: i})));
           redo();
         }));
+    }
+
+    // ---- price tables: one column for each size sold by the unit, one for the kilo
+    function columns() {
+      const out = [];
+      for (const a of order()) {
+        if (a.interaction !== 'size' || !a.active) continue;
+        for (const o of [...a.options].sort((x, y) => x.position - y.position)) {
+          if (!o.active) continue;
+          const key = o.byWeight ? BY_KILO : o.id;
+          if (!out.some(c => c.key === key)) out.push({key, label: o.byWeight ? 'Por quilo' : o.name});
+        }
+      }
+      return out;
+    }
+    const filled = cell => !!cell && (cell.off || cell.onRequest || (cell.cents !== null && cell.cents !== undefined));
+    const missingCells = (o, cols) => cols.filter(c => !filled(o.prices?.[c.key])).length;
+    const tableAllowed = a => ['single', 'multi', 'layers'].includes(a.interaction);
+
+    function priceCell(o, col) {
+      const cell = o.prices?.[col.key];
+      const state = cell?.off ? 'off' : cell?.onRequest ? 'ask' : 'value';
+      const put = next => { (o.prices ||= {})[col.key] = next; };
+      const input = money(cell?.cents, v => put({cents: v}));
+      input.setAttribute('aria-label', `${o.name}, ${col.label}: valor em reais`);
+      input.hidden = state !== 'value';
+      const how = el('select', {onchange: e => {
+        const v = e.target.value;
+        put(v === 'off' ? {cents: null, off: true} : v === 'ask' ? {cents: null, onRequest: true} : {cents: null});
+        input.value = '';
+        input.hidden = v !== 'value';
+        changed();
+      }}, ...Object.entries(CELL).map(([value, textContent]) => el('option', {value, textContent})));
+      how.value = state;
+      how.setAttribute('aria-label', `${o.name}, ${col.label}: como vende`);
+      return el('div', {className: 'price-cell'}, el('strong', {textContent: col.key === BY_KILO ? 'Por quilo (R$/kg)' : `${col.label} (R$)`}), input, how);
+    }
+    function priceTable(o) {
+      const cols = columns();
+      if (!cols.length) return el('p', {className: 'hint', textContent: 'Crie antes uma etapa de tamanho com opções ativas: elas são as colunas da tabela.'});
+      return el('div', {className: 'price-table', role: 'group', ariaLabel: `Preço de ${o.name} por tamanho`}, ...cols.map(c => priceCell(o, c)));
+    }
+
+    // Turns a whole step into a price table, keeping the values it already had.
+    function useTable(a) {
+      const cols = columns();
+      for (const o of a.options) {
+        if (!['fixed', 'per_kg'].includes(o.charge)) continue; // on request and per unit stay as they are
+        const kilo = o.charge === 'per_kg';
+        o.prices = {};
+        if (o.priceCents != null) {
+          for (const c of cols) if ((c.key === BY_KILO) === kilo) o.prices[c.key] = {cents: o.priceCents};
+        }
+        o.charge = 'by_size';
+        o.priceCents = null;
+      }
+      redo();
+    }
+    function dropTable(a) {
+      for (const o of a.options) {
+        if (o.charge !== 'by_size') continue;
+        o.charge = 'fixed';
+        o.priceCents = null;
+        delete o.prices;
+      }
+      redo();
+    }
+
+    // The same values for a whole heading, such as every traditional flavour.
+    function fillTable(a) {
+      const cols = columns(), rows = a.options.filter(o => o.charge === 'by_size');
+      if (!cols.length || !rows.length) return null;
+      const cats = [...new Set(rows.map(o => o.category).filter(Boolean))];
+      const which = el('select', {}, el('option', {value: '', textContent: 'Todas as opções'}), ...cats.map(c => el('option', {value: c, textContent: c})));
+      const values = cols.map(c => ({c, input: el('input', {type: 'number', min: 0, max: 100000, step: '0.01', inputMode: 'decimal'})}));
+      return el('details', {className: 'bulk'}, el('summary', {textContent: 'Preencher a tabela em lote'}),
+        el('p', {className: 'hint', textContent: 'Preenche as colunas que você digitar; as vazias e as marcadas como "Não faço" ficam como estão.'}),
+        cats.length ? field('Quais opções', which) : null,
+        el('div', {className: 'price-table'}, ...values.map(({c, input}) => field(c.key === BY_KILO ? 'Por quilo (R$/kg)' : `${c.label} (R$)`, input))),
+        button('Aplicar à tabela', () => {
+          const typed = values.filter(v => v.input.value !== '');
+          if (!typed.length) { notify('Digite ao menos um valor para aplicar.', true); return; }
+          const chosen = rows.filter(o => !which.value || o.category === which.value);
+          for (const o of chosen) for (const {c, input} of typed) if (!o.prices?.[c.key]?.off) (o.prices ||= {})[c.key] = {cents: cents(input.value)};
+          notify(`Aplicado a ${chosen.length} opções. Salve o rascunho.`);
+          redo();
+        }));
+    }
+
+    function priceControls(a) {
+      if (!tableAllowed(a) || !a.options.length) return null;
+      const some = a.options.some(o => o.charge === 'by_size');
+      const can = a.options.some(o => ['fixed', 'per_kg'].includes(o.charge));
+      const drop = button('Voltar a um valor só (apaga a tabela)', () => {
+        if (!drop.dataset.armed) { drop.dataset.armed = '1'; drop.textContent = 'Confirmar: apagar a tabela'; return; }
+        dropTable(a);
+      });
+      return el('div', {className: 'price-controls'},
+        ['multi', 'layers'].includes(a.interaction) ? field('Quando o cliente escolhe mais de uma',
+          select(a.priceRule || '', [['', 'Somar todas'], ['highest', 'Cobrar só a mais cara']], v => { if (v) a.priceRule = v; else delete a.priceRule; }, false)) : null,
+        can ? button('O preço muda conforme o tamanho', () => {
+          if (!columns().length) { notify('Crie antes uma etapa de tamanho: as opções dela são as colunas da tabela.', true); return; }
+          useTable(a);
+        }) : null,
+        some ? drop : null,
+        some ? fillTable(a) : null);
     }
 
     // ---- steps
     function optionRows(a) {
       return a.options.map((o, i) => {
+        const table = o.charge === 'by_size';
         const priced = o.charge !== 'on_request' && a.interaction !== 'split';
+        const gaps = table ? missingCells(o, columns()) : 0;
+        const charges = Object.entries(CHARGES).filter(([k]) => k !== 'by_size' || tableAllowed(a));
         return el('div', {className: 'opt' + (o.active ? '' : ' off')},
           el('div', {className: 'row'},
             field('Opção', text(o.name, v => { o.name = v; }, {max: 60})),
@@ -252,14 +370,17 @@ const ProductEditor = (() => {
             button('↓', () => { move(a.options, i, 1); redo(); }, {ariaLabel: `Descer ${o.name}`, disabled: i === a.options.length - 1}),
             button('Remover', () => { removeOption(a, o); redo(); })),
           el('div', {className: 'grid3'},
-            a.interaction === 'split' ? el('p', {className: 'hint', textContent: 'O valor vem do preço do lote do produto.'}) : field('Como cobra', select(o.charge, Object.entries(CHARGES), v => {
+            a.interaction === 'split' ? el('p', {className: 'hint', textContent: 'O valor vem do preço do lote do produto.'}) : field('Como cobra', select(o.charge, charges, v => {
               o.charge = v;
+              if (v === 'by_size') { o.priceCents = null; o.prices ||= {}; } else delete o.prices;
               if (v === 'per_unit') { o.maxQuantity ||= 10; o.included ||= 0; } else { o.maxQuantity = 0; o.included = 0; o.minQuantity = 0; o.step = 0; }
               if (v === 'on_request') o.priceCents = null;
             })),
-            a.interaction === 'split' ? null : priced ? field(o.charge === 'per_kg' ? 'Valor por quilo (R$)' : o.charge === 'per_unit' ? 'Valor por unidade (R$)' : 'Valor (R$)',
+            a.interaction === 'split' ? null : table ? el('p', {className: 'hint' + (gaps ? ' warn' : ''), textContent: gaps ? `Faltam ${gaps} valor(es) na tabela.` : 'Tabela preenchida.'}) : priced ? field(o.charge === 'per_kg' ? 'Valor por quilo (R$)' : o.charge === 'per_unit' ? 'Valor por unidade (R$)' : 'Valor (R$)',
               money(o.priceCents, v => { o.priceCents = v; })) : el('p', {className: 'hint', textContent: 'O valor fica para você combinar com o cliente.'}),
-            a.interaction === 'size' ? field('Peso (g)', num(o.weightG, v => { o.weightG = v; }, {min: 1, max: 100000})) : null),
+            a.interaction === 'size' ? field(o.byWeight ? 'Peso (g)' : 'Peso (g), opcional', num(o.weightG || '', v => { o.weightG = v; }, {min: 0, max: 100000})) : null),
+          a.interaction === 'size' ? check('Vendido por quilo (o preço segue o peso)', o.byWeight, v => { if (v) o.byWeight = true; else delete o.byWeight; }, true) : null,
+          table ? priceTable(o) : null,
           o.charge === 'per_unit' ? el('div', {className: 'grid2'},
             field('Unidades sem custo', num(o.included, v => { o.included = v; }, {max: 1000})),
             field('Máximo de unidades', num(o.maxQuantity, v => { o.maxQuantity = v; }, {min: 1, max: 1000})),
@@ -332,6 +453,8 @@ const ProductEditor = (() => {
             if (!['multi', 'layers'].includes(v)) { a.min = 0; a.max = 0; }
             if (v === 'split') { a.split ||= {step: 25, minEach: 25, maxKinds: 4}; a.required = true; } else delete a.split;
             if (!['single', 'multi'].includes(v)) a.visual = '';
+            if (!['multi', 'layers'].includes(v)) delete a.priceRule;
+            if (!['single', 'multi', 'layers'].includes(v)) a.options.forEach(o => { if (o.charge === 'by_size') { o.charge = 'fixed'; delete o.prices; } });
           }))),
         check('Obrigatória', a.required, v => { a.required = v; }),
         check('Ligada (o cliente vê esta etapa)', a.active, v => { a.active = v; }, true),
@@ -350,11 +473,12 @@ const ProductEditor = (() => {
       if (a.interaction !== 'text') {
         put(card, el('h4', {textContent: 'Opções'}),
           a.visual ? button('Adicionar da biblioteca', () => openLibrary(a).catch(() => notify('Não foi possível abrir a biblioteca.', true))) : null,
+          priceControls(a),
           ...optionRows(a),
           button('Adicionar opção', () => {
             const name = `Opção ${a.options.length + 1}`;
             a.options.push({id: unique(slug(name), a.options.map(o => o.id)), name, active: true, position: a.options.length, charge: 'fixed', priceCents: null,
-              edible: false, allergensReviewed: false, contains: [], mayContain: [], ...(a.interaction === 'size' ? {weightG: 1000} : {})});
+              edible: false, allergensReviewed: false, contains: [], mayContain: []});
             redo();
           }));
       }

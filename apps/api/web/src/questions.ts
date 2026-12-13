@@ -1,6 +1,6 @@
 // The fields of a configured product's questions, shared by the builder and the
 // one-page screen. Nothing here knows what a cake or a tart is.
-import {bumpSplit, bumpUnits, clear, countOf, isOn, setText, setUnits, splitOf, splitRules, splitSum, stack, textOf, toggle, unitsOf, type Config, type Slot} from './configured';
+import {bumpSplit, bumpUnits, clear, countOf, inMode, isOn, setText, setUnits, sizeMode, sizeModes, splitOf, splitRules, splitSum, stack, textOf, toggle, unavailable, unitsOf, type Config, type SizeMode, type Slot} from './configured';
 import {el} from './dom';
 import {COLORS} from './render/shared';
 import {kgText} from './sizing';
@@ -12,6 +12,9 @@ export interface Host {
   set(next: Config): void; // a tap: keep it and redraw
   typed(next: Config): void; // while writing: keep it without redrawing
   popular?: Set<string>; // options this shop's customers choose most
+  // "By size" or "by the kilo", when the product is sold both ways.
+  mode(): SizeMode | '';
+  setMode(next: SizeMode): void;
   // How an optional single answer is taken off.
   none: 'radio' | 'button';
 }
@@ -106,11 +109,28 @@ export function createQuestions(host: Host) {
       n > 0, more > n && n < max, undefined, lot);
   }
 
+  // Asked first, only when the product is sold by size and by the kilo.
+  function modeChoice(attr: PQuestion, tier = 0): HTMLElement {
+    const t = host.type(), c = host.config(), mode = sizeMode(c, attr, host.mode());
+    const items: Choice[] = sizeModes(attr).map(value => {
+      const none = inMode(attr, value).every(o => unavailable(t, c, attr, tier, o));
+      return {value, name: value === 'kilo' ? 'Por quilo' : 'Por tamanho', checked: mode === value, disabled: none && mode !== value,
+        note: none ? 'não disponível com as suas escolhas' : ''};
+    });
+    return choices('Como quer pedir?', `${attr.id}-mode${attr.repeat === 'tier' ? `-${tier}` : ''}`, false, items, v => host.setMode(v as SizeMode));
+  }
+
   // One question; suffix names the tier when the page shows one tier at a time.
   function block(s: Slot, title = s.title): HTMLElement {
     const {attr, tier} = s, name = attr.repeat === 'tier' ? `${attr.id}-${tier}` : attr.id;
     const t = host.type(), c = host.config();
     const heading = title + (attr.required ? '' : ' (opcional)');
+    // Sold both ways: the way first, then only the sizes of that way.
+    const both = attr.interaction === 'size' && sizeModes(attr).length > 1;
+    const mode = both ? sizeMode(c, attr, host.mode()) : undefined;
+    if (both && !mode) return el('div', {}, modeChoice(attr, tier));
+    const offered = mode ? inMode(attr, mode) : attr.options;
+    const why = (o: PChoice) => unavailable(t, c, attr, tier, o, host.mode());
     const limit = attr.max > 0 && (attr.interaction === 'multi' || attr.interaction === 'layers');
     const hint = [attr.hint, limit ? `Até ${attr.max}.` : ''].filter(Boolean).join(' ');
     const fieldset = (...body: HTMLElement[]) => el('fieldset', {}, el('legend', {textContent: heading}),
@@ -125,9 +145,9 @@ export function createQuestions(host: Host) {
     const perUnit = attr.options.some(o => o.charge === 'per_unit');
     if (attr.interaction === 'layers') {
       return fieldset(el('ul', {className: 'kind-rows'}, ...attr.options.map(o => {
-        const n = countOf(c, attr, tier, o.id);
-        return el('li', {className: 'kind-row' + (n ? ' on' : '')}, el('span', {className: 'name'}, o.name),
-          stepper(o.name, n, () => host.set(stack(t, host.config(), attr, tier, o.id, -1)), () => host.set(stack(t, host.config(), attr, tier, o.id, 1)), n > 0, true));
+        const n = countOf(c, attr, tier, o.id), no = why(o);
+        return el('li', {className: 'kind-row' + (n ? ' on' : '')}, el('span', {className: 'name'}, o.name, ...(no ? [el('small', {textContent: no})] : [])),
+          stepper(o.name, n, () => host.set(stack(t, host.config(), attr, tier, o.id, -1)), () => host.set(stack(t, host.config(), attr, tier, o.id, 1)), n > 0, !no));
       })));
     }
     const single = attr.interaction === 'single' || attr.interaction === 'size';
@@ -136,15 +156,16 @@ export function createQuestions(host: Host) {
         const on = isOn(c, attr, tier, o.id);
         if (o.charge === 'per_unit') return el('li', {className: 'kind-row' + (on ? ' on' : '')}, el('span', {className: 'name'}, o.name,
           ...(o.included ? [el('small', {textContent: `${o.included} sem custo`})] : [])), unitStepper(o, attr, tier));
-        const input = el('input', {type: 'checkbox', id: `${name}-${o.id}`, name, checked: on});
+        const no = why(o), words = [note(o), no].filter(Boolean).join(' · ');
+        const input = el('input', {type: 'checkbox', id: `${name}-${o.id}`, name, checked: on, disabled: !on && !!no});
         input.onchange = () => host.set(toggle(t, host.config(), attr, tier, o.id));
-        return el('li', {}, el('label', {className: 'option'}, input, el('span', {className: 'name'}, o.name, ...(note(o) ? [el('small', {textContent: note(o)})] : []))));
+        return el('li', {}, el('label', {className: 'option'}, input, el('span', {className: 'name'}, o.name, ...(words ? [el('small', {textContent: words})] : []))));
       })));
     }
     const chosen = attr.options.filter(o => isOn(c, attr, tier, o.id));
     const full = !single && attr.max > 0 && chosen.length >= attr.max;
-    const items: Choice[] = attr.options.map(o => ({value: o.id, name: o.name, note: note(o), checked: chosen.includes(o),
-      disabled: full && !chosen.includes(o), category: o.category, popular: host.popular?.has(o.id), swatch: swatch(attr, o)}));
+    const items: Choice[] = offered.map(o => ({value: o.id, name: o.name, note: [note(o), why(o)].filter(Boolean).join(' · '), checked: chosen.includes(o),
+      disabled: !chosen.includes(o) && (full || !!why(o)), category: o.category, popular: host.popular?.has(o.id), swatch: swatch(attr, o)}));
     if (single && !attr.required && host.none === 'radio') items.unshift({value: '', name: 'Sem esta escolha', checked: !chosen.length});
     const set = choices(heading, name, !single, items,
       v => host.set(v ? toggle(t, host.config(), attr, tier, v) : clear(t, host.config(), attr, tier)),
@@ -155,7 +176,7 @@ export function createQuestions(host: Host) {
     }
     const unit = single ? chosen.find(o => o.charge === 'per_unit') : undefined;
     if (unit) set.append(unitStepper(unit, attr, tier));
-    return set;
+    return both ? el('div', {}, modeChoice(attr, tier), set) : set;
   }
 
   // A quantity divided among many options, such as a hundred savouries: a meter, a filter by
@@ -218,5 +239,5 @@ export function createQuestions(host: Host) {
       ...sections.flatMap(sec => [sec.title, sec.list]), empty);
   }
 
-  return {choices, block, reset() { find = {group: '', words: ''}; }};
+  return {choices, block, modeChoice, reset() { find = {group: '', words: ''}; }};
 }

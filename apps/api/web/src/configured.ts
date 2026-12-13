@@ -34,6 +34,57 @@ export function weightOf(t: ProductType, c: Config): number {
   }
   return grams;
 }
+export const sizeChosen = (t: ProductType, c: Config) => !!c.answers.find(a => a.attr === sizeOf(t)?.id && a.options?.length);
+
+// ---- sizes sold by the unit or by the kilo, and what is not made in each ----
+export type SizeMode = 'unit' | 'kilo';
+const modeOf = (o: PChoice): SizeMode => (o.byWeight ? 'kilo' : 'unit');
+export const sizeModes = (attr: PQuestion): SizeMode[] => (['unit', 'kilo'] as const).filter(m => attr.options.some(o => modeOf(o) === m));
+export const inMode = (attr: PQuestion, mode: SizeMode) => attr.options.filter(o => modeOf(o) === mode);
+// The way chosen: the size answered says it; before that, what the customer tapped.
+export function sizeMode(c: Config, attr: PQuestion, tapped?: SizeMode | ''): SizeMode | undefined {
+  const modes = sizeModes(attr);
+  if (modes.length < 2) return modes[0];
+  const id = c.answers.find(a => a.attr === attr.id && a.options?.length)?.options![0].id;
+  const chosen = attr.options.find(o => o.id === id);
+  return chosen ? modeOf(chosen) : tapped || undefined;
+}
+// A price table is read by the size's column: "*" for every size sold by the kilo.
+const made = (o: PChoice, size: PChoice) => o.charge !== 'by_size' || !o.prices?.[size.byWeight ? '*' : size.id]?.off;
+
+// The sizes that price an answer of attr in a tier.
+function sizesFor(t: ProductType, c: Config, attr: PQuestion, tier: number): PChoice[] {
+  const size = sizeOf(t);
+  if (!size) return [];
+  const tiers = size.repeat !== 'tier' ? [0] : attr.repeat === 'tier' ? [tier] : Array.from({length: tiersOf(t, c)}, (_, i) => i);
+  return tiers.flatMap(i => picked(t, c, size, i).flatMap(id => size.options.filter(o => o.id === id)));
+}
+// The table options chosen that a size of this tier would price.
+function pricedBy(t: ProductType, c: Config, size: PQuestion, tier: number): PChoice[] {
+  return slots(t, c).filter(s => s.attr.id !== size.id && (size.repeat !== 'tier' || s.attr.repeat !== 'tier' || s.tier === tier))
+    .flatMap(s => picked(t, c, s.attr, s.tier).flatMap(id => s.attr.options.filter(o => o.id === id && o.charge === 'by_size')));
+}
+
+// Why an option cannot be chosen now, in a few words; empty when it can.
+export function unavailable(t: ProductType, c: Config, attr: PQuestion, tier: number, o: PChoice, tapped?: SizeMode | ''): string {
+  if (attr.interaction === 'size') {
+    const clash = pricedBy(t, c, attr, tier).find(x => !made(x, o));
+    return clash ? `não é feito com ${clash.name}` : '';
+  }
+  if (o.charge !== 'by_size') return '';
+  const chosen = sizesFor(t, c, attr, tier);
+  if (chosen.length) {
+    const size = chosen.find(s => !made(o, s));
+    return size ? `não é feito no tamanho ${size.name}` : '';
+  }
+  const size = sizeOf(t);
+  if (!size) return '';
+  const mode = sizeMode(c, size, tapped);
+  const open = mode ? inMode(size, mode) : size.options;
+  if (open.some(s => made(o, s))) return '';
+  return mode === 'kilo' ? 'não é vendido por quilo' : mode === 'unit' ? 'não é vendido por tamanho' : 'indisponível';
+}
+
 const reply = (c: Config, attr: string, tier: number) => c.answers.find(a => a.attr === attr && (a.tier ?? 0) === tier);
 const picked = (t: ProductType, c: Config, attr: PQuestion, tier: number) =>
   (reply(c, attr.id, attr.repeat === 'tier' ? tier : 0)?.options ?? []).map(o => o.id);
@@ -189,6 +240,13 @@ export function broken(t: ProductType, c: Config): string[] {
   if (rule?.off) out.push('Esta quantidade de andares não está disponível.');
   const grams = weightOf(t, c);
   if (rule?.minG && grams && grams < rule.minG) out.push(`Para ${tiersOf(t, c)} andares o mínimo é ${kgText(rule.minG)}.`);
+  for (const {attr, tier} of slots(t, c)) {
+    for (const id of picked(t, c, attr, tier)) {
+      const o = attr.options.find(x => x.id === id && x.charge === 'by_size');
+      const size = o && sizesFor(t, c, attr, tier).find(s => !made(o, s));
+      if (o && size) out.push(`${o.name} não é feito no tamanho ${size.name}.`);
+    }
+  }
   for (let tier = 0; tier < tiersOf(t, c); tier++) {
     const has = (r: {attr: string; option: string}) => {
       const attr = t.attributes.find(a => a.id === r.attr);

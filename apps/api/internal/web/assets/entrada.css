@@ -27,6 +27,7 @@ label .hint,.hint{display:block;margin-top:4px;font-size:13px;color:var(--muted)
 .step-body h2{font-size:20px;margin:0 0 4px}
 .step-body p{margin:0 0 10px;color:var(--muted);font-size:15px}
 .step-body .badge{margin-left:10px}
+.step-body .button{margin:0 8px 8px 0}
 .again a,.hint a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
 .models{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
 .model{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:12px 14px}
@@ -35,7 +36,7 @@ label .hint,.hint{display:block;margin-top:4px;font-size:13px;color:var(--muted)
 .badge.warn{background:var(--cream);color:var(--ink);border-color:var(--action)}
 #review{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:4px 16px 12px}
 .plain{list-style:none;padding:0}
-.check{display:flex;align-items:center;gap:6px;min-height:44px}
+.check{display:flex;align-items:center;gap:6px;min-height:44px;width:fit-content;max-width:100%}
 .savebar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;background:var(--bg);padding:8px 0}
 .problems{background:var(--error-bg);border:1px solid var(--err);border-radius:var(--radius-md);padding:8px 16px;margin:8px 0}
 .row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 10px}

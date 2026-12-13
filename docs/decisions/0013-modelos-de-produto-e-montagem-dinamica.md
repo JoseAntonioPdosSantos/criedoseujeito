@@ -230,6 +230,23 @@ o prazo, os pontos e a faixa de pesagem (1, 2 e 3 andares): iguais.
 - **Atenção:** loja nova começa sem nenhum produto ligado (escolhe um modelo). O modelo `bolo-confeitado` da biblioteca ganhou
   formato desenhado e acabamento, mas um banco já semeado mantém a versão anterior (a semeadura nunca sobrescreve).
 
+## Preço por sabor e tamanho (2026-12-13)
+
+Bolos tradicionais costumam ter preço por sabor, e cada loja vende de um jeito: por unidade, por quilo ou os dois. A regra do
+produto é o sistema suportar o que a loja já faz.
+
+- **Cobrança `by_size`:** a opção guarda uma tabela (`prices`), com uma célula por tamanho vendido por unidade e uma coluna `*`
+  para os vendidos por quilo (`byWeight`, valor por quilo). Célula: valor, sob consulta (`onRequest`) ou não feito (`off`).
+- **Peso opcional:** tamanho por unidade só precisa de peso se algo se calcula por ele (preço por kg ou pesagem).
+- **`priceRule: "highest"`:** numa pergunta de várias escolhas, cobra só a mais cara; o que é por unidade continua somando.
+- **Andares:** cada andar usa a coluna do seu tamanho. Um tamanho único por unidade não precifica sabor por andar (bloqueado na
+  publicação).
+- **Cliente:** nunca recebe os valores da tabela; só quais tamanhos não são feitos.
+- **Editor:** grade por opção, "vendido por quilo" no tamanho, preenchimento em lote por categoria e "cobrar só a mais cara".
+- **Cliente:** vendendo dos dois jeitos, a primeira pergunta é "Por tamanho" ou "Por quilo"; o que a tabela marca como não feito fica desabilitado, com o motivo, e uma combinação já feita é explicada. Tamanho por unidade é chamado pelo nome dado pela loja e não precisa de peso.
+- **Modelo:** "Bolo Tradicional" versão 2 vem com o sabor cobrado por tamanho, P, M e G por unidade e 1 a 5 kg por quilo. Gerar pesos troca só os tamanhos por peso.
+- **Biblioteca:** `migrate` leva ao banco a versão nova de um modelo que acompanha o programa, desde que o administrador nunca o tenha editado. Numa loja que já pôs preço, a troca da forma de cobrança vem desmarcada na revisão da atualização.
+
 ## Riscos e pontos em aberto
 
 - **Salgados por cento** (soma por tipo, mínimo, proporcional) não são só "escolha múltipla": entram como componente

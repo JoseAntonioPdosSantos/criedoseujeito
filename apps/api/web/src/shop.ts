@@ -4,7 +4,7 @@
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
 import {allergenBlock} from './allergens';
 import {isDrawn} from './cake';
-import {blank, broken, pending, productsOf, resize, slots, typeOf, type Config, type ConfiguredLine} from './configured';
+import {blank, broken, clear, pending, productsOf, resize, sizeOf, slots, tiersOf, typeOf, type Config, type ConfiguredLine, type SizeMode} from './configured';
 import {$, brl, el} from './dom';
 import {lines, setLines, words, type ExtraLine} from './extras';
 import {send, STATUS, type SentOrder} from './order';
@@ -44,7 +44,15 @@ export function createShop(o: ShopOptions) {
   const body = (extras: ExtraLine[]) => ({delivery: zoneId !== '-', zoneId: zoneId === '-' ? '' : zoneId, extras});
   const quoteOf = (p: Pricing): Quote | undefined => (p.status === 'fresh' ? p.quote : undefined);
 
+  let mode: SizeMode | '' = ''; // by size or by the kilo, for the product on screen
   const fields = createQuestions({
+    mode: () => mode,
+    setMode: next => {
+      mode = next;
+      const line = draft as ConfiguredLine, t = typeOf(doc, line.productId)!, size = sizeOf(t)!;
+      for (let i = 0; i < (size.repeat === 'tier' ? tiersOf(t, line.config) : 1); i++) line.config = clear(t, line.config, size, i);
+      paint(); ask();
+    },
     type: () => typeOf(doc, (draft as ConfiguredLine).productId)!, config: () => (draft as ConfiguredLine).config, none: 'radio',
     set: c => { (draft as ConfiguredLine).config = c; paint(); ask(); },
     typed: c => { (draft as ConfiguredLine).config = c; ask(); },
@@ -87,7 +95,7 @@ export function createShop(o: ShopOptions) {
       return el('li', {}, el('button', {type: 'button', className: 'product', id: `product-${t.id}`,
         onclick: () => {
           if (isDrawn(t)) return o.openCake(t.id);
-          draft = blank(t); editing = -1; pricing = {status: 'idle', next: ''}; go('configured'); ask();
+          draft = blank(t); mode = ''; editing = -1; pricing = {status: 'idle', next: ''}; go('configured'); ask();
         }},
         el('span', {className: 'product-name', textContent: t.name}),
         ...(t.summary ? [el('span', {className: 'product-about', textContent: t.summary})] : []),
@@ -183,7 +191,7 @@ export function createShop(o: ShopOptions) {
         el('span', {className: 'cart-amount', textContent: q?.cart.extras[i] ? brl(q.cart.extras[i].totalCents) : ''}),
         el('div', {className: 'cart-actions'},
           el('button', {type: 'button', className: 'link', textContent: 'Alterar', onclick: () => {
-            draft = structuredClone(l); editing = i; pricing = {status: 'idle', next: ''};
+            draft = structuredClone(l); mode = ''; editing = i; pricing = {status: 'idle', next: ''};
             go('configured'); ask();
           }}),
           el('button', {type: 'button', className: 'link', textContent: 'Remover', onclick: () => {
