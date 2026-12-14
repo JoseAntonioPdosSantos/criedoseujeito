@@ -24,11 +24,11 @@ export interface PQuestion {
 export interface PRule { kind: 'requires' | 'excludes'; if: {attr: string; option: string}; then: {attr: string; option: string}[]; note?: string; }
 export interface TierRule { tiers: number; minG?: number; off?: boolean; }
 export interface ProductType {
-  id: string; name: string; summary: string; quantity: {min: number; max: number; step: number};
+  id: string; name: string; summary: string; drawing?: string; origin?: {templateKey: string}; quantity: {min: number; max: number; step: number};
   tiers?: {min: number; max: number}; tierFees?: TierRule[]; lot?: {size: number}; groups: {id: string; name: string; position: number}[];
   attributes: PQuestion[]; rules: PRule[];
 }
-export interface Customer { shopName: string; name?: string; instagramUrl?: string; instagramLabel?: string; }
+export interface Customer { preview?: boolean; shopName: string; name?: string; instagramUrl?: string; instagramLabel?: string; }
 export interface CartLine { label: string; amountCents: number | null; }
 export interface Allergens { contains: string[]; mayContain: string[]; unknown: boolean; }
 export interface CartExtra {

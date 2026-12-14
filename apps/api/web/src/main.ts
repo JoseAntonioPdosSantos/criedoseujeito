@@ -11,7 +11,7 @@ import {readyMade} from './ready';
 import {createShop} from './shop';
 import type {Catalog, Customer} from './types';
 
-const slug = location.pathname.split('/')[1];
+let slug = location.pathname.split('/')[1];
 
 // Opening another link in a page already open only changes the fragment.
 addEventListener('hashchange', () => location.reload());
@@ -48,6 +48,11 @@ async function open() {
     const customer: Customer = token
       ? await json('/api/v1/public/sessions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token})})
       : await json('/api/v1/public/me');
+    if (customer.preview) {
+      // The shop looking at its own page: what is picked here is kept apart.
+      slug += '~previa';
+      $('message').before(el('p', {className: 'preview-note', textContent: 'Prévia: é o seu rascunho. Nada é enviado.'}));
+    }
     const shopName = await applyBrand(customer.shopName);
     $('shop').textContent = shopName;
     // What is ready today does not wait for the menu, nor depend on it.

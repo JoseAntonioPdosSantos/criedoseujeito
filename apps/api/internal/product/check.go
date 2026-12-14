@@ -42,8 +42,11 @@ func Check(t Type, publish bool, v Vocab) error {
 	if n := utf8.RuneCountInString(strings.TrimSpace(t.Name)); n < 1 || n > 80 {
 		p.add("produto %q: nome de 1 a 80 caracteres", label)
 	}
+	if t.Drawing != "" && !slices.Contains(Drawings, t.Drawing) {
+		p.add("produto %q: desenho 3D desconhecido", label)
+	}
 	if utf8.RuneCountInString(t.Summary) > 300 {
-		p.add("%s: descrição com até 300 caracteres", label)
+		p.add("produto %q: descrição com até 300 caracteres", label)
 	}
 	for i, b := range t.WeightBands {
 		if b.UpToG < 1 || b.UpToG > 100_000 || b.LeadDays < 0 || b.LeadDays > 365 || b.Points < 0 || b.Points > 1000 || (i > 0 && b.UpToG <= t.WeightBands[i-1].UpToG) {

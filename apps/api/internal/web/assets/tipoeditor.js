@@ -83,12 +83,22 @@ const ProductEditor = (() => {
     };
     const attrOf = id => type.attributes.find(a => a.id === id);
 
+    // Which 3D drawing the customer sees for this product.
+    function drawingField() {
+      const picture = drawingPicture(type, 96);
+      const select = el('select', {onchange: e => { type.drawing = e.target.value; picture.src = `/assets/desenhos/${drawingOf(type)}.png`; }},
+        ...Object.entries(DRAWINGS).map(([value, name]) => el('option', {value, textContent: name})));
+      select.value = drawingOf(type);
+      return el('div', {className: 'drawing-field'}, picture, field('Desenho 3D que o cliente vê', select));
+    }
+
     // ---- product
     function productCard() {
       const tiered = !!type.tiers;
       return el('section', {}, el('h2', {textContent: 'O produto'}),
         field('Nome', text(type.name, v => { type.name = v; })),
         field('Descrição curta', text(type.summary, v => { type.summary = v; }, {max: 300})),
+        drawingField(),
         check('À venda (ligado)', type.active, v => { type.active = v; }, true),
         el('div', {className: 'grid2'},
           field('Preço base (R$)', money(type.baseCents, v => { type.baseCents = v; }), 'Somado a tudo. Pode ficar vazio se o preço vier das opções.'),

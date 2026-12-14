@@ -54,7 +54,7 @@ export async function readyMade(customer: string) {
         message = data.errors?.[0]?.message || data.title;
         if (data.code === 'SOLD_OUT' || data.code === 'PRICE_CHANGED' || data.code === 'SALES_CLOSED') {
           sales = await read() ?? sales;
-          for (const [id, n] of picked) picked.set(id, Math.min(n, sales.items.find(i => i.id === id)?.left ?? 0));
+          for (const [id, n] of picked) picked.set(id, Math.min(n, sales!.items.find(i => i.id === id)?.left ?? 0));
           accepted = false;
         }
       }

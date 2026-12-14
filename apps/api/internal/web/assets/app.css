@@ -307,3 +307,12 @@ button.nav-item[aria-current=page]{background:var(--ink);color:var(--bg)}
 .stock .count{display:flex;align-items:center;gap:6px}
 .stock .count button{width:44px;min-height:44px;padding:0;justify-content:center;text-align:center;font-size:20px}
 .stock output{min-width:2.2em;text-align:center;font-size:20px;font-weight:700}
+
+/* The picture of the product's 3D drawing, beside its name. */
+.drawing{flex:none;object-fit:contain;border-radius:12px;background:var(--surface)}
+.drawing-field{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.drawing-field>:last-child{flex:1 1 200px}
+
+/* The simulator: the customer's page inside the outline of a phone. */
+.phone{width:min(100%,400px);margin:8px auto;border:10px solid #241828;border-radius:36px;overflow:hidden;background:var(--surface)}
+.phone iframe{display:block;width:100%;height:min(760px,80vh);border:0}

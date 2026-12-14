@@ -64,7 +64,7 @@ function productsPane() {
             if (!e.target.checked && typesOn() === 1) { e.target.checked = true; say('Mantenha pelo menos um produto ligado.', true); return; }
             const on = e.target.checked;
             keepSwitch(cards, draw, () => { t.active = on; }, () => { t.active = !on; });
-          }}), el('span', {}, el('strong', {textContent: t.name}), el('small', {textContent: t.summary || ''}))),
+          }}), drawingPicture(t), el('span', {}, el('strong', {textContent: t.name}), el('small', {textContent: t.summary || ''}))),
           el('p', {className: 'kind-state' + (issues ? ' warn' : ''), textContent: t.active
             ? [plural(steps, 'etapa', 'etapas'), issues ? `${issues} a resolver antes de publicar` : ''].filter(Boolean).join(' · ') : 'Desligado: não aparece para o cliente.'}),
           el('a', {className: 'button', href: `/painel/modelos/editar?id=${encodeURIComponent(t.id)}`, ariaLabel: `Configurar ${t.name}`, textContent: 'Configurar', onclick: saveThenGo}));

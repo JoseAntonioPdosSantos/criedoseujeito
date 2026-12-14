@@ -110,8 +110,8 @@ func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
 		// Popular are the options this shop's customers choose most, for long lists.
 		Popular []string `json:"popular"`
 	}
-	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, _ attendance.Customer) error {
-		v, err := catalog.Published(r.Context(), tx)
+	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
+		v, err := catalog.Shown(r.Context(), tx, c.Preview)
 		out.Version = catalog.Version{Version: v.Version, Document: v.Document.Offered()}
 		if err != nil {
 			return err
@@ -147,8 +147,8 @@ func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
 		Cart           pricing.CartResult `json:"cart"`
 	}
 	cart := pricing.Cart{Selection: in.Selection, Extras: in.Extras}
-	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, _ attendance.Customer) error {
-		v, err := catalog.Published(r.Context(), tx)
+	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) error {
+		v, err := catalog.Shown(r.Context(), tx, c.Preview)
 		if err != nil {
 			return err
 		}

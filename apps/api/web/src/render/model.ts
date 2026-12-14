@@ -1,12 +1,13 @@
 // Builds the cake as 3D geometry. Units are the drawing's divided by 100;
 // +z points at the viewer, y is up, the stand's plate is at y = 0.
 import {
-  BufferGeometry, CapsuleGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
+  BoxGeometry, BufferGeometry, CapsuleGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
   InstancedMesh, LatheGeometry, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
   MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion, Shape, ShapeGeometry, SphereGeometry, Sprite,
   SpriteMaterial, TorusGeometry, Vector2, Vector3, Euler, type Texture,
 } from 'three';
 import {CUT_FROM, CUT_TO, HEIGHTS, LAYERS, RADII, dripColor, footprint, hue, random, shade, type Mode, type Spec} from './shared';
+import {buildFamily} from './families';
 import {candleStripes, cutFace, nakedSide, radial, relief, sponge as spongeTexture} from './textures';
 
 const TAU = Math.PI * 2, EDGE = .045;
@@ -132,6 +133,8 @@ function drip(tier: Tier, from: number, to: number, rnd: () => number): BufferGe
 
 export interface Model {
   group: Group;
+  /** Lowest point; the stand's foot when missing. */
+  bottom?: number;
   height: number;
   radius: number;
   /** Moves layers apart; t from 0 to 1. Only the layers view uses it. */
@@ -140,6 +143,8 @@ export interface Model {
 }
 
 export function build(spec: Spec, mode: Mode): Model {
+  const family = spec.family ?? 'cake';
+  if (family !== 'cake' && family !== 'wedding' && family !== 'mini') return buildFamily(family, spec, mode);
   const group = new Group();
   const owned: { dispose(): void }[] = [];
   const own = <T extends { dispose(): void }>(thing: T) => { owned.push(thing); return thing; };
@@ -178,7 +183,8 @@ export function build(spec: Spec, mode: Mode): Model {
 
   const count = spec.tiers.length;
   const plate = count ? RADII[count - 1][0] / 100 + .3 : 1.46;
-  stand(plate);
+  if (family === 'mini') box(plate);
+  else stand(plate);
 
   let top = 0;
   const tiers: Tier[] = spec.tiers.map((_, i) => {
@@ -246,6 +252,39 @@ export function build(spec: Spec, mode: Mode): Model {
       if (spec.finish === 'smooth' && (spec.frosting === 'whipped' || spec.frosting === 'buttercream')) beads(tier, holder);
     });
     if (tiers.length) decorate(tiers, group);
+  }
+  if (family === 'wedding' && tiers.length && mode !== 'layers') wedding();
+
+  // What tells a wedding cake apart: a string of pearls around the foot of every
+  // tier and two rings on top.
+  function wedding() {
+    const pearl = standard('#F3EBDD', .18, {metalness: .55});
+    for (const tier of tiers) {
+      const places: Vector3[] = [];
+      const start = cut ? CUT_TO : 0, end = cut ? CUT_FROM + TAU : TAU - .001;
+      const total = Math.round((end - start) * tier.r / .058);
+      for (let k = 0; k <= total; k++) places.push(new Vector3(...ring(tier.plan, start + (end - start) * k / total, -.022, tier.y + .028)));
+      instances(new SphereGeometry(.028, 14, 10), pearl, places.map(p => ({p})), group);
+    }
+    const gold = standard('#CDA55A', .25, {metalness: 1});
+    const last = tiers[tiers.length - 1];
+    for (const [x, turn] of [[-.085, .5], [.085, -.5]]) {
+      const hoop = add(new TorusGeometry(.16, .022, 16, 72), gold);
+      hoop.position.set(x, last.y + last.h + .17, cut ? -last.r * .25 : 0);
+      hoop.rotation.y = turn;
+    }
+  }
+
+  // A small cake travels in its open box, not on a stand.
+  function box(radius: number) {
+    const kraft = standard('#C9A27A', .85), side = radius * 1.95;
+    add(new BoxGeometry(side, .08, side), kraft).position.y = -.04;
+    for (const [x, z, w, d] of [[0, -side / 2, side, .05], [-side / 2, 0, .05, side], [side / 2, 0, .05, side]]) {
+      add(new BoxGeometry(w, .22, d), kraft).position.set(x, .03, z);
+    }
+    const lid = add(new BoxGeometry(side, side * .5, .05), kraft);
+    lid.position.set(0, side * .23, -side / 2 - .1);
+    lid.rotation.x = -.22;
   }
 
   function beads(tier: Tier, parent: Object3D) {
@@ -440,13 +479,14 @@ export function build(spec: Spec, mode: Mode): Model {
     transparent: true, depthWrite: false,
   })));
   table.rotation.x = -Math.PI / 2;
-  table.position.set(.08, -.81, 0);
+  table.position.set(.08, family === 'mini' ? -.09 : -.81, 0);
   group.add(table);
 
   return {
     group,
-    height: (count ? top : .1) + (spec.decorations.includes('candle') ? .62 : .26),
-    radius: plate,
+    bottom: family === 'mini' ? -.15 : undefined,
+    height: (count ? top : .1) + (spec.decorations.includes('candle') ? .62 : family === 'wedding' ? .42 : .26),
+    radius: family === 'mini' ? plate * 1.22 : plate,
     spread(t) { for (const m of moving) m.object.position.y = m.from + (m.to - m.from) * t; },
     dispose() { for (const thing of owned) thing.dispose(); },
   };

@@ -104,6 +104,7 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("POST /api/v1/shop/library/{key}/apply", s.staff(s.libraryApply, owner))
 	mux.Handle("GET /api/v1/shop/schedule", s.staff(s.getSchedule, owner, desk))
 	mux.Handle("PUT /api/v1/shop/schedule", s.staff(s.putSchedule, owner))
+	mux.Handle("POST /api/v1/shop/preview", s.staff(s.openPreview, owner))
 	mux.Handle("GET /api/v1/shop/ready", s.staff(s.getReady, owner, desk))
 	mux.Handle("PUT /api/v1/shop/ready/day", s.staff(s.putReadyDay, owner, desk))
 	mux.Handle("POST /api/v1/shop/ready/stock", s.staff(s.moveReadyStock, owner, desk))

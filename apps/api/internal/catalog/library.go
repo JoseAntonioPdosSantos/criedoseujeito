@@ -190,6 +190,7 @@ type LibraryEntry struct {
 	Name          string `json:"name"`
 	Summary       string `json:"summary"`
 	Commercial    string `json:"commercial"`
+	Drawing       string `json:"drawing,omitempty"`
 	State         string `json:"state"`
 	ShopVersion   int    `json:"shopVersion,omitempty"`
 	LatestVersion int    `json:"latestVersion,omitempty"`
@@ -206,7 +207,7 @@ func (d *Document) Entries(models []Model) []LibraryEntry {
 		if i := slices.IndexFunc(d.ProductTypes, func(t product.Type) bool { return t.ID == m.Key }); i >= 0 {
 			t := d.ProductTypes[i]
 			used[t.ID] = true
-			e.Name, e.Active = t.Name, t.Active
+			e.Name, e.Active, e.Drawing = t.Name, t.Active, t.Drawing
 			switch {
 			case t.Origin == nil:
 				e.State = ModelOwn
@@ -220,7 +221,7 @@ func (d *Document) Entries(models []Model) []LibraryEntry {
 	}
 	for _, t := range d.ProductTypes {
 		if !used[t.ID] {
-			out = append(out, LibraryEntry{Key: t.ID, Name: t.Name, Summary: t.Summary, State: ModelOwn, Active: t.Active})
+			out = append(out, LibraryEntry{Key: t.ID, Name: t.Name, Summary: t.Summary, Drawing: t.Drawing, State: ModelOwn, Active: t.Active})
 		}
 	}
 	return out

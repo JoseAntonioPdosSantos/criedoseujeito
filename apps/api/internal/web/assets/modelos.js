@@ -54,6 +54,7 @@ async function load() {
       actions.push(el('button', {type: 'button', className: 'primary', textContent: 'Ver o que mudou', onclick: guard(() => review(m))}));
     }
     return el('li', {className: 'model'},
+      drawingPicture(m),
       el('div', {className: 'model-main'}, el('strong', {textContent: m.name}),
         el('small', {textContent: m.summary || m.commercial || ''}),
         m.state === 'current' || m.state === 'update' ? el('small', {textContent: `Sua cópia: versão ${m.shopVersion}${m.state === 'update' ? ` · a biblioteca está na ${m.latestVersion}` : ''}`}) : ''),

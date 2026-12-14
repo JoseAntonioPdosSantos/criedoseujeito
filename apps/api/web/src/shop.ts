@@ -3,7 +3,8 @@
 // here calculates.
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
 import {allergenBlock} from './allergens';
-import {isDrawn} from './cake';
+import {family, isDrawn} from './cake';
+import {preview3d} from './preview';
 import {blank, broken, clear, pending, productsOf, resize, sizeOf, slots, tiersOf, typeOf, type Config, type ConfiguredLine, type SizeMode} from './configured';
 import {$, brl, el} from './dom';
 import {lines, setLines, words, type ExtraLine} from './extras';
@@ -97,6 +98,7 @@ export function createShop(o: ShopOptions) {
           if (isDrawn(t)) return o.openCake(t.id);
           draft = blank(t); mode = ''; editing = -1; pricing = {status: 'idle', next: ''}; go('configured'); ask();
         }},
+        el('img', {className: 'product-picture', src: `/assets/desenhos/${family(t)}.png`, alt: '', width: 72, height: 72}),
         el('span', {className: 'product-name', textContent: t.name}),
         ...(t.summary ? [el('span', {className: 'product-about', textContent: t.summary})] : []),
         ...(note ? [el('span', {className: 'product-note', textContent: note})] : []),
@@ -167,6 +169,7 @@ export function createShop(o: ShopOptions) {
     const problems = broken(t, c), left = pending(t, c);
     return [
       back('menu', 'Voltar aos produtos'),
+      preview3d(family(t), t.name),
       ...(t.summary ? [el('p', {className: 'hint', textContent: t.summary})] : []),
       ...(q.max > min ? [el('fieldset', {}, el('legend', {textContent: 'Quantidade'}),
         stepper('quantidade', c.quantity, () => set(resize(t, c, {quantity: c.quantity - step})), () => set(resize(t, c, {quantity: c.quantity + step})),

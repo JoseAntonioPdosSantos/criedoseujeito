@@ -168,8 +168,8 @@ func (s *server) availability(w http.ResponseWriter, r *http.Request) {
 		Days    []string `json:"days"`
 		Windows []string `json:"windows"`
 	}{Open: true}
-	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, _ attendance.Customer) error {
-		v, err := catalog.Published(r.Context(), tx)
+	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) error {
+		v, err := catalog.Shown(r.Context(), tx, c.Preview)
 		if err != nil {
 			return err
 		}
@@ -240,6 +240,9 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(r.Context(), `SELECT current_tenant_id()`).Scan(&tenantID); err != nil {
 			return err
 		}
+		if c.Preview {
+			return attendance.ErrPreview
+		}
 		order, created, err = ordering.Submit(r.Context(), tx, c.LinkID, c.Phone, r.Header.Get("Idempotency-Key"), in, time.Now())
 		return err
 	})
@@ -266,6 +269,8 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 			map[string]string{"field": field.Field, "message": field.Message})
 	case errors.Is(err, ordering.ErrCatalogChanged):
 		problem(w, r, http.StatusConflict, "CATALOG_CHANGED", "A confeitaria atualizou o cardápio. Revise seu bolo.")
+	case errors.Is(err, attendance.ErrPreview):
+		problem(w, r, http.StatusConflict, "PREVIEW", "Esta é a prévia da loja: nada é enviado.")
 	case errors.Is(err, ordering.ErrSalesClosed):
 		problem(w, r, http.StatusConflict, "SALES_CLOSED", "A pronta entrega de hoje já foi encerrada.")
 	case errors.Is(err, ordering.ErrSoldOut):
@@ -316,6 +321,9 @@ func (s *server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	var out photos.Photo
 	err = s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) (err error) {
+		if c.Preview {
+			return attendance.ErrPreview
+		}
 		out, err = photos.Add(r.Context(), tx, s.store, c.LinkID, data)
 		return err
 	})

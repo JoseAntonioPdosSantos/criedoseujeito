@@ -31,3 +31,6 @@ body.admin main{max-width:900px}
 #template-form textarea{width:100%}
 .code{font:13px/1.4 ui-monospace,monospace}
 .check{display:flex;align-items:center;min-height:44px;width:fit-content;max-width:100%}
+
+.drawing-field{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.drawing-field>:last-child{flex:1 1 200px}

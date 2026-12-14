@@ -192,6 +192,9 @@ func (s *server) reserveReady(w http.ResponseWriter, r *http.Request) {
 	var tenantID string
 	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) (err error) {
 		customer = c
+		if c.Preview {
+			return attendance.ErrPreview
+		}
 		if err := tx.QueryRow(r.Context(), `SELECT current_tenant_id()`).Scan(&tenantID); err != nil {
 			return err
 		}

@@ -2,7 +2,7 @@
 // "visual" role of each question, never its name. Only the platform's look keys
 // reach the renderers.
 import {isOn, sizeChosen, sizeOf, tiersOf, weightOf, type Config} from './configured';
-import type {Mode, Spec} from './render/shared';
+import {FAMILIES, type Family, type Mode, type Spec} from './render/shared';
 import {kgText, tiersText} from './sizing';
 import type {PQuestion, ProductType} from './types';
 
@@ -10,6 +10,12 @@ import type {PQuestion, ProductType} from './types';
 export const isDrawn = (t: ProductType) => t.attributes.some(a => a.visual === 'sponge' || a.visual === 'frosting');
 // The drawing appears once the size is known (at once for a product without sizes).
 export const sized = (t: ProductType, c: Config) => !sizeOf(t) || sizeChosen(t, c);
+
+// The drawing the shop chose; without a choice, the one of the model it came from.
+const BY_MODEL: Record<string, Family> = {'bolo-confeitado': 'cake', 'bolo-casamento': 'wedding', 'bolo-tradicional': 'traditional',
+  'bolo-caseiro': 'traditional', 'bolo-mini': 'mini', 'bolo-baby': 'mini', 'bolo-no-pote': 'pot'};
+export const family = (t: ProductType): Family =>
+  FAMILIES.find(f => f === t.drawing) ?? BY_MODEL[t.origin?.templateKey ?? ''] ?? (isDrawn(t) ? 'cake' : 'box');
 
 const MAX_TIERS = 3; // what the renderers draw
 
@@ -21,6 +27,7 @@ function chosen(t: ProductType, c: Config, role: string, tier: number) {
 export function visual(t: ProductType, c: Config): Spec {
   const look = (role: string, tier: number, plain: string) => chosen(t, c, role, tier)[0]?.look || plain;
   return {
+    family: family(t),
     shape: look('shape', 0, 'round'),
     color: look('color', 0, 'ivory'),
     finish: look('finish', 0, 'smooth'),

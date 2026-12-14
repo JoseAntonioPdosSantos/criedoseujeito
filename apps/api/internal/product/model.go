@@ -58,6 +58,9 @@ const (
 )
 
 // Type is one product the shop sells, such as a cake model.
+// Drawings are the 3D drawings the platform makes.
+var Drawings = []string{"cake", "wedding", "traditional", "mini", "pot", "savory", "sweets", "box"}
+
 type Type struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
@@ -66,6 +69,9 @@ type Type struct {
 	Position int    `json:"position"`
 	// Origin is the library model it was copied from; nil when the shop made it.
 	Origin *Origin `json:"origin,omitempty"`
+	// Drawing is which 3D drawing stands for the product (one of Drawings); empty
+	// follows the model it was copied from.
+	Drawing string `json:"drawing,omitempty"`
 	// Price sources besides the options: a fixed base and a base per kilogram.
 	BaseCents      *int64 `json:"baseCents"`
 	BasePerKgCents *int64 `json:"basePerKgCents"`

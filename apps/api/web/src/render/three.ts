@@ -60,7 +60,7 @@ export function createViewer(canvas: HTMLCanvasElement, hooks: { fail(): void; t
 
   function aim() {
     if (!model) return;
-    const bottom = -1.08, top = model.height;
+    const bottom = model.bottom ?? -1.08, top = model.height;
     const middle = (bottom + top) / 2;
     const half = Math.tan(camera.fov * Math.PI / 360);
     // Far enough for the height and for the width of the stand, whichever asks more.

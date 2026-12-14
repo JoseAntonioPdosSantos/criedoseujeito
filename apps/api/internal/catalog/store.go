@@ -34,6 +34,15 @@ func Published(ctx context.Context, tx pgx.Tx) (Version, error) {
 	return v, err
 }
 
+// Shown is the menu a link shows: what is published, or, to the shop's own
+// preview, what it is editing.
+func Shown(ctx context.Context, tx pgx.Tx, preview bool) (Version, error) {
+	if preview {
+		return Draft(ctx, tx)
+	}
+	return Published(ctx, tx)
+}
+
 // Draft returns what the shop is editing: the saved draft, else a copy of the
 // published catalogue, else the template. Revision 0 means nothing is saved.
 func Draft(ctx context.Context, tx pgx.Tx) (Version, error) {

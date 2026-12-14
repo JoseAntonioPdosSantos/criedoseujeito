@@ -2,8 +2,12 @@
 // Only the platform's look keys get here: never prices or text typed by a shop.
 
 export type Mode = 'whole' | 'cut' | 'layers';
+// One drawing per kind of product; a shop picks it in the panel.
+export type Family = 'cake' | 'wedding' | 'traditional' | 'mini' | 'pot' | 'savory' | 'sweets' | 'box';
+export const FAMILIES: Family[] = ['cake', 'wedding', 'traditional', 'mini', 'pot', 'savory', 'sweets', 'box'];
 
 export interface Spec {
+  family?: Family;
   shape: string;                 // 'round' | 'square'
   color: string;
   finish: string;                // 'smooth' | 'drip' | 'naked'
