@@ -74,18 +74,19 @@ var Shapes = []string{"round", "square"}
 // Looks are the drawings the platform has for each group. A shop picks one; it
 // never sends colours or SVG of its own.
 var Looks = map[string][]string{
-	Sponge:     {"generic", "vanilla", "chocolate", "red-velvet", "carrot"},
-	Filling:    {"generic", "brigadeiro", "milk-powder", "strawberry", "dulce-de-leche"},
-	Frosting:   {"generic", "whipped", "ganache", "buttercream"},
-	Color:      {"ivory", "rose", "cocoa", "blue", "green"},
-	Finish:     {"smooth", "drip", "naked"},
-	Decoration: {"generic", "none", "strawberries", "flowers", "sprinkles", "candle"},
-	Shape:      {"generic", "round", "square"},
-	Structure:  {"generic"},
-	Layers:     {"generic"},
-	Size:       {"generic"},
-	Accessory:  {"generic"},
-	Syrup:      {"generic"},
+	Sponge:   {"generic", "vanilla", "chocolate", "red-velvet", "carrot", "cornmeal", "orange", "lemon", "coconut"},
+	Filling:  {"generic", "brigadeiro", "milk-powder", "strawberry", "dulce-de-leche", "red-fruits", "vanilla-cream", "mousse"},
+	Frosting: {"generic", "whipped", "ganache", "buttercream", "chocolate", "fondant", "powdered-sugar", "cinnamon", "goiabada", "milk", "lemon"},
+	Color:    {"ivory", "rose", "cocoa", "blue", "green"},
+	Finish:   {"smooth", "drip", "naked"},
+	Decoration: {"generic", "none", "strawberries", "flowers", "sprinkles", "candle", "granulado", "chips", "shavings", "coconut",
+		"raisins", "nuts", "fruits", "cream", "card", "gold", "couple", "columns", "bear", "animals", "stars"},
+	Shape:     {"generic", "round", "square", "rectangle", "ring", "hexagon"},
+	Structure: {"generic"},
+	Layers:    {"generic"},
+	Size:      {"generic"},
+	Accessory: {"generic"},
+	Syrup:     {"generic"},
 }
 
 // Allergens is the platform's controlled list.

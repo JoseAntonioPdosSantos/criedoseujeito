@@ -3,7 +3,7 @@
 // here calculates.
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
 import {allergenBlock} from './allergens';
-import {family, isDrawn} from './cake';
+import {family, isDrawn, visual} from './cake';
 import {preview3d} from './preview';
 import {blank, broken, clear, pending, productsOf, resize, sizeOf, slots, tiersOf, typeOf, type Config, type ConfiguredLine, type SizeMode} from './configured';
 import {$, brl, el} from './dom';
@@ -56,7 +56,12 @@ export function createShop(o: ShopOptions) {
     },
     type: () => typeOf(doc, (draft as ConfiguredLine).productId)!, config: () => (draft as ConfiguredLine).config, none: 'radio',
     set: c => { (draft as ConfiguredLine).config = c; paint(); ask(); },
-    typed: c => { (draft as ConfiguredLine).config = c; ask(); },
+    typed: c => {
+      const line = draft as ConfiguredLine, t = typeOf(doc, line.productId)!;
+      line.config = c;
+      preview3d(t.id, t.name, visual(t, c, true)); // the same element, redrawn with what was written
+      ask();
+    },
   });
 
   function askCart() {
@@ -169,7 +174,7 @@ export function createShop(o: ShopOptions) {
     const problems = broken(t, c), left = pending(t, c);
     return [
       back('menu', 'Voltar aos produtos'),
-      preview3d(family(t), t.name),
+      preview3d(t.id, t.name, visual(t, c, true)),
       ...(t.summary ? [el('p', {className: 'hint', textContent: t.summary})] : []),
       ...(q.max > min ? [el('fieldset', {}, el('legend', {textContent: 'Quantidade'}),
         stepper('quantidade', c.quantity, () => set(resize(t, c, {quantity: c.quantity - step})), () => set(resize(t, c, {quantity: c.quantity + step})),

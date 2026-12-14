@@ -58,16 +58,39 @@ export function createViewer(canvas: HTMLCanvasElement, hooks: { fail(): void; t
   let animation: { start: number; length: number; step(t: number): void } | undefined;
   let frame = 0, slow = 0, previous = 0, dead = false;
 
+  // Pixels of the bottom covered by the buttons laid over the drawing.
+  function covered(): number {
+    const bar = canvas.parentElement?.parentElement?.querySelector<HTMLElement>(':scope > .views');
+    if (full || !bar || !bar.offsetHeight) return 0;
+    return Math.max(0, canvas.getBoundingClientRect().bottom - bar.getBoundingClientRect().top);
+  }
+
+  // Far enough for every point of the drawing's outline, at this tilt and in
+  // this shape of screen, with a margin around it.
   function aim() {
     if (!model) return;
+    const {clientWidth: w, clientHeight: h} = canvas;
+    if (!w || !h) return;
     const bottom = model.bottom ?? -1.08, top = model.height;
     const middle = (bottom + top) / 2;
-    const half = Math.tan(camera.fov * Math.PI / 360);
-    // Far enough for the height and for the width of the stand, whichever asks more.
-    const distance = Math.max((top - bottom) / 2 / half, model.radius * 1.05 / (half * camera.aspect)) + model.radius * .45;
+    const hidden = Math.min(.4, covered() / h);
+    const tanY = Math.tan(camera.fov * Math.PI / 360) * (1 - hidden) * .94, tanX = tanY / (1 - hidden) * camera.aspect;
+    const cos = Math.cos(pitch), sin = Math.sin(pitch);
+    let distance = 0;
+    for (let k = 0; k < 16; k++) {
+      const a = k / 16 * Math.PI * 2, x = Math.cos(a) * model.radius, z = Math.sin(a) * model.radius;
+      for (const y of [bottom - middle, top - middle]) {
+        // Across, up and depth of the point, as seen from straight ahead.
+        const up = y * cos - z * sin, near = y * sin + z * cos;
+        distance = Math.max(distance, near + Math.abs(x) / tanX, near + Math.abs(up) / tanY);
+      }
+    }
     const d = distance / zoom;
-    camera.position.set(Math.sin(yaw) * Math.cos(pitch) * d, middle + Math.sin(pitch) * d, Math.cos(yaw) * Math.cos(pitch) * d);
+    camera.position.set(Math.sin(yaw) * cos * d, middle + sin * d, Math.cos(yaw) * cos * d);
     camera.lookAt(0, middle, 0);
+    // The drawing sits in the part left free.
+    if (hidden) camera.setViewOffset(w, h, 0, hidden * h / 2, w, h);
+    else camera.clearViewOffset();
   }
 
   function draw(now: number) {

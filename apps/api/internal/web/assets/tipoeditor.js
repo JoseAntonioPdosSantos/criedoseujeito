@@ -16,7 +16,12 @@ const ProductEditor = (() => {
     brigadeiro: 'Brigadeiro', 'milk-powder': 'Leite em pó', strawberry: 'Morango', 'dulce-de-leche': 'Doce de leite',
     whipped: 'Chantilly', ganache: 'Ganache', buttercream: 'Buttercream', ivory: 'Marfim', rose: 'Rosa', cocoa: 'Cacau',
     blue: 'Azul', green: 'Verde', smooth: 'Liso', drip: 'Escorrido', naked: 'Naked', none: 'Nenhuma', flowers: 'Flores',
-    strawberries: 'Morangos', sprinkles: 'Granulado', candle: 'Vela', round: 'Redondo', square: 'Quadrado'};
+    strawberries: 'Morangos', sprinkles: 'Confeitos coloridos', candle: 'Vela', round: 'Redondo', square: 'Quadrado',
+    rectangle: 'Retangular', ring: 'Com furo no meio', hexagon: 'Hexagonal', cornmeal: 'Fubá', orange: 'Laranja', lemon: 'Limão', coconut: 'Coco',
+    'red-fruits': 'Frutas vermelhas', 'vanilla-cream': 'Creme', mousse: 'Mousse', fondant: 'Pasta americana', 'powdered-sugar': 'Açúcar de confeiteiro',
+    cinnamon: 'Açúcar e canela', goiabada: 'Goiabada', milk: 'Calda de leite', granulado: 'Granulado de chocolate', chips: 'Gotas de chocolate',
+    shavings: 'Raspas de chocolate', raisins: 'Passas', nuts: 'Nozes e castanhas', fruits: 'Frutas', cream: 'Chantilly em bicos', card: 'Cartão',
+    gold: 'Folhas de ouro', couple: 'Noivinhos', columns: 'Colunas', bear: 'Ursinho', animals: 'Animais', stars: 'Nuvens e estrelas'};
 
   const el = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);

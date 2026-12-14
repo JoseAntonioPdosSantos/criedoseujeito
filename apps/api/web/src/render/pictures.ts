@@ -4,12 +4,13 @@ import {createViewer, type Viewer} from './three';
 
 let viewer: Viewer | undefined;
 const sample = (family: Family): Spec => ({
-  family, shape: 'round', frosting: 'buttercream',
-  color: family === 'traditional' ? 'cocoa' : family === 'pot' ? 'ivory' : 'rose',
+  family, shape: family === 'traditional' ? '' : 'round',
+  color: family === 'traditional' ? 'chocolate' : family === 'pot' ? 'ivory' : 'rose',
   finish: family === 'cake' ? 'drip' : 'smooth',
-  decorations: family === 'cake' ? ['strawberries'] : family === 'wedding' ? ['flowers'] : family === 'mini' ? ['sprinkles'] : [],
+  decorations: family === 'cake' ? ['strawberries'] : family === 'wedding' ? ['flowers'] : family === 'mini' ? ['sprinkles'] : family === 'pot' ? ['cream'] : [],
+  frosting: family === 'traditional' ? 'chocolate' : 'buttercream',
   tiers: (family === 'wedding' ? [0, 1, 2] : [0]).map(() => ({
-    sponge: family === 'traditional' ? 'carrot' : family === 'pot' ? 'chocolate' : 'vanilla', fillings: ['brigadeiro', 'strawberry']})),
+    sponge: family === 'traditional' ? 'carrot' : family === 'pot' ? 'chocolate' : 'vanilla', fillings: family === 'traditional' ? [] : ['brigadeiro', 'strawberry']})),
 });
 
 Object.assign(window, {

@@ -3,7 +3,7 @@
 // from the product's own questions.
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
 import {allergenBlock} from './allergens';
-import {answerNames, describe, isDrawn, sized, sizeText, visual} from './cake';
+import {answerNames, describe, isDrawn, sized, sizeText, views, visual} from './cake';
 import {blank, broken, clear, pending, resize, restore, sizeMode, sizeModes, sizeOf, slots, tiersOf, toggle, unavailable, weightOf, type Config, type SizeMode} from './configured';
 import {$, brl, el} from './dom';
 import {lines, setLines, words} from './extras';
@@ -94,7 +94,10 @@ export function createBuilder(o: BuilderOptions) {
     };
   }
   let state = saved();
-  let view: Mode = cutView(state.step) ? 'cut' : 'whole';
+  // A product without a filling has nothing to slice or to pull apart.
+  const offered = views(t);
+  const viewAt = (step: number): Mode => cutView(step) && offered.includes('cut') ? 'cut' : 'whole';
+  let view: Mode = viewAt(state.step);
   let pricing: Pricing = {status: 'loading'};
   let asked = '';
   let agenda: Agenda = {status: 'loading'};
@@ -127,7 +130,7 @@ export function createBuilder(o: BuilderOptions) {
       for (let i = 0; size && i < (size.repeat === 'tier' ? tiersOf(t, state.config) : 1); i++) state.config = clear(t, state.config, size, i);
       sizeNotice = '';
     }),
-    typed: next => { state.config = next; keep(); askPrice(); },
+    typed: next => { state.config = next; keep(); paintCake(); askPrice(); }, // a name shows on the cake as it is written
   });
 
   const keep = () => { try { sessionStorage.setItem(key, JSON.stringify(state)); } catch { /* nothing to keep */ } };
@@ -153,7 +156,14 @@ export function createBuilder(o: BuilderOptions) {
 
   function paintCake() {
     const s = theStage();
-    s.show(visual(t, state.config), view);
+    const bar = document.querySelector<HTMLElement>('#scene > .views')!;
+    const spec = visual(t, state.config);
+    // A number or letter cake is already open: there is no slice or stack to show.
+    const modes: Mode[] = spec.shape === 'number' || spec.shape === 'letter' ? ['whole'] : offered;
+    if (!modes.includes(view)) view = 'whole';
+    bar.hidden = modes.length === 1;
+    for (const radio of bar.querySelectorAll<HTMLInputElement>('input')) radio.parentElement!.hidden = !modes.includes(radio.value as Mode);
+    s.show(spec, view);
     $('viewport').setAttribute('aria-label', describe(t, state.config, view));
     for (const radio of document.querySelectorAll<HTMLInputElement>('input[name=view]')) {
       radio.checked = radio.value === view;
@@ -183,7 +193,7 @@ export function createBuilder(o: BuilderOptions) {
   function go(step: number) {
     change(() => {
       state.step = step;
-      view = cutView(step) ? 'cut' : 'whole';
+      view = viewAt(step);
     });
     const heading = $('step-title');
     heading.focus({preventScroll: true});

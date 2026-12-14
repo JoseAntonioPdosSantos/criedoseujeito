@@ -5,13 +5,18 @@ import {
   type Material, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry,
   TorusGeometry, Vector2,
 } from 'three';
-import type {Model} from './model';
-import {dripColor, hue, random, shade, type Family, type Mode, type Spec} from './shared';
-import {radial, sponge as spongeTexture} from './textures';
+import {glyphCake} from './glyph';
+import {cap, drip, side, slice, type Model} from './model';
+import {dust, topping, type Surface} from './toppings';
+import {fillTray, sample} from './tray';
+import {CUT_FROM, CUT_TO, footprint, hue, random, shade, type Family, type Mode, type Spec} from './shared';
+import {cutFace, radial, relief, sponge as spongeTexture} from './textures';
 
 const TAU = Math.PI * 2;
+// What stands high over the top and needs room in the picture.
+export const TALL = /^(candle|couple|card|stars|animals|bear|columns|text|theme|topper|orn:(butterflies|stars|hearts|rainbow)|candy:lollipop)/;
 
-export function buildFamily(family: Family, spec: Spec, mode: Mode): Model {
+export function buildFamily(family: Family | 'glyph', spec: Spec, mode: Mode): Model {
   const group = new Group();
   const owned: { dispose(): void }[] = [];
   const own = <T extends { dispose(): void }>(thing: T) => { owned.push(thing); return thing; };
@@ -42,92 +47,175 @@ export function buildFamily(family: Family, spec: Spec, mode: Mode): Model {
   const moving: { object: Group | Mesh; from: number; to: number }[] = [];
   let height = 1, radius = 1.2, bottom = -.12;
 
-  if (family === 'traditional') {
-    // A ring cake with the topping running over it.
-    const R = .98, hole = .26, H = .66;
-    radius = 1.22; height = 1.05;
+  const tools = {
+    add: (geometry: BufferGeometry, material: Material, parent: Group) => add(geometry, material, 0, 0, 0, parent),
+    standard, glossy, group: () => new Group(), own,
+  };
+  // What goes on the top: the shop's decorations, the event and the writing.
+  const extras = [...spec.decorations, ...(spec.theme ? [`theme:${spec.theme}`] : []), ...(spec.text && !spec.decorations.some(d => d.startsWith('topper')) ? ['text'] : [])];
+  const decorate = (on: Surface) => {
+    for (const kind of new Set(extras)) topping(kind, on, tools, group, spec.text);
+  };
+
+  if (family === 'glyph') {
+    radius = 1.3;
     plate(radius);
-    const from = mode === 'cut' ? .62 : 0, length = mode === 'cut' ? TAU - 1.24 : TAU;
-    const profile: [number, number][] = [[hole, 0], [R - .06, 0], [R, .08], [R - .04, H * .62], [R - .18, H * .92], [(R + hole) / 2, H], [hole + .12, H * .9], [hole, H * .55], [hole, 0]];
-    const crumb = own(spongeTexture(tier.sponge, 5));
-    add(lathe(profile, from, length), standard(shade(hue('sponge', tier.sponge), -.08), .85));
-    if (mode === 'cut') {
-      // The two faces show the crumb.
-      for (const angle of [from, from + length]) {
-        const face = add(new PlaneGeometry(R - hole - .05, H * .86), standard('#ffffff', .9, {map: crumb}), 0, H * .46);
-        const mid = (R + hole) / 2 - .02;
-        face.position.set(Math.sin(angle) * mid, H * .46, Math.cos(angle) * mid);
-        face.rotation.y = angle - Math.PI / 2;
+    decorate(glyphCake(spec, tools, group));
+    height = extras.some(k => TALL.test(k)) ? 1.3 : .6;
+  } else if (family === 'traditional') {
+    // A home-style cake: ring, round, square or rectangular, with the topping
+    // the shop sells over it and the filling in the middle.
+    const filling = tier.fillings.length ? hue('filling', tier.fillings[0]) : '';
+    const shape = spec.shape && spec.shape !== 'generic' ? spec.shape : filling ? 'round' : 'ring';
+    const H = .62, R = 1, hole = .27, cut = mode === 'cut';
+    radius = 1.22;
+    const base = hue('sponge', tier.sponge);
+    const crust = standard(shade(base, -.1), .85);
+    const color = hue('color', spec.color);
+    const kind = spec.frosting;
+    const wet = ['ganache', 'chocolate', 'goiabada', 'milk', 'lemon'].includes(kind);
+    const coated = ['whipped', 'buttercream', 'fondant'].includes(kind);
+    const sifted = kind === 'powdered-sugar' || kind === 'cinnamon';
+    const bump = relief(kind);
+    const coat = coated ? standard(color, kind === 'fondant' ? .94 : kind === 'buttercream' ? .5 : .75, bump ? {bumpMap: bump, bumpScale: 2.5} : {})
+      : glossy(color, kind === 'ganache' ? .3 : .4);
+    // Layers of the body: two of crumb with the filling between, when there is one.
+    const layers: [number, number, Material][] = coated || !filling ? [[0, H, coated ? coat : crust]]
+      : [[0, H * .42, crust], [H * .42, H * .16, glossy(filling, .45)], [H * .58, H * .42, crust]];
+    plate(radius);
+    let on: Surface;
+    if (shape === 'ring') {
+      const from = cut ? .62 : 0, length = cut ? TAU - 1.24 : TAU;
+      const profile: [number, number][] = [[hole, 0], [R - .06, 0], [R, .08], [R - .02, H * .66], [R - .13, H * .94], [(R + hole) / 2, H], [hole + .11, H * .92], [hole, H * .58], [hole, 0]];
+      add(lathe(profile, from, length), coated ? coat : crust);
+      if (filling && !coated) add(lathe([[R - .03, H * .4], [R + .012, H * .42], [R + .012, H * .54], [R - .03, H * .56]], from, length), glossy(filling, .45));
+      if (cut) {
+        const crumb = own(spongeTexture(tier.sponge, 5));
+        for (const angle of [from, from + length]) {
+          const mid = (R + hole) / 2;
+          const face = add(new PlaneGeometry(R - hole - .04, H * .9), standard('#ffffff', .9, {map: crumb}), Math.sin(angle) * mid, H * .47, Math.cos(angle) * mid);
+          face.rotation.y = angle - Math.PI / 2;
+          if (filling) {
+            // A thin slab, so it shows from whichever side the face is seen.
+            add(new BoxGeometry(R - hole - .02, H * .16, .016), standard(filling, .5), face.position.x, H * .5, face.position.z).rotation.y = face.rotation.y;
+          }
+        }
       }
+      if (wet) {
+        add(lathe([[R - .07, H * .83], [R - .13, H * .955], [(R + hole) / 2, H + .012], [hole + .11, H * .935], [hole + .012, H * .7]].map(([x, y]) => [x, y + .014] as [number, number]), from, length), coat);
+        for (let a = from + .15; a < from + length - .1; a += .22 + rnd() * .2) {
+          const long = .07 + rnd() * .22;
+          add(new CapsuleGeometry(.038 + rnd() * .02, long, 4, 10), coat, Math.sin(a) * (R - .045), H * .83 - long / 2, Math.cos(a) * (R - .045));
+        }
+      }
+      on = {
+        at(u, v) {
+          const a = u * TAU, inner = hole + .09, r = inner + (R - .17 - inner) * v;
+          const off = (r - (R + hole) / 2) / ((R - hole) / 2);
+          return [Math.sin(a) * r, H - .07 * off * off + .012, Math.cos(a) * r];
+        },
+        skip: (x, z) => cut && Math.abs(Math.atan2(x, z)) < .66,
+        side: (u, v) => { const a = u * TAU; return cut && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < .66 ? null : [Math.sin(a) * (R + .01), H * v, Math.cos(a) * (R + .01)]; },
+        middle: [0, H, -(R + hole) / 2], radius: R,
+      };
+    } else {
+      const plan = footprint(shape, R);
+      const from = cut ? CUT_TO : 0, to = cut ? CUT_FROM + TAU : TAU;
+      for (const [y, h, material] of layers) {
+        add(side(plan, h, from, to, y + h >= H - .001 ? .05 : .001), material, 0, y);
+        add(cap(plan, y + h, from, to, y + h >= H - .001 ? .05 : 0), material);
+      }
+      if (cut) {
+        const content = {sponge: tier.sponge, fillings: tier.fillings};
+        const inner = standard('#ffffff', .88, {map: own(cutFace(content, coated || wet ? color : shade(base, -.1), false, 9, spec.syrup))});
+        add(slice(plan, CUT_FROM, H), inner);
+        add(slice(plan, CUT_TO, H), inner);
+      }
+      if (wet) {
+        add(cap(plan, H + .006, from, to, .045), coat);
+        add(drip({r: R, h: H, y: 0, plan}, from, to, random(31)), coat);
+      }
+      on = {
+        at(u, v) {
+          const [x, z] = plan(u * TAU);
+          return [x * v * .9, H + .006, z * v * .9];
+        },
+        side(u, v) {
+          const a = u * TAU, [x, z] = plan(a), turn = (Math.atan2(z, x) + TAU) % TAU;
+          return cut && turn > CUT_FROM - .06 && turn < CUT_TO + .06 ? null : [x * 1.01, H * v, z * 1.01];
+        },
+        skip(x, z) {
+          const a = (Math.atan2(z, x) + TAU) % TAU;
+          return cut && a > CUT_FROM - .06 && a < CUT_TO + .06;
+        },
+        middle: [0, H, cut ? -.3 : 0], radius: shape === 'rectangle' ? .75 : .95,
+      };
     }
-    const icing = spec.frosting === 'generic' ? dripColor(spec.color) : hue('color', spec.color);
-    const glaze = glossy(icing, .3);
-    add(lathe([[R - .11, H * .79], [R - .18, H * .93], [(R + hole) / 2, H + .012], [hole + .12, H * .91], [hole + .015, H * .7]].map(([x, y]) => [x, y + .014] as [number, number]), from, length), glaze);
-    for (let a = from + .15; a < from + length - .1; a += .24 + rnd() * .2) {
-      const long = .08 + rnd() * .2;
-      const drop = add(new CapsuleGeometry(.04 + rnd() * .018, long, 4, 10), glaze);
-      drop.position.set(Math.sin(a) * (R - .08), H * .82 - long / 2, Math.cos(a) * (R - .08));
-    }
-  } else if (family === 'pot') {
-    radius = .9; height = 1.75;
-    const R = .56, H = 1.2;
-    const layers = 6;
-    const gap = mode === 'layers' ? .14 : 0;
-    for (let i = 0; i < layers; i++) {
-      const filling = tier.fillings[(i >> 1) % (tier.fillings.length || 1)];
-      const color = i % 2 ? (filling ? hue('filling', filling) : hue('filling', 'generic')) : hue('sponge', tier.sponge);
-      const layer = add(new CylinderGeometry(R - .03, R - .03, H / layers - .004, 48), i % 2 ? glossy(color, .45) : standard(color, .9), 0, H / layers * (i + .5) + .03);
-      moving.push({object: layer, from: layer.position.y, to: layer.position.y + gap * i});
-    }
-    const lift = mode === 'layers' ? gap * (layers - 1) : 0;
-    height += lift;
-    const glass = own(new MeshPhysicalMaterial({color: '#EAF4F6', roughness: .05, transparent: true, opacity: .22, side: DoubleSide, depthWrite: false, clearcoat: 1}));
-    if (mode !== 'layers') {
-      const jar = add(lathe([[0, 0], [R - .05, 0], [R, .06], [R, H + .02], [R - .07, H + .12], [R - .07, H + .2]]), glass);
-      jar.castShadow = false;
-      const lip = add(new TorusGeometry(R - .07, .028, 10, 72), glass, 0, H + .2);
-      lip.rotation.x = Math.PI / 2;
-    }
-    const cream = glossy(hue('color', spec.color), .55);
-    for (let k = 0; k < 4; k++) {
-      const swirl = add(new TorusGeometry(.36 - k * .09, .085 - k * .01, 14, 48), cream, 0, H + .07 + k * .085 + lift);
-      swirl.rotation.x = Math.PI / 2;
-    }
-  } else if (family === 'savory') {
-    radius = 1.3; height = .7;
-    plate(radius);
-    const crust = [standard('#C9822F', .75), standard('#D9973F', .75), standard('#B56F27', .8)];
-    const coxinha = lathe([[0, 0], [.13, .02], [.17, .09], [.15, .17], [.09, .26], [.035, .34], [0, .36]], 0, TAU, 28);
-    for (let i = 0; i < 8; i++) {
-      const a = i * TAU / 8;
-      add(coxinha.clone(), crust[i % 3], Math.sin(a) * .93, 0, Math.cos(a) * .93).rotation.y = a;
-    }
-    coxinha.dispose();
-    for (let i = 0; i < 5; i++) { // round ones
-      const a = i * TAU / 5 + .4;
-      add(new SphereGeometry(.15, 20, 16), crust[(i + 1) % 3], Math.sin(a) * .47, .14, Math.cos(a) * .47);
-    }
-    const half = lathe([[0, 0], [.2, 0], [.2, .03], [.14, .08], [0, .1]], -Math.PI / 2, Math.PI, 24);
-    for (let i = 0; i < 3; i++) add(half.clone(), standard('#E6B45C', .6), (i - 1) * .13, .015 + i * .06, (i - 1) * .05).rotation.y = i * .7 - .6;
-    half.dispose();
-  } else if (family === 'sweets') {
-    radius = 1.3; height = .6;
-    plate(radius);
-    const kinds = [{ball: '#3E2016', bit: '#5A3020'}, {ball: '#F3E3BF', bit: '#FFFBF0'}, {ball: '#B8485E', bit: '#F4C7CF'}, {ball: '#4A2A1C', bit: '#D9B565'}];
-    const paper = standard('#F6ECDD', .9), gold = standard('#B98D46', .5, {metalness: .6});
-    const places: [number, number][] = [[0, 0]];
-    for (let i = 0; i < 6; i++) places.push([Math.sin(i * TAU / 6) * .46, Math.cos(i * TAU / 6) * .46]);
-    for (let i = 0; i < 11; i++) places.push([Math.sin(i * TAU / 11 + .2) * .93, Math.cos(i * TAU / 11 + .2) * .93]);
-    places.forEach(([x, z], i) => {
-      const kind = kinds[i % kinds.length];
-      add(lathe([[0, .004], [.13, .004], [.19, .12]], 0, TAU, 20), i % 2 ? paper : gold, x, 0, z);
-      add(new SphereGeometry(.155, 22, 16), glossy(kind.ball, .5), x, .15, z);
+    // Chantininho is piped; pasta americana is smooth and finished with a border.
+    if (kind === 'whipped') {
+      const cream = standard(shade(color, .35), .8);
+      const profile: [number, number][] = [[0, 0], [.1, .005], [.105, .035], [.07, .052], [.078, .078], [.04, .098], [.045, .12], [0, .155]];
       for (let k = 0; k < 16; k++) {
-        const a = rnd() * TAU, up = .25 + rnd() * .75, out = Math.sqrt(1 - up * up);
-        const bit = add(new CapsuleGeometry(.008, .024, 3, 6), standard(kind.bit, .5), x + Math.cos(a) * out * .157, .15 + up * .157, z + Math.sin(a) * out * .157);
-        bit.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+        const [x, y, z] = on.at(k / 16, shape === 'ring' ? .72 : .97);
+        if (!on.skip(x, z)) add(lathe(profile, 0, TAU, 9), cream, x, y - .02, z);
       }
+    }
+    if (kind === 'fondant' || kind === 'whipped') {
+      const bead = standard(kind === 'fondant' ? '#E9C9B4' : shade(color, .3), .45);
+      const edge = shape === 'ring' ? (a: number): [number, number] => [Math.sin(a) * R, Math.cos(a) * R] : footprint(shape, R);
+      for (let k = 0; k < 90; k++) {
+        const [x, z] = edge(k / 90 * TAU);
+        if (!on.skip(x, z)) add(new SphereGeometry(.035, 12, 8), bead, x, .035, z);
+      }
+    }
+    if (sifted) dust(on, tools, group, kind === 'cinnamon' ? ['#8A4B22', '#A8672F', '#E9D3AE'] : ['#FFFFFF', '#FBF7EE'], 1100);
+    decorate(on);
+    // Room above only when something tall stands on it.
+    height = H + (extras.some(k => TALL.test(k)) ? .8 : .14);
+  } else if (family === 'pot') {
+    radius = .9;
+    const R = .56, H = 1.2, plastic = spec.pack === 'plastic';
+    // The layers as stacked; without a choice yet, sponge and filling in turns.
+    const stacked = spec.layers?.length ? spec.layers.slice(0, 8)
+      : Array.from({length: 6}, (_, i) => i % 2 ? `filling:${tier.fillings[(i >> 1) % (tier.fillings.length || 1)] ?? 'generic'}` : `sponge:${tier.sponge}`);
+    const each = H / Math.max(6, stacked.length);
+    const gap = mode === 'layers' ? .14 : 0;
+    const wide = (y: number) => plastic ? R - .15 + .15 * Math.min(1, y / H) : R;
+    stacked.forEach((key, i) => {
+      const [group_, look] = key.split(':') as ['sponge' | 'filling', string];
+      const material = group_ === 'filling' ? glossy(hue('filling', look), .45) : standard(hue('sponge', look), .95);
+      const y = each * (i + .5) + .03;
+      const layer = add(new CylinderGeometry(wide(y + each / 2) - .035, wide(y - each / 2) - .035, each - .004, 48), material, 0, y);
+      moving.push({object: layer, from: y, to: y + gap * i});
     });
+    const lift = mode === 'layers' ? gap * (stacked.length - 1) : 0;
+    const top = each * stacked.length + .03;
+    if (mode !== 'layers') {
+      const glass = own(new MeshPhysicalMaterial({color: '#EAF4F6', roughness: .05, transparent: true, opacity: plastic ? .16 : .22, side: DoubleSide, depthWrite: false, clearcoat: 1}));
+      const wall: [number, number][] = plastic ? [[0, 0], [R - .17, 0], [R - .15, .03], [R, H + .08]]
+        : [[0, 0], [R - .05, 0], [R, .06], [R, H + .02], [R - .07, H + .12], [R - .07, H + .2]];
+      add(lathe(wall), glass).castShadow = false;
+      add(new TorusGeometry(plastic ? R : R - .07, plastic ? .018 : .028, 10, 72), glass, 0, plastic ? H + .08 : H + .2).rotation.x = Math.PI / 2;
+      if (spec.pack === 'lid') {
+        const lid = add(new CylinderGeometry(R - .04, R - .04, .09, 48), glossy('#C9A24E', .3), .7, .05, .45);
+        lid.rotation.y = .4;
+      }
+    }
+    const on: Surface = {
+      at: (u, v) => [Math.cos(u * TAU) * v * (R - .12), top + lift, Math.sin(u * TAU) * v * (R - .12)],
+      skip: () => false, middle: [0, top + lift, 0], radius: R,
+    };
+    for (const kind of new Set(extras)) {
+      if (kind !== 'cream') { topping(kind, on, tools, group, spec.text); continue; }
+      const cream = glossy('#FFFCF4', .55);
+      for (let k = 0; k < 4; k++) add(new TorusGeometry(.34 - k * .09, .085 - k * .01, 14, 48), cream, 0, top + .06 + k * .085 + lift).rotation.x = Math.PI / 2;
+    }
+    height = Math.max(H + .45, top + lift + (extras.some(k => TALL.test(k)) ? .9 : .45));
+  } else if (family === 'savory' || family === 'sweets') {
+    radius = 1.3;
+    height = family === 'savory' ? .65 : .55;
+    plate(radius);
+    fillTray(spec.tray?.length ? spec.tray : sample(family), tools, group);
   } else {
     // Anything else: a closed box with a ribbon.
     radius = 1.05; height = 1.15;

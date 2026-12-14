@@ -31,7 +31,7 @@ test('the drawing waits for the size, then follows each answer by its visual rol
   expect(describe(cake, c, 'whole')).toContain('escolha o tamanho');
   c = pick(pick(pick(c, 0, 'g3000'), 1, 'square'), 3, 'chantilly');
   c = pick(resize(cake, c, {tiers: 2}), 2, 'vanilla', 1);
-  expect(visual(cake, c)).toMatchObject({shape: 'square', frosting: 'chantilly', color: 'ivory', finish: 'smooth',
+  expect(visual(cake, c)).toMatchObject({shape: 'square', frosting: 'whipped', color: 'ivory', finish: 'smooth',
     tiers: [{sponge: 'chocolate'}, {sponge: 'vanilla'}]});
   expect(describe(cake, c, 'cut')).toContain('Bolo quadrado, 3 kg em 2 andares, vista em corte.');
   expect(describe(cake, c, 'cut')).toContain('Andar 2: massa Baunilha');
