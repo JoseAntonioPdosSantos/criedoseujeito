@@ -18,8 +18,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"meucake/api/internal/db"
-	"meucake/api/internal/phone"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/phone"
 )
 
 const (
@@ -145,7 +145,7 @@ type Link struct {
 func (l *Links) List(ctx context.Context, tx pgx.Tx) ([]Link, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT id, phone, name, expires_at, revoked_at, last_used_at, erased_at, max_waiting
-		FROM customer_link ORDER BY created_at DESC LIMIT 200`)
+		FROM customer_link WHERE NOT preview ORDER BY created_at DESC LIMIT 200`)
 	if err != nil {
 		return nil, err
 	}
@@ -189,6 +189,8 @@ type Customer struct {
 	// Used by the server only: which link this is and whose number.
 	LinkID string `json:"-"`
 	Phone  string `json:"-"`
+	// Preview is the shop looking at its own page: draft menu, nothing sent.
+	Preview bool `json:"preview,omitempty"`
 }
 
 // Open exchanges a link token for a session.
@@ -265,12 +267,12 @@ func customer(ctx context.Context, tx pgx.Tx, linkID string) (Customer, error) {
 	var enabled bool
 	err := tx.QueryRow(ctx, `
 		SELECT l.id, l.phone, l.name, t.display_name, coalesce(p.instagram_username, ''), coalesce(p.instagram_enabled, false),
-		       coalesce(p.instagram_label, '')
+		       coalesce(p.instagram_label, ''), l.preview
 		FROM customer_link l
 		JOIN tenant t ON t.id = l.tenant_id
 		LEFT JOIN store_profile p ON p.tenant_id = l.tenant_id
 		WHERE l.id = $1 AND l.revoked_at IS NULL AND l.expires_at > now() AND t.status = 'ATIVA'`, linkID).
-		Scan(&c.LinkID, &c.Phone, &c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel)
+		Scan(&c.LinkID, &c.Phone, &c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel, &c.Preview)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrUnavailable
 	}

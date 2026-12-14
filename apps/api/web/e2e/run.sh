@@ -24,15 +24,16 @@ export MC_DATABASE_URL MC_MIGRATE_DATABASE_URL MC_CHAT_DATABASE_URL
 export MC_UPLOAD_DIR=$work/uploads
 export MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWORD=senha-de-teste-e2e
 
-(cd apps/api && go build -o "$work/meucake" ./cmd/meucake)
-"$work/meucake" migrate
-"$work/meucake" create-shop -slug tela -name "Loja de Teste" -email tela@exemplo.test >/dev/null
-"$work/meucake" load-catalog -slug tela -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
-"$work/meucake" create-shop -slug padaria -name "Padaria de Teste" -email padaria@exemplo.test >/dev/null
-"$work/meucake" load-catalog -slug padaria -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
-"$work/meucake" create-shop -slug balcao -name "Balcão de Teste" -email balcao@exemplo.test >/dev/null
-MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/meucake" create-admin -email chefe@exemplo.test >/dev/null
-"$work/meucake" serve > "$work/server.log" 2>&1 &
+(cd apps/api && go build -o "$work/criedoseujeito" ./cmd/criedoseujeito)
+"$work/criedoseujeito" migrate
+"$work/criedoseujeito" create-shop -slug tela -name "Loja de Teste" -email tela@exemplo.test >/dev/null
+"$work/criedoseujeito" load-catalog -slug tela -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/criedoseujeito" create-shop -slug padaria -name "Padaria de Teste" -email padaria@exemplo.test >/dev/null
+"$work/criedoseujeito" load-catalog -slug padaria -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/criedoseujeito" create-shop -slug balcao -name "Balcão de Teste" -email balcao@exemplo.test >/dev/null
+"$work/criedoseujeito" load-catalog -slug balcao -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/criedoseujeito" create-admin -email chefe@exemplo.test >/dev/null
+"$work/criedoseujeito" serve > "$work/server.log" 2>&1 &
 server=$!
 trap 'kill $server; sql -c "DROP DATABASE mc_e2e WITH (FORCE)"' EXIT
 timeout 30 sh -c 'until curl -sf http://127.0.0.1:8099/readyz; do sleep 0.2; done'

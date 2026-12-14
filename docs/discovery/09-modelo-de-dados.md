@@ -1,4 +1,4 @@
-# MeuCake — Modelo de dados (discovery)
+# Crie do Seu Jeito — Modelo de dados (discovery)
 
 > **Parcialmente superado** por `12-decisoes-do-cliente.md`, que prevalece.
 

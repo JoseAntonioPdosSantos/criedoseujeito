@@ -23,7 +23,7 @@ const minus = (page, name) => page.getByRole('button', {name: `Diminuir ${name}`
 
 test('a shop with several products opens on its menu, not on the cake', async ({page}) => {
   await menu(page);
-  for (const name of ['Bolo confeitado', 'Bolo simples', 'Cento de salgados', 'Outros produtos']) {
+  for (const name of ['Bolo Confeitado', 'Bolo simples', 'Cento de salgados', 'Outros produtos']) {
     await expect(page.getByRole('button', {name: new RegExp(name)})).toBeVisible();
   }
   await expect(page.locator('#app')).toBeHidden();
@@ -170,7 +170,7 @@ test('the cake builder is one product among others and keeps the rest of the ord
   await page.locator('#product-outros-produtos').click();
   await plus(page, 'Pão de queijo').click();
   await page.locator('#add-line').click();
-  await page.locator('#product-festive_cake').click();
+  await page.locator('#product-bolo-confeitado').click();
   await expect(page.getByRole('heading', {name: 'Tamanho e formato'})).toBeVisible();
   await page.locator('#to-menu').click();
   await expect(page.getByRole('heading', {name: 'Faça seu pedido'})).toBeVisible();
@@ -202,8 +202,8 @@ test('the catalogue opens on the shop\'s products and keeps at least one on', as
   await expect(page.locator('#tabs')).toContainText('Entrega');
   await page.locator('#back').click();
   // The only product stays on.
-  await page.getByRole('checkbox', {name: /Bolo confeitado/}).click();
+  await page.getByRole('checkbox', {name: /Bolo Confeitado/}).click();
   await expect(page.locator('#message')).toContainText('Mantenha pelo menos um produto ligado.');
-  await expect(page.getByRole('checkbox', {name: /Bolo confeitado/})).toBeChecked();
-  await expect(page.getByRole('button', {name: 'Configurar Bolo confeitado'})).toBeVisible();
+  await expect(page.getByRole('checkbox', {name: /Bolo Confeitado/})).toBeChecked();
+  await expect(page.getByRole('link', {name: 'Configurar Bolo Confeitado'})).toBeVisible();
 });

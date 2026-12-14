@@ -10,13 +10,20 @@ function el(tag, props = {}, ...children) {
 // works. Each step says why, whether it is done, and where to do it.
 function stepsOf(s) {
   const pending = s.problemCount;
+  // One way into each product on sale; step 1 is the list, this one is each product.
+  const onSale = s.onSale || [];
+  const todo = onSale.find(p => p.pending);
+  const items = onSale.map(p => ({href: `/painel/modelos/editar?id=${encodeURIComponent(p.id)}`,
+    text: `${p.pending ? 'Completar' : 'Revisar'} ${p.name}`}));
   return [
     {done: s.products, title: 'Escolha o que você vende', href: '/painel/catalogo', action: 'Escolher produtos',
-      why: 'Bolo confeitado, bolo simples, cento de salgados ou outros itens. Ligue só o que a sua loja vende.'},
-    {done: s.products && s.ready, title: 'Cadastre itens, preços e alergênicos', href: '/painel/catalogo', action: 'Cadastrar itens',
-      why: pending > 0
-        ? `Faltam ${pending} ${pending === 1 ? 'pendência' : 'pendências'} para poder publicar (preço de algum item ou conferir alergênicos). O painel mostra a lista.`
-        : 'Preços e alergênicos conferidos. O cliente vê os alergênicos de cada item, então confira um a um.'},
+      why: 'Ligue só o que a sua loja vende. Há modelos prontos de bolos, e você também pode criar um produto do zero.'},
+    {done: s.products && s.ready, title: 'Cadastre itens, preços e alergênicos', links: items,
+      why: !onSale.length
+        ? 'Primeiro ligue no passo 1 os produtos que a sua loja vende.'
+        : pending > 0
+          ? `Faltam ${pending} ${pending === 1 ? 'pendência' : 'pendências'} para poder publicar (preço de algum item ou conferir alergênicos).${todo ? ` Comece por ${todo.name}.` : ''}`
+          : 'Preços e alergênicos conferidos. O cliente vê os alergênicos de cada item, então confira um a um.'},
     {done: s.schedule, title: 'Defina os dias e os horários', href: '/painel/agenda', action: 'Abrir a agenda',
       why: 'Quantos pedidos você aceita por dia e em quais horários entrega ou retira. Sem isso o cliente não consegue escolher a data.'},
     {done: s.published, title: 'Publique o catálogo', href: '/painel/catalogo', action: 'Publicar',
@@ -44,8 +51,8 @@ function draw(s) {
     el('div', {className: 'step-body'},
       el('h2', {textContent: x.title}),
       el('p', {textContent: x.why}),
-      el('a', {className: 'button' + (x === next ? ' primary' : ''), href: x.href,
-        textContent: x.done ? 'Revisar' : x.action}),
+      ...(x.links || [{href: x.href, text: x.done ? 'Revisar' : x.action}]).map((l, n) =>
+        el('a', {className: 'button' + (x === next && n === 0 ? ' primary' : ''), href: l.href, textContent: l.text})),
       ...(x.done ? [el('span', {className: 'badge', textContent: 'Concluído'})] : []))))); 
 }
 

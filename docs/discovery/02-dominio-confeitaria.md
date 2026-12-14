@@ -1,4 +1,4 @@
-# MeuCake — Domínio de Confeitaria
+# Crie do Seu Jeito — Domínio de Confeitaria
 
 Status: proposta de discovery (2026-12-07). Nada aqui foi validado com confeiteiras reais (ver §10).
 Convenções: [PREMISSA], [FICTÍCIO], [VERIFICAR].

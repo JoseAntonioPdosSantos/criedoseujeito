@@ -3,7 +3,7 @@ package catalog
 import (
 	"slices"
 
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/product"
 )
 
 // Legacy ids of the products converted from the fixed kinds (decision 0013).

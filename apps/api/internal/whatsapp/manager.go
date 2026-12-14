@@ -24,7 +24,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"rsc.io/qr"
 
-	"meucake/api/internal/chat"
+	"criedoseujeito/api/internal/chat"
 )
 
 // Handler answers a message received by a shop.

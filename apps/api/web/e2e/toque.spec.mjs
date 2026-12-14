@@ -1,0 +1,32 @@
+// A tick box answers only to itself and its words, not to the rest of its line.
+import {test, expect} from '@playwright/test';
+
+test('clicking the empty end of the line does not tick the box', async ({page}) => {
+  const stamp = Date.now().toString(36);
+  await page.setViewportSize({width: 1100, height: 800});
+  await page.goto('/cadastro');
+  const terms = page.locator('#terms'), label = page.locator('label.check');
+  const box = await label.boundingBox(), line = await label.evaluate(e => e.parentElement.getBoundingClientRect().width);
+  expect(box.width).toBeLessThan(line);
+  await page.mouse.click(box.x + box.width + (line - box.width) / 2, box.y + box.height / 2);
+  await expect(terms).not.toBeChecked();
+
+  await page.getByLabel('Nome da sua loja').fill(`Toque ${stamp}`);
+  await page.getByLabel('E-mail').fill(`toque-${stamp}@exemplo.test`);
+  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await label.click();
+  await expect(terms).toBeChecked();
+  await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await expect(page).toHaveURL(/\/painel\/comecar$/);
+
+  // The same in the panel, in the product editor.
+  await page.goto('/painel/modelos/editar?id=bolo-tradicional');
+  const on = page.getByLabel('À venda (ligado)');
+  const words = page.locator('label', {has: on});
+  const area = await words.boundingBox(), row = await words.evaluate(e => e.parentElement.getBoundingClientRect().width);
+  expect(area.width).toBeLessThan(row / 2);
+  await page.mouse.click(area.x + area.width + 40, area.y + area.height / 2);
+  await expect(on).not.toBeChecked();
+  await words.click();
+  await expect(on).toBeChecked();
+});

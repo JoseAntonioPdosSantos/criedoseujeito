@@ -41,8 +41,8 @@ func TestANewShopReceivesACopyOfEveryModel(t *testing.T) {
 		t.Fatalf("models: %d", len(lib))
 	}
 	for k, m := range lib {
-		if m.State != "current" || m.Active || m.ShopVersion != 1 {
-			t.Errorf("%s: %+v (a copy starts off, at version 1)", k, m)
+		if m.State != "current" || m.Active || m.ShopVersion != m.LatestVersion {
+			t.Errorf("%s: %+v (a copy starts off, at the latest version)", k, m)
 		}
 	}
 	// The copy lives in the shop's catalogue, off: customers and publishing are untouched.

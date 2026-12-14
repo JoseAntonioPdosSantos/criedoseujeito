@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Aparência e marca</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/entrada.css">
+<script src="/assets/tema.js"></script>
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+  <ul id="menu">
+    <li><a class="nav" href="/painel/comecar">Primeiros passos</a></li>
+    <li><a class="nav" href="/painel/pedidos">Pedidos</a></li>
+    <li><a class="nav" href="/painel/hoje">Pronta entrega</a></li>
+    <li><a class="nav" href="/painel/agenda">Agenda</a></li>
+    <li><a class="nav" href="/painel/catalogo">Catálogo e preços</a></li>
+    <li><a class="nav" href="/painel/simulador">Ver como cliente</a></li>
+    <li><a class="nav" href="/painel/modelos">Modelos de produto</a></li>
+    <li><a class="nav" href="/painel/aparencia" aria-current="page">Aparência e marca</a></li>
+    <li><a class="nav" href="/painel">WhatsApp</a></li>
+  </ul>
+</nav>
+<main class="wide-main">
+  <header class="page-head"><div><h1>Aparência e marca</h1><p class="sub">O nome, o logo e as cores da sua loja. Você vê tudo aqui antes de publicar; só depois de publicar os seus clientes passam a ver.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+
+  <div class="savebar" role="group" aria-label="Rascunho">
+    <span id="state" class="badge" aria-live="polite">Carregando…</span>
+    <button id="save" type="button">Salvar rascunho</button>
+    <button id="publish" type="button" class="primary">Publicar</button>
+    <button id="reset" type="button">Voltar ao padrão</button>
+  </div>
+
+  <div class="ap">
+    <div class="ap-form">
+      <section>
+        <h2>Identidade compartilhada</h2>
+        <p class="hint">Aparece no seu painel <strong>e</strong> no app que o cliente abre pelo link.</p>
+        <label>Nome da loja
+          <input id="name" maxlength="60" autocomplete="off">
+          <span class="field-note" id="note-name" role="status"></span>
+        </label>
+        <div class="asset">
+          <div class="asset-view"><img id="logo-img" alt="Logo atual" hidden><span id="logo-none">Sem logo: usamos o nome da loja.</span></div>
+          <div class="asset-actions">
+            <label class="file">Enviar logo<input id="logo-file" type="file" accept="image/png,image/jpeg"></label>
+            <button id="logo-remove" type="button" hidden>Remover logo</button>
+          </div>
+          <p class="hint">PNG ou JPEG, até 5 MB. Prefira um logo horizontal com fundo claro. Não é possível enviar SVG.</p>
+          <span class="field-note" id="note-logo" role="status"></span>
+        </div>
+        <div class="asset">
+          <div class="asset-view"><img id="icon-img" class="icon" alt="Ícone atual" hidden><span id="icon-none">Ícone opcional (aparece na aba do navegador).</span></div>
+          <div class="asset-actions">
+            <label class="file">Enviar ícone<input id="icon-file" type="file" accept="image/png,image/jpeg"></label>
+            <button id="icon-remove" type="button" hidden>Remover ícone</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Cores</h2>
+        <p class="hint">Quatro cores, iguais na gestão e na compra. Deixe vazio para usar a cor da Crie do Seu Jeito.</p>
+        <div id="colors" class="colors"></div>
+        <details class="pairs"><summary>Verificação de contraste</summary><ul id="pairs" class="plain"></ul></details>
+      </section>
+
+      <section>
+        <h2>Aparência da gestão</h2>
+        <p class="hint">Vale só para o seu painel. <strong>Não muda</strong> o app do cliente.</p>
+        <fieldset class="choice"><legend>Cantos</legend>
+          <label class="check"><input type="radio" name="radius" value="discreet"> Discretos</label>
+          <label class="check"><input type="radio" name="radius" value="standard"> Padrão</label>
+          <label class="check"><input type="radio" name="radius" value="soft"> Suaves</label>
+        </fieldset>
+        <fieldset class="choice"><legend>Densidade (em telas grandes)</legend>
+          <label class="check"><input type="radio" name="density" value="comfortable"> Confortável</label>
+          <label class="check"><input type="radio" name="density" value="compact"> Compacta</label>
+        </fieldset>
+      </section>
+
+      <section>
+        <h2>Histórico</h2>
+        <p class="hint">Cada publicação fica guardada. Restaurar cria uma versão nova com a aparência antiga e publica na hora.</p>
+        <ul id="history" class="plain"></ul>
+      </section>
+    </div>
+
+    <aside class="ap-preview" aria-label="Prévia">
+      <div class="tabs-row">
+        <div class="tabs-row" role="tablist" aria-label="Prévia de">
+          <button type="button" role="tab" id="tab-adm" aria-selected="true" aria-controls="pv">Gestão</button>
+          <button type="button" role="tab" id="tab-cli" aria-selected="false" aria-controls="pv">App do cliente</button>
+        </div>
+        <button type="button" id="width" aria-pressed="false">Ver no celular</button>
+      </div>
+      <p class="hint" id="affects"></p>
+      <div id="pv" class="escopo pv" role="tabpanel" aria-label="Prévia aproximada, não é a tela real"></div>
+      <h3>Antes e depois</h3>
+      <div class="compare">
+        <figure><figcaption>Publicado agora</figcaption><div id="cmp-now" class="swatches"></div></figure>
+        <figure><figcaption>Rascunho</figcaption><div id="cmp-draft" class="swatches"></div></figure>
+      </div>
+      <p class="hint">A tela de entrada e as áreas da plataforma sempre mantêm a identidade da Crie do Seu Jeito.</p>
+    </aside>
+  </div>
+</main>
+</div>
+<footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/aparencia.js"></script>
+</body>
+</html>

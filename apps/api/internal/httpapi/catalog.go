@@ -6,10 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/attendance"
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/pricing"
+	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/pricing"
 )
 
 type catalogView struct {
@@ -104,36 +104,14 @@ func (s *server) publishCatalog(w http.ResponseWriter, r *http.Request, p identi
 	writeJSON(w, http.StatusOK, out)
 }
 
-// previewDraft lets the shop try prices before publishing them.
-func (s *server) previewDraft(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	var in pricing.Selection
-	if !decode(w, r, &in) {
-		return
-	}
-	var out pricing.Result
-	err := s.shopTx(r, p, "", func(tx pgx.Tx) error {
-		draft, err := catalog.Draft(r.Context(), tx)
-		if err != nil {
-			return err
-		}
-		out, err = pricing.Compute(&draft.Document, in)
-		return err
-	})
-	if err != nil {
-		s.catalogError(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
 	var out struct {
 		catalog.Version
 		// Popular are the options this shop's customers choose most, for long lists.
 		Popular []string `json:"popular"`
 	}
-	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, _ attendance.Customer) error {
-		v, err := catalog.Published(r.Context(), tx)
+	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
+		v, err := catalog.Shown(r.Context(), tx, c.Preview)
 		out.Version = catalog.Version{Version: v.Version, Document: v.Document.Offered()}
 		if err != nil {
 			return err
@@ -149,9 +127,7 @@ func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
 }
 
 // pricePreview prices what the customer is building. The request carries only
-// ids; shop and prices come from the session and the published catalogue. The
-// cake's fields stay at the top level, as before, and the answer keeps the
-// cake's price at the top; "cart" has the whole order.
+// ids; shop and prices come from the session and the published catalogue.
 func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		pricing.Selection
@@ -167,26 +143,21 @@ func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out struct {
-		pricing.Result
 		CatalogVersion int                `json:"catalogVersion"`
 		Cart           pricing.CartResult `json:"cart"`
 	}
 	cart := pricing.Cart{Selection: in.Selection, Extras: in.Extras}
-	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, _ attendance.Customer) error {
-		v, err := catalog.Published(r.Context(), tx)
+	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) error {
+		v, err := catalog.Shown(r.Context(), tx, c.Preview)
 		if err != nil {
 			return err
 		}
 		out.CatalogVersion = v.Version
-		if out.Cart, err = pricing.ComputeCart(&v.Document, cart); err != nil {
-			return err
+		out.Cart, err = pricing.ComputeCart(&v.Document, cart)
+		for i := range out.Cart.Extras {
+			out.Cart.Extras[i].Snapshot = nil // the frozen copy, with prices and points, is the order's
 		}
-		if out.Cart.Cake != nil {
-			out.Result = *out.Cart.Cake
-		} else {
-			out.Result = pricing.Result{Lines: []pricing.Line{}, Missing: []string{}}
-		}
-		return nil
+		return err
 	})
 	if err != nil {
 		s.catalogError(w, r, err)

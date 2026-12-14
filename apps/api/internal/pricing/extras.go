@@ -6,12 +6,12 @@ import (
 	"strconv"
 	"strings"
 
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/product"
 )
 
-// ExtraSelection is one product line besides the festive cake. Like the cake
-// selection it carries ids and quantities only.
+// ExtraSelection is one product line of an order. It carries ids, quantities and
+// free text only: no price, weight or shop comes from the browser.
 type ExtraSelection struct {
 	Kind string `json:"kind"` // always "configured"
 	// ProductID names a product of the shop's own configuration, and Config has
@@ -39,6 +39,7 @@ type ExtraQuote struct {
 	LeadDays  int       `json:"leadDays"`
 	Points    int       `json:"points"`
 	Allergens Allergens `json:"allergens"`
+	WeightG   int       `json:"weightG,omitempty"`
 	// Snapshot is the configured product as it was chosen, with the names and
 	// prices in use now (configured lines only).
 	Snapshot *product.Snapshot `json:"snapshot,omitempty"`
@@ -53,7 +54,7 @@ func newExtra(kind, title string) ExtraQuote {
 		Allergens: Allergens{Contains: []string{}, MayContain: []string{}}}
 }
 
-// ComputeExtra prices one extra line: a product the shop built with the
+// ComputeExtra prices one line: a product the shop built with the
 // configuration engine. Missing choices leave it incomplete; choices that do
 // not exist or are not offered are errors.
 func ComputeExtra(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
@@ -97,7 +98,7 @@ func configured(d *catalog.Document, s ExtraSelection) (ExtraQuote, error) {
 	r := snap.Result
 	q.Total, q.Partial, q.Complete = r.TotalCents, r.Partial, r.Complete
 	q.Missing = r.Missing
-	q.LeadDays, q.Points = r.LeadDays, r.Points
+	q.LeadDays, q.Points, q.WeightG = r.LeadDays, r.Points, r.WeightG
 	if r.Terms.Mode == "by_weight" {
 		q.Floor, q.Ceiling = r.Terms.FloorCents, r.Terms.CeilingCents
 	}

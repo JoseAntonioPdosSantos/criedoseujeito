@@ -5,32 +5,35 @@ import (
 	"strings"
 	"testing"
 
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/product"
 )
 
-func TestAnOldCatalogueSellsTheFestiveCake(t *testing.T) {
+// A catalogue saved before products existed sold the festive cake, which is now
+// a product like the others, on.
+func TestAnOldCatalogueSellsItsCake(t *testing.T) {
 	var d Document
-	if err := json.Unmarshal([]byte(`{"policy":{"mode":"by_weight","toleranceBps":1000}}`), &d); err != nil {
+	raw := `{"policy":{"mode":"by_weight","toleranceBps":1000},"basePerKgCents":9000,"shapes":["round"],"maxFillings":1,
+	  "options":{"sponge":[{"id":"a","name":"Baunilha","active":true,"charge":"per_kg","priceCents":0,"look":"vanilla"}]}}`
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
 		t.Fatal(err)
 	}
 	d.Normalize()
-	if got := strings.Join(d.Products.Enabled, ","); got != FestiveCake {
-		t.Fatalf("default products: %q", got)
-	}
-	if !d.Products.Sells(FestiveCake) || d.Products.Sells(SavoryPack) {
-		t.Errorf("Sells: %+v", d.Products)
+	if len(d.ProductTypes) != 1 || d.ProductTypes[0].ID != LegacyCake || !d.ProductTypes[0].Active || len(d.Products.Enabled) != 0 {
+		t.Fatalf("enabled %v, products %+v", d.Products.Enabled, d.ProductTypes)
 	}
 }
 
-func TestProductsReachCustomersAndShowAsAChange(t *testing.T) {
+// A new shop starts with no product of its own, and cannot publish until it sells one.
+func TestANewShopSellsNothingYet(t *testing.T) {
 	d := Template()
-	if got := d.Offered().Products.Enabled; len(got) != 1 || got[0] != FestiveCake {
-		t.Errorf("customers should see the products: %v", got)
+	if len(d.ProductTypes) != 0 {
+		t.Fatalf("products: %+v", d.ProductTypes)
 	}
-	live, next := Template(), Template()
-	next.Products.Enabled = []string{}
-	if got := Pending(&live, &next); len(got) != 1 || got[0].Group != "rules" {
-		t.Errorf("a products change is a pending change: %+v", got)
+	if err := d.Valid(); err != nil {
+		t.Fatalf("a draft: %v", err)
+	}
+	if err := d.Publishable(); err == nil || !strings.Contains(err.Error(), "ao menos um produto") {
+		t.Errorf("publishing nothing: %v", err)
 	}
 }
 
@@ -49,8 +52,8 @@ func TestFixedKindsBecomeProducts(t *testing.T) {
 	if len(d.ProductTypes) != 3 || d.ProductTypes[0].ID != LegacySimple || !d.ProductTypes[0].Active {
 		t.Fatalf("products: %+v", d.ProductTypes)
 	}
-	if got := strings.Join(d.Products.Enabled, ","); got != FestiveCake {
-		t.Errorf("only the festive cake stays a fixed kind: %q", got)
+	if len(d.Products.Enabled) != 0 {
+		t.Errorf("no fixed kind stays: %q", d.Products.Enabled)
 	}
 	if len(d.Simple.Flavors)+len(d.Savory.Kinds)+len(d.Shelf.Items) != 0 {
 		t.Error("the old blocks must be emptied: one source of truth")

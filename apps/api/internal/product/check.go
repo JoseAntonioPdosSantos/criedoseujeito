@@ -42,8 +42,11 @@ func Check(t Type, publish bool, v Vocab) error {
 	if n := utf8.RuneCountInString(strings.TrimSpace(t.Name)); n < 1 || n > 80 {
 		p.add("produto %q: nome de 1 a 80 caracteres", label)
 	}
+	if t.Drawing != "" && !slices.Contains(Drawings, t.Drawing) {
+		p.add("produto %q: desenho 3D desconhecido", label)
+	}
 	if utf8.RuneCountInString(t.Summary) > 300 {
-		p.add("%s: descrição com até 300 caracteres", label)
+		p.add("produto %q: descrição com até 300 caracteres", label)
 	}
 	for i, b := range t.WeightBands {
 		if b.UpToG < 1 || b.UpToG > 100_000 || b.LeadDays < 0 || b.LeadDays > 365 || b.Points < 0 || b.Points > 1000 || (i > 0 && b.UpToG <= t.WeightBands[i-1].UpToG) {
@@ -55,10 +58,14 @@ func Check(t Type, publish bool, v Vocab) error {
 	for _, f := range t.TierFees {
 		lo, hi := t.tierBounds()
 		switch {
-		case f.Tiers < max(2, lo) || f.Tiers > hi:
+		case f.Tiers < max(1, lo) || f.Tiers > hi:
 			p.add("taxa por andares: %d andares fora do que o produto oferece", f.Tiers)
 		case seenFee[f.Tiers]:
 			p.add("taxa por andares repetida para %d andares", f.Tiers)
+		case f.MinG < 0 || f.MinG > 100_000:
+			p.add("peso mínimo inválido para %d andares", f.Tiers)
+		case len(f.SplitBps) > 0 && !validSplit(f.SplitBps, f.Tiers):
+			p.add("%d andares: a divisão do peso deve ter uma parte por andar, somando 100%%", f.Tiers)
 		case f.Cents != nil && (*f.Cents < 0 || *f.Cents > maxCents), f.ExtraLeadDays < 0 || f.ExtraLeadDays > 365, f.ExtraPoints < 0 || f.ExtraPoints > 1000:
 			p.add("taxa por andares com valor inválido para %d andares", f.Tiers)
 		}
@@ -110,6 +117,12 @@ func Check(t Type, publish bool, v Vocab) error {
 	}
 	attrs := map[string]Attribute{}
 	priced := false
+	columns := t.SizeColumns()
+	// The weight of a size only matters when something is worked out from it.
+	needsWeight := publish && (t.Weighing != nil || (t.BasePerKgCents != nil && *t.BasePerKgCents > 0) ||
+		slices.ContainsFunc(t.Attributes, func(a Attribute) bool {
+			return a.Active && slices.ContainsFunc(a.ActiveOptions(), func(o Option) bool { return o.Charge == PerKg })
+		}))
 	for _, a := range t.Attributes {
 		if _, dup := attrs[a.ID]; dup {
 			p.add("%s: atributo %q repetido", label, a.ID)
@@ -152,6 +165,14 @@ func Check(t Type, publish bool, v Vocab) error {
 		if a.Interaction == Single || a.Interaction == Size || a.Interaction == Text {
 			if a.Min > 1 || a.Max > 1 {
 				p.add("%s: aceita no máximo uma escolha", where)
+			}
+		}
+		if a.PriceRule != "" {
+			if a.PriceRule != Highest {
+				p.add("%s: regra de cobrança desconhecida", where)
+			}
+			if a.Interaction != Multi && a.Interaction != Layers {
+				p.add("%s: cobrar só o mais caro vale para etapas com mais de uma escolha", where)
 			}
 		}
 		if a.Interaction == Split {
@@ -209,7 +230,7 @@ func Check(t Type, publish bool, v Vocab) error {
 			if o.Look != "" && v.Looks != nil && a.Visual != "" && !slices.Contains(v.Looks[a.Visual], o.Look) {
 				p.add("%s: aparência desconhecida", ow)
 			}
-			if !slices.Contains([]string{Fixed, PerKg, PerUnit, OnRequest}, o.Charge) {
+			if !slices.Contains([]string{Fixed, PerKg, PerUnit, OnRequest, BySize}, o.Charge) {
 				p.add("%s: forma de cobrança desconhecida", ow)
 			}
 			if o.PriceCents != nil && (*o.PriceCents < 0 || *o.PriceCents > maxCents) {
@@ -224,8 +245,26 @@ func Check(t Type, publish bool, v Vocab) error {
 			if o.Charge != PerUnit && (o.MaxQuantity != 0 || o.Included != 0 || o.MinQuantity != 0 || o.Step != 0) {
 				p.add("%s: quantidade só vale para cobrança por unidade", ow)
 			}
-			if a.Interaction == Size && (o.WeightG < 1 || o.WeightG > 100_000) {
+			if a.Interaction == Size && (o.WeightG < 0 || o.WeightG > 100_000 || (o.WeightG == 0 && (o.ByWeight || (needsWeight && o.Active && a.Active)))) {
 				p.add("%s: tamanho precisa de peso em gramas", ow)
+			}
+			if o.ByWeight && a.Interaction != Size {
+				p.add("%s: venda por quilo só vale para tamanho", ow)
+			}
+			if o.Charge == BySize && (a.Interaction == Size || a.Interaction == Split) {
+				p.add("%s: este tipo de resposta não tem preço por tamanho", ow)
+			}
+			if o.Charge != BySize && len(o.Prices) > 0 {
+				p.add("%s: tabela de preço só vale para cobrança por tamanho", ow)
+			}
+			if len(o.Prices) > maxOptions+1 {
+				p.add("%s: tabela de preço grande demais", ow)
+			}
+			for _, cell := range o.Prices {
+				if cell.Cents != nil && (*cell.Cents < 0 || *cell.Cents > maxCents) {
+					p.add("%s: valor fora do permitido", ow)
+					break
+				}
 			}
 			if o.WeightG != 0 && a.Interaction != Size {
 				p.add("%s: peso só vale para tamanho", ow)
@@ -239,8 +278,13 @@ func Check(t Type, publish bool, v Vocab) error {
 				}
 			}
 			if o.Active && a.Active && publish {
-				if o.Charge != OnRequest && o.PriceCents == nil && a.Interaction != Split {
+				if o.Charge != OnRequest && o.Charge != BySize && o.PriceCents == nil && a.Interaction != Split {
 					p.add("%s: falta o preço", ow)
+				}
+				if o.Charge == BySize {
+					if checkTable(t, a, o, columns, ow, &p) {
+						priced = true
+					}
 				}
 				if o.PriceCents != nil && *o.PriceCents > 0 {
 					priced = true
@@ -273,6 +317,42 @@ func Check(t Type, publish bool, v Vocab) error {
 	return &ValidationError{p}
 }
 
+// checkTable is what a price table needs to be sold: a value, "on request" or
+// "not made" in every column. It reports whether it holds any value above zero.
+func checkTable(t Type, a Attribute, o Option, columns []string, where string, p *problems) (priced bool) {
+	if len(columns) == 0 {
+		p.add("%s: preço por tamanho precisa de uma etapa de tamanho com opções ativas", where)
+		return false
+	}
+	missing, made := 0, false
+	for _, c := range columns {
+		cell, ok := o.Prices[c]
+		switch {
+		case ok && cell.Off:
+		case ok && cell.OnRequest:
+			made = true
+		case !ok || cell.Cents == nil:
+			missing++
+		default:
+			made = true
+			priced = priced || *cell.Cents > 0
+		}
+	}
+	if missing > 0 {
+		p.add("%s: falta o preço em %d tamanho(s)", where, missing)
+	} else if !made {
+		p.add("%s: marcada como não feita em todos os tamanhos; desative a opção", where)
+	}
+	// With tiers, a unit price needs a size for each tier it is charged on.
+	if a.Repeat == RepeatTier && t.Tiers != nil && t.Tiers.Max > 1 && slices.ContainsFunc(t.Attributes, func(s Attribute) bool {
+		return s.Active && s.Interaction == Size && s.Repeat != RepeatTier &&
+			slices.ContainsFunc(s.ActiveOptions(), func(x Option) bool { return !x.ByWeight })
+	}) {
+		p.add("%s: com andares, o preço por tamanho pede um tamanho por andar ou venda por quilo", where)
+	}
+	return priced
+}
+
 func hasOfferableSize(t Type) bool {
 	return slices.ContainsFunc(t.Attributes, func(a Attribute) bool { return a.Interaction == Size && a.Offerable() })
 }
@@ -296,4 +376,15 @@ func checkRules(t Type, attrs map[string]Attribute, label string, p *problems) {
 			p.add("%s: regra aponta para si mesma", label)
 		}
 	}
+}
+
+func validSplit(parts []int, tiers int) bool {
+	sum := 0
+	for _, bps := range parts {
+		if bps < 1 {
+			return false
+		}
+		sum += bps
+	}
+	return len(parts) == tiers && sum == 10000
 }

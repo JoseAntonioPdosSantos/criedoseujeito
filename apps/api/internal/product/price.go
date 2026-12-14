@@ -71,7 +71,11 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 	// Weight of each tier comes from its size answer; a size that does not
 	// repeat is the weight of the whole product, shared evenly.
 	weights := make([]int, s.tiers)
+	tierRule, _ := t.fee(s.tiers)
 	haveSize, sizeRepeats := false, false
+	// The size chosen says which column of the price tables applies.
+	var whole *Option
+	tierSize := make([]*Option, s.tiers)
 	for _, attr := range s.order {
 		if attr.Interaction != Size || !s.shown(attr, 0) {
 			continue
@@ -84,10 +88,14 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 			haveSize = true
 			o, _ := attr.option(ids[0])
 			if attr.Repeat == RepeatTier {
+				tierSize[tier] = &o
 				sizeRepeats = true
 				weights[tier] += o.WeightG
-			} else {
-				weights[tier] += o.WeightG / s.tiers
+			} else if tier == 0 {
+				whole = &o
+				for i, w := range tierRule.split(o.WeightG, s.tiers) {
+					weights[i] += w
+				}
 			}
 		}
 	}
@@ -96,6 +104,9 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 		total += w
 	}
 	r.WeightG = total
+	if total > 0 && total < tierRule.MinG {
+		return r, invalid("tiers", "para %d andares o mínimo é %s", s.tiers, kilos(tierRule.MinG))
+	}
 
 	needSize := false
 	multiplier := int64(sel.Quantity)
@@ -142,7 +153,7 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 	}
 	if t.BasePerKgCents != nil && *t.BasePerKgCents > 0 {
 		switch {
-		case sizeRepeats: // each tier is its own line, rounded on its own
+		case sizeRepeats || (haveSize && len(tierRule.SplitBps) == s.tiers): // each tier is its own line, rounded on its own
 			for tier, w := range weights {
 				if w > 0 {
 					perKg(&r, "BASE", t.Name+tierSuffix(tier, s.tiers), *t.BasePerKgCents, w)
@@ -171,7 +182,11 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 				grams = weights[tier]
 				prefix = tierSuffix(tier, s.tiers)
 			}
+			// Where each option's lines start, to keep only the dearest when asked.
+			first := len(r.Lines)
+			var spans [][2]int
 			for _, c := range a.Options {
+				spans = append(spans, [2]int{len(r.Lines), 0})
 				o, _ := attr.option(c.ID)
 				used = append(used, o)
 				r.LeadDays = max(r.LeadDays, o.LeadDays)
@@ -180,6 +195,36 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 					continue // the lot pays for it
 				}
 				label := attr.Name + prefix + ": " + o.Name
+				if o.Charge == BySize {
+					parts, err := sizeParts(attr, tier, s.tiers, whole, tierSize, weights, total)
+					if err != nil {
+						return r, err
+					}
+					if len(parts) == 0 {
+						needSize = true
+					}
+					for _, p := range parts {
+						cell, ok := o.Prices[p.size.Column()]
+						text := label + p.suffix
+						switch {
+						case ok && cell.Off:
+							return r, invalid(attr.ID, "%s não é feito no tamanho %s", o.Name, p.size.Name)
+						case ok && cell.OnRequest:
+							r.Lines = append(r.Lines, Line{Code: code(attr.ID), Label: text, Charge: OnRequest})
+							r.Partial = true
+						case !ok || cell.Cents == nil:
+							return r, invalid(attr.ID, "opção sem preço")
+						case *cell.Cents == 0:
+						case !p.size.ByWeight:
+							fixed(&r, code(attr.ID), text, *cell.Cents)
+						case p.grams > 0:
+							perKg(&r, code(attr.ID), text, *cell.Cents, p.grams)
+						default:
+							needSize = true
+						}
+					}
+					continue
+				}
 				if o.Charge == OnRequest {
 					r.Lines = append(r.Lines, Line{Code: code(attr.ID), Label: label, Charge: OnRequest})
 					r.Partial = true
@@ -210,10 +255,25 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 					return r, invalid(attr.ID, "opção sem preço")
 				}
 			}
+			if attr.PriceRule == Highest {
+				for i := range spans {
+					spans[i][1] = len(r.Lines)
+					if i+1 < len(spans) {
+						spans[i][1] = spans[i+1][0]
+					}
+				}
+				r.Lines = append(r.Lines[:first:first], dearest(r.Lines, spans)...)
+			}
 		}
 	}
-	if needSize && !slices.Contains(r.Missing, "tamanho") && !hasAnswerFor(s, Size) {
-		r.Missing = append(r.Missing, "tamanho")
+	if needSize && !slices.ContainsFunc(r.Missing, func(m string) bool { return strings.EqualFold(m, "tamanho") }) {
+		switch {
+		case !hasAnswerFor(s, Size):
+			r.Missing = append(r.Missing, "tamanho")
+		case len(r.Missing) == 0:
+			// Never leave a charge out in silence.
+			return r, invalid("tamanho", "este tamanho não tem o peso que o preço por quilo pede")
+		}
 	}
 	for _, l := range r.Lines {
 		if l.AmountCents != nil {
@@ -221,6 +281,14 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 		}
 	}
 	r.TotalCents = r.UnitCents * multiplier
+	// What the agenda counts: the points the shop gave it, or else one a unit
+	// (one a lot for what is sold by the lot).
+	if r.Points == 0 {
+		r.Points = 1
+		if t.Lot != nil {
+			r.Points = (sel.Quantity + t.Lot.Size - 1) / t.Lot.Size
+		}
+	}
 	if t.Lot == nil {
 		r.Points *= sel.Quantity // the agenda counts every product ordered
 	}
@@ -230,10 +298,77 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 	return r, nil
 }
 
+// sizePart is one size a price table is read for.
+type sizePart struct {
+	size   *Option
+	grams  int
+	suffix string
+}
+
+// sizeParts says which sizes price an option of attr. An answer for one tier
+// uses that tier's size; one for the whole product uses the product's size, or
+// each tier's when every tier has its own. None yet means the size is missing.
+func sizeParts(attr Attribute, tier, tiers int, whole *Option, tierSize []*Option, weights []int, total int) ([]sizePart, error) {
+	if attr.Repeat == RepeatTier {
+		switch {
+		case tierSize[tier] != nil:
+			return []sizePart{{tierSize[tier], weights[tier], ""}}, nil
+		case whole == nil:
+			return nil, nil
+		case tiers > 1 && !whole.ByWeight:
+			// A price for the whole product cannot be charged once per tier.
+			return nil, invalid(attr.ID, "com mais de um andar, escolha o tamanho por quilo")
+		}
+		return []sizePart{{whole, weights[tier], ""}}, nil
+	}
+	if whole != nil {
+		return []sizePart{{whole, total, ""}}, nil
+	}
+	out := []sizePart{}
+	for i, size := range tierSize {
+		if size != nil {
+			out = append(out, sizePart{size, weights[i], tierSuffix(i, tiers)})
+		}
+	}
+	return out, nil
+}
+
+// dearest keeps, of the options of one answer, only the lines of the one that
+// costs most (the first of equals). Lines still to be worked out and per-unit
+// ones are kept: they are not alternatives to each other.
+func dearest(lines []Line, spans [][2]int) []Line {
+	always := func(l Line) bool { return l.AmountCents == nil || l.Charge == PerUnit }
+	best, most := -1, int64(0)
+	for i, span := range spans {
+		var sum int64
+		for _, l := range lines[span[0]:span[1]] {
+			if !always(l) {
+				sum += *l.AmountCents
+			}
+		}
+		if sum > most {
+			best, most = i, sum
+		}
+	}
+	out := []Line{}
+	for i, span := range spans {
+		for _, l := range lines[span[0]:span[1]] {
+			if i == best || always(l) {
+				out = append(out, l)
+			}
+		}
+	}
+	return out
+}
+
 func hasAnswerFor(s *state, interaction string) bool {
 	return slices.ContainsFunc(s.t.Attributes, func(a Attribute) bool {
 		return a.Interaction == interaction && len(s.chosenIDs(a, 0)) > 0
 	})
+}
+
+func kilos(g int) string {
+	return strings.Replace(strconv.FormatFloat(float64(g)/1000, 'f', -1, 64), ".", ",", 1) + " kg"
 }
 
 func code(id string) string { return strings.ToUpper(strings.ReplaceAll(id, "-", "_")) }

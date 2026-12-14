@@ -6,10 +6,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/db"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/tenant"
-	"meucake/api/internal/whatsapp"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/tenant"
+	"criedoseujeito/api/internal/whatsapp"
 )
 
 // signup opens a shop from the public page and signs its owner in. Anyone may
@@ -72,23 +73,24 @@ func (s *server) fieldProblem(w http.ResponseWriter, r *http.Request, field, mes
 // has saved. The guide page draws it; nothing here changes anything.
 func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var out struct {
-		Slug        string `json:"slug"`
-		Name        string `json:"name"`
-		Profile     bool   `json:"profile"`   // city or WhatsApp given
-		Products    bool   `json:"products"`  // the shop saved its catalogue (the first draft, with the models, does not count)
-		Ready       bool   `json:"ready"`     // nothing blocks publishing
-		Published   bool   `json:"published"` // customers can order
-		Schedule    bool   `json:"schedule"`  // days and capacity set
-		Link        bool   `json:"link"`      // a customer link was made
-		WhatsappOn  bool   `json:"whatsapp"`  // paired
-		ProblemsLen int    `json:"problemCount"`
+		Slug        string             `json:"slug"`
+		Name        string             `json:"name"`
+		Profile     bool               `json:"profile"`   // city or WhatsApp given
+		Products    bool               `json:"products"`  // the shop saved its catalogue (the first draft, with the models, does not count)
+		Ready       bool               `json:"ready"`     // nothing blocks publishing
+		Published   bool               `json:"published"` // customers can order
+		Schedule    bool               `json:"schedule"`  // days and capacity set
+		Link        bool               `json:"link"`      // a customer link was made
+		WhatsappOn  bool               `json:"whatsapp"`  // paired
+		ProblemsLen int                `json:"problemCount"`
+		OnSale      []catalog.SaleItem `json:"onSale"` // the products switched on
 	}
 	err := db.WithTenant(r.Context(), s.pool, p.TenantID, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(r.Context(), `
 			SELECT t.slug, t.display_name,
 			  coalesce(p.city <> '' OR p.whatsapp_e164 IS NOT NULL, false),
 			  EXISTS (SELECT 1 FROM catalog WHERE revision > 1 OR status <> 'DRAFT'), EXISTS (SELECT 1 FROM catalog WHERE status = 'PUBLISHED'),
-			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link)
+			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link WHERE NOT preview)
 			FROM tenant t LEFT JOIN store_profile p ON p.tenant_id = t.id WHERE t.id = current_tenant_id()`).
 			Scan(&out.Slug, &out.Name, &out.Profile, &out.Products, &out.Published, &out.Schedule, &out.Link); err != nil {
 			return err
@@ -99,6 +101,7 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 		}
 		out.ProblemsLen = len(view.Problems)
 		out.Ready = out.ProblemsLen == 0
+		out.OnSale = view.Draft.Document.OnSale()
 		return nil
 	})
 	if err != nil {

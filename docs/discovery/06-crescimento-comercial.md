@@ -1,4 +1,4 @@
-# MeuCake — Crescimento e comercial (discovery)
+# Crie do Seu Jeito — Crescimento e comercial (discovery)
 
 > Seu bolo. Sua criação. Sua experiência. · Data: 2026-12-07 · Nada aqui foi validado com usuárias nem pesquisado em fontes externas.
 
@@ -101,7 +101,7 @@ Cadastro → aprovação do Super Admin → assistente guiado → link de teste 
 5. Notificação de pedido novo sem API do WhatsApp: e-mail e painel podem passar despercebidos; testar no piloto.
 6. Direitos de fotos e de temas/personagens licenciados pedidos como decoração.
 
-## 8. Nome "MeuCake": risco a verificar
+## 8. Nome "Crie do Seu Jeito": risco a verificar
 Disponibilidade **não verificada**. Não investir em identidade, domínio impresso ou divulgação antes de:
 - [ ] INPI: busca de marca idêntica e semelhante (inclusive "Meu Cake", "MyCake") nas classes aplicáveis a software/SaaS e, se couber, alimentos [VERIFICAR com especialista].
 - [ ] Domínios `.com.br` e `.com`.

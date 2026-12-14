@@ -3,10 +3,11 @@ package httpapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/product"
 )
 
 // tarte is a product the shop built itself: one required question, one optional
@@ -107,6 +108,16 @@ func TestOrderOfAProductTheShopBuilt(t *testing.T) {
 	if code, out := e.submit(customer, key2, order(want)); code != 201 || out.TotalCents != want {
 		t.Fatalf("submit: %d %+v", code, out)
 	}
+	// A product with no production points still takes a place in the day.
+	if w := e.do("PUT", "/api/v1/shop/schedule", `{"capacity":[1,1,1,1,1,1,1],"windows":["09:00-12:00"],"horizonDays":30,"holdHours":48}`, a); w.Code != 200 {
+		t.Fatalf("schedule: %d %s", w.Code, w.Body)
+	}
+	if left := e.days(customer, line(good)).Days; slices.Contains(left, days[0]) {
+		t.Errorf("a full day is still offered: %v", left)
+	}
+	if code, out := e.submit(customer, "chave-de-envio-0003", order(want)); code != 409 || out.Code != "SLOT_UNAVAILABLE" {
+		t.Errorf("an order over the day's limit: %d %+v", code, out)
+	}
 
 	// The shop keeps what was chosen, in words and with the prices of that day.
 	var list struct {
@@ -126,5 +137,48 @@ func TestOrderOfAProductTheShopBuilt(t *testing.T) {
 	s := list.Orders[0].Snapshot
 	if len(s.Extras) != 1 || s.Extras[0].Snapshot.Product != "Torta de limão" || len(s.Items) < 3 {
 		t.Errorf("snapshot: %+v", s)
+	}
+}
+
+// A price list by flavour and size, saved in the panel, prices the order and
+// never reaches the customer.
+func TestOrderPricedByFlavourAndSize(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	v := func(c int64) *int64 { return &c }
+	size := func(id, name string, grams int, byWeight bool) product.Option {
+		return product.Option{ID: id, Name: name, Active: true, Charge: product.Fixed, PriceCents: v(0), WeightG: grams, ByWeight: byWeight}
+	}
+	ty := product.Type{ID: "trad", Name: "Bolo da casa", Active: true,
+		Groups: []product.Group{{ID: "g", Name: "Bolo"}},
+		Attributes: []product.Attribute{
+			{ID: "tam", GroupID: "g", Name: "Tamanho", Active: true, Position: 1, Interaction: product.Size, Required: true,
+				Options: []product.Option{size("p", "Pequeno", 0, false), size("kg2", "2 kg", 2000, true)}},
+			{ID: "sabor", GroupID: "g", Name: "Sabor", Active: true, Position: 2, Interaction: product.Single, Required: true,
+				Options: []product.Option{{ID: "coco", Name: "Coco", Active: true, Charge: product.BySize,
+					Prices: map[string]product.Price{"p": {Cents: v(3137)}, product.ByKilo: {Cents: v(4111)}}}}},
+		}}
+	d := bakery(t)
+	d.ProductTypes = []product.Type{ty}
+	e.catalog("PUT", "", map[string]any{"revision": 0, "document": d}, a, 200)
+	e.catalog("POST", "/publish", map[string]any{"revision": 1}, a, 200)
+	customer := e.customerOf("a", ana)
+
+	w := e.do("GET", "/api/v1/public/catalog", "", customer)
+	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, "Coco") || strings.Contains(body, "3137") || strings.Contains(body, "4111") {
+		t.Fatalf("public catalogue: %d %s", w.Code, body)
+	}
+	for size, want := range map[string]int64{"p": 3137, "kg2": 8222} {
+		w = e.do("POST", "/api/v1/public/price-preview", `{"extras":[{"kind":"configured","productId":"trad","config":{"quantity":1,"answers":[{"attr":"tam","options":[{"id":"`+
+			size+`"}]},{"attr":"sabor","options":[{"id":"coco"}]}]}}]}`, customer)
+		var out struct {
+			Cart struct {
+				TotalCents int64
+				Complete   bool
+			}
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Cart.TotalCents != want || !out.Cart.Complete {
+			t.Errorf("%s: %d %s", size, w.Code, w.Body)
+		}
 	}
 }

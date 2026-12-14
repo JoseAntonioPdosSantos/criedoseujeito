@@ -18,17 +18,12 @@ if (!result.success) {
 }
 const entry = result.outputs.find(o => o.kind === 'entry-point')!.path.split('/').pop()!;
 
-const css = readFileSync('src/styles.css', 'utf8').replace(/FONT:([a-z0-9-]+)/g, (_, name: string) => {
-  const family = name.slice(0, name.indexOf('-latin'));
-  const font = readFileSync(`node_modules/@fontsource/${family}/files/${name}.woff2`);
-  const file = `${name}-${hash(font)}.woff2`;
-  writeFileSync(`${out}/${file}`, font);
-  return file;
-});
+// The colours and the font come from the shared tokens (assets/marca.css).
+const css = readFileSync('../internal/web/assets/marca.css', 'utf8') + readFileSync('src/styles.css', 'utf8');
 const cssFile = `styles-${hash(css)}.css`;
 writeFileSync(`${out}/${cssFile}`, css);
 
 writeFileSync(`${out}/index.html`, readFileSync('src/index.html', 'utf8').replace('{{css}}', cssFile).replace('{{js}}', entry));
 writeFileSync(`${out}/LICENSES.txt`,
-  `three.js\n${readFileSync('node_modules/three/LICENSE', 'utf8')}\nCormorant Garamond and DM Sans: SIL Open Font License 1.1\n`);
+  `three.js\n${readFileSync('node_modules/three/LICENSE', 'utf8')}\nPlus Jakarta Sans: SIL Open Font License 1.1\n`);
 for (const o of result.outputs) console.log(o.path.split('/').pop(), `${(o.size / 1024).toFixed(0)} KB`);

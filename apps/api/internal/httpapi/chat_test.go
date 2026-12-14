@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"meucake/api/internal/chat"
+	"criedoseujeito/api/internal/chat"
 )
 
-var linkRE = regexp.MustCompile(`https://meucake\.test/([a-z0-9-]+)/a#([A-Za-z0-9_-]{43})`)
+var linkRE = regexp.MustCompile(`https://criedoseujeito\.test/([a-z0-9-]+)/a#([A-Za-z0-9_-]{43})`)
 
 // say sends a customer's message to the bot of a shop.
 func (e *env) say(shop, phone, text string) []string {

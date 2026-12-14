@@ -1,6 +1,6 @@
 # Produtos de padaria além do bolo confeitado — pesquisa
 
-2026-12-11. Pesquisa na web para ampliar o MeuCake de "bolo confeitado" para uma padaria/confeitaria
+2026-12-11. Pesquisa na web para ampliar a Crie do Seu Jeito de "bolo confeitado" para uma padaria/confeitaria
 com vários produtos. **Regra deste documento: só entra como fato o que uma fonte disse. O que não
 foi encontrado está marcado como lacuna, e não foi preenchido por suposição.**
 
@@ -59,7 +59,7 @@ cobertura. Conclusão para o modelo: **não assumir quilo nem fatias por quilo**
   ([Suitable](https://intercom.help/suitableapp/pt-BR/articles/6183717-como-obter-um-bom-cardapio-digital)).
 
 **Lacuna:** não achei fonte sobre UX de encomenda com data e horário de retirada em padarias. O
-mecanismo de data/horário já existente no MeuCake (agenda por pontos) é mantido.
+mecanismo de data/horário já existente na Crie do Seu Jeito (agenda por pontos) é mantido.
 
 ## 4. Alergênicos
 

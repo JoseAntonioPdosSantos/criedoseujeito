@@ -188,7 +188,7 @@ test('limits fillings and explains why', async ({page}) => {
   await box(page, /Brigadeiro/).check();
   await box(page, /Morango/).check();
   await expect(box(page, /Ninho/)).toBeDisabled();
-  await expect(page.getByText('Máximo de 2 recheios')).toBeVisible();
+  await expect(page.getByText('Máximo de 2: desmarque')).toBeVisible();
 });
 
 test('the optional colour can be taken off', async ({page}) => {
@@ -239,9 +239,9 @@ test('a draft with unknown choices is cleaned, and kept per shop', async ({page}
   await open(page);
   await oneTier(page);
   await page.evaluate(() => {
-    const draft = JSON.parse(sessionStorage.getItem('cake.v7:tela'));
-    Object.assign(draft, {frostingId: 'x', decorations: [{id: 'x', quantity: 9}], tiers: [{spongeId: 'x', fillingIds: ['x']}]});
-    sessionStorage.setItem('cake.v7:tela', JSON.stringify(draft));
+    const draft = JSON.parse(sessionStorage.getItem('cake.v8:tela:bolo-confeitado'));
+    draft.config.answers = draft.config.answers.map(a => a.attr === 'tamanho' || a.attr === 'formato' ? a : {...a, options: [{id: 'x'}]});
+    sessionStorage.setItem('cake.v8:tela:bolo-confeitado', JSON.stringify(draft));
   });
   await page.reload();
   await expect(price(page)).toContainText('Faltam');
@@ -343,10 +343,11 @@ test('the shop sees the order, confirms it and keeps its agenda', async ({page})
   await expect(page.locator('#message')).toContainText('pedido em andamento');
   await expect(person).toContainText('Cliente Teste');
   await page.getByRole('link', {name: 'Agenda', exact: true}).click();
-  await page.getByLabel(/Datas fechadas/).fill('24/12/2030');
+  await page.getByLabel('Data a fechar').fill('2030-12-24');
+  await page.getByRole('button', {name: 'Fechar data'}).click();
   await page.getByRole('button', {name: 'Salvar agenda'}).click();
   await expect(page.locator('#message')).toHaveText('Agenda salva.');
-  await expect(page.getByLabel(/Datas fechadas/)).toHaveValue('24/12/2030');
+  await expect(page.getByRole('button', {name: 'Reabrir 24/12/2030'})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/painel.png`, fullPage: true});
 });

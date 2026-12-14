@@ -1,4 +1,4 @@
-# MeuCake — Arquitetura (discovery)
+# Crie do Seu Jeito — Arquitetura (discovery)
 
 > **Parcialmente superado** por `12-decisoes-do-cliente.md`, que prevalece.
 
@@ -8,7 +8,7 @@ Data: 2026-12-07 · Status: proposta. Base: 01, 02, 03, 05 e 07 (07, R1–R16, p
 
 ```mermaid
 flowchart LR
-  CL[Cliente no celular] --> MC[MeuCake]
+  CL[Cliente no celular] --> MC[Crie do Seu Jeito]
   LJ[Confeiteira e equipe] --> MC
   SA[Super Admin] --> MC
   MC --> SMS[Provedor de SMS]
@@ -85,7 +85,7 @@ Todos podem depender de `shared`; setas inversas e ciclos são proibidos.
 Monorepo. Nada será criado nesta fase.
 
 ```
-meucake/
+criedoseujeito/
   apps/api/src/main/java/<pacote>/{shared,identity,tenant,catalog,...}/
           {api, application, domain, infra, web}
   apps/api/src/main/resources/db/migration/

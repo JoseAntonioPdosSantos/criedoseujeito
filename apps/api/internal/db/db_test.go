@@ -8,10 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"meucake/api/internal/db"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/tenant"
-	"meucake/api/internal/testdb"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/tenant"
+	"criedoseujeito/api/internal/testdb"
 )
 
 // twoShops creates shops A and B and returns their ids.
@@ -162,5 +162,48 @@ func TestMigrateTwice(t *testing.T) {
 	d := testdb.New(t)
 	if err := db.Migrate(context.Background(), d.Owner); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A newer model shipped with the program reaches a database that already has the
+// library, but never replaces a model the administration edited.
+func TestLibraryFollowsTheShippedModels(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	twoShops(t, d) // gives the database users, one of which "edits" a model below
+	conn, err := pgx.Connect(ctx, d.Admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := conn.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	version := func() (v int, name string) {
+		t.Helper()
+		if err := conn.QueryRow(ctx, `SELECT version, name FROM product_template WHERE key = 'bolo-tradicional'`).Scan(&v, &name); err != nil {
+			t.Fatal(err)
+		}
+		return v, name
+	}
+	shipped, _ := version()
+
+	exec(`UPDATE product_template SET version = 1, name = 'antigo' WHERE key = 'bolo-tradicional'`)
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if v, name := version(); v != shipped || name != "Bolo Tradicional" {
+		t.Errorf("an untouched model was not updated: %d %q", v, name)
+	}
+
+	exec(`UPDATE product_template SET version = 1, name = 'da casa', updated_by = (SELECT id FROM app_user LIMIT 1) WHERE key = 'bolo-tradicional'`)
+	if err := db.Migrate(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if v, name := version(); v != 1 || name != "da casa" {
+		t.Errorf("an edited model was replaced: %d %q", v, name)
 	}
 }

@@ -1,13 +1,13 @@
-# MeuCake: Design System e UX (discovery)
+# Crie do Seu Jeito: Design System e UX (discovery)
 
 > **Parcialmente superado** por `12-decisoes-do-cliente.md`, que prevalece.
 
 Substitui a direção inicial em `docs/design/design-system.md`. Valores são proposta a validar em protótipo (seção 11).
 
 ## 1. Marca
-- **Nome:** MeuCake. **Tagline:** "Seu bolo. Sua criação. Sua experiência." (landing, abertura do link e confirmação; nunca dentro do configurador). Disponibilidade de nome, domínio e registro: [VERIFICAR].
+- **Nome:** Crie do Seu Jeito. **Tagline:** "Seu bolo. Sua criação. Sua experiência." (landing, abertura do link e confirmação; nunca dentro do configurador). Disponibilidade de nome, domínio e registro: [VERIFICAR].
 - **Ideia:** ateliê digital. A foto e o bolo são o protagonista; a interface é a bancada.
-- **Coassinatura:** na área do cliente a marca em destaque é a da confeiteira; "feito com MeuCake" no rodapé, discreto.
+- **Coassinatura:** na área do cliente a marca em destaque é a da confeiteira; "feito com Crie do Seu Jeito" no rodapé, discreto.
 - **Voz:** próxima, segura, concreta. "Você", frases curtas, verbo no botão. Sem diminutivos em excesso ("bolinho dos sonhos"), sem urgência falsa, sem jargão ("tenant", "token", "OTP").
 
 | Situação | Dizer | Não dizer |
@@ -86,7 +86,7 @@ Testado por script em 35.937 cores (grade RGB), piores casos: `brand-action` nos
 
 - A tela de ajuste mostra "sua cor" e "como ficará nos botões", com prévia real, antes de salvar. A cor original segue em ornamentos sem informação.
 - Logo: PNG/JPEG/WebP (SVG de usuário **não** aceito), sempre sobre placa `surface` com margem; sem logo, nome em Fraunces. Capa: texto nunca direto sobre a foto, sempre em faixa sólida.
-- Super Admin usa sempre a marca MeuCake.
+- Super Admin usa sempre a marca Crie do Seu Jeito.
 
 ## 4. Componentes e estados
 Todo interativo tem: padrão, hover, foco (anel 2px `ink`, offset 2px; `bg` sobre `ink`), pressionado, desabilitado e, quando aplicável, carregando e erro. Alvo mínimo 44x44.

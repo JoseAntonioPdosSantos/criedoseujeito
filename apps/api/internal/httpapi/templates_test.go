@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"meucake/api/internal/identity"
+	"criedoseujeito/api/internal/identity"
 )
 
 type templateDoc struct {

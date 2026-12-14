@@ -3,19 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MeuCake — Pedidos</title>
+<title>Crie do Seu Jeito — Pedidos</title>
+<link rel="stylesheet" href="/assets/marca.css">
 <link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/tema.js"></script>
 </head>
 <body>
 <div class="shell">
 <nav class="side" aria-label="Painel">
-  <a class="brand" href="/painel">MeuCake<small>Seu bolo, do seu jeito</small></a>
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
   <ul>
     <li><a class="nav" href="/painel/comecar">Primeiros passos</a></li>
     <li><a class="nav" href="/painel/pedidos" aria-current="page">Pedidos</a></li>
+    <li><a class="nav" href="/painel/hoje">Pronta entrega</a></li>
     <li><a class="nav" href="/painel/agenda">Agenda</a></li>
     <li><a class="nav" href="/painel/catalogo">Catálogo e preços</a></li>
+    <li><a class="nav" href="/painel/simulador">Ver como cliente</a></li>
     <li><a class="nav" href="/painel/modelos">Modelos de produto</a></li>
+    <li><a class="nav" href="/painel/aparencia">Aparência e marca</a></li>
     <li><a class="nav" href="/painel">WhatsApp</a></li>
   </ul>
 </nav>
@@ -43,5 +48,6 @@
 </main>
 </div>
 <script src="/assets/pedidos.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
 </body>
 </html>

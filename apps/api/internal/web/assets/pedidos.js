@@ -48,7 +48,7 @@ function card(o) {
     : `${brl(o.totalCents)} (entre ${brl(o.floorCents)} e ${brl(o.ceilingCents)})`;
 
   const box = el('fieldset', {className: 'order'},
-    el('legend', {}, `${brDay(o.day)} ${o.window} · ${o.protocol}`),
+    el('legend', {}, `${o.kind === 'PRONTA' ? 'Pronta entrega · ' : ''}${brDay(o.day)} ${o.window} · ${o.protocol}`),
     el('p', {}, el('strong', {textContent: STATUS[o.status] || o.status}),
       o.status === 'ENVIADO' ? ` — responda até ${instant(o.holdExpiresAt)}` : ''),
     el('p', {textContent: o.erased ? 'Dados pessoais apagados' : `${o.contact.name} · ${o.contact.phone}`}),

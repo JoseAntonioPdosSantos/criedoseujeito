@@ -54,6 +54,7 @@ async function load() {
       actions.push(el('button', {type: 'button', className: 'primary', textContent: 'Ver o que mudou', onclick: guard(() => review(m))}));
     }
     return el('li', {className: 'model'},
+      drawingPicture(m),
       el('div', {className: 'model-main'}, el('strong', {textContent: m.name}),
         el('small', {textContent: m.summary || m.commercial || ''}),
         m.state === 'current' || m.state === 'update' ? el('small', {textContent: `Sua cópia: versão ${m.shopVersion}${m.state === 'update' ? ` · a biblioteca está na ${m.latestVersion}` : ''}`}) : ''),
@@ -90,7 +91,7 @@ async function review(m) {
   $('review-title').textContent = `${m.name}: da versão ${m.shopVersion} para a ${data.latestVersion}`;
   $('changes').replaceChildren(...(data.changes.length ? data.changes.map(c => el('li', {},
     el('label', {className: 'check'}, el('input', {type: 'checkbox', value: c.id, checked: !c.conflict}),
-      c.label + (c.conflict ? ' · você mexeu nisto: aplicar substitui a sua alteração' : '')))) :
+      c.label + (c.conflict ? ' · você mexeu nisto ou já pôs preço: aplicar substitui o que é seu' : '')))) :
     [el('li', {textContent: 'Nada a trazer para o seu modelo. Ao aplicar, ele passa para a versão nova.'})]));
   $('review').scrollIntoView({behavior: 'smooth'});
 }

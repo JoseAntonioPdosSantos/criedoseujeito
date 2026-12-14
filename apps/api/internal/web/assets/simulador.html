@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Ver como cliente</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/tema.js"></script>
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+  <ul>
+    <li><a class="nav" href="/painel/comecar">Primeiros passos</a></li>
+    <li><a class="nav" href="/painel/pedidos">Pedidos</a></li>
+    <li><a class="nav" href="/painel/hoje">Pronta entrega</a></li>
+    <li><a class="nav" href="/painel/agenda">Agenda</a></li>
+    <li><a class="nav" href="/painel/catalogo">Catálogo e preços</a></li>
+    <li><a class="nav" href="/painel/simulador" aria-current="page">Ver como cliente</a></li>
+    <li><a class="nav" href="/painel/modelos">Modelos de produto</a></li>
+    <li><a class="nav" href="/painel/aparencia">Aparência e marca</a></li>
+    <li><a class="nav" href="/painel">WhatsApp</a></li>
+  </ul>
+</nav>
+<main>
+  <header class="page-head"><div><h1>Ver como cliente</h1><p class="sub">A sua loja no celular, com o que você está editando. Nada daqui vira pedido.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+  <div id="panel" hidden>
+    <p class="inline">
+      <button type="button" id="reload" class="primary">Atualizar</button>
+      <button type="button" id="copy">Copiar link para abrir no meu celular</button>
+    </p>
+    <div class="phone"><iframe id="screen" title="Simulação da loja no celular do cliente"></iframe></div>
+  </div>
+</main>
+</div>
+<script src="/assets/simulador.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+</body>
+</html>

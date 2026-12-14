@@ -9,10 +9,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"meucake/api/internal/attendance"
-	"meucake/api/internal/db"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/tenant"
+	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/tenant"
 )
 
 // Incoming is a message of a one-to-one chat. Its text is used and discarded.

@@ -10,30 +10,54 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/attendance"
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/ordering"
-	"meucake/api/internal/photos"
-	"meucake/api/internal/pricing"
-	"meucake/api/internal/retention"
-	"meucake/api/internal/scheduling"
+	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/ordering"
+	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/pricing"
+	"criedoseujeito/api/internal/retention"
+	"criedoseujeito/api/internal/scheduling"
 )
 
 type scheduleBody struct {
 	Open     bool                `json:"open"` // false: never saved, no orders
 	Settings scheduling.Settings `json:"settings"`
+	// What the agenda screen shows besides the settings.
+	Products []scheduleProduct  `json:"products,omitempty"`
+	Preview  []ordering.DayView `json:"preview,omitempty"`
+}
+
+// scheduleProduct is a product on sale, to say which production makes it.
+type scheduleProduct struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 func (s *server) getSchedule(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	out := scheduleBody{Open: true}
 	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
 		out.Settings, err = scheduling.Get(r.Context(), tx)
-		if errors.Is(err, scheduling.ErrNotSet) {
+		switch {
+		case errors.Is(err, scheduling.ErrNotSet):
 			out = scheduleBody{Settings: scheduling.Suggestion()}
-			return nil
+		case err != nil:
+			return err
+		default:
+			if out.Preview, err = ordering.Preview(r.Context(), tx, out.Settings, 14, time.Now()); err != nil {
+				return err
+			}
 		}
-		return err
+		draft, err := catalog.Draft(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		for _, t := range draft.Document.ProductTypes {
+			if t.Active {
+				out.Products = append(out.Products, scheduleProduct{ID: t.ID, Name: t.Name})
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -144,8 +168,8 @@ func (s *server) availability(w http.ResponseWriter, r *http.Request) {
 		Days    []string `json:"days"`
 		Windows []string `json:"windows"`
 	}{Open: true}
-	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, _ attendance.Customer) error {
-		v, err := catalog.Published(r.Context(), tx)
+	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) error {
+		v, err := catalog.Shown(r.Context(), tx, c.Preview)
 		if err != nil {
 			return err
 		}
@@ -216,6 +240,9 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(r.Context(), `SELECT current_tenant_id()`).Scan(&tenantID); err != nil {
 			return err
 		}
+		if c.Preview {
+			return attendance.ErrPreview
+		}
 		order, created, err = ordering.Submit(r.Context(), tx, c.LinkID, c.Phone, r.Header.Get("Idempotency-Key"), in, time.Now())
 		return err
 	})
@@ -242,6 +269,12 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 			map[string]string{"field": field.Field, "message": field.Message})
 	case errors.Is(err, ordering.ErrCatalogChanged):
 		problem(w, r, http.StatusConflict, "CATALOG_CHANGED", "A confeitaria atualizou o cardápio. Revise seu bolo.")
+	case errors.Is(err, attendance.ErrPreview):
+		problem(w, r, http.StatusConflict, "PREVIEW", "Esta é a prévia da loja: nada é enviado.")
+	case errors.Is(err, ordering.ErrSalesClosed):
+		problem(w, r, http.StatusConflict, "SALES_CLOSED", "A pronta entrega de hoje já foi encerrada.")
+	case errors.Is(err, ordering.ErrSoldOut):
+		problem(w, r, http.StatusConflict, "SOLD_OUT", "Acabou ou restam menos do que você pediu. Confira a lista.")
 	case errors.Is(err, ordering.ErrPriceChanged):
 		problem(w, r, http.StatusConflict, "PRICE_CHANGED", "O valor mudou. Confira antes de enviar.")
 	case errors.Is(err, ordering.ErrUnavailable), errors.Is(err, scheduling.ErrNotSet):
@@ -288,6 +321,9 @@ func (s *server) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	var out photos.Photo
 	err = s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) (err error) {
+		if c.Preview {
+			return attendance.ErrPreview
+		}
 		out, err = photos.Add(r.Context(), tx, s.store, c.LinkID, data)
 		return err
 	})

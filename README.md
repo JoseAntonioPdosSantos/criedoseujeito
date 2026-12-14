@@ -1,9 +1,9 @@
-# MeuCake
+# Crie do Seu Jeito
 
 **Seu bolo. Sua criação. Sua experiência.**
 
 SaaS para confeiteiras receberem encomendas de bolos montados pelo cliente.
-Especificação: [docs/MeuCake-discovery.md](docs/MeuCake-discovery.md).
+Especificação: [docs/CrieDoSeuJeito-discovery.md](docs/CrieDoSeuJeito-discovery.md).
 
 ## Estado
 
@@ -15,6 +15,7 @@ Especificação: [docs/MeuCake-discovery.md](docs/MeuCake-discovery.md).
 | 4. Configurador: desenho, data, fotos | prontos (fotos: ver decisão 0007) |
 | 5. Pedido e agenda | envio, confirmação e recusa prontos; faltam proposta e estados de produção |
 | 6 e 7 | ver o plano na especificação |
+| Identidade visual por empresa (logo, cores, aparência; login institucional) | pronta (decisão 0014) |
 
 A página do cliente tem seis etapas (data, tamanho, sabores, cobertura, decoração e
 revisão), com bolo em 3D e desenho de reserva, e envia o pedido. O painel da loja

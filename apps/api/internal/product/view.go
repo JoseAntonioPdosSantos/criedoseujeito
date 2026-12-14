@@ -85,6 +85,7 @@ type Snapshot struct {
 	Quantity      int            `json:"quantity"`
 	Tiers         int            `json:"tiers"`
 	Items         []SnapshotItem `json:"items"`
+	Chosen        []Chosen       `json:"chosen,omitempty"` // option ids, to tell what sells most
 	Result        Result         `json:"result"`
 }
 
@@ -109,6 +110,7 @@ func TakeSnapshot(t Type, sel Selection, allergenOrder []string) (Snapshot, erro
 					name = strconv.Itoa(c.Quantity) + " " + name
 				}
 				item.Options = append(item.Options, name)
+				snap.Chosen = append(snap.Chosen, Chosen{ID: c.ID})
 			}
 			snap.Items = append(snap.Items, item)
 		}
