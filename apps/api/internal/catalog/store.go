@@ -34,6 +34,15 @@ func Published(ctx context.Context, tx pgx.Tx) (Version, error) {
 	return v, err
 }
 
+// Shown is the menu a link shows: what is published, or, to the shop's own
+// preview, what it is editing.
+func Shown(ctx context.Context, tx pgx.Tx, preview bool) (Version, error) {
+	if preview {
+		return Draft(ctx, tx)
+	}
+	return Published(ctx, tx)
+}
+
 // Draft returns what the shop is editing: the saved draft, else a copy of the
 // published catalogue, else the template. Revision 0 means nothing is saved.
 func Draft(ctx context.Context, tx pgx.Tx) (Version, error) {
@@ -151,6 +160,10 @@ func PopularIDs(ctx context.Context, tx pgx.Tx, minOrders, limit int) ([]string,
 		  UNION SELECT order_id, s->>'colorId' FROM recent
 		  UNION SELECT order_id, s->>'finishId' FROM recent
 		  UNION SELECT order_id, d->>'id' FROM recent, jsonb_array_elements(coalesce(s->'decorations', '[]')) d
+		  UNION SELECT c.id, o->>'id' FROM customer_order c,
+		        jsonb_array_elements(CASE WHEN jsonb_typeof(c.snapshot->'extras') = 'array' THEN c.snapshot->'extras' ELSE '[]' END) e,
+		        jsonb_array_elements(CASE WHEN jsonb_typeof(e->'snapshot'->'chosen') = 'array' THEN e->'snapshot'->'chosen' ELSE '[]' END) o
+		   WHERE c.status IN ('ENVIADO', 'CONFIRMADO') AND c.created_at > now() - interval '180 days'
 		)
 		SELECT option_id FROM picked WHERE coalesce(option_id, '') <> ''
 		 GROUP BY option_id HAVING count(*) >= $1

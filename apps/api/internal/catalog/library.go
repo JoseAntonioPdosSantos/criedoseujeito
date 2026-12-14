@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/product"
 )
 
 // Vocab is what the product engine needs from the platform's fixed lists.
@@ -33,23 +33,51 @@ func (d *Document) checkProductTypes(p *problems, publish bool) {
 		if publish && !t.Active {
 			continue
 		}
-		var ve *product.ValidationError
-		if err := product.Check(t, publish, Vocab); errors.As(err, &ve) {
-			for _, problem := range ve.Problems {
-				p.add("%s", problem)
-			}
+		typeProblems(p, t, publish)
+	}
+}
+
+// typeProblems adds what is wrong with one product; publishing asks more of it.
+func typeProblems(p *problems, t product.Type, publish bool) {
+	var ve *product.ValidationError
+	if err := product.Check(t, publish, Vocab); errors.As(err, &ve) {
+		for _, problem := range ve.Problems {
+			p.add("%s", problem)
 		}
-		if publish {
-			// What a customer may eat is only sold once the shop has said what is in it.
-			for _, a := range t.Attributes {
-				for _, o := range a.ActiveOptions() {
-					if a.Active && o.Edible && !o.Reviewed {
-						p.add("%s › %s › %s: revise os alergênicos", t.Name, a.Name, o.Name)
-					}
+	}
+	if publish {
+		// What a customer may eat is only sold once the shop has said what is in it.
+		for _, a := range t.Attributes {
+			for _, o := range a.ActiveOptions() {
+				if a.Active && o.Edible && !o.Reviewed {
+					p.add("%s › %s › %s: revise os alergênicos", t.Name, a.Name, o.Name)
 				}
 			}
 		}
 	}
+}
+
+// SaleItem is a product on sale, for the guide to take the shop to it.
+type SaleItem struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Pending bool   `json:"pending"` // something still stops it from being published
+}
+
+// OnSale lists the products the shop has switched on, in its order.
+func (d *Document) OnSale() []SaleItem {
+	types := slices.Clone(d.ProductTypes)
+	slices.SortStableFunc(types, func(a, b product.Type) int { return a.Position - b.Position })
+	out := []SaleItem{}
+	for _, t := range types {
+		if !t.Active {
+			continue
+		}
+		var p problems
+		typeProblems(&p, t, true)
+		out = append(out, SaleItem{ID: t.ID, Name: t.Name, Pending: p.err() != nil})
+	}
+	return out
 }
 
 // Model is a version of a library model, as read from the platform's library.
@@ -162,6 +190,7 @@ type LibraryEntry struct {
 	Name          string `json:"name"`
 	Summary       string `json:"summary"`
 	Commercial    string `json:"commercial"`
+	Drawing       string `json:"drawing,omitempty"`
 	State         string `json:"state"`
 	ShopVersion   int    `json:"shopVersion,omitempty"`
 	LatestVersion int    `json:"latestVersion,omitempty"`
@@ -178,7 +207,7 @@ func (d *Document) Entries(models []Model) []LibraryEntry {
 		if i := slices.IndexFunc(d.ProductTypes, func(t product.Type) bool { return t.ID == m.Key }); i >= 0 {
 			t := d.ProductTypes[i]
 			used[t.ID] = true
-			e.Name, e.Active = t.Name, t.Active
+			e.Name, e.Active, e.Drawing = t.Name, t.Active, t.Drawing
 			switch {
 			case t.Origin == nil:
 				e.State = ModelOwn
@@ -192,7 +221,7 @@ func (d *Document) Entries(models []Model) []LibraryEntry {
 	}
 	for _, t := range d.ProductTypes {
 		if !used[t.ID] {
-			out = append(out, LibraryEntry{Key: t.ID, Name: t.Name, Summary: t.Summary, State: ModelOwn, Active: t.Active})
+			out = append(out, LibraryEntry{Key: t.ID, Name: t.Name, Summary: t.Summary, Drawing: t.Drawing, State: ModelOwn, Active: t.Active})
 		}
 	}
 	return out

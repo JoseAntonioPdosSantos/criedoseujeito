@@ -17,10 +17,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/photos"
-	"meucake/api/internal/pricing"
-	"meucake/api/internal/scheduling"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/pricing"
+	"criedoseujeito/api/internal/scheduling"
 )
 
 // States of an order.
@@ -84,8 +84,8 @@ type Snapshot struct {
 	Selection      pricing.Selection `json:"selection"`
 	Items          []Item            `json:"items"`
 	Zone           string            `json:"zone"` // empty: pickup
-	// Quote is the festive cake's price, empty when the order has none; its
-	// allergens are those of the whole order, which is what the panel reads.
+	// Quote holds the allergens of the whole order, which the panel reads; orders
+	// of the old festive cake also have its price here.
 	Quote  pricing.Result       `json:"quote"`
 	Extras []pricing.ExtraQuote `json:"extras,omitempty"`
 }
@@ -101,6 +101,7 @@ type Contact struct {
 
 type Order struct {
 	ID            string         `json:"id"`
+	Kind          string         `json:"kind"` // "ENCOMENDA" or "PRONTA" (ready-made)
 	Protocol      string         `json:"protocol"`
 	Status        string         `json:"status"`
 	Day           string         `json:"day"`
@@ -118,64 +119,124 @@ type Order struct {
 	Erased        bool           `json:"erased"` // the personal data was erased
 }
 
-// Availability lists the days that take the cake being built. While there is
-// no weight, tiers and shape yet, the quickest the shop sells stands in.
+// Availability lists the days that take the order being built. With nothing in
+// it yet, the agenda's own notice period stands.
 func Availability(ctx context.Context, tx pgx.Tx, doc *catalog.Document, c pricing.Cart, now time.Time) (days, windows []string, err error) {
-	s := c.Selection
 	agenda, err := scheduling.Get(ctx, tx)
 	if err != nil {
 		return nil, nil, err
 	}
-	need, lead := 1, -1
-	switch {
-	case len(c.Extras) > 0 || !c.HasCake():
-		// The cart as it stands; a festive cake still being built counts only
-		// once its size is known.
-		if c.HasCake() && !(s.WeightG > 0 && s.TierCount > 0 && s.Shape != "") {
-			c.Selection = pricing.Selection{}
-		}
-		quote, err := pricing.ComputeCart(doc, c)
-		if err != nil {
-			return nil, nil, err
-		}
-		need, lead = max(quote.Points, 1), quote.LeadDays
-		if lead == 0 {
-			lead = -1
-		}
-	case s.WeightG > 0 && s.TierCount > 0 && s.Shape != "":
-		quote, err := pricing.Compute(doc, s)
-		if err != nil {
-			return nil, nil, err
-		}
-		need, lead = quote.Points, quote.LeadDays
-	default:
-		if len(doc.Sizing.Bands) > 0 {
-			lead = doc.Sizing.Bands[0].LeadDays
-		}
-	}
-	first, last := agenda.Range(lead, now)
-	used, err := usage(ctx, tx, first, last, now)
+	quote, err := pricing.ComputeCart(doc, c)
 	if err != nil {
 		return nil, nil, err
 	}
-	return agenda.Open(used, need, lead, now), agenda.Windows, nil
+	lead := quote.LeadDays
+	if lead == 0 {
+		lead = -1
+	}
+	first, last := agenda.Range(lead, now)
+	used, err := Usage(ctx, tx, agenda, first, last, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	return agenda.Open(used, agenda.Need(loadOf(c, quote)), lead, now), agenda.Windows, nil
 }
 
-// usage sums the points held or confirmed per day. An expired hold stops
-// counting by itself, with no job to run.
-func usage(ctx context.Context, tx pgx.Tx, first, last, now time.Time) (map[string]int, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT day::text, sum(points)::int FROM customer_order
-		WHERE day BETWEEN $1::date AND $2::date AND (status = $3 OR (status = $4 AND hold_expires_at > $5))
-		GROUP BY day`, first.Format(scheduling.DateLayout), last.Format(scheduling.DateLayout), Confirmed, Sent, now)
+// DayView is one day of the agenda as the shop sees it: "open", "full" or
+// "closed", and how each production stands when the agenda limits them.
+type DayView struct {
+	Day    string     `json:"day"`
+	Status string     `json:"status"`
+	Lines  []LineView `json:"lines"`
+}
+
+// LineView is how much of a production is taken on a day. Full also covers the
+// week having reached its limit.
+type LineView struct {
+	Name string `json:"name"`
+	Used int    `json:"used"`
+	Of   int    `json:"of"`
+	Full bool   `json:"full"`
+}
+
+// Preview shows the next days, tomorrow first.
+func Preview(ctx context.Context, tx pgx.Tx, agenda scheduling.Settings, days int, now time.Time) ([]DayView, error) {
+	first, _ := agenda.Range(1, now)
+	used, err := Usage(ctx, tx, agenda, first, first.AddDate(0, 0, days-1), now)
 	if err != nil {
 		return nil, err
 	}
-	used := map[string]int{}
+	out := make([]DayView, 0, days)
+	for i := range days {
+		day := first.AddDate(0, 0, i)
+		v := DayView{Day: day.Format(scheduling.DateLayout), Status: "closed", Lines: []LineView{}}
+		if agenda.Attends(day) {
+			v.Status = "open"
+			if agenda.Limited {
+				room := false
+				for n, l := range agenda.Lines {
+					if of := l.Capacity[day.Weekday()]; of > 0 {
+						full := agenda.Room(n, day, used) <= 0
+						v.Lines = append(v.Lines, LineView{Name: l.Name, Used: used[v.Day][n], Of: of, Full: full})
+						room = room || !full
+					}
+				}
+				switch {
+				case len(v.Lines) == 0:
+					v.Status = "closed"
+				case !room:
+					v.Status = "full"
+				}
+			}
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// loadOf is how much of each product an order makes. An order always takes at
+// least one place.
+func loadOf(c pricing.Cart, q pricing.CartResult) scheduling.Load {
+	load := scheduling.Load{}
+	for i, e := range c.Extras {
+		if i < len(q.Extras) {
+			load[e.ProductID] += max(q.Extras[i].Points, 1)
+		}
+	}
+	return load
+}
+
+// Usage sums what is held or confirmed, per day and production, over the whole
+// weeks of the range. An expired hold stops counting by itself, with no job to
+// run. An order made before the loads counts on the first production.
+func Usage(ctx context.Context, tx pgx.Tx, agenda scheduling.Settings, first, last, now time.Time) (scheduling.Used, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT day::text, points, load FROM customer_order
+		WHERE kind = 'ENCOMENDA' AND day BETWEEN $1::date AND $2::date
+		  AND (status = $3 OR (status = $4 AND hold_expires_at > $5))`,
+		scheduling.Week(first).Format(scheduling.DateLayout), scheduling.Week(last).AddDate(0, 0, 6).Format(scheduling.DateLayout),
+		Confirmed, Sent, now)
+	if err != nil {
+		return nil, err
+	}
+	used := scheduling.Used{}
 	var day string
 	var points int
-	_, err = pgx.ForEachRow(rows, []any{&day, &points}, func() error {
-		used[day] = points
+	var raw []byte
+	_, err = pgx.ForEachRow(rows, []any{&day, &points, &raw}, func() error {
+		var load scheduling.Load
+		if err := json.Unmarshal(raw, &load); err != nil {
+			return err
+		}
+		if used[day] == nil {
+			used[day] = map[int]int{}
+		}
+		if len(load) == 0 {
+			used[day][0] += max(points, 1)
+		}
+		for line, n := range agenda.Need(load) {
+			used[day][line] += n
+		}
 		return nil
 	})
 	return used, err
@@ -257,17 +318,24 @@ func Submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	if err != nil || !slices.Contains(agenda.Windows, req.Window) {
 		return o, false, ErrUnavailable
 	}
-	// The lock of the shop's day: two orders for the last place are served one
+	// The lock of the shop's week: two orders for the last place are served one
 	// after the other, and the second sees the first.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(current_tenant_id()::text || $1, 0))`, req.Day); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(current_tenant_id()::text || $1, 0))`,
+		scheduling.Week(day).Format(scheduling.DateLayout)); err != nil {
 		return o, false, err
 	}
-	used, err := usage(ctx, tx, day, day, now)
+	used, err := Usage(ctx, tx, agenda, day, day, now)
 	if err != nil {
 		return o, false, err
 	}
-	if !agenda.Fits(day, used[req.Day], quote.Points, quote.LeadDays, now) {
+	load := loadOf(cart, quote)
+	if !agenda.Fits(day, used, agenda.Need(load), quote.LeadDays, now) {
 		return o, false, ErrUnavailable
+	}
+	points := max(quote.Points, 1)
+	taken, err := json.Marshal(load)
+	if err != nil {
+		return o, false, err
 	}
 	// The hold never outlives the day before the cake.
 	hold := now.Add(time.Duration(agenda.HoldHours) * time.Hour)
@@ -282,12 +350,12 @@ func Submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 		return o, false, err
 	}
 	err = tx.QueryRow(ctx, `
-		INSERT INTO customer_order (tenant_id, link_id, protocol, status, day, time_window, points, total_cents,
+		INSERT INTO customer_order (tenant_id, link_id, protocol, status, day, time_window, points, load, total_cents,
 		  floor_cents, ceiling_cents, partial, snapshot, hold_expires_at, idempotency_key, request_hash, created_at)
-		VALUES (current_tenant_id(), $1, $2, $3, $4::date, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		VALUES (current_tenant_id(), $1, $2, $3, $4::date, $5, $6, $16, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING id`,
-		linkID, protocol(), Sent, req.Day, req.Window, quote.Points, quote.TotalCents,
-		quote.FloorCents, quote.CeilingCents, quote.Partial, encoded, hold, key, sum[:], now).Scan(&id)
+		linkID, protocol(), Sent, req.Day, req.Window, points, quote.TotalCents,
+		quote.FloorCents, quote.CeilingCents, quote.Partial, encoded, hold, key, sum[:], now, taken).Scan(&id)
 	if err != nil {
 		return o, false, err
 	}
@@ -345,10 +413,7 @@ func contactOf(req Request, phone string) (Contact, error) {
 // price line. The selection was already accepted by the price engine.
 func describe(d *catalog.Document, c pricing.Cart, q pricing.CartResult) Snapshot {
 	out := Snapshot{Items: []Item{}, Selection: c.Selection}
-	if c.HasCake() {
-		out = describeCake(d, c.Selection)
-		out.Quote = *q.Cake
-	}
+	// The panel reads the allergens of the whole order here.
 	out.Quote.Allergens, out.Quote.AllergenNotice = q.Allergens, q.Notice
 	for _, e := range q.Extras {
 		for _, det := range e.Details {
@@ -356,7 +421,7 @@ func describe(d *catalog.Document, c pricing.Cart, q pricing.CartResult) Snapsho
 		}
 	}
 	out.Extras = q.Extras
-	if c.Selection.Delivery && !c.HasCake() {
+	if c.Selection.Delivery {
 		out.Zone = zoneName(d, c.Selection.ZoneID)
 	}
 	return out
@@ -369,67 +434,6 @@ func zoneName(d *catalog.Document, id string) string {
 		}
 	}
 	return "região a combinar"
-}
-
-func describeCake(d *catalog.Document, s pricing.Selection) Snapshot {
-	name := func(group string, ids ...string) string {
-		var names []string
-		for _, id := range ids {
-			for _, o := range d.Options[group] {
-				if o.ID == id {
-					names = append(names, o.Name)
-				}
-			}
-		}
-		return strings.Join(names, " e ")
-	}
-	out := Snapshot{Selection: s, Items: []Item{}}
-	add := func(label, value string) {
-		if value != "" {
-			out.Items = append(out.Items, Item{label, value})
-		}
-	}
-	if s.WeightG > 0 && s.TierCount > 0 {
-		tiers := strconv.Itoa(s.TierCount) + " andares"
-		if s.TierCount == 1 {
-			tiers = "1 andar"
-		}
-		kg := strings.Replace(strconv.FormatFloat(float64(s.WeightG)/1000, 'f', -1, 64), ".", ",", 1)
-		add("Tamanho", kg+" kg, "+tiers+", "+map[string]string{"round": "redondo", "square": "quadrado"}[s.Shape])
-	}
-	for i, tier := range s.Tiers {
-		label := "Sabor"
-		if len(s.Tiers) > 1 {
-			label = "Andar " + strconv.Itoa(i+1)
-		}
-		add(label, name(catalog.Sponge, tier.SpongeID)+" com "+name(catalog.Filling, tier.FillingIDs...))
-	}
-	add("Cobertura", name(catalog.Frosting, s.FrostingID))
-	add("Cor", name(catalog.Color, s.ColorID))
-	add("Acabamento", name(catalog.Finish, s.FinishID))
-	var decorations []string
-	for _, item := range s.Decorations {
-		for _, o := range d.Options[catalog.Decoration] {
-			if o.ID != item.ID {
-				continue
-			}
-			if o.Charge == catalog.PerUnit {
-				decorations = append(decorations, o.Name+" × "+strconv.Itoa(item.Quantity))
-			} else {
-				decorations = append(decorations, o.Name)
-			}
-		}
-	}
-	add("Decoração", strings.Join(decorations, ", "))
-	if s.Delivery {
-		out.Zone = "região a combinar"
-		for _, z := range d.Zones {
-			if z.ID == s.ZoneID {
-				out.Zone = z.Name
-			}
-		}
-	}
-	return out
 }
 
 // protocol is a short random code, without letters that are mistaken for one
@@ -446,7 +450,7 @@ func protocol() string {
 
 const selectOrder = `
 	SELECT o.id, o.protocol, o.status, o.day::text, o.time_window, o.total_cents, o.floor_cents, o.ceiling_cents,
-	       o.partial, o.hold_expires_at, o.created_at, o.decision_note, o.snapshot,
+	       o.partial, o.hold_expires_at, o.created_at, o.decision_note, o.snapshot, o.kind,
 	       p.contact_name, p.phone, p.address, p.cake_message, p.notes, p.erased_at IS NOT NULL
 	FROM customer_order o JOIN order_pii p ON p.order_id = o.id `
 
@@ -466,7 +470,7 @@ func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...a
 		var o Order
 		var snapshot []byte
 		if err := rows.Scan(&o.ID, &o.Protocol, &o.Status, &o.Day, &o.Window, &o.TotalCents, &o.FloorCents, &o.CeilingCents,
-			&o.Partial, &o.HoldExpiresAt, &o.CreatedAt, &o.Note, &snapshot,
+			&o.Partial, &o.HoldExpiresAt, &o.CreatedAt, &o.Note, &snapshot, &o.Kind,
 			&o.Contact.Name, &o.Contact.Phone, &o.Contact.Address, &o.Contact.CakeMessage, &o.Contact.Notes, &o.Erased); err != nil {
 			return nil, err
 		}

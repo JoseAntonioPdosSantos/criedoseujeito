@@ -125,6 +125,14 @@ test('a shop that sold the old fixed kinds finds them as products and edits the 
   for (const name of ['Bolo simples', 'Cento de salgados', 'Outros produtos']) {
     await expect(page.getByRole('link', {name: `Configurar ${name}`})).toBeVisible();
   }
+  // Switching a product off and on is saved by itself: a reload shows it, and configuring asks nothing.
+  const salgados = () => page.locator('.kind', {hasText: 'Cento de salgados'}).getByRole('checkbox');
+  await salgados().uncheck();
+  await expect(page.locator('#message')).toContainText('Salvo no rascunho');
+  await page.reload();
+  await expect(salgados()).not.toBeChecked();
+  await salgados().check();
+  await expect(page.locator('#message')).toContainText('Salvo no rascunho');
   await page.getByRole('link', {name: 'Configurar Cento de salgados'}).click();
   await expect(page.getByRole('heading', {name: 'Cento de salgados', level: 1})).toBeVisible();
   await expect(page.getByLabel('Vendido por lote (ex.: cento de salgados)')).toBeChecked();

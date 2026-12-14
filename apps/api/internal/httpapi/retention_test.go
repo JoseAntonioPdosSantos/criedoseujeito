@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"meucake/api/internal/retention"
+	"criedoseujeito/api/internal/retention"
 )
 
 func (e *env) files() int {
@@ -82,7 +82,7 @@ func TestErasingACustomer(t *testing.T) {
 	attendant := e.login("atendente@exemplo.test")
 	e.publish(a, 6)
 	customer := e.customerOf("a", ana)
-	day := e.days(customer, oneTier+"}").Days[0]
+	day := e.days(customer, cakeQuery(oneTier)).Days[0]
 	sent := e.place(customer, key1, day)
 	if e.files() != 1 {
 		t.Fatalf("%d files", e.files())
@@ -194,7 +194,7 @@ func TestRetentionLimits(t *testing.T) {
 	var protocols []string
 	for i, n := range numbers {
 		c := e.customerOf("a", n)
-		day := e.days(c, oneTier+"}").Days[0]
+		day := e.days(c, cakeQuery(oneTier)).Days[0]
 		protocols = append(protocols, e.place(c, fmt.Sprintf("chave-de-envio-%04d", i), day).Protocol)
 	}
 	idOf := func(i int) string { return orderOf(e, a, protocols[i]).ID }

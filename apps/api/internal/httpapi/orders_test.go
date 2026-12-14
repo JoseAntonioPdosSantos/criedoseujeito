@@ -53,9 +53,10 @@ func (e *env) days(c *http.Cookie, selection string) availabilityReply {
 
 // orderBody is a complete one-tier order; total is what the customer saw.
 func orderBody(day string, total int64, extra string) string {
-	return fmt.Sprintf(`{"selection":%s},"catalogVersion":1,"day":"%s","window":"09:00-12:00","name":"Ana",
+	selection, lines := cakeParts(oneTier)
+	return fmt.Sprintf(`{"selection":%s,"extras":%s,"catalogVersion":1,"day":"%s","window":"09:00-12:00","name":"Ana",
 		"cakeMessage":"Parabéns","totalCents":%d,"ceilingCents":%d,"accepted":true%s}`,
-		oneTier, day, total, total*11/10, extra)
+		selection, lines, day, total, total*11/10, extra)
 }
 
 func (e *env) submit(c *http.Cookie, key, body string) (int, orderReply) {
@@ -68,15 +69,14 @@ func (e *env) submit(c *http.Cookie, key, body string) (int, orderReply) {
 // price asks the server, as the page does, so the tests do not repeat it.
 func (e *env) price(c *http.Cookie) (total, ceiling int64) {
 	e.t.Helper()
-	w := e.do("POST", "/api/v1/public/price-preview", oneTier+"}", c)
+	w := e.do("POST", "/api/v1/public/price-preview", cakeQuery(oneTier), c)
 	var out struct {
-		TotalCents int64
-		Terms      struct{ CeilingCents int64 }
+		Cart struct{ TotalCents, CeilingCents int64 }
 	}
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil {
 		e.t.Fatalf("price: %d %s", w.Code, w.Body)
 	}
-	return out.TotalCents, out.Terms.CeilingCents
+	return out.Cart.TotalCents, out.Cart.CeilingCents
 }
 
 const key1, key2 = "chave-de-envio-0001", "chave-de-envio-0002"
@@ -93,7 +93,7 @@ func TestOrderJourney(t *testing.T) {
 	}
 
 	// Without an agenda the shop takes no orders.
-	if got := e.days(customer, oneTier+"}"); got.Open || len(got.Days) != 0 {
+	if got := e.days(customer, cakeQuery(oneTier)); got.Open || len(got.Days) != 0 {
 		t.Fatalf("no agenda: %+v", got)
 	}
 	if code, out := e.submit(customer, key1, body("2030-01-01")); code != 409 || out.Code != "SLOT_UNAVAILABLE" {
@@ -102,7 +102,7 @@ func TestOrderJourney(t *testing.T) {
 	if w := e.do("PUT", "/api/v1/shop/schedule", `{"capacity":[6,6,6,6,6,6,6],"windows":["09:00-12:00"],"horizonDays":30,"holdHours":48}`, a); w.Code != 200 {
 		t.Fatalf("schedule: %d %s", w.Code, w.Body)
 	}
-	days := e.days(customer, oneTier+"}").Days
+	days := e.days(customer, cakeQuery(oneTier)).Days
 	if len(days) != 28 { // 30 days ahead, 3 days of notice
 		t.Fatalf("%d days: %v", len(days), days)
 	}
@@ -116,7 +116,7 @@ func TestOrderJourney(t *testing.T) {
 		"unknown time":    {strings.Replace(body(day), "09:00-12:00", "03:00-04:00", 1), "SLOT_UNAVAILABLE"},
 		"not accepted":    {strings.Replace(body(day), `"accepted":true`, `"accepted":false`, 1), "VALIDATION_ERROR"},
 		"no name":         {strings.Replace(body(day), `"name":"Ana"`, `"name":"  "`, 1), "VALIDATION_ERROR"},
-		"incomplete cake": {strings.Replace(body(day), `"frostingId":"chantilly",`, ``, 1), "VALIDATION_ERROR"},
+		"incomplete cake": {strings.Replace(body(day), `{"attr":"cobertura","options":[{"id":"chantilly"}]},`, ``, 1), "VALIDATION_ERROR"},
 	} {
 		if _, out := e.submit(customer, key1, c.body); out.Code != c.code {
 			t.Errorf("%s: %q, want %s", name, out.Code, c.code)
@@ -198,7 +198,7 @@ func TestLastPlaceIsSoldOnce(t *testing.T) {
 	e.publish(a, 1) // one one-tier cake a day
 	first, second := e.customerOf("a", ana), e.customerOf("a", "+5581911112222")
 	total, ceiling := e.price(first)
-	days := e.days(first, oneTier+"}").Days
+	days := e.days(first, cakeQuery(oneTier)).Days
 	body := strings.Replace(orderBody(days[0], total, ""), fmt.Sprintf(`"ceilingCents":%d`, total*11/10),
 		fmt.Sprintf(`"ceilingCents":%d`, ceiling), 1)
 
@@ -211,13 +211,13 @@ func TestLastPlaceIsSoldOnce(t *testing.T) {
 	if codes[0]+codes[1] != http.StatusCreated+http.StatusConflict {
 		t.Fatalf("codes = %v, want one order and one refusal", codes)
 	}
-	if got := e.days(first, oneTier+"}").Days; got[0] == days[0] {
+	if got := e.days(first, cakeQuery(oneTier)).Days; got[0] == days[0] {
 		t.Errorf("a full day is still offered")
 	}
 
 	// A hold that ran out frees the day and can no longer be confirmed.
 	e.exec(`UPDATE customer_order SET hold_expires_at = now() - interval '1 second'`)
-	if got := e.days(first, oneTier+"}").Days; got[0] != days[0] {
+	if got := e.days(first, cakeQuery(oneTier)).Days; got[0] != days[0] {
 		t.Errorf("the day of an expired hold is not offered")
 	}
 	var id string
@@ -237,18 +237,22 @@ func TestPendingValueNeedsAgreement(t *testing.T) {
 	e.wa.down = true // the order is kept even with WhatsApp off
 
 	selection := oneTier + `,"delivery":true,"zoneId":"outras"}` // fee to be agreed
-	w := e.do("POST", "/api/v1/public/price-preview", selection, customer)
-	var quote struct {
-		TotalCents int64
-		Partial    bool
-		Terms      struct{ CeilingCents int64 }
+	w := e.do("POST", "/api/v1/public/price-preview", cakeQuery(selection), customer)
+	var reply struct {
+		Cart struct {
+			TotalCents, CeilingCents int64
+			Partial                  bool
+		}
 	}
-	if json.Unmarshal(w.Body.Bytes(), &quote) != nil || !quote.Partial {
+	err := json.Unmarshal(w.Body.Bytes(), &reply)
+	quote := reply.Cart
+	if err != nil || !quote.Partial {
 		t.Fatalf("quote: %s", w.Body)
 	}
-	body := fmt.Sprintf(`{"selection":%s,"catalogVersion":1,"day":"%s","window":"09:00-12:00","name":"Ana",
-		"totalCents":%d,"ceilingCents":%d,"accepted":true`, selection, e.days(customer, selection).Days[0],
-		quote.TotalCents, quote.Terms.CeilingCents)
+	receive, lines := cakeParts(selection)
+	body := fmt.Sprintf(`{"selection":%s,"extras":%s,"catalogVersion":1,"day":"%s","window":"09:00-12:00","name":"Ana",
+		"totalCents":%d,"ceilingCents":%d,"accepted":true`, receive, lines, e.days(customer, cakeQuery(selection)).Days[0],
+		quote.TotalCents, quote.CeilingCents)
 	if _, out := e.submit(customer, key1, body+"}"); out.Code != "VALIDATION_ERROR" {
 		t.Errorf("delivery without address: %+v", out)
 	}
@@ -277,7 +281,7 @@ func TestWaitingLimitIsPerCustomer(t *testing.T) {
 	e.publish(a, 6)
 	ana1, ana2 := e.customerOf("a", ana), e.customerOf("a", "+5581911112222")
 	total, ceiling := e.price(ana1)
-	days := e.days(ana1, oneTier+"}").Days
+	days := e.days(ana1, cakeQuery(oneTier)).Days
 	// send returns the status and body of an order for the i-th free day.
 	send := func(c *http.Cookie, i int) (int, string) {
 		body := strings.Replace(orderBody(days[i], total, ""), fmt.Sprintf(`"ceilingCents":%d`, total*11/10),

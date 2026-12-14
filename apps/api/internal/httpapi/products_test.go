@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"meucake/api/internal/catalog"
+	"criedoseujeito/api/internal/catalog"
 )
 
 func cents(v int64) *int64 { return &v }

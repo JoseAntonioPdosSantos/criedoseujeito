@@ -15,18 +15,18 @@ down:
 	$(COMPOSE) down
 
 migrate: up
-	$(LOAD) && cd apps/api && go run ./cmd/meucake migrate
+	$(LOAD) && cd apps/api && go run ./cmd/criedoseujeito migrate
 
 run: migrate
-	$(LOAD) && cd apps/api && go run ./cmd/meucake serve
+	$(LOAD) && cd apps/api && go run ./cmd/criedoseujeito serve
 
 # make shop SLUG=primeiro-pedaco NAME="Primeiro Pedaço" EMAIL=dona@exemplo.com
 shop: migrate
-	$(LOAD) && cd apps/api && go run ./cmd/meucake create-shop -slug "$(SLUG)" -name "$(NAME)" -email "$(EMAIL)"
+	$(LOAD) && cd apps/api && go run ./cmd/criedoseujeito create-shop -slug "$(SLUG)" -name "$(NAME)" -email "$(EMAIL)"
 
 # make catalog SLUG=primeiro-pedaco FILE=docs/product/catalogo-ficticio.json
 catalog: migrate
-	$(LOAD) && cd apps/api && go run ./cmd/meucake load-catalog -slug "$(SLUG)" -file "$(abspath $(FILE))"
+	$(LOAD) && cd apps/api && go run ./cmd/criedoseujeito load-catalog -slug "$(SLUG)" -file "$(abspath $(FILE))"
 
 test: up
 	$(LOAD) && cd apps/api && go test -count=1 ./...

@@ -121,6 +121,9 @@ func open(t Type, sel Selection) (*state, error) {
 	if tiers < lo || tiers > hi {
 		return nil, invalid("tiers", "escolha uma quantidade de andares disponível")
 	}
+	if f, ok := t.fee(tiers); ok && f.Off {
+		return nil, invalid("tiers", "escolha uma quantidade de andares disponível")
+	}
 	s := &state{t: t, units: sel.Quantity, tiers: tiers, byKey: map[key]Answer{}, order: t.Ordered()}
 	for _, a := range sel.Answers {
 		k := key{a.Attr, a.Tier}

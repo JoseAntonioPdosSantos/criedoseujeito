@@ -28,7 +28,7 @@ function show(logged) {
   $('login').hidden = logged;
   $('panel').hidden = !logged;
   $('menu').hidden = !logged; // the other pages need the session
-  if (!logged) clearInterval(timer);
+  if (!logged) { clearInterval(timer); window.Tema?.institutional(); } // the login never keeps a shop's identity
 }
 
 // el builds an element; text from the shop never becomes HTML.
@@ -140,6 +140,7 @@ $('login-form').onsubmit = guard(async e => {
   form.reset();
   say('');
   await start();
+  window.Tema?.load();
 });
 $('logout').onclick = guard(async () => { await api('POST', '/auth/logout'); show(false); say('Você saiu.'); });
 $('wa-pair').onclick = guard(async () => { await api('POST', '/whatsapp/pair'); await refreshWhatsapp(); });

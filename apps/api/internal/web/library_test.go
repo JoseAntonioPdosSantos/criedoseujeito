@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"meucake/api/internal/catalog"
+	"criedoseujeito/api/internal/catalog"
 )
 
 // The allergen guide only suggests values the catalog accepts, for sponges that exist.

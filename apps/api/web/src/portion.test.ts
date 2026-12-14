@@ -1,7 +1,7 @@
 import {expect, test} from 'bun:test';
 import {advise, blankPlan, perGuest, restorePlan} from './portion';
 
-const sizing = {stepG: 500, minG: 1000, maxG: 6000, tiers: []};
+const sizing = {stepG: 500, minG: 1000, maxG: 6000};
 
 test('100 g per guest is the usual party', () => {
   expect(perGuest(blankPlan())).toBe(100);

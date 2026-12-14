@@ -5,7 +5,7 @@ Status: Proposto (2026-12-07)
 ## Decisão
 
 Adotar R1--R23 de `docs/discovery/07-reconciliacao.md` como premissas do
-MVP, resumidas em `docs/MeuCake-discovery.md`.
+MVP, resumidas em `docs/CrieDoSeuJeito-discovery.md`.
 
 ## Consequências
 

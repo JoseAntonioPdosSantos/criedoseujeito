@@ -8,7 +8,7 @@ import (
 	"image/png"
 	"testing"
 
-	"meucake/api/internal/photos"
+	"criedoseujeito/api/internal/photos"
 )
 
 func encodePNG(t *testing.T, w, h int, c color.Color) []byte {

@@ -13,9 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"meucake/api/internal/db"
-	"meucake/api/internal/photos"
-	"meucake/api/internal/scheduling"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/scheduling"
 )
 
 // How long personal data is kept. They are choices of the product, to be

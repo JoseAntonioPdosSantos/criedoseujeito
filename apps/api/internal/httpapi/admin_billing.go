@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/identity"
+	"criedoseujeito/api/internal/identity"
 )
 
 // Gestão comercial: a plataforma lê assinatura, pagamentos e totais diários.

@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	"criedoseujeito/api/internal/product"
 )
 
 //go:embed assets
@@ -17,7 +19,7 @@ var assets embed.FS
 
 var contentTypes = map[string]string{
 	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-	".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
+	".woff2": "font/woff2", ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
 }
 
 // Register adds the pages to the mux.
@@ -29,7 +31,7 @@ func Register(mux *http.ServeMux) {
 			panic(err)
 		}
 		var packed []byte
-		if ext := path.Ext(file); ext != ".woff2" {
+		if ext := path.Ext(file); ext != ".woff2" && ext != ".png" {
 			var buf bytes.Buffer
 			zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 			_, _ = zw.Write(body)
@@ -37,10 +39,16 @@ func Register(mux *http.ServeMux) {
 			packed = buf.Bytes()
 		}
 		contentType := contentTypes[path.Ext(file)]
+		// Only the panel's simulator, on this same address, may frame a page,
+		// and only the customer's.
+		framedBy := "'none'"
+		if file == "app/index.html" {
+			framedBy = "'self'"
+		}
 		return func(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()
 			h.Set("Content-Type", contentType)
-			h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+			h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors "+framedBy+"; base-uri 'none'; form-action 'self'")
 			h.Set("Referrer-Policy", "no-referrer")
 			h.Set("X-Robots-Tag", "noindex, nofollow")
 			if cache != "" {
@@ -74,6 +82,10 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /painel/catalogo", page("catalogo.html", ""))
 	mux.HandleFunc("GET /painel/pedidos", page("pedidos.html", ""))
 	mux.HandleFunc("GET /painel/agenda", page("agenda.html", ""))
+	mux.HandleFunc("GET /painel/hoje", page("hoje.html", ""))
+	mux.HandleFunc("GET /painel/simulador", page("simulador.html", ""))
+	mux.HandleFunc("GET /assets/simulador.js", page("simulador.js", ""))
+	mux.HandleFunc("GET /assets/hoje.js", page("hoje.js", ""))
 	mux.HandleFunc("GET /assets/pedidos.js", page("pedidos.js", ""))
 	mux.HandleFunc("GET /assets/agenda.js", page("agenda.js", ""))
 	mux.HandleFunc("GET /assets/catalogo.js", page("catalogo.js", ""))
@@ -81,6 +93,21 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /assets/biblioteca.json", page("biblioteca.json", ""))
 	mux.HandleFunc("GET /assets/painel.js", page("painel.js", ""))
 	mux.HandleFunc("GET /assets/app.css", page("app.css", ""))
+	mux.HandleFunc("GET /assets/marca.css", page("marca.css", ""))
+	mux.HandleFunc("GET /assets/tema.js", page("tema.js", ""))
+	mux.HandleFunc("GET /painel/aparencia", page("aparencia.html", ""))
+	mux.HandleFunc("GET /assets/aparencia.js", page("aparencia.js", ""))
+	// One picture of each 3D drawing, taken by web/drawings.mjs.
+	mux.HandleFunc("GET /assets/desenhos.js", page("desenhos.js", ""))
+	for _, name := range product.Drawings {
+		mux.HandleFunc("GET /assets/desenhos/"+name+".png", page("desenhos/"+name+".png", "public, max-age=86400"))
+	}
+	// Fixed names: the pages that carry the institutional identity point at them.
+	for _, f := range []string{"brand/logo-institucional.png", "brand/logo-institucional-pequeno.png",
+		"fonts/plus-jakarta-sans-400.woff2", "fonts/plus-jakarta-sans-500.woff2",
+		"fonts/plus-jakarta-sans-600.woff2", "fonts/plus-jakarta-sans-700.woff2"} {
+		mux.HandleFunc("GET /assets/"+f, page(f, "public, max-age=86400"))
+	}
 	mux.HandleFunc("GET /{slug}/a", page("app/index.html", ""))
 
 	// Built files carry a hash in their names. Each gets its own route: a

@@ -3,53 +3,38 @@ package catalog
 import (
 	"strings"
 	"testing"
-)
 
-func option(id, name string, active bool) Option {
-	return Option{ID: id, Name: name, Active: active, Look: "generic", Charge: PerKg, Contains: []string{}, MayContain: []string{}}
-}
+	"criedoseujeito/api/internal/product"
+)
 
 func TestPendingNamesWhatCustomersDoNotSeeYet(t *testing.T) {
 	published := Template()
-	published.Options[Sponge] = []Option{option("a", "Baunilha", true), option("b", "Chocolate", true), option("c", "Cenoura", true)}
+	published.Zones = []Zone{{ID: "a", Name: "Centro", Active: true}, {ID: "b", Name: "Norte", Active: true}}
+	published.ProductTypes = []product.Type{{ID: "t", Name: "Torta", Active: true}}
 	draft := Template()
-	draft.Options[Sponge] = []Option{option("a", "Baunilha", true), option("b", "Chocolate", false), option("c", "Cenoura", true),
-		option("d", "Matcha", true), option("e", "Escondida", false)}
-	cents := int64(900)
-	draft.Options[Sponge][2].PriceCents = &cents
+	draft.Zones = []Zone{{ID: "a", Name: "Centro", Active: true}, {ID: "b", Name: "Norte"}, {ID: "c", Name: "Sul", Active: true}}
+	draft.ProductTypes = []product.Type{{ID: "t", Name: "Torta", Active: true, Summary: "De limão"}, {ID: "p", Name: "Pudim", Active: true}}
 
 	got := Pending(&published, &draft)
-	if len(got) != 1 || got[0].Group != Sponge {
-		t.Fatalf("only the sponge changed: %+v", got)
+	if len(got) != 2 || got[0].Group != "zones" || got[1].Group != "products" {
+		t.Fatalf("zones and products changed: %+v", got)
 	}
-	text := strings.Join(got[0].Lines, " | ")
-	for _, want := range []string{"1 novas: Matcha", "1 retiradas: Chocolate", "1 alteradas: Cenoura"} {
+	text := strings.Join(append(got[0].Lines, got[1].Lines...), " | ")
+	for _, want := range []string{"1 novas: Sul", "1 retiradas: Norte", "1 novos: Pudim", "1 alterados: Torta"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in %q", want, text)
 		}
 	}
-	if strings.Contains(text, "Escondida") {
-		t.Errorf("an inactive new item changes nothing for customers: %q", text)
-	}
-
 	if same := Pending(&published, &published); len(same) != 0 {
 		t.Fatalf("equal documents have no pending changes: %+v", same)
 	}
 }
 
-func TestPendingWithNothingPublishedAndRuleChanges(t *testing.T) {
-	draft := Template()
-	draft.Options[Sponge] = []Option{option("a", "Baunilha", true)}
-	got := Pending(nil, &draft)
-	if len(got) == 0 || got[0].Group != Sponge || !strings.Contains(got[0].Lines[0], "1 novas: Baunilha") {
-		t.Fatalf("with nothing published everything is new: %+v", got)
-	}
-
-	live := Template()
-	next := Template()
+func TestPendingReportsRuleChanges(t *testing.T) {
+	live, next := Template(), Template()
 	next.Policy.ToleranceBps += 100
-	rules := Pending(&live, &next)
-	if len(rules) != 1 || rules[0].Group != "rules" {
-		t.Fatalf("a rule change is reported as such: %+v", rules)
+	got := Pending(&live, &next)
+	if len(got) != 1 || got[0].Group != "rules" {
+		t.Fatalf("a rule change is reported as such: %+v", got)
 	}
 }

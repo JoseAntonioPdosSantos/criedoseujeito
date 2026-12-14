@@ -1,22 +1,25 @@
 // Builds the cake as 3D geometry. Units are the drawing's divided by 100;
 // +z points at the viewer, y is up, the stand's plate is at y = 0.
 import {
-  BufferGeometry, CapsuleGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
+  BoxGeometry, BufferGeometry, CapsuleGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
   InstancedMesh, LatheGeometry, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
   MeshStandardMaterial, Object3D, PlaneGeometry, Quaternion, Shape, ShapeGeometry, SphereGeometry, Sprite,
   SpriteMaterial, TorusGeometry, Vector2, Vector3, Euler, type Texture,
 } from 'three';
 import {CUT_FROM, CUT_TO, HEIGHTS, LAYERS, RADII, dripColor, footprint, hue, random, shade, type Mode, type Spec} from './shared';
+import {TALL, buildFamily} from './families';
+import {pipe, wall as finishWall} from './finishes';
+import {RICH, dust, topping, type Surface} from './toppings';
 import {candleStripes, cutFace, nakedSide, radial, relief, sponge as spongeTexture} from './textures';
 
 const TAU = Math.PI * 2, EDGE = .045;
 type Plan = (a: number) => [number, number];
-interface Tier { r: number; h: number; y: number; plan: Plan; }
+export interface Tier { r: number; h: number; y: number; plan: Plan; }
 
 // --- geometry --------------------------------------------------------------
 
 // A point of the floor plan pulled towards the centre by `inset` (negative pushes out).
-function ring(plan: Plan, a: number, inset: number, y: number): [number, number, number] {
+export function ring(plan: Plan, a: number, inset: number, y: number): [number, number, number] {
   const [x, z] = plan(a), k = 1 - inset / Math.hypot(x, z);
   return [x * k, y, z * k];
 }
@@ -44,7 +47,7 @@ function sheet(rows: [number, number, number][][], uv: (row: number, col: number
 const angles = (from: number, to: number, steps: number) => Array.from({length: steps + 1}, (_, j) => to - (to - from) * j / steps);
 
 // Side wall with a rounded top edge.
-function side(plan: Plan, h: number, from: number, to: number, edge = EDGE): BufferGeometry {
+export function side(plan: Plan, h: number, from: number, to: number, edge = EDGE): BufferGeometry {
   const profile: [number, number][] = [[0, 0], [h * .33, 0], [h * .66, 0], [h - edge, 0]];
   for (let k = 1; k <= 5; k++) {
     const t = k / 5 * Math.PI / 2;
@@ -56,7 +59,7 @@ function side(plan: Plan, h: number, from: number, to: number, edge = EDGE): Buf
 }
 
 // Flat cap at height y, optionally with the slice missing.
-function cap(plan: Plan, y: number, from: number, to: number, inset: number): BufferGeometry {
+export function cap(plan: Plan, y: number, from: number, to: number, inset: number): BufferGeometry {
   const position: number[] = [0, y, 0], uvs: number[] = [.5, .5], index: number[] = [];
   const around = angles(from, to, 160);
   around.forEach((a, j) => {
@@ -74,7 +77,7 @@ function cap(plan: Plan, y: number, from: number, to: number, inset: number): Bu
 }
 
 // One of the two faces left by the missing slice, from the centre to the outside.
-function slice(plan: Plan, angle: number, h: number): BufferGeometry {
+export function slice(plan: Plan, angle: number, h: number): BufferGeometry {
   const outline: [number, number][] = [[0, 0], [1, 0], [1, h - EDGE]];
   const [x, z] = plan(angle), radius = Math.hypot(x, z);
   for (let k = 1; k <= 5; k++) {
@@ -97,7 +100,7 @@ function slice(plan: Plan, angle: number, h: number): BufferGeometry {
 }
 
 // Chocolate running over the edge: one continuous skin whose lower border drips.
-function drip(tier: Tier, from: number, to: number, rnd: () => number): BufferGeometry {
+export function drip(tier: Tier, from: number, to: number, rnd: () => number): BufferGeometry {
   const columns = 560, around = angles(from, to, columns);
   const length: number[] = [0];
   for (let j = 1; j <= columns; j++) {
@@ -132,6 +135,8 @@ function drip(tier: Tier, from: number, to: number, rnd: () => number): BufferGe
 
 export interface Model {
   group: Group;
+  /** Lowest point; the stand's foot when missing. */
+  bottom?: number;
   height: number;
   radius: number;
   /** Moves layers apart; t from 0 to 1. Only the layers view uses it. */
@@ -139,7 +144,21 @@ export interface Model {
   dispose(): void;
 }
 
+// The size shows against the other sizes of the shop: the camera is fitted to
+// the middle of the range, so a bigger choice really looks bigger.
 export function build(spec: Spec, mode: Mode): Model {
+  const made = shape(spec, mode), scale = spec.scale ?? 1;
+  if (scale === 1) return made;
+  const group = new Group();
+  made.group.scale.setScalar(scale);
+  group.add(made.group);
+  return {...made, group, bottom: (made.bottom ?? -1.08) * Math.max(1, scale), height: made.height * Math.max(1.04, scale), radius: made.radius * 1.06};
+}
+
+function shape(spec: Spec, mode: Mode): Model {
+  const family = spec.family ?? 'cake';
+  if (spec.shape === 'number' || spec.shape === 'letter') return buildFamily('glyph', spec, mode);
+  if (family !== 'cake' && family !== 'wedding' && family !== 'mini') return buildFamily(family, spec, mode);
   const group = new Group();
   const owned: { dispose(): void }[] = [];
   const own = <T extends { dispose(): void }>(thing: T) => { owned.push(thing); return thing; };
@@ -169,16 +188,41 @@ export function build(spec: Spec, mode: Mode): Model {
     return mesh;
   };
 
+  const tools = {
+    add: (geometry: BufferGeometry, material: Material, parent: Group) => add(geometry, material, parent),
+    standard, glossy: (c: string, r = .3) => glossy(c, r), group: () => new Group(), own,
+  };
+
   const color = hue('color', spec.color), running = dripColor(spec.color);
   const bump = relief(spec.frosting);
-  const frosting: Material = spec.frosting === 'ganache' ? glossy(color, .28)
+  const wet = ['ganache', 'chocolate', 'goiabada', 'milk', 'lemon'].includes(spec.frosting);
+  // Icing sugar and cinnamon are sifted over the bare cake.
+  const sifted = spec.frosting === 'powdered-sugar' || spec.frosting === 'cinnamon';
+  const bare = sifted ? hue('sponge', spec.tiers[0]?.sponge ?? 'generic') : '';
+  const frosting: Material = sifted ? standard(shade(bare, -.1), .85)
+    : wet ? glossy(color, spec.frosting === 'ganache' ? .22 : .3)
+    : spec.frosting === 'fondant' ? standard(color, .92)
     : creamy(color, spec.frosting === 'buttercream' ? .55 : spec.frosting === 'whipped' ? .82 : .68,
       bump ? {bumpMap: bump, bumpScale: spec.frosting === 'whipped' ? .9 : 1.4} : {});
+  // The finish paints the side, changes how it shines or pipes something on it.
+  // A reveal cake is half pink and half blue unless a finish says otherwise.
+  const style = spec.finish !== 'smooth' ? spec.finish : spec.frosting === 'mirror' ? 'mirror' : spec.sheen === 'rainbow' ? 'rainbow' : spec.theme === 'reveal' ? 'reveal' : 'smooth';
+  const surfaced = sifted ? undefined : finishWall(style, color);
+  const metal = spec.sheen === 'metal' ? .5 : spec.sheen === 'pearl' ? .4 : 0;
+  const dressed: Material = surfaced && (surfaced.map || surfaced.rough !== undefined || metal)
+    ? own(new MeshPhysicalMaterial({color: new Color(surfaced.map ? '#ffffff' : color), map: surfaced.map ? own(surfaced.map) : null,
+      roughness: surfaced.rough ?? (metal ? .3 : .6), metalness: surfaced.metal ?? metal, clearcoat: surfaced.clear ?? (wet ? .7 : 0)}))
+    : frosting;
+  // Finishes that go over the top as well as around the side.
+  const whole = ['marble', 'watercolor', 'wood', 'mirror', 'metallic', 'pearl', 'velvet', 'rustic', 'spatula', 'grainy', 'airbrush', 'craquele', 'smooth'].includes(style);
+  const lid = whole ? dressed : frosting;
+  const rim = spec.finish === 'sharp' ? .008 : spec.finish === 'rounded' ? .12 : EDGE;
   const chocolate = glossy(running, .36, .3); // glossy, without mirroring the room
 
   const count = spec.tiers.length;
   const plate = count ? RADII[count - 1][0] / 100 + .3 : 1.46;
-  stand(plate);
+  if (family === 'mini') box(plate);
+  else stand(plate);
 
   let top = 0;
   const tiers: Tier[] = spec.tiers.map((_, i) => {
@@ -201,13 +245,15 @@ export function build(spec: Spec, mode: Mode): Model {
       const crumbs = texture(`sponge-${content.sponge}`, () => spongeTexture(content.sponge, 3));
       const parts = LAYERS.slice(1).map((end, k) => {
         const chosen = content.fillings[(k >> 1) % (content.fillings.length || 1)];
-        if (!(k % 2)) return {h: (end - LAYERS[k]) * tier.h, material: standard('#ffffff', .9, {map: crumbs})};
+        if (!(k % 2)) return {h: (end - LAYERS[k]) * tier.h, material: standard('#ffffff', .9, {map: crumbs}), soaked: true};
         const tint = chosen ? hue('filling', chosen) : shade(hue('sponge', content.sponge), -.12);
         return {h: (end - LAYERS[k]) * tier.h, material: glossy(tint, .4)};
       });
-      parts.push({h: .07, material: spec.finish === 'drip' ? chocolate : frosting as any});
+      parts.push({h: .07, material: spec.finish === 'drip' ? chocolate : lid as any});
       let y = tier.y;
-      for (const part of parts) {
+      // The syrup shows as a wet film over each layer of sponge.
+      const wetted = spec.syrup ? parts.flatMap(p => 'soaked' in p ? [p, {h: .014, material: glossy(spec.syrup!, .12)}] : [p]) : parts;
+      for (const part of wetted) {
         const slab = new Group();
         const edge = Math.min(EDGE, part.h * .45);
         add(side(tier.plan, part.h, 0, TAU, edge), part.material, slab);
@@ -233,19 +279,105 @@ export function build(spec: Spec, mode: Mode): Model {
       holder.position.y = tier.y;
       group.add(holder);
       const content = spec.tiers[i];
-      const naked = spec.finish === 'naked';
-      const wall = naked ? standard('#ffffff', .85, {map: texture(`naked-${i}`, () => nakedSide(content, color, 40 + i))}) : frosting;
-      add(side(tier.plan, tier.h, from, to), wall, holder);
-      add(cap(tier.plan, tier.h, from, to, EDGE), spec.finish === 'drip' ? chocolate : frosting, holder);
+      const naked = spec.finish === 'naked' || spec.finish === 'semi-naked';
+      const cover = spec.finish === 'naked' ? .05 : .42;
+      const wall = naked ? standard('#ffffff', .85, {map: texture(`naked-${i}`, () => nakedSide(content, color, 40 + i, cover))}) : dressed;
+      add(side(tier.plan, tier.h, from, to, rim), wall, holder);
+      add(cap(tier.plan, tier.h, from, to, rim), spec.finish === 'drip' ? chocolate : spec.finish === 'naked' ? standard(shade(hue('sponge', content.sponge), -.05), .9) : lid, holder);
       if (cut) {
-        const inner = standard('#ffffff', .88, {map: texture(`cut-${i}`, () => cutFace(content, spec.finish === 'drip' ? running : color, naked, 60 + i))});
+        const inner = standard('#ffffff', .88, {map: texture(`cut-${i}`, () => cutFace(content, spec.finish === 'drip' ? running : color, naked, 60 + i, spec.syrup))});
         add(slice(tier.plan, CUT_FROM, tier.h), inner, holder);
         add(slice(tier.plan, CUT_TO, tier.h), inner, holder);
       }
       if (spec.finish === 'drip') add(drip(tier, from, to, random(31 + i)), chocolate, holder);
-      if (spec.finish === 'smooth' && (spec.frosting === 'whipped' || spec.frosting === 'buttercream')) beads(tier, holder);
+      pipe(spec.finish, {at: (a, out, y) => new Vector3(...ring(tier.plan, a, -out, y)), from: cut ? CUT_TO : 0, to: cut ? CUT_FROM + TAU : TAU, r: tier.r, h: tier.h},
+        color, hue('filling', content.fillings[0] ?? 'generic'), {add: (geometry, material, parent) => add(geometry, material, parent), own}, holder);
+      if (style === 'smooth' && (spec.frosting === 'whipped' || spec.frosting === 'buttercream')) beads(tier, holder);
+      if (style === 'smooth' && (spec.frosting === 'whipped' || spec.frosting === 'meringue') && i === tiers.length - 1 && !spec.decorations.length && !spec.text && !spec.theme) rosettes(tier, holder);
     });
     if (tiers.length) decorate(tiers, group);
+  }
+  if (family === 'wedding' && tiers.length && mode !== 'layers') wedding();
+
+  // What tells a wedding cake apart: a string of pearls around the foot of every
+  // tier and two rings on top.
+  function wedding() {
+    const pearl = standard('#F3EBDD', .18, {metalness: .55});
+    for (const tier of tiers) {
+      const places: Vector3[] = [];
+      const start = cut ? CUT_TO : 0, end = cut ? CUT_FROM + TAU : TAU - .001;
+      const total = Math.round((end - start) * tier.r / .058);
+      for (let k = 0; k <= total; k++) places.push(new Vector3(...ring(tier.plan, start + (end - start) * k / total, -.022, tier.y + .028)));
+      instances(new SphereGeometry(.028, 14, 10), pearl, places.map(p => ({p})), group);
+    }
+    const gold = standard('#CDA55A', .25, {metalness: 1});
+    const last = tiers[tiers.length - 1];
+    for (const [x, turn] of [[-.085, .5], [.085, -.5]]) {
+      const hoop = add(new TorusGeometry(.16, .022, 16, 72), gold);
+      hoop.position.set(x, last.y + last.h + .17, cut ? -last.r * .25 : 0);
+      hoop.rotation.y = turn;
+    }
+  }
+
+  // A small cake travels in its open box, not on a stand.
+  function box(radius: number) {
+    const kraft = standard('#C9A27A', .85), side = radius * 1.95;
+    add(new BoxGeometry(side, .08, side), kraft).position.y = -.04;
+    for (const [x, z, w, d] of [[0, -side / 2, side, .05], [-side / 2, 0, .05, side], [side / 2, 0, .05, side]]) {
+      add(new BoxGeometry(w, .22, d), kraft).position.set(x, .03, z);
+    }
+    const lid = add(new BoxGeometry(side, side * .5, .05), kraft);
+    lid.position.set(0, side * .23, -side / 2 - .1);
+    lid.rotation.x = -.22;
+    if (spec.pack === 'kit') { // the card that goes with a gift
+      const tag = add(new BoxGeometry(.42, .28, .015), standard('#FFF9EE', .8));
+      tag.position.set(side * .34, .16, side / 2 + .06);
+      tag.rotation.set(-.25, -.2, .08);
+      const seal = add(new SphereGeometry(.05, 14, 10), glossy('#C9204A', .3));
+      seal.position.set(side * .34, .17, side / 2 + .09);
+    }
+    if (spec.pack === 'bow' || spec.pack === 'kit') {
+      const ribbon = glossy('#8E3F63', .4);
+      add(new BoxGeometry(side + .03, .09, .03), ribbon).position.set(0, .02, side / 2);
+      for (const turn of [-1, 1]) {
+        const loop = add(new TorusGeometry(.13, .035, 10, 32), ribbon);
+        loop.position.set(turn * .13, .06, side / 2 + .04);
+        loop.rotation.z = turn * -.5;
+      }
+    }
+  }
+
+  // The top of a tier, for what is spread over it.
+  function surface(tier: Tier, above?: Tier): Surface {
+    const inner = above ? Math.min(.9, above.r / tier.r + .06) : 0;
+    return {
+      at(u, v) {
+        const a = u * TAU, [x, z] = tier.plan(a), k = (inner + (.9 - inner) * v);
+        return [x * k, tier.y + tier.h, z * k];
+      },
+      skip(x, z) {
+        const a = (Math.atan2(z, x) + TAU) % TAU;
+        return cut && a > CUT_FROM - .06 && a < CUT_TO + .06;
+      },
+      side(u, v) {
+        const a = u * TAU;
+        return cut && a > CUT_FROM - .06 && a < CUT_TO + .06 ? null : ring(tier.plan, a, -.012, tier.y + tier.h * v);
+      },
+      middle: [0, tier.y + tier.h, cut ? -tier.r * .3 : 0],
+      radius: tier.r,
+    };
+  }
+
+  // Piped swirls around the edge: what tells chantininho apart at a glance.
+  function rosettes(tier: Tier, parent: Object3D) {
+    const cream = creamy(shade(color, .25), .8);
+    const profile = [[0, 0], [.07, .004], [.074, .025], [.05, .038], [.056, .056], [.03, .07], [.032, .086], [0, .11]].map(([x, y]) => new Vector2(x, y));
+    const on = surface(tier);
+    const count = Math.round(tier.r * 14);
+    for (let k = 0; k < count; k++) {
+      const [x, y, z] = on.at(k / count, .93);
+      if (!on.skip(x, z)) add(new LatheGeometry(profile, 9), cream, parent).position.set(x, y, z);
+    }
   }
 
   function beads(tier: Tier, parent: Object3D) {
@@ -297,6 +429,19 @@ export function build(spec: Spec, mode: Mode): Model {
     };
     const scale = Math.min(1.12, Math.max(.86, upper.r / .9));
     const flowers = kinds.has('flowers');
+    const holder = parent as Group;
+    if (sifted) {
+      const tones = spec.frosting === 'cinnamon' ? ['#8A4B22', '#A8672F', '#E9D3AE'] : ['#FFFFFF', '#FBF7EE'];
+      on.forEach((tier, level) => dust(surface(tier, on[level + 1]), tools, holder, tones, 900));
+    }
+    // The shop's decorations, then the event and what was asked to be written.
+    const extras = [...kinds, ...(spec.theme ? [`theme:${spec.theme}`] : []), ...(spec.text && !spec.decorations.some(d => d.startsWith('topper')) ? ['text'] : [])];
+    for (const kind of extras) {
+      if (RICH.includes(kind)) continue;
+      // What covers the side goes on every tier; the rest stands on the top one.
+      if (kind.startsWith('side:') || kind === 'orn:ribbons') on.forEach(tier => topping(kind, surface(tier), tools, holder, spec.text));
+      else topping(kind, surface(upper), tools, holder, spec.text);
+    }
 
     if (kinds.has('sprinkles')) {
       const tones = ['#C9808B', '#C29A45', '#FFF8EC', '#7E9468', '#8E3B4A'];
@@ -440,13 +585,14 @@ export function build(spec: Spec, mode: Mode): Model {
     transparent: true, depthWrite: false,
   })));
   table.rotation.x = -Math.PI / 2;
-  table.position.set(.08, -.81, 0);
+  table.position.set(.08, family === 'mini' ? -.09 : -.81, 0);
   group.add(table);
 
   return {
     group,
-    height: (count ? top : .1) + (spec.decorations.includes('candle') ? .62 : .26),
-    radius: plate,
+    bottom: family === 'mini' ? -.15 : undefined,
+    height: (count ? top : .1) + ([...spec.decorations, spec.text ? 'text' : '', spec.theme ? 'theme' : ''].some(k => TALL.test(k)) ? .66 : family === 'wedding' ? .42 : .26),
+    radius: family === 'mini' ? plate * 1.22 : plate,
     spread(t) { for (const m of moving) m.object.position.y = m.from + (m.to - m.from) * t; },
     dispose() { for (const thing of owned) thing.dispose(); },
   };

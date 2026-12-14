@@ -4,29 +4,23 @@ import (
 	"slices"
 	"strings"
 
-	"meucake/api/internal/catalog"
+	"criedoseujeito/api/internal/catalog"
 )
 
 // maxExtras bounds the lines of one order besides the cake.
 const maxExtras = 12
 
-// Cart is everything the customer wants in one order: the festive cake, if
-// they build one, and any number of other product lines. Delivery is part of
-// the selection either way.
+// Cart is everything the customer wants in one order: any number of product
+// lines, and how to receive them.
 type Cart struct {
 	Selection Selection        `json:"selection"`
 	Extras    []ExtraSelection `json:"extras"`
 }
 
-// HasCake says whether the cart holds a festive cake. A selection with no size
-// is only the delivery choice.
-func (c Cart) HasCake() bool { return c.Selection.WeightG > 0 || c.Selection.TierCount > 0 }
-
 // CartResult is the price of a whole order.
 type CartResult struct {
-	Cake          *Result      `json:"cake"`
 	Extras        []ExtraQuote `json:"extras"`
-	DeliveryCents int64        `json:"deliveryCents"` // already inside the cake total when there is a cake
+	DeliveryCents int64        `json:"deliveryCents"`
 	DeliveryLine  *Line        `json:"deliveryLine"`
 	TotalCents    int64        `json:"totalCents"`
 	FloorCents    int64        `json:"floorCents"`
@@ -46,23 +40,12 @@ func ComputeCart(d *catalog.Document, c Cart) (CartResult, error) {
 	if len(c.Extras) > maxExtras {
 		return r, invalid("extras", "itens demais no pedido")
 	}
+	// A page opened before the cake became a product still sends it apart.
+	if c.Selection.WeightG > 0 || c.Selection.TierCount > 0 {
+		return r, invalid("selection", "o cardápio mudou: recarregue a página")
+	}
 	var parts []Allergens
-	if c.HasCake() {
-		if !d.Products.Sells(catalog.FestiveCake) {
-			return r, invalid("selection", "bolo confeitado indisponível")
-		}
-		cake, err := Compute(d, c.Selection)
-		if err != nil {
-			return r, err
-		}
-		r.Cake = &cake
-		r.TotalCents, r.FloorCents, r.CeilingCents = cake.TotalCents, cake.Terms.FloorCents, cake.Terms.CeilingCents
-		r.Partial, r.Missing = cake.Partial, slices.Clone(cake.Missing)
-		r.LeadDays, r.Points = cake.LeadDays, cake.Points
-		r.DeliveryCents = cake.DeliveryCents
-		parts = append(parts, cake.Allergens)
-		r.Notice = cake.AllergenNotice
-	} else if c.Selection.Delivery {
+	if c.Selection.Delivery {
 		line, fee, err := deliveryOnly(d, c.Selection.ZoneID)
 		if err != nil {
 			return r, err
@@ -73,9 +56,7 @@ func ComputeCart(d *catalog.Document, c Cart) (CartResult, error) {
 		r.CeilingCents += fee
 		r.Partial = line.AmountCents == nil
 	}
-	if r.Notice == "" {
-		r.Notice = notice(d)
-	}
+	r.Notice = notice(d)
 	for _, e := range c.Extras {
 		q, err := ComputeExtra(d, e)
 		if err != nil {
@@ -97,7 +78,7 @@ func ComputeCart(d *catalog.Document, c Cart) (CartResult, error) {
 		r.Points += q.Points
 		parts = append(parts, q.Allergens)
 	}
-	if !c.HasCake() && len(c.Extras) == 0 {
+	if len(c.Extras) == 0 {
 		r.Missing = append(r.Missing, "escolher o que levar")
 	}
 	r.Allergens = merge(parts...)
@@ -106,11 +87,22 @@ func ComputeCart(d *catalog.Document, c Cart) (CartResult, error) {
 }
 
 func deliveryOnly(d *catalog.Document, zoneID string) (Line, int64, error) {
-	b := builder{d: d, r: &Result{Lines: []Line{}}}
-	if err := b.delivery(zoneID); err != nil {
-		return Line{}, 0, err
+	line := Line{Code: "DELIVERY", Label: "Entrega: região a combinar", Type: catalog.OnRequest}
+	var fee int64
+	if zoneID != "" {
+		i := slices.IndexFunc(d.Zones, func(z catalog.Zone) bool { return z.ID == zoneID && z.Active })
+		if i < 0 {
+			return line, 0, invalid("zoneId", "região indisponível")
+		}
+		z := d.Zones[i]
+		line.Label = "Entrega: " + z.Name
+		if z.FeeCents != nil {
+			fee = *z.FeeCents
+			amount := fee
+			line.Type, line.UnitCents, line.AmountCents = "delivery", fee, &amount
+		}
 	}
-	return b.r.Lines[0], b.r.DeliveryCents, nil
+	return line, fee, nil
 }
 
 func notice(d *catalog.Document) string {

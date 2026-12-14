@@ -6,10 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/db"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/product"
 )
 
 // The shop's side of the model library (decision 0013): see the models, copy

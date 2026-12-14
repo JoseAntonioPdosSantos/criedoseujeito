@@ -6,15 +6,22 @@
 const ProductEditor = (() => {
   const INTERACTIONS = {single: 'Escolha uma opção', multi: 'Escolha várias', layers: 'Montar camadas (pode repetir)',
     size: 'Tamanho (com peso)', text: 'Texto livre', split: 'Dividir a quantidade entre as opções'};
-  const CHARGES = {fixed: 'Valor fixo', per_kg: 'Por quilo', per_unit: 'Por unidade', on_request: 'Sob consulta'};
-  const ROLES = {sponge: 'Massa', filling: 'Recheio', frosting: 'Cobertura', color: 'Cor', finish: 'Acabamento', decoration: 'Decoração'};
+  const CHARGES = {fixed: 'Valor fixo', per_kg: 'Por quilo', per_unit: 'Por unidade', on_request: 'Sob consulta', by_size: 'Por tamanho (tabela)'};
+  const BY_KILO = '*'; // the column of a price table for the sizes sold by the kilo
+  const CELL = {value: 'Tem preço', ask: 'Sob consulta', off: 'Não faço'};
+  const ROLES = {sponge: 'Massa', filling: 'Recheio', frosting: 'Cobertura', color: 'Cor', finish: 'Acabamento', decoration: 'Decoração', shape: 'Formato'};
   const ALLERGENS = {gluten: 'Glúten', leite: 'Leite', lactose: 'Lactose', ovos: 'Ovos', soja: 'Soja', amendoim: 'Amendoim',
     castanhas: 'Castanhas', peixes: 'Peixes', crustaceos: 'Crustáceos', latex: 'Látex'};
   const LOOKS = {generic: 'Genérico', vanilla: 'Baunilha', chocolate: 'Chocolate', 'red-velvet': 'Red velvet', carrot: 'Cenoura',
     brigadeiro: 'Brigadeiro', 'milk-powder': 'Leite em pó', strawberry: 'Morango', 'dulce-de-leche': 'Doce de leite',
     whipped: 'Chantilly', ganache: 'Ganache', buttercream: 'Buttercream', ivory: 'Marfim', rose: 'Rosa', cocoa: 'Cacau',
     blue: 'Azul', green: 'Verde', smooth: 'Liso', drip: 'Escorrido', naked: 'Naked', none: 'Nenhuma', flowers: 'Flores',
-    strawberries: 'Morangos', sprinkles: 'Granulado', candle: 'Vela'};
+    strawberries: 'Morangos', sprinkles: 'Confeitos coloridos', candle: 'Vela', round: 'Redondo', square: 'Quadrado',
+    rectangle: 'Retangular', ring: 'Com furo no meio', hexagon: 'Hexagonal', cornmeal: 'Fubá', orange: 'Laranja', lemon: 'Limão', coconut: 'Coco',
+    'red-fruits': 'Frutas vermelhas', 'vanilla-cream': 'Creme', mousse: 'Mousse', fondant: 'Pasta americana', 'powdered-sugar': 'Açúcar de confeiteiro',
+    cinnamon: 'Açúcar e canela', goiabada: 'Goiabada', milk: 'Calda de leite', granulado: 'Granulado de chocolate', chips: 'Gotas de chocolate',
+    shavings: 'Raspas de chocolate', raisins: 'Passas', nuts: 'Nozes e castanhas', fruits: 'Frutas', cream: 'Chantilly em bicos', card: 'Cartão',
+    gold: 'Folhas de ouro', couple: 'Noivinhos', columns: 'Colunas', bear: 'Ursinho', animals: 'Animais', stars: 'Nuvens e estrelas'};
 
   const el = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
@@ -28,6 +35,28 @@ const ProductEditor = (() => {
   const cents = v => v === '' || v === null || Number.isNaN(Number(v)) ? null : Math.round(Number(v) * 100);
   const reais = c => c === null || c === undefined ? '' : (c / 100).toFixed(2);
   const move = (list, i, d) => { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; list.forEach((x, k) => { x.position = k; }); };
+
+  // ---- ready-made options (assets/biblioteca.json), for steps tied to the drawing
+  let library;
+  const loadLibrary = async () => library ||= await (await fetch('/assets/biblioteca.json')).json();
+  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const sameName = s => plain(s).trim().split(/\s+/).map(w => w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w).join(' ');
+  // The drawing only knows a few looks: a new option gets the nearest one.
+  function guessLook(role, name) {
+    const n = plain(name), has = (...words) => words.some(w => n.includes(w));
+    const pick = {
+      sponge: () => has('red velvet') ? 'red-velvet' : has('cenoura') ? 'carrot' : has('chocolate') && !has('branco') ? 'chocolate' : has('baunilha') ? 'vanilla' : 'generic',
+      filling: () => has('brigadeiro') ? 'brigadeiro' : has('ninho', 'leite em po') ? 'milk-powder' : has('morango') ? 'strawberry' : has('doce de leite') ? 'dulce-de-leche' : 'generic',
+      frosting: () => has('chantilly') ? 'whipped' : has('ganache') ? 'ganache' : has('buttercream') ? 'buttercream' : 'generic',
+      color: () => has('rosa', 'magenta', 'fucsia', 'salmao', 'coral') ? 'rose' : has('azul') ? 'blue' : has('verde') ? 'green'
+        : has('marrom', 'chocolate', 'cacau', 'cafe', 'caramelo', 'taupe', 'bronze', 'cobre', 'terracota', 'vinho', 'bordo', 'marsala') ? 'cocoa' : 'ivory',
+      finish: () => has('naked') ? 'naked' : has('drip', 'escorrido') ? 'drip' : 'smooth',
+      decoration: () => has('morango') ? 'strawberries' : has('flor', 'rosa', 'orquidea', 'margarida', 'girassol', 'lavanda') ? 'flowers'
+        : has('granulado', 'confete', 'drageado') ? 'sprinkles' : has('vela') ? 'candle' : 'generic',
+      shape: () => has('redondo') ? 'round' : has('quadrado') ? 'square' : 'generic',
+    }[role];
+    return pick ? pick() : 'generic';
+  }
 
   function mount(root, type, {onChange = () => {}, vocab = {}, notify = () => {}} = {}) {
     const open = new Set(); // attribute ids whose card is open
@@ -59,12 +88,22 @@ const ProductEditor = (() => {
     };
     const attrOf = id => type.attributes.find(a => a.id === id);
 
+    // Which 3D drawing the customer sees for this product.
+    function drawingField() {
+      const picture = drawingPicture(type, 96);
+      const select = el('select', {onchange: e => { type.drawing = e.target.value; picture.src = `/assets/desenhos/${drawingOf(type)}.png`; }},
+        ...Object.entries(DRAWINGS).map(([value, name]) => el('option', {value, textContent: name})));
+      select.value = drawingOf(type);
+      return el('div', {className: 'drawing-field'}, picture, field('Desenho 3D que o cliente vê', select));
+    }
+
     // ---- product
     function productCard() {
       const tiered = !!type.tiers;
       return el('section', {}, el('h2', {textContent: 'O produto'}),
         field('Nome', text(type.name, v => { type.name = v; })),
         field('Descrição curta', text(type.summary, v => { type.summary = v; }, {max: 300})),
+        drawingField(),
         check('À venda (ligado)', type.active, v => { type.active = v; }, true),
         el('div', {className: 'grid2'},
           field('Preço base (R$)', money(type.baseCents, v => { type.baseCents = v; }), 'Somado a tudo. Pode ficar vazio se o preço vier das opções.'),
@@ -88,12 +127,15 @@ const ProductEditor = (() => {
     // ---- bulk helpers: what usually blocks publishing a whole product
     function bulkCard() {
       const opts = () => type.attributes.flatMap(a => a.options.map(o => ({a, o})));
-      const noPrice = opts().filter(({a, o}) => o.active && a.interaction !== 'split' && o.charge !== 'on_request' && o.priceCents == null).length;
+      const single = ({a, o}) => o.active && a.interaction !== 'split' && o.charge !== 'on_request' && o.charge !== 'by_size' && o.priceCents == null;
+      const noPrice = opts().filter(single).length;
+      const cols = columns();
+      const gaps = opts().filter(({o}) => o.active && o.charge === 'by_size' && (!cols.length || missingCells(o, cols))).length;
       const toReview = opts().filter(({o}) => o.active && o.edible && !o.allergensReviewed).length;
-      if (!noPrice && !toReview) return null;
+      if (!noPrice && !toReview && !gaps) return null;
       return el('section', {}, el('h2', {textContent: 'Resolver em lote'}),
-        el('p', {className: 'hint', textContent: `${noPrice} opções sem valor e ${toReview} com alergênicos por conferir. Confira cada alergênico antes de marcar: o cliente confia nesta informação.`}),
-        noPrice ? button('Preços vazios começam em R$ 0,00', () => { opts().forEach(({a, o}) => { if (o.active && a.interaction !== 'split' && o.charge !== 'on_request' && o.priceCents == null) o.priceCents = 0; }); redo(); }) : null,
+        el('p', {className: 'hint', textContent: `${noPrice} opções sem valor, ${gaps} com a tabela de preço incompleta e ${toReview} com alergênicos por conferir. Confira cada alergênico antes de marcar: o cliente confia nesta informação.`}),
+        noPrice ? button('Preços vazios começam em R$ 0,00', () => { opts().filter(single).forEach(({o}) => { o.priceCents = 0; }); redo(); }) : null,
         toReview ? button('Marcar todos os alergênicos como conferidos', () => { opts().forEach(({o}) => { if (o.active && o.edible) o.allergensReviewed = true; }); redo(); }) : null);
     }
 
@@ -105,14 +147,21 @@ const ProductEditor = (() => {
       const kids = [el('h2', {textContent: 'Montagem, prazo por peso e pesagem'}),
         el('p', {className: 'hint', textContent: 'Opcional. Serve para produtos vendidos por peso, como bolos de festa.'})];
       if (tiered) {
-        kids.push(el('h3', {textContent: 'Taxa por quantidade de andares'}),
+        const parts = f => (f.splitBps || []).map(b => b / 100).join(' + ');
+        kids.push(el('h3', {textContent: 'Regras por quantidade de andares'}),
+          el('p', {className: 'hint', textContent: 'Opcional. Só o que estiver preenchido vale.'}),
           ...fees.map((f, i) => el('div', {className: 'row'},
-            field('Andares', num(f.tiers, v => { f.tiers = v; }, {min: 2, max: 10})),
+            field('Andares', num(f.tiers, v => { f.tiers = v; }, {min: 1, max: 10})),
+            check('Oferecido', !f.off, v => { f.off = !v; }),
+            field('Peso mínimo (kg)', num(f.minG ? f.minG / 1000 : '', v => { f.minG = Math.round(v * 1000); }, {min: 0, max: 100, step: 0.1})),
+            field('Divisão do peso em %, de baixo para cima', text(parts(f), v => {
+              f.splitBps = v.trim() ? v.split('+').map(x => Math.round(Number(x.trim().replace(',', '.')) * 100) || 0) : [];
+            }, {max: 60}), 'Ex.: 60 + 40'),
             field('Taxa de montagem (R$)', money(f.cents, v => { f.cents = v; })),
             field('Dias a mais', num(f.extraLeadDays, v => { f.extraLeadDays = v; }, {min: 0, max: 365})),
             field('Pontos a mais', num(f.extraPoints, v => { f.extraPoints = v; }, {min: 0, max: 1000})),
-            button('Remover', () => { fees.splice(i, 1); redo(); }, {ariaLabel: `Remover taxa de ${f.tiers} andares`}))),
-          button('Adicionar taxa por andares', () => { fees.push({tiers: Math.max(2, ...fees.map(f => f.tiers + 1)), cents: null, extraLeadDays: 0, extraPoints: 0}); redo(); }));
+            button('Remover', () => { fees.splice(i, 1); redo(); }, {ariaLabel: `Remover regra de ${f.tiers} andares`}))),
+          button('Adicionar regra por andares', () => { fees.push({tiers: Math.max(1, ...fees.map(f => f.tiers + 1)), cents: null, extraLeadDays: 0, extraPoints: 0}); redo(); }));
       }
       kids.push(el('h3', {textContent: 'Prazo e pontos da agenda por peso'}),
         ...bands.map((b, i) => el('div', {className: 'row'},
@@ -145,10 +194,189 @@ const ProductEditor = (() => {
         }));
     }
 
+    // The library: a searchable list; what is ticked becomes an option of the step.
+    async function openLibrary(a) {
+      const data = (await loadLibrary())[a.visual] || [];
+      const dialog = el('dialog', {className: 'library'});
+      dialog.setAttribute('aria-label', 'Biblioteca de opções');
+      const found = item => a.options.find(o => [item.name, ...(item.igual || [])].some(n => sameName(o.name) === sameName(n)));
+      const on = item => !!found(item)?.active;
+      const byKilo = ['sponge', 'filling', 'frosting'].includes(a.visual);
+      let query = '';
+      const body = el('div', {}), counter = el('p', {className: 'message', role: 'status'});
+      function mark(item, section, checked) {
+        const have = found(item);
+        if (have) have.active = checked;
+        else if (checked) {
+          a.options.push({id: unique(slug(item.name), a.options.map(o => o.id)), name: item.name, active: true, position: a.options.length,
+            look: guessLook(a.visual, item.name), charge: byKilo ? 'per_kg' : 'fixed', priceCents: 0, // new ones start at R$ 0,00
+            category: section.title === 'Tipos' ? '' : section.title, edible: !['color', 'finish', 'shape'].includes(a.visual),
+            allergensReviewed: !!item.contem, contains: [...(item.contem || [])], mayContain: []});
+        }
+      }
+      const count = () => {
+        const all = data.flatMap(x => x.items);
+        counter.textContent = `${all.filter(on).length} de ${all.length} marcadas. Depois informe o preço do que custa a mais. Os itens que o guia (RDC 727/2022) cobre entram com os alergênicos marcados.`;
+      };
+      function draw() {
+        body.replaceChildren(...data.map(section => {
+          const items = section.items.filter(i => !query || plain(i.name).includes(query));
+          if (!items.length) return el('span');
+          const all = checked => { items.forEach(i => mark(i, section, checked)); count(); draw(); };
+          return el('fieldset', {className: 'lib-section'}, el('legend', {textContent: section.title}),
+            el('div', {className: 'lib-tools'}, button('Marcar todas', () => all(true)), button('Limpar', () => all(false))),
+            el('div', {className: 'lib-items'}, ...items.map(i => el('label', {},
+              el('input', {type: 'checkbox', checked: on(i), onchange: e => { mark(i, section, e.target.checked); count(); }}), i.name))));
+        }));
+      }
+      put(dialog, el('h2', {textContent: 'Biblioteca: ' + a.name}),
+        el('label', {className: 'search'}, 'Buscar', el('input', {type: 'search', oninput: e => { query = plain(e.target.value.trim()); draw(); }})),
+        counter, body, button('Concluir', () => dialog.close(), {className: 'primary'}));
+      dialog.onclose = () => { dialog.remove(); redo(); };
+      document.body.append(dialog);
+      count();
+      draw();
+      dialog.showModal();
+    }
+
+    // Weights in equal steps, keeping what each one already had.
+    function sizeGenerator(a) {
+      // Only the sizes sold by weight are replaced: "P", "20 cm" and the like stay.
+      const kilo = a.options.some(o => o.byWeight);
+      const weighed = o => (kilo ? !!o.byWeight : !!o.weightG);
+      const weights = a.options.filter(weighed).map(o => o.weightG).filter(Boolean).sort((x, y) => x - y);
+      const range = {from: (weights[0] || 1000) / 1000, to: (weights.at(-1) || 6000) / 1000, step: ((weights[1] - weights[0]) || 500) / 1000};
+      const input = key => el('input', {type: 'number', min: 0.1, max: 100, step: 0.1, value: range[key], oninput: e => { range[key] = Number(e.target.value); }});
+      return el('details', {}, el('summary', {textContent: 'Gerar pesos de quanto em quanto'}),
+        el('div', {className: 'grid3'}, field('Menor (kg)', input('from')), field('Maior (kg)', input('to')), field('De quanto em quanto (kg)', input('step'))),
+        button('Gerar tamanhos', () => {
+          const from = Math.round(range.from * 1000), to = Math.round(range.to * 1000), step = Math.round(range.step * 1000);
+          if (!(from > 0 && to >= from && step > 0) || (to - from) / step > 199) { notify('Confira os pesos: menor, maior e o intervalo (até 200 tamanhos).', true); return; }
+          const next = [];
+          for (let g = from; g <= to; g += step) {
+            next.push(a.options.find(o => weighed(o) && o.weightG === g) || {id: unique('g' + g, a.options.map(o => o.id)), name: `${String(g / 1000).replace('.', ',')} kg`,
+              active: true, charge: 'fixed', priceCents: 0, weightG: g, byWeight: true, edible: false, allergensReviewed: false, contains: [], mayContain: []});
+          }
+          const kept = a.options.filter(o => !weighed(o));
+          a.options.filter(o => weighed(o) && !next.includes(o)).forEach(o => removeOption(a, o));
+          a.options.splice(0, a.options.length, ...[...kept, ...next.map(o => ({...o, byWeight: true}))].map((o, i) => ({...o, position: i})));
+          redo();
+        }));
+    }
+
+    // ---- price tables: one column for each size sold by the unit, one for the kilo
+    function columns() {
+      const out = [];
+      for (const a of order()) {
+        if (a.interaction !== 'size' || !a.active) continue;
+        for (const o of [...a.options].sort((x, y) => x.position - y.position)) {
+          if (!o.active) continue;
+          const key = o.byWeight ? BY_KILO : o.id;
+          if (!out.some(c => c.key === key)) out.push({key, label: o.byWeight ? 'Por quilo' : o.name});
+        }
+      }
+      return out;
+    }
+    const filled = cell => !!cell && (cell.off || cell.onRequest || (cell.cents !== null && cell.cents !== undefined));
+    const missingCells = (o, cols) => cols.filter(c => !filled(o.prices?.[c.key])).length;
+    const tableAllowed = a => ['single', 'multi', 'layers'].includes(a.interaction);
+
+    function priceCell(o, col) {
+      const cell = o.prices?.[col.key];
+      const state = cell?.off ? 'off' : cell?.onRequest ? 'ask' : 'value';
+      const put = next => { (o.prices ||= {})[col.key] = next; };
+      const input = money(cell?.cents, v => put({cents: v}));
+      input.setAttribute('aria-label', `${o.name}, ${col.label}: valor em reais`);
+      input.hidden = state !== 'value';
+      const how = el('select', {onchange: e => {
+        const v = e.target.value;
+        put(v === 'off' ? {cents: null, off: true} : v === 'ask' ? {cents: null, onRequest: true} : {cents: null});
+        input.value = '';
+        input.hidden = v !== 'value';
+        changed();
+      }}, ...Object.entries(CELL).map(([value, textContent]) => el('option', {value, textContent})));
+      how.value = state;
+      how.setAttribute('aria-label', `${o.name}, ${col.label}: como vende`);
+      return el('div', {className: 'price-cell'}, el('strong', {textContent: col.key === BY_KILO ? 'Por quilo (R$/kg)' : `${col.label} (R$)`}), input, how);
+    }
+    function priceTable(o) {
+      const cols = columns();
+      if (!cols.length) return el('p', {className: 'hint', textContent: 'Crie antes uma etapa de tamanho com opções ativas: elas são as colunas da tabela.'});
+      return el('div', {className: 'price-table', role: 'group', ariaLabel: `Preço de ${o.name} por tamanho`}, ...cols.map(c => priceCell(o, c)));
+    }
+
+    // Turns a whole step into a price table, keeping the values it already had.
+    function useTable(a) {
+      const cols = columns();
+      for (const o of a.options) {
+        if (!['fixed', 'per_kg'].includes(o.charge)) continue; // on request and per unit stay as they are
+        const kilo = o.charge === 'per_kg';
+        o.prices = {};
+        if (o.priceCents != null) {
+          for (const c of cols) if ((c.key === BY_KILO) === kilo) o.prices[c.key] = {cents: o.priceCents};
+        }
+        o.charge = 'by_size';
+        o.priceCents = null;
+      }
+      redo();
+    }
+    function dropTable(a) {
+      for (const o of a.options) {
+        if (o.charge !== 'by_size') continue;
+        o.charge = 'fixed';
+        o.priceCents = null;
+        delete o.prices;
+      }
+      redo();
+    }
+
+    // The same values for a whole heading, such as every traditional flavour.
+    function fillTable(a) {
+      const cols = columns(), rows = a.options.filter(o => o.charge === 'by_size');
+      if (!cols.length || !rows.length) return null;
+      const cats = [...new Set(rows.map(o => o.category).filter(Boolean))];
+      const which = el('select', {}, el('option', {value: '', textContent: 'Todas as opções'}), ...cats.map(c => el('option', {value: c, textContent: c})));
+      const values = cols.map(c => ({c, input: el('input', {type: 'number', min: 0, max: 100000, step: '0.01', inputMode: 'decimal'})}));
+      return el('details', {className: 'bulk'}, el('summary', {textContent: 'Preencher a tabela em lote'}),
+        el('p', {className: 'hint', textContent: 'Preenche as colunas que você digitar; as vazias e as marcadas como "Não faço" ficam como estão.'}),
+        cats.length ? field('Quais opções', which) : null,
+        el('div', {className: 'price-table'}, ...values.map(({c, input}) => field(c.key === BY_KILO ? 'Por quilo (R$/kg)' : `${c.label} (R$)`, input))),
+        button('Aplicar à tabela', () => {
+          const typed = values.filter(v => v.input.value !== '');
+          if (!typed.length) { notify('Digite ao menos um valor para aplicar.', true); return; }
+          const chosen = rows.filter(o => !which.value || o.category === which.value);
+          for (const o of chosen) for (const {c, input} of typed) if (!o.prices?.[c.key]?.off) (o.prices ||= {})[c.key] = {cents: cents(input.value)};
+          notify(`Aplicado a ${chosen.length} opções. Salve o rascunho.`);
+          redo();
+        }));
+    }
+
+    function priceControls(a) {
+      if (!tableAllowed(a) || !a.options.length) return null;
+      const some = a.options.some(o => o.charge === 'by_size');
+      const can = a.options.some(o => ['fixed', 'per_kg'].includes(o.charge));
+      const drop = button('Voltar a um valor só (apaga a tabela)', () => {
+        if (!drop.dataset.armed) { drop.dataset.armed = '1'; drop.textContent = 'Confirmar: apagar a tabela'; return; }
+        dropTable(a);
+      });
+      return el('div', {className: 'price-controls'},
+        ['multi', 'layers'].includes(a.interaction) ? field('Quando o cliente escolhe mais de uma',
+          select(a.priceRule || '', [['', 'Somar todas'], ['highest', 'Cobrar só a mais cara']], v => { if (v) a.priceRule = v; else delete a.priceRule; }, false)) : null,
+        can ? button('O preço muda conforme o tamanho', () => {
+          if (!columns().length) { notify('Crie antes uma etapa de tamanho: as opções dela são as colunas da tabela.', true); return; }
+          useTable(a);
+        }) : null,
+        some ? drop : null,
+        some ? fillTable(a) : null);
+    }
+
     // ---- steps
     function optionRows(a) {
       return a.options.map((o, i) => {
+        const table = o.charge === 'by_size';
         const priced = o.charge !== 'on_request' && a.interaction !== 'split';
+        const gaps = table ? missingCells(o, columns()) : 0;
+        const charges = Object.entries(CHARGES).filter(([k]) => k !== 'by_size' || tableAllowed(a));
         return el('div', {className: 'opt' + (o.active ? '' : ' off')},
           el('div', {className: 'row'},
             field('Opção', text(o.name, v => { o.name = v; }, {max: 60})),
@@ -157,14 +385,17 @@ const ProductEditor = (() => {
             button('↓', () => { move(a.options, i, 1); redo(); }, {ariaLabel: `Descer ${o.name}`, disabled: i === a.options.length - 1}),
             button('Remover', () => { removeOption(a, o); redo(); })),
           el('div', {className: 'grid3'},
-            a.interaction === 'split' ? el('p', {className: 'hint', textContent: 'O valor vem do preço do lote do produto.'}) : field('Como cobra', select(o.charge, Object.entries(CHARGES), v => {
+            a.interaction === 'split' ? el('p', {className: 'hint', textContent: 'O valor vem do preço do lote do produto.'}) : field('Como cobra', select(o.charge, charges, v => {
               o.charge = v;
+              if (v === 'by_size') { o.priceCents = null; o.prices ||= {}; } else delete o.prices;
               if (v === 'per_unit') { o.maxQuantity ||= 10; o.included ||= 0; } else { o.maxQuantity = 0; o.included = 0; o.minQuantity = 0; o.step = 0; }
               if (v === 'on_request') o.priceCents = null;
             })),
-            a.interaction === 'split' ? null : priced ? field(o.charge === 'per_kg' ? 'Valor por quilo (R$)' : o.charge === 'per_unit' ? 'Valor por unidade (R$)' : 'Valor (R$)',
+            a.interaction === 'split' ? null : table ? el('p', {className: 'hint' + (gaps ? ' warn' : ''), textContent: gaps ? `Faltam ${gaps} valor(es) na tabela.` : 'Tabela preenchida.'}) : priced ? field(o.charge === 'per_kg' ? 'Valor por quilo (R$)' : o.charge === 'per_unit' ? 'Valor por unidade (R$)' : 'Valor (R$)',
               money(o.priceCents, v => { o.priceCents = v; })) : el('p', {className: 'hint', textContent: 'O valor fica para você combinar com o cliente.'}),
-            a.interaction === 'size' ? field('Peso (g)', num(o.weightG, v => { o.weightG = v; }, {min: 1, max: 100000})) : null),
+            a.interaction === 'size' ? field(o.byWeight ? 'Peso (g)' : 'Peso (g), opcional', num(o.weightG || '', v => { o.weightG = v; }, {min: 0, max: 100000})) : null),
+          a.interaction === 'size' ? check('Vendido por quilo (o preço segue o peso)', o.byWeight, v => { if (v) o.byWeight = true; else delete o.byWeight; }, true) : null,
+          table ? priceTable(o) : null,
           o.charge === 'per_unit' ? el('div', {className: 'grid2'},
             field('Unidades sem custo', num(o.included, v => { o.included = v; }, {max: 1000})),
             field('Máximo de unidades', num(o.maxQuantity, v => { o.maxQuantity = v; }, {min: 1, max: 1000})),
@@ -237,6 +468,8 @@ const ProductEditor = (() => {
             if (!['multi', 'layers'].includes(v)) { a.min = 0; a.max = 0; }
             if (v === 'split') { a.split ||= {step: 25, minEach: 25, maxKinds: 4}; a.required = true; } else delete a.split;
             if (!['single', 'multi'].includes(v)) a.visual = '';
+            if (!['multi', 'layers'].includes(v)) delete a.priceRule;
+            if (!['single', 'multi', 'layers'].includes(v)) a.options.forEach(o => { if (o.charge === 'by_size') { o.charge = 'fixed'; delete o.prices; } });
           }))),
         check('Obrigatória', a.required, v => { a.required = v; }),
         check('Ligada (o cliente vê esta etapa)', a.active, v => { a.active = v; }, true),
@@ -248,15 +481,19 @@ const ProductEditor = (() => {
           field('Mínimo de cada opção', num(a.split.minEach, v => { a.split.minEach = v; }, {min: 0, max: 100000})),
           field('Tipos diferentes por lote', num(a.split.maxKinds, v => { a.split.maxKinds = v; }, {min: 1, max: 200}))) : null,
         type.tiers ? check('Responder uma vez para cada andar', a.repeat === 'tier', v => { if (v) a.repeat = 'tier'; else delete a.repeat; }) : null,
+        a.interaction === 'size' ? sizeGenerator(a) : null,
         ['single', 'multi'].includes(a.interaction) ? field('Desenho do bolo', select(a.visual || '', [['', 'Sem desenho'], ...Object.entries(ROLES)], v => { a.visual = v; }),
           'Liga esta etapa à ilustração do bolo, quando houver.') : null,
         conditions(a));
       if (a.interaction !== 'text') {
-        put(card, el('h4', {textContent: 'Opções'}), ...optionRows(a),
+        put(card, el('h4', {textContent: 'Opções'}),
+          a.visual ? button('Adicionar da biblioteca', () => openLibrary(a).catch(() => notify('Não foi possível abrir a biblioteca.', true))) : null,
+          priceControls(a),
+          ...optionRows(a),
           button('Adicionar opção', () => {
             const name = `Opção ${a.options.length + 1}`;
             a.options.push({id: unique(slug(name), a.options.map(o => o.id)), name, active: true, position: a.options.length, charge: 'fixed', priceCents: null,
-              edible: false, allergensReviewed: false, contains: [], mayContain: [], ...(a.interaction === 'size' ? {weightG: 1000} : {})});
+              edible: false, allergensReviewed: false, contains: [], mayContain: []});
             redo();
           }));
       }

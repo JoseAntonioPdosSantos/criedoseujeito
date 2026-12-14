@@ -69,7 +69,7 @@ Três portas, todas criam a mesma coisa: empresa ativa, dona (`OWNER`), perfil d
 | --- | --- | --- |
 | `/cadastro` | A própria empresa | Formulário público: nome da loja, e-mail, senha, aceite dos termos. Entra logada e vai para `/painel/comecar` |
 | `/admin` | Quem administra a plataforma | Lista as empresas, cadastra uma (a senha provisória aparece uma vez), suspende e reativa |
-| `meucake create-shop` / `create-admin` | Operação | Linha de comando, com acesso de dono do schema |
+| `criedoseujeito create-shop` / `create-admin` | Operação | Linha de comando, com acesso de dono do schema |
 
 - **Origem registrada:** `tenant.signup_source` (`SELF`, `ADMIN`, `CLI`) e `tenant.owner_name`.
 - **Endereço da loja:** sai do nome (`Doces da Ana` → `doces-da-ana`, depois `-2`, `-3`…). Endereços usados pela

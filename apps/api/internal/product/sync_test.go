@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/product"
 )
 
 func copyOf(t product.Type) product.Type {

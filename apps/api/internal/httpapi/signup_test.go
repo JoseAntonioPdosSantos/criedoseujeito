@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"meucake/api/internal/identity"
+	"criedoseujeito/api/internal/identity"
 )
 
 func signupBody(shop, email string) string {

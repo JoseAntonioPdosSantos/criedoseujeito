@@ -13,15 +13,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"meucake/api/internal/attendance"
-	"meucake/api/internal/chat"
-	"meucake/api/internal/db"
-	"meucake/api/internal/httpapi"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/photos"
-	"meucake/api/internal/tenant"
-	"meucake/api/internal/testdb"
-	"meucake/api/internal/whatsapp"
+	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/chat"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/httpapi"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/tenant"
+	"criedoseujeito/api/internal/testdb"
+	"criedoseujeito/api/internal/whatsapp"
 )
 
 const password = "senha-de-teste-123"
@@ -75,7 +75,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	links, err := attendance.New(pool, strings.Repeat("ab", 32), "https://meucake.test")
+	links, err := attendance.New(pool, strings.Repeat("ab", 32), "https://criedoseujeito.test")
 	if err != nil {
 		t.Fatal(err)
 	}

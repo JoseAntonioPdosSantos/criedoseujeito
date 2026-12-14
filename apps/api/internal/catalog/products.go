@@ -26,10 +26,9 @@ type Kind struct {
 	Available bool `json:"available"`
 }
 
-// Kinds is the platform's list, in the order the panel shows them.
-var Kinds = []Kind{
-	{FestiveCake, "Bolo confeitado", "O cliente monta o bolo para festa: tamanho, sabores, cobertura e decoração.", true},
-}
+// Kinds is the platform's list of fixed kinds. None is left: every product is
+// one of the configuration engine, and old catalogues are converted on load.
+var Kinds = []Kind{}
 
 // Products says which kinds the shop sells. A catalogue saved before this
 // existed sold only the festive cake, which is what an empty list means.
@@ -70,20 +69,8 @@ func (p *Products) normalize() {
 	p.Enabled = ordered
 }
 
-func (p Products) check(add func(format string, args ...any), configured int) {
-	working := configured
+func (p Products) check(add func(format string, args ...any)) {
 	for _, key := range p.Enabled {
-		kind, known := kindOf(key)
-		switch {
-		case !known:
-			add("produto desconhecido: %q", key)
-		case !kind.Available:
-			add("%s ainda não está disponível", kind.Label)
-		default:
-			working++
-		}
-	}
-	if working == 0 {
-		add("escolha ao menos um produto para vender")
+		add("produto desconhecido: %q", key)
 	}
 }

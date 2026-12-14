@@ -3,19 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MeuCake — Catálogo e preços</title>
+<title>Crie do Seu Jeito — Catálogo e preços</title>
+<link rel="stylesheet" href="/assets/marca.css">
 <link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/tema.js"></script>
 </head>
 <body>
 <div class="shell">
 <nav class="side" aria-label="Painel">
-  <a class="brand" href="/painel">MeuCake<small>Seu bolo, do seu jeito</small></a>
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
   <ul>
     <li><a class="nav" href="/painel/comecar">Primeiros passos</a></li>
     <li><a class="nav" href="/painel/pedidos">Pedidos</a></li>
+    <li><a class="nav" href="/painel/hoje">Pronta entrega</a></li>
     <li><a class="nav" href="/painel/agenda">Agenda</a></li>
     <li><a class="nav" href="/painel/catalogo" aria-current="page">Catálogo e preços</a></li>
+    <li><a class="nav" href="/painel/simulador">Ver como cliente</a></li>
     <li><a class="nav" href="/painel/modelos">Modelos de produto</a></li>
+    <li><a class="nav" href="/painel/aparencia">Aparência e marca</a></li>
     <li><a class="nav" href="/painel">WhatsApp</a></li>
   </ul>
 </nav>
@@ -38,9 +43,7 @@
     <p class="message">Para os clientes verem, use <strong>Salvar e publicar</strong>.</p>
   </details>
   <div id="editor" hidden>
-    <ul class="facts" aria-label="Resumo do catálogo" id="facts"></ul>
-    <details id="problems" class="card warn-card" hidden><summary id="problem-title">Falta para publicar</summary><ul id="problem-groups" class="problem-groups"></ul>
-    <details class="all-problems"><summary>Ver a lista completa</summary><ul id="problem-list"></ul></details></details>
+    <details id="problems" class="card warn-card" hidden><summary id="problem-title">Falta para publicar</summary><ul id="problem-list"></ul></details>
     <a id="back" class="back-link" href="#produtos" hidden>← Seus produtos</a>
     <div id="catalog-layout" class="catalog-layout">
     <nav id="catnav" class="catnav" aria-label="Seções do catálogo">
@@ -49,29 +52,15 @@
     </nav>
     <div class="catalog-body">
     <div id="groups"></div>
-    <div id="pane-precos" class="workspace">
-      <div class="work-main">
-        <section class="card"><h2>Modelo de preço</h2><div id="policy" class="grid"></div></section>
-        <section class="card"><h2>Tamanho e produção</h2><div id="sizes" class="grid"></div></section>
-      </div>
-      <aside class="work-side">
-        <section class="card sim">
-          <h2>Simular um preço</h2>
-          <p class="message">Usa o que está salvo no rascunho.</p>
-          <div id="simulator" class="grid"></div>
-          <button id="simulate" class="primary">Calcular</button>
-          <pre id="result" role="status" hidden></pre>
-        </section>
-      </aside>
-    </div>
     </div>
     </div>
   </div>
 </main>
 </div>
 <div id="toast" class="toast" role="status" hidden></div>
-<dialog id="library" class="library" aria-label="Biblioteca de tipos"></dialog>
+<script src="/assets/desenhos.js"></script>
 <script src="/assets/produtos.js"></script>
 <script src="/assets/catalogo.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
 </body>
 </html>

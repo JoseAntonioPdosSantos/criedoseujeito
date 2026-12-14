@@ -12,9 +12,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/catalog"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/product"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/product"
 )
 
 // The platform's library of product models (decisão 0013). Only the platform's

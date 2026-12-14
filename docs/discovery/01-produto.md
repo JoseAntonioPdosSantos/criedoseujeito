@@ -1,4 +1,4 @@
-# MeuCake — Discovery de Produto
+# Crie do Seu Jeito — Discovery de Produto
 
 > **Parcialmente superado** por `12-decisoes-do-cliente.md`, que prevalece.
 
@@ -251,7 +251,7 @@ Ordem sugerida: E0 → E1 → fatia vertical fina (E3+E4+E5+E6+E7 com um formato
 
 ## 9. Lacunas comerciais e decisões em aberto
 
-**Lacunas:** preço e composição dos planos, trial e limites; quem paga o SMS; aquisição de lojas e implantação assistida; produção das fotos e artes SVG (custo recorrente e fator de venda); suporte e SLA; papéis LGPD (loja x plataforma), termos, retenção e responsabilidade por alergênicos [VERIFICAR]; regras de consumo para cancelamento, sinal e variação de preço [VERIFICAR]; disponibilidade da marca/domínio MeuCake [VERIFICAR]; documentos anteriores ainda usam "Cake Studio".
+**Lacunas:** preço e composição dos planos, trial e limites; quem paga o SMS; aquisição de lojas e implantação assistida; produção das fotos e artes SVG (custo recorrente e fator de venda); suporte e SLA; papéis LGPD (loja x plataforma), termos, retenção e responsabilidade por alergênicos [VERIFICAR]; regras de consumo para cancelamento, sinal e variação de preço [VERIFICAR]; disponibilidade da marca/domínio Crie do Seu Jeito [VERIFICAR]; documentos anteriores ainda usam "Cake Studio".
 
 | ID | Pergunta | Opções | Recomendação | O que muda |
 |---|---|---|---|---|

@@ -4,7 +4,7 @@ import {LAYERS, hue, random, shade, type Spec} from './shared';
 
 type Paint = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
-function canvas(w: number, h: number, paint: Paint, color: boolean): CanvasTexture {
+export function canvas(w: number, h: number, paint: Paint, color: boolean): CanvasTexture {
   const el = document.createElement('canvas');
   el.width = w;
   el.height = h;
@@ -47,10 +47,20 @@ function crumb(ctx: CanvasRenderingContext2D, y0: number, y1: number, w: number,
 }
 
 // The inside of a tier, bottom layer at the bottom of the canvas.
-function layers(ctx: CanvasRenderingContext2D, w: number, h: number, tier: Spec['tiers'][number], rnd: () => number) {
+function layers(ctx: CanvasRenderingContext2D, w: number, h: number, tier: Spec['tiers'][number], rnd: () => number, syrup = '') {
   const sponge = hue('sponge', tier.sponge);
   const y = (v: number) => h * (1 - v);
   crumb(ctx, 0, h, w, sponge, tier.sponge, rnd);
+  if (syrup) { // soaks down from the top of each sponge layer
+    for (let k = 0; k < 5; k += 2) {
+      const top = y(LAYERS[k + 1]), depth = (y(LAYERS[k]) - top) * .6;
+      const wet = ctx.createLinearGradient(0, top, 0, top + depth);
+      wet.addColorStop(0, syrup);
+      wet.addColorStop(1, `${syrup}00`);
+      ctx.fillStyle = wet;
+      ctx.fillRect(0, top, w, depth);
+    }
+  }
   for (let k = 0; k < 5; k++) {
     const a = LAYERS[k], b = LAYERS[k + 1];
     if (!(k % 2)) { // browned edge under each sponge layer
@@ -80,9 +90,9 @@ function layers(ctx: CanvasRenderingContext2D, w: number, h: number, tier: Spec[
 }
 
 // One cut face: u = 0 at the centre of the cake, 1 at its outside.
-export function cutFace(tier: Spec['tiers'][number], skin: string, naked: boolean, seed: number): CanvasTexture {
+export function cutFace(tier: Spec['tiers'][number], skin: string, naked: boolean, seed: number, syrup = ''): CanvasTexture {
   return canvas(512, 384, (ctx, w, h) => {
-    layers(ctx, w, h, tier, random(seed));
+    layers(ctx, w, h, tier, random(seed), syrup);
     ctx.fillStyle = skin;
     ctx.fillRect(0, 0, w, h * (naked ? .02 : .055));
     ctx.fillRect(w * (naked ? .985 : .945), 0, w, h);
@@ -90,12 +100,12 @@ export function cutFace(tier: Spec['tiers'][number], skin: string, naked: boolea
 }
 
 // Semi-naked side: layers under a thin, uneven film of frosting.
-export function nakedSide(tier: Spec['tiers'][number], color: string, seed: number): CanvasTexture {
+export function nakedSide(tier: Spec['tiers'][number], color: string, seed: number, cover = .3): CanvasTexture {
   return canvas(1536, 384, (ctx, w, h) => {
     const rnd = random(seed);
     layers(ctx, w, h, tier, rnd);
     ctx.fillStyle = color;
-    ctx.globalAlpha = .3;
+    ctx.globalAlpha = cover;
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = color;
     ctx.lineCap = 'round';

@@ -9,11 +9,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"meucake/api/internal/attendance"
-	"meucake/api/internal/chat"
-	"meucake/api/internal/db"
-	"meucake/api/internal/identity"
-	"meucake/api/internal/tenant"
+	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/chat"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/tenant"
 )
 
 const customerCookie = "__Host-mc_customer"
