@@ -2,6 +2,8 @@
 export interface Contact { name: string; address: string; cakeMessage: string; notes: string; accepted: boolean; }
 export interface SentOrder {
   protocol: string; status: string; day: string; window: string; totalCents: number; partial: boolean; note: string;
+  simulated?: boolean; // sent from the shop's own preview: nothing was kept
+  message?: string; // on a simulation, what the customer would get on WhatsApp
 }
 
 export const STATUS: Record<string, string> = {

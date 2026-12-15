@@ -51,7 +51,7 @@
       <form id="item">
         <label id="from-label">Começar de um sabor do catálogo (opcional)<select id="from"></select></label>
         <label>Nome<input id="name" maxlength="80" required></label>
-        <label>Preço (R$)<input id="price" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+        <label>Preço (R$)<input id="price" inputmode="decimal" placeholder="0,00" required></label>
         <fieldset><legend>Contém</legend><div id="contains" class="chips"></div></fieldset>
         <fieldset><legend>Pode conter</legend><div id="may" class="chips"></div></fieldset>
         <label><input id="reviewed" type="checkbox">Conferi os alergênicos deste item</label>
@@ -63,6 +63,7 @@
   </div>
 </main>
 </div>
+<script src="/assets/dinheiro.js"></script>
 <script src="/assets/hoje.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
 </body>

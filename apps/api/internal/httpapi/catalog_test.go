@@ -16,6 +16,7 @@ type catalogReply struct {
 	Draft            catalog.Version
 	PublishedVersion int
 	Problems         []string
+	Unpublished      bool
 }
 
 // reviewed is the fictitious catalogue with the allergens ticked as reviewed,
@@ -55,6 +56,28 @@ func (e *env) catalog(method, path string, body any, c *http.Cookie, want int) c
 
 const oneTier = `{"weightG":1500,"tierCount":1,"shape":"round","tiers":[{"spongeId":"baunilha","fillingIds":["brigadeiro"]}],
 	"frostingId":"chantilly","finishId":"liso","decorations":[]`
+
+// Publishing with nothing changed makes no new version.
+func TestPublishNeedsAChange(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	e.publish(a, 0)
+	live := e.catalog("GET", "", nil, a, 200)
+	if live.Unpublished {
+		t.Error("just published and still pending")
+	}
+	// The same menu saved again, as the page does before publishing.
+	if e.catalog("PUT", "", map[string]any{"revision": 0, "document": live.Draft.Document}, a, 200).Unpublished {
+		t.Error("an identical draft counts as a change")
+	}
+	w := e.do("POST", "/api/v1/shop/catalog/publish", `{"revision":1}`, a)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "NO_CHANGES") {
+		t.Errorf("publish: %d %s", w.Code, w.Body)
+	}
+	if got := e.catalog("GET", "", nil, a, 200); got.PublishedVersion != 1 {
+		t.Errorf("an unchanged catalogue was published: version %d", got.PublishedVersion)
+	}
+}
 
 func TestCatalogAndPrice(t *testing.T) {
 	e := setup(t)

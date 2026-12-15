@@ -245,6 +245,19 @@ func Usage(ctx context.Context, tx pgx.Tx, agenda scheduling.Settings, first, la
 // Submit creates the order of a link. Sending the same key again returns the
 // order already made, with created false. It runs in the shop's transaction.
 func Submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Request, now time.Time) (o Order, created bool, err error) {
+	return submit(ctx, tx, linkID, phone, key, req, now, false)
+}
+
+// Simulate runs an order through the same rules against the menu the shop is
+// editing, so its preview shows what a customer would get. The caller must roll
+// the transaction back: nothing of it is to be kept.
+func Simulate(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Request, now time.Time) (Order, error) {
+	req.PhotoIDs = nil // the preview keeps no pictures
+	o, _, err := submit(ctx, tx, linkID, phone, key, req, now, true)
+	return o, err
+}
+
+func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Request, now time.Time, preview bool) (o Order, created bool, err error) {
 	if len(key) < 16 || len(key) > 64 {
 		return o, false, &FieldError{"key", "envio inválido, recarregue a página"}
 	}
@@ -277,7 +290,7 @@ func Submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	if err != nil {
 		return o, false, err
 	}
-	version, err := catalog.Published(ctx, tx)
+	version, err := catalog.Shown(ctx, tx, preview)
 	if err != nil {
 		return o, false, err
 	}

@@ -241,11 +241,18 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if c.Preview {
-			return attendance.ErrPreview
+			if order, err = ordering.Simulate(r.Context(), tx, c.LinkID, c.Phone, r.Header.Get("Idempotency-Key"), in, time.Now()); err != nil {
+				return err
+			}
+			return errSimulated
 		}
 		order, created, err = ordering.Submit(r.Context(), tx, c.LinkID, c.Phone, r.Header.Get("Idempotency-Key"), in, time.Now())
 		return err
 	})
+	if errors.Is(err, errSimulated) {
+		writeSimulated(w, customer.ShopName, order)
+		return
+	}
 	if err != nil {
 		s.orderError(w, r, err)
 		return
@@ -258,6 +265,20 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 		s.notify(r, tenantID, customer.Phone, ordering.Message(customer.ShopName, order))
 	}
 	writeJSON(w, status, forCustomer(order))
+}
+
+// errSimulated rolls back an order sent from the shop's own preview.
+var errSimulated = errors.New("httpapi: simulated order")
+
+// writeSimulated answers the preview as a customer would be answered, with the
+// message they would get, and says that nothing was kept.
+func writeSimulated(w http.ResponseWriter, shop string, o ordering.Order) {
+	o.Protocol = "PRÉVIA"
+	writeJSON(w, http.StatusOK, struct {
+		customerOrder
+		Simulated bool   `json:"simulated"`
+		Message   string `json:"message"`
+	}{forCustomer(o), true, ordering.Message(shop, o)})
 }
 
 func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
