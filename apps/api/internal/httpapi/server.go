@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
@@ -49,6 +50,7 @@ type server struct {
 	store    *photos.Store
 	pool     *pgxpool.Pool
 	identity *identity.Service
+	accounts *account.Service // the customer's own account
 	log      *slog.Logger
 	// Failed logins are limited per address, and per address and email.
 	byIP    *identity.Limiter
@@ -64,8 +66,12 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	if err != nil {
 		return nil, err
 	}
+	accounts, err := account.New(pool)
+	if err != nil {
+		return nil, err
+	}
 	s := &server{
-		pool: pool, identity: ids, log: log, links: links, whatsapp: wa, store: store,
+		pool: pool, identity: ids, accounts: accounts, log: log, links: links, whatsapp: wa, store: store,
 		byLink:      identity.NewLimiter(60, 15*time.Minute),
 		byPrice:     identity.NewLimiter(600, 15*time.Minute),
 		byOrder:     identity.NewLimiter(20, 15*time.Minute),
@@ -153,6 +159,19 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.HandleFunc("POST /api/v1/public/price-preview", s.pricePreview)
 	mux.HandleFunc("POST /api/v1/public/sessions", s.openLink)
 	mux.HandleFunc("GET /api/v1/public/me", s.customerMe)
+	// The customer's account: it enters with a link the system sent, or with the
+	// e-mail and password the person registered.
+	mux.HandleFunc("POST /api/v1/account/login", s.accountLogin)
+	mux.HandleFunc("POST /api/v1/account/logout", s.accountLogout)
+	mux.HandleFunc("GET /api/v1/account/me", s.accountMe)
+	mux.HandleFunc("PUT /api/v1/account/profile", s.accountProfile)
+	mux.HandleFunc("PUT /api/v1/account/credentials", s.accountCredentials)
+	mux.HandleFunc("POST /api/v1/account/photo", s.accountPhoto)
+	mux.HandleFunc("GET /api/v1/account/photo", s.accountPhotoShow)
+	mux.HandleFunc("DELETE /api/v1/account/photo", s.accountPhotoRemove)
+	mux.HandleFunc("GET /api/v1/account/shops", s.accountShops)
+	mux.HandleFunc("POST /api/v1/account/shops/{slug}/open", s.accountOpenShop)
+	mux.HandleFunc("DELETE /api/v1/account", s.accountDelete)
 	web.Register(mux)
 
 	// Rejects state-changing requests coming from another site (CSRF).

@@ -69,3 +69,11 @@ func verifyPassword(encoded, password string) (bool, error) {
 	got := derive(password, salt, time, memory, threads, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
+
+// CheckPassword tells whether password matches a hash made by HashPassword.
+func CheckPassword(encoded, password string) (bool, error) {
+	if len(password) > MaxPasswordLen {
+		return false, nil
+	}
+	return verifyPassword(encoded, password)
+}

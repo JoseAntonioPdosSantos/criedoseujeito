@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/scheduling"
@@ -93,6 +94,10 @@ func eraseLink(ctx context.Context, tx pgx.Tx, linkID, phone string, now time.Ti
 		}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM chat_contact WHERE phone = $1`, phone); err != nil {
+		return err
+	}
+	// The shop no longer appears in the person's account.
+	if err := account.Detach(ctx, tx, linkID); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `

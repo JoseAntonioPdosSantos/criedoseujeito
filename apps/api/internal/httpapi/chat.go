@@ -134,7 +134,7 @@ func (s *server) createLink(w http.ResponseWriter, r *http.Request, p identity.P
 	}
 	var link string
 	err = s.shopTx(r, p, "LINK_CREATED", func(tx pgx.Tx) (err error) {
-		link, err = s.links.Ensure(r.Context(), tx, p.TenantID, number, in.Name)
+		link, err = s.links.Ensure(r.Context(), tx, p.TenantID, number, in.Name, false)
 		return err
 	})
 	if err != nil {
@@ -184,6 +184,10 @@ func (s *server) openLink(w http.ResponseWriter, r *http.Request) {
 		Name: customerCookie, Value: session, Path: "/", MaxAge: int(attendance.SessionTTL / time.Second),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
+	// A link the system sent is also the way into the customer's own account.
+	if customer.Verified && !customer.Preview {
+		s.startAccountSession(w, r, customer.AccountID)
+	}
 	writeJSON(w, http.StatusOK, customer)
 }
 

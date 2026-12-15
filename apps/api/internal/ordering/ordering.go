@@ -88,6 +88,9 @@ type Snapshot struct {
 	// of the old festive cake also have its price here.
 	Quote  pricing.Result       `json:"quote"`
 	Extras []pricing.ExtraQuote `json:"extras,omitempty"`
+	// Lines are the answers as the customer gave them, to order the same again.
+	// Orders from before this was kept have none.
+	Lines []pricing.ExtraSelection `json:"lines,omitempty"`
 }
 
 // Contact is the personal part of an order.
@@ -116,7 +119,9 @@ type Order struct {
 	Snapshot      Snapshot       `json:"snapshot"`
 	Contact       Contact        `json:"contact"`
 	Photos        []photos.Photo `json:"photos"`
-	Erased        bool           `json:"erased"` // the personal data was erased
+	// Ready is what a ready-made reservation holds, by item, to reserve it again.
+	Ready  []ReadyLine `json:"-"`
+	Erased bool        `json:"erased"` // the personal data was erased
 }
 
 // Availability lists the days that take the order being built. With nothing in
@@ -434,6 +439,7 @@ func describe(d *catalog.Document, c pricing.Cart, q pricing.CartResult) Snapsho
 		}
 	}
 	out.Extras = q.Extras
+	out.Lines = c.Extras
 	if c.Selection.Delivery {
 		out.Zone = zoneName(d, c.Selection.ZoneID)
 	}
@@ -463,7 +469,7 @@ func protocol() string {
 
 const selectOrder = `
 	SELECT o.id, o.protocol, o.status, o.day::text, o.time_window, o.total_cents, o.floor_cents, o.ceiling_cents,
-	       o.partial, o.hold_expires_at, o.created_at, o.decision_note, o.snapshot, o.kind,
+	       o.partial, o.hold_expires_at, o.created_at, o.decision_note, o.snapshot, o.kind, o.load,
 	       p.contact_name, p.phone, p.address, p.cake_message, p.notes, p.erased_at IS NOT NULL
 	FROM customer_order o JOIN order_pii p ON p.order_id = o.id `
 
@@ -481,9 +487,9 @@ func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...a
 	orders := []Order{}
 	for rows.Next() {
 		var o Order
-		var snapshot []byte
+		var snapshot, load []byte
 		if err := rows.Scan(&o.ID, &o.Protocol, &o.Status, &o.Day, &o.Window, &o.TotalCents, &o.FloorCents, &o.CeilingCents,
-			&o.Partial, &o.HoldExpiresAt, &o.CreatedAt, &o.Note, &snapshot, &o.Kind,
+			&o.Partial, &o.HoldExpiresAt, &o.CreatedAt, &o.Note, &snapshot, &o.Kind, &load,
 			&o.Contact.Name, &o.Contact.Phone, &o.Contact.Address, &o.Contact.CakeMessage, &o.Contact.Notes, &o.Erased); err != nil {
 			return nil, err
 		}
@@ -491,6 +497,15 @@ func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...a
 			return nil, err
 		}
 		o.Photos = []photos.Photo{}
+		if o.Kind == Ready {
+			// What the reservation took, by item id (see Reserve).
+			var taken map[string]int
+			_ = json.Unmarshal(load, &taken)
+			for id, n := range taken {
+				o.Ready = append(o.Ready, ReadyLine{ID: id, Quantity: n})
+			}
+			slices.SortFunc(o.Ready, func(a, b ReadyLine) int { return strings.Compare(a.ID, b.ID) })
+		}
 		orders = append(orders, o)
 	}
 	if err := rows.Err(); err != nil {
@@ -499,6 +514,9 @@ func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...a
 	ids := make([]string, len(orders))
 	for i, o := range orders {
 		ids[i] = o.ID
+	}
+	if err := nameReadyLines(ctx, tx, orders); err != nil {
+		return nil, err
 	}
 	found, err := photos.OfOrders(ctx, tx, ids)
 	if err != nil {
@@ -609,4 +627,40 @@ func Message(shop string, o Order) string {
 		text += "\n" + o.Note
 	}
 	return head + text
+}
+
+// ReadyLine is one item of a ready-made reservation.
+type ReadyLine struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Quantity int    `json:"quantity"`
+}
+
+// nameReadyLines gives each item of the reservations its name, also for items
+// the shop has since taken off the list.
+func nameReadyLines(ctx context.Context, tx pgx.Tx, orders []Order) error {
+	var ids []string
+	for _, o := range orders {
+		for _, l := range o.Ready {
+			ids = append(ids, l.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text, name FROM ready_item WHERE id::text = ANY($1)`, ids)
+	if err != nil {
+		return err
+	}
+	names := map[string]string{}
+	var id, name string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &name}, func() error { names[id] = name; return nil }); err != nil {
+		return err
+	}
+	for i := range orders {
+		for j := range orders[i].Ready {
+			orders[i].Ready[j].Name = names[orders[i].Ready[j].ID]
+		}
+	}
+	return nil
 }

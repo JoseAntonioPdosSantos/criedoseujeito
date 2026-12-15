@@ -5,12 +5,14 @@ import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda'
 import {allergenBlock} from './allergens';
 import {createCategories} from './categories';
 import {answerNames, describe, isDrawn, sized, sizeText, views, visual} from './cake';
-import {blank, broken, clear, pending, resize, restore, sizeMode, sizeModes, sizeOf, slots, tiersOf, toggle, unavailable, weightOf, type Config, type SizeMode} from './configured';
+import {blank, broken, clear, pending, resize, restore, sizeMode, sizeModes, sizeOf, slots, tiersOf, toggle, unavailable, weightOf, type Config, type ConfiguredLine, type SizeMode} from './configured';
 import {$, brl, el} from './dom';
 import {lines, setLines, words} from './extras';
 import {createHelper, type Helper} from './helper';
 import {roleOf} from './looks';
-import {myOrders, send, STATUS, type Contact, type SentOrder} from './order';
+import {send, type Contact, type SentOrder} from './order';
+import {againNote, pastOrders as orderList, type Again} from './again';
+import type {Availability} from './ready';
 import {simulatedMessage, simulationNote} from './simulated';
 import {advise, blankPlan, perGuest, restorePlan, type Plan} from './portion';
 import {discard, MAX as MAX_PHOTOS, upload, type Picture} from './photos';
@@ -24,6 +26,8 @@ import type {Cart, Catalog, PChoice, ProductType, Quote} from './types';
 
 export interface BuilderOptions {
   slug: string; version: number; doc: Catalog; type: ProductType; name: string; orders: SentOrder[]; popular: Set<string>;
+  repeat(order: SentOrder): void; // order an earlier order again
+  ready?: (order: SentOrder) => Availability; // what a ready-made reservation can be today
   stale(): void; gone(): void; stop(code: string): void;
 }
 
@@ -127,6 +131,7 @@ export function createBuilder(o: BuilderOptions) {
   let photoTrouble = '';
   let sent: SentOrder | undefined;
   let sizeNotice = '';
+  let started: Again | undefined; // the earlier order this one began from
 
   const price = pricer(next => { pricing = next; paintPrice(); }, o.stale, o.gone);
   const dates = agendaLoader(next => {
@@ -253,13 +258,7 @@ export function createBuilder(o: BuilderOptions) {
     ], id => change(() => { state.zoneId = id; }))];
   }
 
-  function pastOrders() {
-    if (!orders.length) return [];
-    return [el('details', {className: 'orders'}, el('summary', {textContent: `Seus pedidos (${orders.length})`}),
-      el('ul', {className: 'lines'}, ...orders.map(o => el('li', {},
-        el('span', {textContent: `${o.protocol} · ${longDay(o.day)}` + (o.note ? ` — ${o.note}` : '')}),
-        el('span', {textContent: STATUS[o.status] || o.status})))))];
-  }
+  const pastOrders = () => orderList(orders, o.repeat, o.ready);
 
   function dateStep() {
     const parts: HTMLElement[] = [...receiving()];
@@ -283,6 +282,8 @@ export function createBuilder(o: BuilderOptions) {
           to => { month = to; refresh(); }),
         fields.choices('Horário', 'window', false, agenda.windows.map(w => ({value: w, name: timeRange(w), checked: w === state.window})),
           w => change(() => { state.window = w; trouble = ''; })),
+        ...(state.day || state.window ? [el('button', {type: 'button', className: 'link clear-choice', id: 'clear-date', textContent: 'Limpar data e horário',
+          onclick: () => change(() => { state.day = ''; state.window = ''; trouble = ''; })})] : []),
         el('p', {className: 'hint', textContent: 'A data só fica reservada quando você envia o pedido.'}));
     }
     return parts;
@@ -552,6 +553,7 @@ export function createBuilder(o: BuilderOptions) {
     paintSteps();
     if (outcome.ok) {
       sent = outcome.order;
+      started = undefined;
       pictures = [];
       setLines([]);
       orders = [sent, ...orders.filter(o => o.protocol !== sent!.protocol)];
@@ -607,7 +609,7 @@ export function createBuilder(o: BuilderOptions) {
     const heading = page.kind === 'list' ? (only ? `Escolha: ${only}` : 'Escolha as opções')
       : {size: t.attributes.some(a => a.visual === 'shape') ? 'Tamanho e formato' : 'Tamanho', decoration: 'Decoração', date: 'Data e entrega', review: 'Revise e envie o pedido'}[page.kind];
     const title = el('h2', {id: 'step-title', tabIndex: -1, textContent: sent ? 'Pedido enviado com sucesso!' : heading});
-    $('panel').replaceChildren(title, ...content);
+    $('panel').replaceChildren(title, ...(started && !sent ? [againNote(started)] : []), ...content);
     paintQuote();
   }
 
@@ -724,5 +726,18 @@ export function createBuilder(o: BuilderOptions) {
     start,
     // Back from the other products: what is in the order may have changed.
     refresh() { asked = ''; start(); },
+    // An earlier order as the start of this one: the date is chosen again.
+    again(a: Again, lead: ConfiguredLine) {
+      started = a;
+      sent = undefined; accepted = '';
+      contact.address = a.address; contact.cakeMessage = a.cakeMessage; contact.notes = a.notes; contact.accepted = false;
+      pictures = [];
+      state = {...fresh(), config: lead.config, tiered: true, zoneId: a.zoneId, step: DATE};
+      view = viewAt(DATE);
+      asked = '';
+      start();
+      keep();
+      $('step-title').focus({preventScroll: true});
+    },
   };
 }

@@ -1,0 +1,367 @@
+// Package account is the customer's own account, above the shops: one person,
+// one verified phone number, the shops where they ordered, a photo and, if they
+// want, an e-mail and password to enter without a link.
+//
+// The phone is never taken from the browser: it comes from the personal link
+// the system sent to that number (see attendance). A person with such a link
+// enters their account without a password; one who opens the address directly
+// needs the e-mail and password they registered.
+package account
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"net/mail"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/phone"
+)
+
+const (
+	// A session from a link lasts a day, like the shop's; one from a password
+	// lasts as long as a shop owner's.
+	LinkSessionTTL     = 24 * time.Hour
+	PasswordSessionTTL = 14 * 24 * time.Hour
+
+	ViaLink     = "LINK"
+	ViaPassword = "PASSWORD"
+
+	maxShops = 50
+)
+
+var (
+	ErrCredentials = errors.New("account: wrong e-mail or password")
+	ErrNoSession   = errors.New("account: no valid session")
+	ErrEmailTaken  = errors.New("account: the e-mail belongs to another account")
+	ErrBadEmail    = errors.New("account: not a usable e-mail")
+	ErrNeedCurrent = errors.New("account: the current password is needed")
+	ErrNoShop      = errors.New("account: no link to this shop")
+	ErrName        = errors.New("account: the name has 1 to 80 letters")
+)
+
+// Account is the person, as the person sees it.
+type Account struct {
+	ID          string    `json:"-"`
+	Phone       string    `json:"-"`
+	PhoneHint   string    `json:"phone"` // the end of the number only
+	Name        string    `json:"name"`
+	Email       string    `json:"email"`
+	HasPassword bool      `json:"hasPassword"`
+	HasPhoto    bool      `json:"hasPhoto"`
+	Via         string    `json:"via"`
+	Since       time.Time `json:"since"`
+}
+
+// Shop is a shop where the person has a link.
+type Shop struct {
+	Slug        string     `json:"slug"`
+	Name        string     `json:"name"`
+	Orders      int        `json:"orders"`
+	LastOrderAt *time.Time `json:"lastOrderAt"`
+}
+
+type Service struct {
+	pool *pgxpool.Pool
+	// decoy is verified when the e-mail is unknown, so both failures take the
+	// same time.
+	decoy string
+}
+
+func New(pool *pgxpool.Pool) (*Service, error) {
+	decoy, err := identity.HashPassword(rand.Text())
+	if err != nil {
+		return nil, err
+	}
+	return &Service{pool: pool, decoy: decoy}, nil
+}
+
+// Attach makes sure the person of a shop's link has an account and ties the
+// link to it. It runs in the shop's transaction, with a number the caller has
+// reason to trust: it was verified by the channel that carried the link.
+func Attach(ctx context.Context, tx pgx.Tx, linkID, e164, name string) (string, error) {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('account' || $1, 0))`, e164); err != nil {
+		return "", err
+	}
+	name = clip(strings.TrimSpace(name), 80)
+	var id string
+	err := tx.QueryRow(ctx, `SELECT id FROM customer_account WHERE phone = ANY($1) ORDER BY (phone = $2) DESC LIMIT 1`,
+		phone.Variants(e164), e164).Scan(&id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		err = tx.QueryRow(ctx, `INSERT INTO customer_account (phone, name) VALUES ($1, $2) RETURNING id`, e164, name).Scan(&id)
+	case err == nil && name != "":
+		_, err = tx.Exec(ctx, `UPDATE customer_account SET name = $2 WHERE id = $1 AND name = ''`, id, name)
+	}
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE customer_link SET account_id = $1 WHERE id = $2 AND account_id IS DISTINCT FROM $1`, id, linkID); err != nil {
+		return "", err
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO account_shop (account_id, tenant_id, link_id) VALUES ($1, current_tenant_id(), $2)
+		ON CONFLICT (account_id, tenant_id) DO UPDATE SET link_id = excluded.link_id`, id, linkID)
+	return id, err
+}
+
+// Detach takes a link out of the accounts, when the shop erases the customer.
+func Detach(ctx context.Context, tx pgx.Tx, linkID string) error {
+	_, err := tx.Exec(ctx, `DELETE FROM account_shop WHERE tenant_id = current_tenant_id() AND link_id = $1`, linkID)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE customer_link SET account_id = NULL WHERE id = $1`, linkID)
+	return err
+}
+
+// OpenSession starts a session of the account and returns its token.
+func (s *Service) OpenSession(ctx context.Context, accountID, via string) (string, error) {
+	ttl := LinkSessionTTL
+	if via == ViaPassword {
+		ttl = PasswordSessionTTL
+	}
+	token := newToken()
+	if _, err := s.pool.Exec(ctx, `DELETE FROM account_session WHERE account_id = $1 AND expires_at <= now()`, accountID); err != nil {
+		return "", err
+	}
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO account_session (token_hash, account_id, via, expires_at) VALUES ($1, $2, $3, now() + $4::interval)`,
+		hash(token), accountID, via, ttl)
+	return token, err
+}
+
+// Authenticate resolves a session token.
+func (s *Service) Authenticate(ctx context.Context, token string) (Account, error) {
+	var a Account
+	if token == "" {
+		return a, ErrNoSession
+	}
+	err := accountRow{s.pool.QueryRow(ctx, accountSelect+`
+		FROM account_session s JOIN customer_account a ON a.id = s.account_id
+		WHERE s.token_hash = $1 AND s.expires_at > now()`, hash(token))}.scan(&a)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return a, ErrNoSession
+	}
+	return a, err
+}
+
+// Login checks e-mail and password and opens a session.
+func (s *Service) Login(ctx context.Context, email, password string) (string, Account, error) {
+	var a Account
+	var stored string
+	err := s.pool.QueryRow(ctx, `SELECT id, password_hash FROM customer_account WHERE email = $1`, strings.TrimSpace(email)).Scan(&a.ID, &stored)
+	found := err == nil
+	if errors.Is(err, pgx.ErrNoRows) {
+		stored = s.decoy
+	} else if err != nil {
+		return "", a, err
+	}
+	ok, err := identity.CheckPassword(stored, password)
+	if err != nil {
+		return "", a, err
+	}
+	if !found || !ok {
+		return "", a, ErrCredentials
+	}
+	token, err := s.OpenSession(ctx, a.ID, ViaPassword)
+	if err != nil {
+		return "", a, err
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE customer_account SET last_login_at = now() WHERE id = $1`, a.ID); err != nil {
+		return "", a, err
+	}
+	a, err = s.Authenticate(ctx, token)
+	return token, a, err
+}
+
+func (s *Service) Logout(ctx context.Context, token string) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM account_session WHERE token_hash = $1`, hash(token))
+	return err
+}
+
+// SetName changes the name shown.
+func (s *Service) SetName(ctx context.Context, id, name string) error {
+	name = clip(strings.TrimSpace(name), 80)
+	if name == "" {
+		return ErrName
+	}
+	_, err := s.pool.Exec(ctx, `UPDATE customer_account SET name = $2 WHERE id = $1`, id, name)
+	return err
+}
+
+// SetCredentials registers the e-mail and password that let the person enter
+// without a link. Changing them after a password login asks for the current
+// password; with a link the system sent to the phone it does not, which is also
+// how a forgotten password is recovered. The other sessions end.
+func (s *Service) SetCredentials(ctx context.Context, a Account, token, email, password, current string) error {
+	addr, err := mail.ParseAddress(strings.TrimSpace(email))
+	if err != nil || addr.Address != strings.TrimSpace(email) || len(addr.Address) > 254 {
+		return ErrBadEmail
+	}
+	if a.HasPassword && a.Via == ViaPassword {
+		var stored string
+		if err := s.pool.QueryRow(ctx, `SELECT password_hash FROM customer_account WHERE id = $1`, a.ID).Scan(&stored); err != nil {
+			return err
+		}
+		if ok, err := identity.CheckPassword(stored, current); err != nil {
+			return err
+		} else if !ok {
+			return ErrNeedCurrent
+		}
+	}
+	hashed, err := identity.HashPassword(password)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `UPDATE customer_account SET email = $2, password_hash = $3 WHERE id = $1`, a.ID, addr.Address, hashed)
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" {
+		return ErrEmailTaken
+	}
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `DELETE FROM account_session WHERE account_id = $1 AND token_hash <> $2`, a.ID, hash(token))
+	return err
+}
+
+// SetAvatar keeps the picture, already made by photos.Avatar.
+func (s *Service) SetAvatar(ctx context.Context, id string, jpeg []byte) error {
+	_, err := s.pool.Exec(ctx, `UPDATE customer_account SET avatar = $2 WHERE id = $1`, id, jpeg)
+	return err
+}
+
+// Avatar returns the picture, or nil.
+func (s *Service) Avatar(ctx context.Context, id string) ([]byte, error) {
+	var b []byte
+	err := s.pool.QueryRow(ctx, `SELECT avatar FROM customer_account WHERE id = $1`, id).Scan(&b)
+	return b, err
+}
+
+// Delete removes the account. The shops keep their orders under their own
+// retention rules; the links stay, without the account.
+func (s *Service) Delete(ctx context.Context, a Account, current string) error {
+	if a.HasPassword && a.Via == ViaPassword {
+		var stored string
+		if err := s.pool.QueryRow(ctx, `SELECT password_hash FROM customer_account WHERE id = $1`, a.ID).Scan(&stored); err != nil {
+			return err
+		}
+		if ok, err := identity.CheckPassword(stored, current); err != nil {
+			return err
+		} else if !ok {
+			return ErrNeedCurrent
+		}
+	}
+	_, err := s.pool.Exec(ctx, `DELETE FROM customer_account WHERE id = $1`, a.ID)
+	return err
+}
+
+// Shops lists the shops where the person can enter: active, with a link that
+// was neither revoked nor erased.
+func (s *Service) Shops(ctx context.Context, id string) ([]Shop, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.id::text, t.slug, t.display_name, x.link_id::text
+		FROM account_shop x JOIN tenant t ON t.id = x.tenant_id
+		WHERE x.account_id = $1 AND t.status = 'ATIVA' ORDER BY lower(t.display_name) LIMIT $2`, id, maxShops)
+	if err != nil {
+		return nil, err
+	}
+	type found struct{ tenant, slug, name, link string }
+	var list []found
+	for rows.Next() {
+		var f found
+		if err := rows.Scan(&f.tenant, &f.slug, &f.name, &f.link); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		list = append(list, f)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []Shop{}
+	for _, f := range list {
+		shop := Shop{Slug: f.slug, Name: f.name}
+		var usable bool
+		err := db.WithTenant(ctx, s.pool, f.tenant, func(tx pgx.Tx) error {
+			// The orders are the shop's: they are counted inside its own tenant.
+			return tx.QueryRow(ctx, `
+				SELECT l.revoked_at IS NULL AND l.erased_at IS NULL,
+				       (SELECT count(*) FROM customer_order o WHERE o.link_id = l.id),
+				       (SELECT max(o.created_at) FROM customer_order o WHERE o.link_id = l.id)
+				FROM customer_link l WHERE l.id = $1`, f.link).Scan(&usable, &shop.Orders, &shop.LastOrderAt)
+		})
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !usable) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, shop)
+	}
+	return out, nil
+}
+
+// ShopLink finds, among the shops of the account, the one with this address.
+// The tenant comes from the account, never from the request.
+func (s *Service) ShopLink(ctx context.Context, id, slug string) (tenantID, linkID string, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT t.id::text, x.link_id::text FROM account_shop x JOIN tenant t ON t.id = x.tenant_id
+		WHERE x.account_id = $1 AND t.slug = $2 AND t.status = 'ATIVA'`, id, slug).Scan(&tenantID, &linkID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", ErrNoShop
+	}
+	return tenantID, linkID, err
+}
+
+const accountSelect = `SELECT a.id::text, a.phone, a.name, coalesce(a.email::text, ''), a.password_hash IS NOT NULL, a.avatar IS NOT NULL, s.via, a.created_at `
+
+// row adapts a pgx row so Authenticate can fill an Account in one place.
+type accountRow struct{ pgx.Row }
+
+func (r accountRow) scan(a *Account) error {
+	if err := r.Row.Scan(&a.ID, &a.Phone, &a.Name, &a.Email, &a.HasPassword, &a.HasPhoto, &a.Via, &a.Since); err != nil {
+		return err
+	}
+	a.PhoneHint = hint(a.Phone)
+	return nil
+}
+
+// hint shows the end of a number: "+55 •• ••••• 4321".
+func hint(e164 string) string {
+	if len(e164) < 5 {
+		return ""
+	}
+	return "•••• " + e164[len(e164)-4:]
+}
+
+func newToken() string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func hash(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+func clip(s string, max int) string {
+	s = strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), "")
+	if utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	return string([]rune(s)[:max])
+}

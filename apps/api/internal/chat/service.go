@@ -108,7 +108,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 			text := r.Text
 			switch {
 			case r.OrderLink:
-				url, err := s.links.Ensure(ctx, tx, tenantID, in.Phone, in.Name)
+				url, err := s.links.Ensure(ctx, tx, tenantID, in.Phone, in.Name, true)
 				if err != nil {
 					return err
 				}

@@ -6,8 +6,9 @@ import {isDrawn} from './cake';
 import {icon} from './icons';
 import {productsOf, typeOf} from './configured';
 import {$, el} from './dom';
-import {lines, loadLines} from './extras';
-import {myOrders} from './order';
+import {again as restoreOrder} from './again';
+import {lines, loadLines, setLines} from './extras';
+import {myOrders, type SentOrder} from './order';
 import {readyMade} from './ready';
 import {createShop} from './shop';
 import type {Catalog, Customer} from './types';
@@ -39,6 +40,13 @@ function stop(code: string) {
   $('message').textContent = gone
     ? 'Este link não está mais ativo. Peça um novo pelo WhatsApp da confeitaria.'
     : 'Confira sua conexão e toque novamente no link que você recebeu.';
+  if (gone) {
+    // Opening the address without a link the system sent needs the account's e-mail and password.
+    const account = $<HTMLAnchorElement>('account-link');
+    account.href = `/conta?loja=${encodeURIComponent(slug.replace(/~previa$/, ''))}`;
+    account.textContent = 'Já tenho conta: entrar com e-mail e senha';
+    account.hidden = false;
+  }
 }
 
 async function json(url: string, init?: RequestInit) {
@@ -64,10 +72,11 @@ async function open() {
       // Inside the panel's simulator: like a phone, without a scroll bar taking width.
       if (window !== parent) document.documentElement.classList.add('framed');
     }
+    $('account-link').hidden = !!customer.preview; // a shop looking at its own page has no account
     const shopName = await applyBrand(customer.shopName);
     $('shop').textContent = shopName;
     // What is ready today does not wait for the menu, nor depend on it.
-    void readyMade(customer.name || '');
+    const readyUi = readyMade(customer.name || '');
     document.title = `Monte seu bolo · ${shopName}`;
     if (customer.instagramUrl) {
       const link = $<HTMLAnchorElement>('instagram');
@@ -79,16 +88,55 @@ async function open() {
     const menu: { version: number; document: Catalog; popular?: string[] } = await json('/api/v1/public/catalog');
     const popular = new Set(menu.popular || []);
     const orders = await myOrders();
+    const ready = await readyUi;
     loadLines(slug, menu.version, menu.document);
     const builders = new Map<string, ReturnType<typeof createBuilder>>();
+    let shop: ReturnType<typeof createShop> | undefined;
+    const builderOf = (id: string) => {
+      let made = builders.get(id);
+      if (!made) {
+        made = createBuilder({slug, version: menu.version, doc: menu.document, type: typeOf(menu.document, id)!, name: customer.name || '', orders, popular,
+          repeat: order => repeat(order), ready: ready.check, stale: () => location.reload(), gone: () => stop('LINK_UNAVAILABLE'), stop});
+        builders.set(id, made);
+      }
+      return made;
+    };
     const openBuilder = (id: string) => {
       const found = builders.get(id);
       if (found) return found.refresh();
-      const made = createBuilder({slug, version: menu.version, doc: menu.document, type: typeOf(menu.document, id)!, name: customer.name || '', orders, popular,
-        stale: () => location.reload(), gone: () => stop('LINK_UNAVAILABLE'), stop});
-      builders.set(id, made);
-      made.start();
+      builderOf(id).start();
     };
+    // An earlier order, ordered again: a product with a drawing opens on its date
+    // step, the rest of the order waits in the cart; products without one go
+    // straight to the cart.
+    function repeat(order: SentOrder) {
+      document.getElementById('again-trouble')?.remove();
+      const trouble = (text: string) => $('message').after(el('p', {className: 'warning', role: 'alert', id: 'again-trouble', textContent: text}));
+      // A ready-made reservation: only while there is stock today.
+      if (order.ready?.length) {
+        void ready.again(order).then(why => {
+          if (why) trouble(why);
+          else scrollTo({top: 0, behavior: 'auto'});
+        });
+        return;
+      }
+      const again = restoreOrder(menu.document, order);
+      if (!again) {
+        $('message').after(el('p', {className: 'warning', role: 'alert', id: 'again-trouble',
+          textContent: 'Este pedido não está mais disponível para pedir de novo. Monte um novo.'}));
+        return;
+      }
+      const lead = again.lines.find(l => isDrawn(typeOf(menu.document, l.productId)!));
+      scrollTo({top: 0, behavior: 'auto'});
+      if (!lead) { shop!.show(); shop!.again(again); return; }
+      setLines(again.lines.filter(l => l !== lead));
+      shop?.hide();
+      $('menu-bar').hidden = false;
+      greet(customer.name || '', 'Monte o bolo do seu jeito.');
+      const made = builderOf(lead.productId);
+      made.start();
+      made.again(again, lead);
+    }
     // A shop with a single product, with a drawing, opens straight on it.
     const [first, ...others] = productsOf(menu.document);
     if (first && !others.length && isDrawn(first) && !lines().length) {
@@ -98,20 +146,21 @@ async function open() {
     }
     document.title = `Faça seu pedido · ${shopName}`;
     greet(customer.name || '', '');
-    const shop = createShop({
+    shop = createShop({
       version: menu.version, doc: menu.document, name: customer.name || '', orders,
       openCake(id) {
-        shop.hide();
+        shop!.hide();
         $('menu-bar').hidden = false;
         greet(customer.name || '', 'Monte o bolo do seu jeito.');
         openBuilder(id);
         scrollTo({top: 0, behavior: 'auto'});
       },
       begun: () => begun(slug, menu.document),
+      repeat, ready: ready.check,
       stale: () => location.reload(),
       gone: () => stop('LINK_UNAVAILABLE'),
     });
-    $('to-menu').onclick = () => { $('app').hidden = true; $('menu-bar').hidden = true; greet(customer.name || '', ''); shop.show(); shop.refresh(); scrollTo({top: 0, behavior: 'auto'}); };
+    $('to-menu').onclick = () => { $('app').hidden = true; $('menu-bar').hidden = true; greet(customer.name || '', ''); shop!.show(); shop!.refresh(); scrollTo({top: 0, behavior: 'auto'}); };
     shop.show();
   } catch (e) {
     stop((e as Error).message);

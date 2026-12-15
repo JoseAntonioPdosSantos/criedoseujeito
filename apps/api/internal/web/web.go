@@ -66,6 +66,10 @@ func Register(mux *http.ServeMux) {
 		}
 	}
 	mux.HandleFunc("GET /cadastro", page("cadastro.html", ""))
+	// The customer's own account, above the shops.
+	mux.HandleFunc("GET /conta", page("conta.html", ""))
+	mux.HandleFunc("GET /assets/conta.js", page("conta.js", ""))
+	mux.HandleFunc("GET /assets/conta.css", page("conta.css", ""))
 	mux.HandleFunc("GET /admin", page("admin.html", ""))
 	mux.HandleFunc("GET /painel/comecar", page("comecar.html", ""))
 	mux.HandleFunc("GET /painel/modelos", page("modelos.html", ""))

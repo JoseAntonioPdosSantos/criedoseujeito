@@ -36,6 +36,12 @@ export MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWO
 "$work/criedoseujeito" create-shop -slug estudio -name "Casa de Bolos" -email estudio@exemplo.test >/dev/null
 "$work/criedoseujeito" create-shop -slug envio -name "Loja do Envio" -email envio@exemplo.test >/dev/null
 "$work/criedoseujeito" load-catalog -slug envio -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/criedoseujeito" create-shop -slug pronta -name "Vitrine de Teste" -email pronta@exemplo.test >/dev/null
+"$work/criedoseujeito" load-catalog -slug pronta -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+for n in 1 2; do
+  "$work/criedoseujeito" create-shop -slug conta$n -name "Doceria $n" -email conta$n@exemplo.test >/dev/null
+  "$work/criedoseujeito" load-catalog -slug conta$n -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+done
 MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/criedoseujeito" create-admin -email chefe@exemplo.test >/dev/null
 "$work/criedoseujeito" serve > "$work/server.log" 2>&1 &
 server=$!
@@ -45,4 +51,11 @@ timeout 30 sh -c 'until curl -sf http://127.0.0.1:8099/readyz; do sleep 0.2; don
 cd apps/api/web
 node e2e/seed.mjs > "$work/link.txt"
 node e2e/seed-padaria.mjs > "$work/link-padaria.txt"
+# The robot has no WhatsApp: it stands in for the shop's bot, which sends a link to
+# the number that wrote and so makes it a verified one, with the person's account.
+node e2e/seed-conta.mjs > "$work/links-conta.json"
+sql -d mc_e2e -c "
+  WITH made AS (INSERT INTO customer_account (phone, name) VALUES ('+5581900009999', 'Dona Rita') RETURNING id)
+  UPDATE customer_link SET phone_verified = true, account_id = (SELECT id FROM made) WHERE phone = '+5581900009999'" \
+  -c "INSERT INTO account_shop (account_id, tenant_id, link_id) SELECT account_id, tenant_id, id FROM customer_link WHERE phone = '+5581900009999'"
 npx playwright test "$@"

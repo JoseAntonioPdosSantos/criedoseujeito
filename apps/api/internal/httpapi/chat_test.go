@@ -71,10 +71,14 @@ func TestPersonalLink(t *testing.T) {
 	}
 
 	code, body, cookies := e.open(token)
-	if code != http.StatusOK || !strings.Contains(body, `"shopName":"Loja A"`) || len(cookies) != 1 {
+	// The shop's session, and the customer's own account (see account_test.go).
+	if code != http.StatusOK || !strings.Contains(body, `"shopName":"Loja A"`) || len(cookies) != 2 {
 		t.Fatalf("open: %d %s", code, body)
 	}
-	session := cookies[0]
+	session := cookieNamed(cookies, customerCookie)
+	if session == nil {
+		t.Fatalf("no shop session: %+v", cookies)
+	}
 	if !session.HttpOnly || !session.Secure || !strings.HasPrefix(session.Name, "__Host-") {
 		t.Errorf("weak cookie: %+v", session)
 	}
