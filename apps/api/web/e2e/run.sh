@@ -36,6 +36,8 @@ export MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWO
 "$work/criedoseujeito" create-shop -slug estudio -name "Casa de Bolos" -email estudio@exemplo.test >/dev/null
 "$work/criedoseujeito" create-shop -slug envio -name "Loja do Envio" -email envio@exemplo.test >/dev/null
 "$work/criedoseujeito" load-catalog -slug envio -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/criedoseujeito" create-shop -slug pronta -name "Vitrine de Teste" -email pronta@exemplo.test >/dev/null
+"$work/criedoseujeito" load-catalog -slug pronta -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/criedoseujeito" create-admin -email chefe@exemplo.test >/dev/null
 "$work/criedoseujeito" serve > "$work/server.log" 2>&1 &
 server=$!
