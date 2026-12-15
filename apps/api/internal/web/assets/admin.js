@@ -74,12 +74,12 @@ function select(name, options, value) {
 async function details(shop, box) {
   const d = await api('GET', `/shops/${shop.id}`);
   const plan = el('input', {name: 'plan', value: d.plan, maxLength: 40, required: true});
-  const price = el('input', {name: 'price', type: 'number', min: '0', step: '0.01', value: (d.priceCents / 100).toFixed(2)});
+  const price = Dinheiro.input(d.priceCents, undefined, {name: 'price'});
   const state = select('state', [['TESTE', 'Em teste'], ['PAGA', 'Paga'], ['CANCELADA', 'Cancelada']], d.state);
   const end = el('input', {name: 'periodEnd', type: 'date', value: d.periodEnd, required: true});
   const grace = el('input', {name: 'grace', type: 'number', min: '0', max: '90', value: String(d.graceDays)});
   const sub = el('form', {className: 'sub-form', onsubmit: guard(async () => {
-    await api('PUT', `/shops/${shop.id}/subscription`, {plan: plan.value, priceCents: Math.round(price.value * 100),
+    await api('PUT', `/shops/${shop.id}/subscription`, {plan: plan.value, priceCents: Dinheiro.parse(price.value) ?? 0,
       state: state.value, periodEnd: end.value, graceDays: Number(grace.value)});
     say(`Assinatura de ${shop.name} salva.`);
     await Promise.all([load(true), summary()]);
@@ -87,10 +87,10 @@ async function details(shop, box) {
     field('Vence em', end), field('Dias de carência', grace), el('button', {textContent: 'Salvar assinatura'}));
 
   const months = el('input', {name: 'months', type: 'number', min: '1', max: '24', value: '1', required: true});
-  const amount = el('input', {name: 'amount', type: 'number', min: '0', step: '0.01', value: (d.priceCents / 100).toFixed(2), required: true});
+  const amount = Dinheiro.input(d.priceCents, undefined, {name: 'amount', required: true});
   const note = el('input', {name: 'note', maxLength: 200, placeholder: 'Ex.: Pix de 12/12'});
   const pay = el('form', {className: 'sub-form', onsubmit: guard(async () => {
-    const r = await api('POST', `/shops/${shop.id}/payments`, {amountCents: Math.round(amount.value * 100), months: Number(months.value), note: note.value});
+    const r = await api('POST', `/shops/${shop.id}/payments`, {amountCents: Dinheiro.parse(amount.value), months: Number(months.value), note: note.value});
     say(`Pagamento lançado: ${shop.name} paga até ${dayOnly(r.periodEnd)}.`);
     await Promise.all([load(true), summary()]);
   })}, field('Meses pagos', months), field('Valor recebido (R$)', amount), field('Anotação', note),

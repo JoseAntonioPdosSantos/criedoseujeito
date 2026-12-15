@@ -135,7 +135,7 @@ button.chip.off{background:transparent;border:1px dashed var(--control);color:va
 .facts{margin:0 0 12px}
 #state{background:var(--surface)}
 .bar{display:none}
-.grid>label:has(select),.grid>label:has(input:not([type])),.grid>label:has(input[type=text]),.grid>label:has(textarea){grid-column:1/-1}
+.grid>label:has(select),.grid>label:has(input:not([type])),.grid>label:has(input[type=text]:not([inputmode=decimal])),.grid>label:has(textarea){grid-column:1/-1}
 .editor fieldset{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0 10px;padding:6px 12px 10px}
 .editor fieldset label{margin:4px 0}
 .editor legend{padding:0 6px;color:var(--muted);font-size:14px}
@@ -312,7 +312,3 @@ button.nav-item[aria-current=page]{background:var(--ink);color:var(--bg)}
 .drawing{flex:none;object-fit:contain;border-radius:12px;background:var(--surface)}
 .drawing-field{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .drawing-field>:last-child{flex:1 1 200px}
-
-/* The simulator: the customer's page inside the outline of a phone. */
-.phone{width:min(100%,400px);margin:8px auto;border:10px solid #241828;border-radius:36px;overflow:hidden;background:var(--surface)}
-.phone iframe{display:block;width:100%;height:min(760px,80vh);border:0}

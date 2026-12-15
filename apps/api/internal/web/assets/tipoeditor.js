@@ -32,8 +32,6 @@ const ProductEditor = (() => {
   const put = (node, ...children) => node.append(...children.flat().filter(c => c !== null && c !== undefined && c !== false));
   const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'item';
   const unique = (base, taken) => { let id = base, n = 2; while (taken.includes(id)) id = `${base.slice(0, 36)}-${n++}`; return id; };
-  const cents = v => v === '' || v === null || Number.isNaN(Number(v)) ? null : Math.round(Number(v) * 100);
-  const reais = c => c === null || c === undefined ? '' : (c / 100).toFixed(2);
   const move = (list, i, d) => { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; list.forEach((x, k) => { x.position = k; }); };
 
   // ---- ready-made options (assets/biblioteca.json), for steps tied to the drawing
@@ -70,8 +68,7 @@ const ProductEditor = (() => {
       oninput: e => { set(e.target.value); changed(); }, ...props.extra});
     const num = (value, set, {min = 0, max = 100000, step = 1} = {}) => el('input', {type: 'number', min, max, step, value: value ?? '',
       oninput: e => { set(e.target.value === '' ? 0 : Number(e.target.value)); changed(); }});
-    const money = (value, set) => el('input', {type: 'number', min: 0, max: 100000, step: '0.01', inputMode: 'decimal', placeholder: 'sem preço', value: reais(value),
-      oninput: e => { set(cents(e.target.value)); changed(); }});
+    const money = (value, set) => Dinheiro.input(value, v => { set(v); changed(); }, {placeholder: 'sem preço'});
     const check = (label, value, set, structural) => el('label', {className: 'check'},
       el('input', {type: 'checkbox', checked: !!value, onchange: e => { set(e.target.checked); structural ? redo() : changed(); }}), label);
     const select = (value, entries, set, structural = true) => {
@@ -336,16 +333,16 @@ const ProductEditor = (() => {
       if (!cols.length || !rows.length) return null;
       const cats = [...new Set(rows.map(o => o.category).filter(Boolean))];
       const which = el('select', {}, el('option', {value: '', textContent: 'Todas as opções'}), ...cats.map(c => el('option', {value: c, textContent: c})));
-      const values = cols.map(c => ({c, input: el('input', {type: 'number', min: 0, max: 100000, step: '0.01', inputMode: 'decimal'})}));
+      const values = cols.map(c => ({c, input: Dinheiro.input(null)}));
       return el('details', {className: 'bulk'}, el('summary', {textContent: 'Preencher a tabela em lote'}),
         el('p', {className: 'hint', textContent: 'Preenche as colunas que você digitar; as vazias e as marcadas como "Não faço" ficam como estão.'}),
         cats.length ? field('Quais opções', which) : null,
         el('div', {className: 'price-table'}, ...values.map(({c, input}) => field(c.key === BY_KILO ? 'Por quilo (R$/kg)' : `${c.label} (R$)`, input))),
         button('Aplicar à tabela', () => {
-          const typed = values.filter(v => v.input.value !== '');
+          const typed = values.filter(v => Number.isFinite(Dinheiro.parse(v.input.value)));
           if (!typed.length) { notify('Digite ao menos um valor para aplicar.', true); return; }
           const chosen = rows.filter(o => !which.value || o.category === which.value);
-          for (const o of chosen) for (const {c, input} of typed) if (!o.prices?.[c.key]?.off) (o.prices ||= {})[c.key] = {cents: cents(input.value)};
+          for (const o of chosen) for (const {c, input} of typed) if (!o.prices?.[c.key]?.off) (o.prices ||= {})[c.key] = {cents: Dinheiro.parse(input.value)};
           notify(`Aplicado a ${chosen.length} opções. Salve o rascunho.`);
           redo();
         }));

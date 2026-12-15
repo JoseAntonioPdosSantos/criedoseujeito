@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let doc, revision, dirty = false, owner = false, last;
+let doc, revision, dirty = false, owner = false, last, saved;
 
 // A message that stays in view wherever the page is scrolled.
 let toastTimer;
@@ -36,7 +36,8 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 const field = (label, input) => el('label', {}, label, input);
-const changed = () => { dirty = true; say('Há mudanças não salvas.'); paintState(); };
+// Compared with what was last saved, so undoing an edit leaves nothing to save.
+const changed = () => { dirty = JSON.stringify(doc) !== saved; say(dirty ? 'Há mudanças não salvas.' : ''); paintState(); };
 
 let tab = location.hash.slice(1) || 'produtos';
 // What the customers see against what the shop has: said plainly, in the header.
@@ -50,6 +51,9 @@ function paintState() {
   else { text = `Tudo publicado · versão ${v}`; warn = false; }
   $('state').textContent = text;
   $('state').classList.toggle('warn', warn);
+  $('save').disabled = !dirty;
+  $('publish').disabled = !dirty && !last.unpublished;
+  $('publish').title = $('publish').disabled ? 'Não há alterações para publicar.' : '';
   const box = $('pending');
   box.hidden = !pending.length;
   if (pending.length) {
@@ -67,28 +71,10 @@ function number(label, obj, key, scale = 1) {
   return field(label, el('input', {type: 'number', min: 0, value: (obj[key] ?? 0) / scale,
     oninput: e => { obj[key] = Math.round(Number(e.target.value) * scale); changed(); }}));
 }
-// Money is typed in reais and kept in cents; empty means "no value yet".
-// Zero is a value. "12,50", "12.50", "1.250,00" and "R$ 0" are all understood.
-function parseMoney(text) {
-  const raw = text.replace(/R\$|\s/g, '');
-  let plain;
-  if (/^\d+(,\d{1,2})?$/.test(raw) || /^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(raw)) plain = raw.replace(/\./g, '').replace(',', '.');
-  else if (/^\d+\.\d{1,2}$/.test(raw)) plain = raw;
-  else return NaN;
-  return Math.round(Number(plain) * 100);
-}
-const reais = cents => cents == null ? '' : (cents / 100).toFixed(2).replace('.', ',');
+// Empty means "no value yet"; zero is a value.
+const reais = cents => Dinheiro.format(cents);
 function money(label, obj, key) {
-  return field(label, el('input', {inputMode: 'decimal', value: reais(obj[key]), placeholder: 'sem valor',
-    oninput: e => {
-      const raw = e.target.value.trim();
-      const cents = raw ? parseMoney(raw) : null;
-      e.target.setCustomValidity(Number.isNaN(cents) ? 'Use o formato 85,00 (0,00 se for sem custo)' : '');
-      e.target.reportValidity();
-      if (Number.isNaN(cents)) return;
-      obj[key] = cents;
-      changed();
-    }}));
+  return field(label, Dinheiro.input(obj[key], cents => { obj[key] = cents; changed(); }, {placeholder: 'sem valor'}));
 }
 function check(label, checked, onchange) {
   return el('label', {}, el('input', {type: 'checkbox', checked, onchange: e => { onchange(e.target.checked); changed(); }}), label);
@@ -222,6 +208,7 @@ function render(data) {
   // Old drafts have no portion yet: the guide's usual one is shown and saved.
   doc.portion = Object.assign({sliceG: 100, onlyG: 150, sweetsG: 100, feastG: 60}, doc.portion);
   doc.zones ||= [];
+  saved = JSON.stringify(doc);
   panes = [...productPanes(), {id: 'entrega', node: zonesPane()}, {id: 'regras', node: rulesPane()}];
   $('groups').replaceChildren(...panes.map(p => Object.assign(p.node, {id: 'pane-' + p.id, hidden: true})));
   drawTabs();

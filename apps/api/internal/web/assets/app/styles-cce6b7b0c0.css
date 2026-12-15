@@ -55,7 +55,7 @@ html.tema-pendente .marca{visibility:hidden}
 
 :root{
   --ease:cubic-bezier(.2,.8,.2,1);
-  --studio:radial-gradient(ellipse 80% 70% at 40% 30%,var(--surface),var(--cream));
+  --studio:radial-gradient(ellipse 80% 75% at 50% 35%,var(--surface),var(--chosen));
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -81,7 +81,7 @@ button.link{border:0;padding:8px 0;color:var(--action);text-decoration:underline
 
 #preview{position:sticky;top:0;z-index:2;background:var(--ivory);padding:4px 0 0}
 #scene{position:relative;background:var(--studio)}
-#viewport{height:32vh;height:32svh;min-height:200px;position:relative}
+#viewport{height:calc(28vh + 40px);height:calc(28svh + 40px);min-height:210px;position:relative}
 #viewport svg,#viewport canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #viewport svg{cursor:zoom-in}
 #viewport canvas{touch-action:pan-y;cursor:grab}
@@ -97,15 +97,19 @@ button.link{border:0;padding:8px 0;color:var(--action);text-decoration:underline
 /* zoom only in full screen, where the finger also pinches */
 #preview #closer,#preview #farther{display:none}
 .tools button[aria-pressed=true]{background:var(--ink);color:var(--on-primary)}
-.views{display:flex;justify-content:center;gap:0;border:0;margin:0;padding:2px 8px 4px}
+.views{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:1;display:flex;margin:0;padding:3px;border:0;border-radius:999px;background:var(--card,var(--surface));box-shadow:0 4px 16px rgba(var(--shadow-ink),.12);white-space:nowrap}
 .views label{position:relative}
-.views input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
-.views span{display:flex;align-items:center;min-height:44px;padding:0 18px;border-block:1px solid var(--control);border-left:1px solid var(--control);font-size:14px;font-weight:500;background:var(--ivory)}
-.views label:first-of-type span{border-radius:999px 0 0 999px}
-.views label:last-of-type span{border-radius:0 999px 999px 0;border-right:1px solid var(--control)}
-.views input:checked+span{background:var(--ink);border-color:var(--ink);color:var(--on-primary)}
-.views input:focus-visible+span{outline:2px solid var(--action);outline-offset:2px}
+.views label+label{border-left:1px solid var(--line)}
+.views input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.views span{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:500;transition:background .2s var(--ease),color .2s var(--ease)}
+.views svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#viewport .views svg{position:static}
+.views input:checked+span{background:var(--action);color:var(--on-primary)}
+.views input:focus-visible+span{outline:2px solid var(--focus);outline-offset:1px}
 .views input:disabled+span{opacity:.4}
+.views input:disabled{cursor:default}
+/* the flat drawing stays above the pill; the 3D camera already leaves it free */
+#scene:has(>.views:not([hidden])) #viewport svg{height:calc(100% - 58px)}
 .caption{margin:0;padding:0 0 4px;text-align:center;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
 
 #builder{padding:0 16px}
@@ -197,15 +201,14 @@ dialog form{text-align:center;margin-top:12px}
   .bar>button{padding-inline:12px}
 }
 /* little height: the preview scrolls away instead of covering the choices */
-@media (max-height:560px) and (max-width:1023px){
+@media (max-height:600px) and (max-width:899px){
   #preview{position:static}
 }
-@media (min-width:1024px){
-  #app:not([hidden]){display:grid;grid-template-columns:minmax(0,7fr) minmax(380px,5fr);gap:32px;padding:0 16px;align-items:start}
-  #preview{top:12px;padding:0}
-  #scene{border-radius:20px}
-  #viewport{height:calc(100vh - 220px);height:calc(100svh - 220px);min-height:360px;max-height:720px}
-  .caption{border:0}
+@media (min-width:900px){
+  #app:not([hidden]){display:grid;grid-template-columns:minmax(0,11fr) minmax(400px,9fr);gap:28px;padding:0 16px;align-items:start}
+  #preview,#app[data-list="1"] #preview{top:12px;padding:0}
+  #viewport,#app[data-list="1"] #viewport{height:calc(100vh - 260px);height:calc(100svh - 260px);min-height:320px;max-height:720px}
+  .options:not(.many){grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
   #builder{padding:0}
   #steps{margin-inline:0;padding:0}
   .bar{position:sticky;margin:0;padding-inline:0;box-shadow:none}
@@ -240,7 +243,7 @@ dialog form{text-align:center;margin-top:12px}
 .photos-field .thumbs li{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 .photos-field .thumbs img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
 /* the confirmation needs the room: the cake preview waits on small screens */
-@media (max-width:1023px){
+@media (max-width:899px){
   #app[data-sent="1"] #preview{display:none}
 }
 
@@ -300,8 +303,8 @@ dialog form{text-align:center;margin-top:12px}
 #price,.bar #allergens{position:relative}
 #price::after,.bar #allergens::after{content:"";position:absolute;inset:-10px -6px}
 .helper .quick button{min-height:44px}
-@media (max-width:1023px) and (max-height:700px){
-  #viewport{height:26svh;min-height:150px}
+@media (max-width:899px) and (max-height:700px){
+  #viewport{height:calc(20svh + 40px);min-height:170px}
 }
 @media (max-width:359px){
   #steps button{min-width:44px;font-size:10px;padding-inline:0}
@@ -318,11 +321,9 @@ dialog form{text-align:center;margin-top:12px}
 .top h1{font-size:32px;position:relative;padding-bottom:8px}
 .top h1::after{content:"";position:absolute;left:0;bottom:0;width:44px;height:2px;background:var(--gold);border-radius:2px}
 .message{font-size:15px}
-#scene{position:relative;background:var(--studio);border-radius:0 0 24px 24px;box-shadow:var(--shadow);overflow:hidden}
-#preview{padding:0}
-.caption{border:0;padding:6px 0 8px;font-size:12px;letter-spacing:.02em}
-.views span{background:var(--card);border-color:rgba(143,122,106,.55)}
-.views input:checked+span{background:var(--ink)}
+#preview{padding:6px 10px 0}
+#scene{position:relative;background:var(--studio);border-radius:22px 22px 0 0;overflow:hidden}
+.caption{border:0;padding:4px 8px 7px;font-size:12px;letter-spacing:.02em;background:var(--chosen);border-radius:0 0 22px 22px}
 .tools button{box-shadow:0 1px 3px rgba(var(--shadow-ink),.15)}
 /* progress rail */
 #steps{position:relative;margin:14px -16px 0}
@@ -332,7 +333,7 @@ dialog form{text-align:center;margin-top:12px}
 #steps .number{background:var(--ivory);border-color:var(--control);font-weight:500}
 #steps li:has(.sr) .number{background:var(--ink);border-color:var(--ink);color:var(--on-primary)}
 #steps li:has(.sr)+li::before{background:var(--ink)}
-#steps [aria-current=step] .number{background:var(--action);border-color:var(--action);color:var(--on-primary);box-shadow:0 0 0 4px rgba(113,52,83,.15)}
+#steps [aria-current=step] .number{background:var(--action);border-color:var(--action);color:var(--on-primary);box-shadow:0 0 0 4px var(--chosen)}
 /* step heading */
 #step-title{position:relative;padding-bottom:10px;margin-top:14px}
 #step-title::after{content:"";position:absolute;left:0;bottom:0;width:36px;height:2px;background:var(--gold);border-radius:2px}
@@ -349,8 +350,7 @@ legend{color:var(--gold-text)}
 .bar{background:color-mix(in srgb,var(--background) 96%,transparent);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(var(--shadow-ink),.08)}
 
 button.primary:disabled{box-shadow:none}
-@media (min-width:1024px){
-  #scene{border-radius:24px}
+@media (min-width:900px){
   .bar{border-radius:var(--radius);border:1px solid var(--line);margin-top:8px}
 }
 
@@ -387,16 +387,16 @@ button.primary:disabled{box-shadow:none}
 .orders .lines li span:first-child{flex:1 1 180px;min-width:0}
 
 /* long lists get the screen: on phones the cake shrinks while choosing massa or recheio */
-@media (max-width:1023px){
-  #app[data-list="1"] #viewport{height:22svh;min-height:130px}
+@media (max-width:899px){
+  #app[data-list="1"] #viewport{height:calc(22svh + 48px);min-height:180px}
 }
 
 /* seven steps do not fit with every name on a phone: only the current one is written, the others keep it for screen readers */
 @media (max-width:520px){
-  #steps button>span:not(.number){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  #steps [aria-current=step]>span:not(.number){position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:nowrap;font-size:11px}
+  #steps button>span:not(.number){font-size:11px;line-height:1.2;text-align:center}
+  #steps:has(li:nth-child(6)) button>span:not(.number){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  #steps:has(li:nth-child(6)) [aria-current=step]>span:not(.number){position:static;width:auto;height:auto;overflow:visible;clip:auto}
   #steps{margin-bottom:6px}
-  #steps li:first-child [aria-current=step],#steps li:last-child [aria-current=step]{align-items:center}
 }
 
 /* More than the festive cake: menu of products, screens to configure them, the order */
@@ -468,3 +468,71 @@ button.primary:disabled{box-shadow:none}
 .preview-note{margin:0;padding:8px 12px;text-align:center;font-size:13px;font-weight:700;background:var(--chosen)}
 .views[hidden],.views label[hidden]{display:none}
 .views label:has(+label[hidden]:last-of-type) span{border-radius:0 999px 999px 0;border-right:1px solid var(--control)}
+
+/* ---- approved design: greeting, note of the preview, categories, footer ---- */
+.preview-note{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px auto 0;width:min(100% - 24px,1176px);border-radius:999px;color:var(--ink)}
+.icon{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.preview-note .icon{width:18px;height:18px;color:var(--gold-text)}
+.message.greeting{display:flex;align-items:center;gap:12px;padding-block:10px 4px;color:var(--ink)}
+.badge-icon{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:50%;background:var(--cream);color:var(--gold-text)}
+.hello{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.hello strong{font-size:18px}
+.hello span{font-size:14px;color:var(--muted)}
+.menu-bar{max-width:1200px}
+
+.cats{position:relative;display:flex;gap:6px;margin:12px 0 0;padding:4px 1px;overflow-x:auto;scrollbar-width:none}
+.cats::-webkit-scrollbar{display:none}
+.cats button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:1 0 auto;min-width:64px;min-height:68px;padding:8px 9px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:0 2px 8px rgba(var(--shadow-ink),.05);font-size:12px;line-height:1.15;white-space:nowrap}
+.cats button[aria-current=true]{border-color:var(--action);background:var(--chosen);box-shadow:inset 0 0 0 1px var(--action);font-weight:700}
+.cats button[data-done]::after{content:"";position:absolute;top:6px;right:7px;width:4px;height:8px;border:solid var(--action);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.cats+[data-question],.cats+.tabs{margin-top:12px}
+.option{transition:background .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease),transform .15s var(--ease)}
+.option:active:not(:has(input:disabled)),.cats button:active,.product:active,button.primary:active:not(:disabled){transform:scale(.98)}
+.option:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+
+/* footer: the estimate large and the way on beside it */
+.bar{border-radius:20px 20px 0 0}
+.bar .totals{height:60px}
+#price small{font-size:12px}
+#price strong,#price[data-status=fresh] strong{line-height:1.15}
+#price[data-status=fresh] strong{font-size:14px}
+#price[data-money="1"] strong{font-size:clamp(17px,5.4vw,23px)}
+.bar>button{height:50px;min-height:50px;font-size:15px}
+.bar #next{width:clamp(104px,34vw,164px)}
+.bar #next::after{content:"\2192";content:"\2192" / "";margin-left:10px}
+@media (max-width:359px){
+  .bar>button{font-size:13px}
+  .bar #next{width:100px}
+  .bar #next::after{content:none}
+  .views svg{display:none}
+  .views span{padding:0 12px}
+}
+/* trying again needs its words whole */
+.bar:has(#retry:not([hidden])) #next{width:104px}
+.bar:has(#retry:not([hidden])) #next::after{content:none}
+.bar:has(#retry:not([hidden])) .totals .link{font-size:11.5px}
+/* inside the panel's simulator, the screen of a phone has no scroll bar taking room */
+@media (max-width:899px){
+  html.framed{scrollbar-width:none}
+}
+/* the enlarged view keeps the three views under the cake */
+#viewer .views{position:static;transform:none;width:fit-content;max-width:100%;margin:4px auto 0}
+#viewer #scene:has(>.views) #viewport svg{height:100%}
+
+/* the shop's menu and one-screen products: more than one column when there is room */
+.home:has(.products){max-width:1000px}
+.preview3d{background:var(--studio)}
+@media (min-width:900px){
+  .cats{position:sticky;top:0;z-index:2;margin-top:4px;padding-block:8px;background:var(--ivory)}
+  .products{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+  .home:has(.preview3d){max-width:1200px}
+  .home:has(.preview3d) #home-panel{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,9fr);column-gap:32px;align-items:start}
+  .home:has(.preview3d) #home-panel>*{grid-column:2;min-width:0}
+  .home:has(.preview3d) #home-panel>#home-title,.home:has(.preview3d) #home-panel>.back-link{grid-column:1/-1;justify-self:start}
+  .home:has(.preview3d) #home-panel>.preview3d{grid-column:1;grid-row:3/span 80;top:16px;margin:0;height:min(600px,calc(100vh - 40px));height:min(600px,calc(100svh - 40px))}
+}
+
+/* The preview's "sent" screen. */
+.simulated-message{margin:0 0 12px}
+.simulated-message figcaption{font-size:13px;opacity:.75;margin-bottom:6px}
+.simulated-message blockquote{margin:0;padding:12px 14px;background:var(--surface);border-radius:4px 16px 16px 16px;box-shadow:var(--shadow);white-space:pre-line;overflow-wrap:anywhere;text-align:left}

@@ -3,6 +3,7 @@
 import {createBuilder, begun} from './builder';
 import {applyBrand} from './brand';
 import {isDrawn} from './cake';
+import {icon} from './icons';
 import {productsOf, typeOf} from './configured';
 import {$, el} from './dom';
 import {lines, loadLines} from './extras';
@@ -13,6 +14,13 @@ import type {Catalog, Customer} from './types';
 
 let slug = location.pathname.split('/')[1];
 
+// The greeting over the products, and over the one being built.
+function greet(name: string, about: string) {
+  $('message').className = 'message greeting';
+  $('message').replaceChildren(el('span', {className: 'badge-icon'}, icon('cake')),
+    el('span', {className: 'hello'}, el('strong', {textContent: name ? `Olá, ${name}!` : 'Olá!'}), ...(about ? [el('span', {textContent: about})] : [])));
+}
+
 // Opening another link in a page already open only changes the fragment.
 addEventListener('hashchange', () => location.reload());
 
@@ -21,6 +29,7 @@ function stop(code: string) {
   $('home').hidden = true;
   $('menu-bar').hidden = true;
   $('message').hidden = false;
+  $('message').className = 'message';
   if (code === 'NOT_PUBLISHED') {
     $('message').textContent = 'A confeitaria ainda está preparando o cardápio. Volte em breve.';
     return;
@@ -51,7 +60,9 @@ async function open() {
     if (customer.preview) {
       // The shop looking at its own page: what is picked here is kept apart.
       slug += '~previa';
-      $('message').before(el('p', {className: 'preview-note', textContent: 'Prévia: é o seu rascunho. Nada é enviado.'}));
+      $('message').before(el('p', {className: 'preview-note'}, icon('sparkle'), 'Prévia: é o seu rascunho. Nada é enviado.'));
+      // Inside the panel's simulator: like a phone, without a scroll bar taking width.
+      if (window !== parent) document.documentElement.classList.add('framed');
     }
     const shopName = await applyBrand(customer.shopName);
     $('shop').textContent = shopName;
@@ -81,17 +92,18 @@ async function open() {
     // A shop with a single product, with a drawing, opens straight on it.
     const [first, ...others] = productsOf(menu.document);
     if (first && !others.length && isDrawn(first) && !lines().length) {
-      $('message').textContent = customer.name ? `Olá, ${customer.name}! Vamos montar seu bolo.` : 'Olá! Vamos montar seu bolo.';
+      greet(customer.name || '', 'Monte o bolo do seu jeito.');
       openBuilder(first.id);
       return;
     }
     document.title = `Faça seu pedido · ${shopName}`;
-    $('message').textContent = customer.name ? `Olá, ${customer.name}!` : 'Olá!';
+    greet(customer.name || '', '');
     const shop = createShop({
       version: menu.version, doc: menu.document, name: customer.name || '', orders,
       openCake(id) {
         shop.hide();
         $('menu-bar').hidden = false;
+        greet(customer.name || '', 'Monte o bolo do seu jeito.');
         openBuilder(id);
         scrollTo({top: 0, behavior: 'auto'});
       },
@@ -99,7 +111,7 @@ async function open() {
       stale: () => location.reload(),
       gone: () => stop('LINK_UNAVAILABLE'),
     });
-    $('to-menu').onclick = () => { $('app').hidden = true; $('menu-bar').hidden = true; shop.show(); shop.refresh(); scrollTo({top: 0, behavior: 'auto'}); };
+    $('to-menu').onclick = () => { $('app').hidden = true; $('menu-bar').hidden = true; greet(customer.name || '', ''); shop.show(); shop.refresh(); scrollTo({top: 0, behavior: 'auto'}); };
     shop.show();
   } catch (e) {
     stop((e as Error).message);

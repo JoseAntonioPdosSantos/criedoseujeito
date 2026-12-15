@@ -23,6 +23,8 @@ var (
 	ErrNotPublished = errors.New("catalog: nothing published")
 	// ErrConflict means the draft changed since the caller read it.
 	ErrConflict = errors.New("catalog: the draft changed")
+	// ErrNoChanges refuses a publication that would change nothing.
+	ErrNoChanges = errors.New("catalog: nothing changed")
 )
 
 // Published returns the catalogue in force.
@@ -127,6 +129,13 @@ func Publish(ctx context.Context, tx pgx.Tx, revision int, userID string) (int, 
 	}
 	d.Normalize()
 	if err := d.Publishable(); err != nil {
+		return 0, err
+	}
+	live, err := Published(ctx, tx)
+	switch {
+	case err == nil && !Differs(live.Document, d):
+		return 0, ErrNoChanges
+	case err != nil && !errors.Is(err, ErrNotPublished):
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE catalog SET status = 'RETIRED' WHERE status = 'PUBLISHED'`); err != nil {
