@@ -143,10 +143,12 @@ func (s *server) saveReadyItem(w http.ResponseWriter, r *http.Request, p identit
 // publicReady is what the customer of a link can reserve now.
 func (s *server) publicReady(w http.ResponseWriter, r *http.Request) {
 	out := struct {
-		Open   bool                  `json:"open"`
-		Closes string                `json:"closes"`
-		Items  []ordering.ReadyStock `json:"items"`
-		Notice string                `json:"allergenNotice"`
+		Open bool `json:"open"`
+		// Selling is whether today's sales are open, even with nothing left.
+		Selling bool                  `json:"selling"`
+		Closes  string                `json:"closes"`
+		Items   []ordering.ReadyStock `json:"items"`
+		Notice  string                `json:"allergenNotice"`
 	}{Items: []ordering.ReadyStock{}, Notice: pricing.CrossContact}
 	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, _ attendance.Customer) error {
 		now := time.Now()
@@ -158,7 +160,7 @@ func (s *server) publicReady(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		out.Closes = day.Closes
+		out.Closes, out.Selling = day.Closes, true
 		for _, item := range stock {
 			if item.Left > 0 {
 				// Only what is left is the customer's business.

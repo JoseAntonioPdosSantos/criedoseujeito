@@ -74,6 +74,10 @@ type session struct {
 	// sent holds the ids of the bot's own messages, so they are not mistaken
 	// for the shop typing.
 	sent map[types.MessageID]time.Time
+	// seen holds the ids of the messages already queued: WhatsApp can deliver the
+	// same message more than once (linked devices, reconnection), and each copy
+	// would be answered.
+	seen map[types.MessageID]time.Time
 }
 
 type job struct {
@@ -242,7 +246,7 @@ func (m *Manager) newSession(tenantID string, device *store.Device) *session {
 	}
 	s := &session{
 		tenantID: tenantID, client: client, status: Status{State: StateDisconnected},
-		queue: make(chan job, queueSize), done: make(chan struct{}), sent: map[types.MessageID]time.Time{},
+		queue: make(chan job, queueSize), done: make(chan struct{}), sent: map[types.MessageID]time.Time{}, seen: map[types.MessageID]time.Time{},
 	}
 	client.AddEventHandler(func(evt any) { m.event(s, evt) })
 	m.sessions[tenantID] = s
@@ -325,13 +329,20 @@ func (m *Manager) message(s *session, e *events.Message) {
 		msg.GetVideoMessage() == nil && msg.GetDocumentMessage() == nil {
 		return
 	}
-	if info.IsFromMe {
-		m.mu.Lock()
-		_, own := s.sent[info.ID]
-		m.mu.Unlock()
-		if own {
-			return
+	m.mu.Lock()
+	_, own := s.sent[info.ID]
+	_, again := s.seen[info.ID]
+	if !own && !again {
+		for old, at := range s.seen {
+			if time.Since(at) > time.Hour {
+				delete(s.seen, old)
+			}
 		}
+		s.seen[info.ID] = time.Now()
+	}
+	m.mu.Unlock()
+	if (info.IsFromMe && own) || again {
+		return
 	}
 	other, name := info.SenderAlt, info.PushName
 	if info.IsFromMe {

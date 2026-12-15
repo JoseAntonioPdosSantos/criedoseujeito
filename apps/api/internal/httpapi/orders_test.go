@@ -346,3 +346,51 @@ func TestWaitingLimitIsPerCustomer(t *testing.T) {
 		t.Errorf("without the limit again: %d %s", code, body)
 	}
 }
+
+// A customer who orders the same thing again gets back what they answered,
+// and sends it as any other order: the server prices it again.
+func TestOrderAgain(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	e.publish(a, 6)
+	customer := e.customerOf("a", ana)
+	stranger := e.customerOf("a", "+5581911112222")
+	total, _ := e.price(customer)
+	day := e.days(customer, cakeQuery(oneTier)).Days[0]
+	if code, out := e.submit(customer, key1, orderBody(day, total, `,"notes":"Sem granulado"`)); code != http.StatusCreated {
+		t.Fatalf("first order: %d %+v", code, out)
+	}
+
+	var mine struct {
+		Orders []struct {
+			Protocol string
+			Items    []struct{ Title string }
+			Lines    []json.RawMessage
+			Notes    string
+		}
+	}
+	list := func(c *http.Cookie) {
+		mine.Orders = nil
+		w := e.do("GET", "/api/v1/public/orders", "", c)
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &mine) != nil {
+			t.Fatalf("orders: %d %s", w.Code, w.Body)
+		}
+	}
+	list(customer)
+	if len(mine.Orders) != 1 || len(mine.Orders[0].Items) != 1 || len(mine.Orders[0].Lines) != 1 || mine.Orders[0].Notes != "Sem granulado" {
+		t.Fatalf("what the customer gets back: %+v", mine.Orders)
+	}
+	// Another customer of the same shop never sees it.
+	if list(stranger); len(mine.Orders) != 0 {
+		t.Errorf("someone else's orders: %+v", mine.Orders)
+	}
+
+	// The answers go back as they came, with a new date, and the same price.
+	list(customer)
+	again := fmt.Sprintf(`{"selection":{"delivery":false,"zoneId":""},"extras":[%s],"catalogVersion":1,"day":"%s","window":"09:00-12:00","name":"Ana",
+		"totalCents":%d,"ceilingCents":%d,"accepted":true}`, mine.Orders[0].Lines[0], e.days(customer, cakeQuery(oneTier)).Days[1], total, total*11/10)
+	code, second := e.submit(customer, key2, again)
+	if code != http.StatusCreated || second.TotalCents != total || second.Protocol == mine.Orders[0].Protocol {
+		t.Errorf("order again: %d %+v", code, second)
+	}
+}

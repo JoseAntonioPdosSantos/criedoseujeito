@@ -10,6 +10,8 @@ import {$, brl, el} from './dom';
 import {lines, setLines, words, type ExtraLine} from './extras';
 import {send, STATUS, type SentOrder} from './order';
 import {simulatedMessage, simulationNote} from './simulated';
+import {againNote, pastOrders, type Again} from './again';
+import type {Availability} from './ready';
 import {pricer, type Pricing} from './pricing';
 import {createQuestions, stepper} from './questions';
 import type {Catalog, ProductType, Quote} from './types';
@@ -19,6 +21,8 @@ export interface ShopOptions {
   // A product with a drawing is a page of its own.
   openCake(id: string): void;
   begun(): {id: string; text: string}[]; // what is known of one being built
+  repeat(order: SentOrder): void; // order an earlier order again
+  ready?: (order: SentOrder) => Availability; // what a ready-made reservation can be today
   stale(): void; gone(): void;
 }
 type Screen = 'menu' | 'configured' | 'cart' | 'sent';
@@ -38,6 +42,7 @@ export function createShop(o: ShopOptions) {
   let agenda: Agenda = {status: 'loading'};
   let day = '', window_ = '', zoneId = '-', month = '';
   const contact = {name: o.name, address: '', notes: '', accepted: ''};
+  let started: Again | undefined; // the earlier order this one began from
 
   const price = pricer(next => { pricing = next; paintPrice(); }, o.stale, o.gone);
   const cartPrice = pricer(next => { cartPricing = next; if (screen === 'cart') paint(); }, o.stale, o.gone);
@@ -115,16 +120,8 @@ export function createShop(o: ShopOptions) {
       el('ul', {className: 'products'}, ...own),
       ...(count ? [el('div', {className: 'cartbar'}, el('span', {textContent: `${count} ${count === 1 ? 'item' : 'itens'} no pedido`}),
         el('button', {type: 'button', className: 'primary', id: 'to-cart', textContent: 'Revisar e enviar', onclick: () => { askCart(); go('cart'); }}))] : []),
-      ...pastOrders(),
+      ...pastOrders(orders, o.repeat, o.ready),
     ];
-  }
-
-  function pastOrders(): HTMLElement[] {
-    if (!orders.length) return [];
-    return [el('details', {className: 'orders'}, el('summary', {textContent: `Seus pedidos (${orders.length})`}),
-      el('ul', {className: 'lines'}, ...orders.map(x => el('li', {},
-        el('span', {textContent: `${x.protocol} · ${longDay(x.day)}` + (x.note ? ` — ${x.note}` : '')}),
-        el('span', {textContent: STATUS[x.status] || x.status})))))];
   }
 
   // The bottom of a configuring screen: what it costs and the way to add it.
@@ -210,6 +207,7 @@ export function createShop(o: ShopOptions) {
     if (!lines().length) return [back('menu', 'Voltar aos produtos'), el('p', {textContent: 'Seu pedido está vazio.'})];
     const parts: HTMLElement[] = [
       back('menu', 'Adicionar mais produtos'),
+      ...(started ? [againNote(started)] : []),
       el('ul', {className: 'cart-lines'}, ...rows),
       el('p', {className: 'cart-total', role: 'status'}, 'Total ', el('strong', {textContent: q ? brl(q.cart.totalCents) + (q.cart.partial ? ' + itens a calcular' : '') : cartPricing.status === 'loading' ? 'Calculando…' : '—'})),
     ];
@@ -236,6 +234,8 @@ export function createShop(o: ShopOptions) {
       if (day && !agenda.days.includes(day)) parts.push(el('p', {className: 'warning', textContent: `${longDay(day)} não está disponível para este pedido. Escolha outro dia.`}));
       parts.push(calendar(agenda.days, day, month, d => { day = d; trouble = ''; paint(); }, to => { month = to; paint(); }),
         el('fieldset', {}, el('legend', {textContent: 'Horário'}), radio('window', agenda.windows.map(w => ({value: w, name: timeRange(w)})), window_, v => { window_ = v; paint(); })),
+        ...(day || window_ ? [el('button', {type: 'button', className: 'link clear-choice', id: 'clear-date', textContent: 'Limpar data e horário',
+          onclick: () => { day = window_ = ''; trouble = ''; paint(); }})] : []),
         el('p', {className: 'hint', textContent: 'A data só fica reservada quando você envia o pedido.'}));
     }
     const field = (id: 'name' | 'address' | 'notes', label: string, max: number, props: Record<string, unknown> = {}) => {
@@ -284,6 +284,7 @@ export function createShop(o: ShopOptions) {
     sending = false;
     if (outcome.ok) {
       sent = outcome.order;
+      started = undefined;
       orders = [sent, ...orders.filter(x => x.protocol !== sent!.protocol)];
       setLines([]);
       go('sent');
@@ -327,5 +328,15 @@ export function createShop(o: ShopOptions) {
     hide() { $('home').hidden = true; },
     // Something changed outside (the cake page): read the cart again.
     refresh() { if (lines().length) askCart(); paint(); },
+    // An earlier order as the start of this one: the date is chosen again.
+    again(a: Again) {
+      started = a;
+      setLines(a.lines);
+      zoneId = a.zoneId; day = window_ = ''; contact.address = a.address; contact.notes = a.notes; contact.accepted = '';
+      sent = undefined;
+      $('home').hidden = false;
+      askCart();
+      go('cart');
+    },
   };
 }

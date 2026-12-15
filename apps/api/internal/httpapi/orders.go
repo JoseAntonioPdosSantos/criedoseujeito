@@ -196,10 +196,45 @@ type customerOrder struct {
 	TotalCents int64  `json:"totalCents"`
 	Partial    bool   `json:"partial"`
 	Note       string `json:"note"`
+	// What was ordered, in words, and the answers behind it: with them the
+	// customer orders the same again and changes what they want.
+	Items []orderedItem            `json:"items"`
+	Lines []pricing.ExtraSelection `json:"lines"`
+	// How it was received and what the customer wrote, unless erased.
+	// Ready is what a ready-made reservation held, to reserve it again.
+	Ready       []ordering.ReadyLine `json:"ready"`
+	ZoneID      string               `json:"zoneId"`
+	Address     string               `json:"address"`
+	CakeMessage string               `json:"cakeMessage"`
+	Notes       string               `json:"notes"`
+}
+
+type orderedItem struct {
+	Title      string           `json:"title"`
+	Details    []pricing.Detail `json:"details"`
+	TotalCents int64            `json:"totalCents"`
 }
 
 func forCustomer(o ordering.Order) customerOrder {
-	return customerOrder{o.Protocol, o.Status, o.Day, o.Window, o.TotalCents, o.Partial, o.Note}
+	out := customerOrder{Protocol: o.Protocol, Status: o.Status, Day: o.Day, Window: o.Window, TotalCents: o.TotalCents,
+		Partial: o.Partial, Note: o.Note, Items: []orderedItem{}, Lines: []pricing.ExtraSelection{}, Ready: []ordering.ReadyLine{}}
+	if o.Kind == ordering.Ready && len(o.Ready) > 0 {
+		out.Ready = o.Ready
+	}
+	for _, e := range o.Snapshot.Extras {
+		out.Items = append(out.Items, orderedItem{e.Title, e.Details, e.Total})
+	}
+	// Only what can be ordered again: a ready-made reservation has no lines.
+	if o.Kind == "ENCOMENDA" && len(o.Snapshot.Lines) == len(o.Snapshot.Extras) {
+		out.Lines = o.Snapshot.Lines
+	}
+	if o.Snapshot.Selection.Delivery {
+		out.ZoneID = o.Snapshot.Selection.ZoneID
+	}
+	if !o.Erased {
+		out.Address, out.CakeMessage, out.Notes = o.Contact.Address, o.Contact.CakeMessage, o.Contact.Notes
+	}
+	return out
 }
 
 func (s *server) customerOrders(w http.ResponseWriter, r *http.Request) {
@@ -310,7 +345,7 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, photos.ErrNotFound):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Foto não encontrada")
 	case errors.Is(err, photos.ErrImage):
-		problem(w, r, http.StatusUnprocessableEntity, "INVALID_IMAGE", "Não foi possível usar esta foto. Envie uma imagem JPEG ou PNG.")
+		problem(w, r, http.StatusUnprocessableEntity, "INVALID_IMAGE", "Não foi possível usar esta foto. Envie uma imagem JPEG, PNG ou WebP.")
 	case errors.Is(err, ordering.ErrNotFound):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Pedido não encontrado")
 	case errors.Is(err, retention.ErrNotFound):
