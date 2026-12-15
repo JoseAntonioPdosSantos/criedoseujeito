@@ -177,7 +177,7 @@ func (s *server) accountPhoto(w http.ResponseWriter, r *http.Request) {
 	// What is kept is never the file that came: it is cropped and written again.
 	jpeg, err := photos.Avatar(data)
 	if err != nil {
-		problem(w, r, http.StatusUnprocessableEntity, "INVALID_IMAGE", "Não foi possível usar esta foto. Envie uma imagem JPEG ou PNG.")
+		problem(w, r, http.StatusUnprocessableEntity, "INVALID_IMAGE", "Não foi possível usar esta foto. Envie uma imagem JPEG, PNG ou WebP.")
 		return
 	}
 	if err := s.accounts.SetAvatar(r.Context(), a.ID, jpeg); err != nil {

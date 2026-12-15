@@ -39,7 +39,7 @@ func (s *server) brandingError(w http.ResponseWriter, r *http.Request, err error
 	case errors.Is(err, branding.ErrNotFound), errors.Is(err, branding.ErrNoVersion):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Não encontrado")
 	case errors.Is(err, branding.ErrImage):
-		problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", "A imagem não pôde ser usada. Envie um PNG ou JPEG de até 5 MB e 4096 × 4096 pixels.")
+		problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", "A imagem não pôde ser usada. Envie um PNG, JPEG ou WebP de até 5 MB e 4096 × 4096 pixels.")
 	case errors.Is(err, branding.ErrTooMany):
 		problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Há imagens demais guardadas para esta loja.")
 	default:

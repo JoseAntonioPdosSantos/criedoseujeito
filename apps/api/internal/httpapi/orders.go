@@ -345,7 +345,7 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, photos.ErrNotFound):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Foto não encontrada")
 	case errors.Is(err, photos.ErrImage):
-		problem(w, r, http.StatusUnprocessableEntity, "INVALID_IMAGE", "Não foi possível usar esta foto. Envie uma imagem JPEG ou PNG.")
+		problem(w, r, http.StatusUnprocessableEntity, "INVALID_IMAGE", "Não foi possível usar esta foto. Envie uma imagem JPEG, PNG ou WebP.")
 	case errors.Is(err, ordering.ErrNotFound):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Pedido não encontrado")
 	case errors.Is(err, retention.ErrNotFound):

@@ -11,6 +11,8 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+
+	_ "golang.org/x/image/webp" // the decoder for WebP; the picture is still written again as JPEG or PNG
 )
 
 const (
@@ -23,13 +25,13 @@ const (
 	quality   = 85
 )
 
-// ErrImage means the file is not a usable JPEG or PNG picture.
+// ErrImage means the file is not a usable JPEG, PNG or WebP picture.
 var ErrImage = errors.New("photos: not a usable picture")
 
 // Process returns the picture as a clean JPEG no larger than MaxEdge.
 func Process(data []byte) (out []byte, width, height int, err error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "jpeg" && format != "png") {
+	if err != nil || (format != "jpeg" && format != "png" && format != "webp") {
 		return nil, 0, 0, ErrImage
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels {
@@ -52,7 +54,7 @@ func Process(data []byte) (out []byte, width, height int, err error) {
 // is at most edge. Only the picture's content is kept; transparency becomes white.
 func Mark(data []byte, edge int) (out []byte, width, height int, err error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "jpeg" && format != "png") {
+	if err != nil || (format != "jpeg" && format != "png" && format != "webp") {
 		return nil, 0, 0, ErrImage
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels || cfg.Width > 4096 || cfg.Height > 4096 {
@@ -109,7 +111,7 @@ const AvatarEdge = 256
 // AvatarEdge and written again as a clean JPEG.
 func Avatar(data []byte) ([]byte, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "jpeg" && format != "png") {
+	if err != nil || (format != "jpeg" && format != "png" && format != "webp") {
 		return nil, ErrImage
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels {
