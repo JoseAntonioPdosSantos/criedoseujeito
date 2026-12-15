@@ -112,3 +112,52 @@ func TestReadyMadeSales(t *testing.T) {
 	}
 	e.ready("POST", "/api/v1/shop/ready/stock", fmt.Sprintf(`{"itemId":"%s","delta":1}`, id), b, 404)
 }
+
+// A reservation lists what it held, by item and with the name, so the customer
+// can reserve it again while there is stock.
+func TestReadyAgain(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	e.publish(a, 1)
+	ana, other := e.customerOf("a", ana), e.customerOf("a", "+5581911112222")
+	screen := e.ready("POST", "/api/v1/shop/ready/items",
+		`{"name":"Bolo de cenoura (P)","priceCents":4000,"contains":["gluten"],"mayContain":[],"reviewed":true}`, a, 200)
+	id := screen.Items[0].ID
+	e.ready("POST", "/api/v1/shop/ready/stock", fmt.Sprintf(`{"itemId":"%s","delta":5}`, id), a, 200)
+	e.ready("PUT", "/api/v1/shop/ready/day", `{"open":true,"closes":"23:59","holdMinutes":60}`, a, 200)
+	if code, out := e.reserve(ana, key1, id, 2, 8000); code != 201 {
+		t.Fatalf("reserve: %d %+v", code, out)
+	}
+	list := func(c *http.Cookie) (orders []struct {
+		Ready []struct {
+			ID, Name string
+			Quantity int
+		}
+	}) {
+		var out struct {
+			Orders []struct {
+				Ready []struct {
+					ID, Name string
+					Quantity int
+				}
+			}
+		}
+		w := e.do("GET", "/api/v1/public/orders", "", c)
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil {
+			t.Fatalf("orders: %d %s", w.Code, w.Body)
+		}
+		return out.Orders
+	}
+	got := list(ana)
+	if len(got) != 1 || len(got[0].Ready) != 1 || got[0].Ready[0].ID != id || got[0].Ready[0].Quantity != 2 || got[0].Ready[0].Name != "Bolo de cenoura (P)" {
+		t.Fatalf("what the reservation held: %+v", got)
+	}
+	if len(list(other)) != 0 {
+		t.Error("someone else's reservation is listed")
+	}
+	// Taken off the list afterwards, the name is still there.
+	e.ready("PUT", "/api/v1/shop/ready/items/"+id, `{"name":"Bolo de cenoura (P)","priceCents":4000,"contains":["gluten"],"mayContain":[],"archived":true}`, a, 200)
+	if got := list(ana); len(got) != 1 || got[0].Ready[0].Name != "Bolo de cenoura (P)" {
+		t.Errorf("after archiving: %+v", got)
+	}
+}

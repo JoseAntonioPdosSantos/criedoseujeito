@@ -101,3 +101,36 @@ func shrink(src image.Image, edge int) *image.RGBA {
 	}
 	return dst
 }
+
+// AvatarEdge is the side of a profile picture.
+const AvatarEdge = 256
+
+// Avatar returns the picture cropped to a square from its centre, shrunk to
+// AvatarEdge and written again as a clean JPEG.
+func Avatar(data []byte) ([]byte, error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (format != "jpeg" && format != "png") {
+		return nil, ErrImage
+	}
+	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels {
+		return nil, ErrImage
+	}
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, ErrImage
+	}
+	b := src.Bounds()
+	side := min(b.Dx(), b.Dy())
+	square := image.Rect(b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2, 0, 0)
+	square.Max = image.Pt(square.Min.X+side, square.Min.Y+side)
+	if cropped, ok := src.(interface {
+		SubImage(image.Rectangle) image.Image
+	}); ok {
+		src = cropped.SubImage(square)
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, shrink(src, AvatarEdge), &jpeg.Options{Quality: quality}); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}

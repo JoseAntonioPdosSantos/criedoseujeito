@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minha conta · Crie do Seu Jeito</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/entrada.css">
+<link rel="stylesheet" href="/assets/conta.css">
+</head>
+<body class="entry">
+<main>
+  <a class="brand-top" href="/conta"><img src="/assets/brand/logo-institucional.png" alt="Crie do Seu Jeito" width="1086" height="362"></a>
+  <p id="loading" class="hint" role="status">Carregando…</p>
+
+  <section id="login" hidden>
+    <header>
+      <h1>Entrar na minha conta</h1>
+      <p class="sub">Veja as lojas onde você já pediu e peça de novo com poucos toques.</p>
+    </header>
+    <form id="login-form" novalidate>
+      <label>E-mail
+        <input id="login-email" type="email" autocomplete="username" inputmode="email" maxlength="254" required>
+      </label>
+      <label>Senha
+        <input id="login-password" type="password" autocomplete="current-password" maxlength="200" required>
+      </label>
+      <p id="login-message" class="message" role="alert"></p>
+      <button id="login-submit" class="primary wide">Entrar</button>
+    </form>
+    <div class="notice">
+      <strong>Ainda não tem e-mail e senha?</strong>
+      <span>Abra o link que a loja enviou para o seu WhatsApp: ele já entra direto na sua conta, e lá você cadastra e-mail e senha. Se perdeu o link, é só chamar a loja no WhatsApp e pedir outro.</span>
+    </div>
+  </section>
+
+  <section id="home" hidden>
+    <header class="me">
+      <div id="avatar" class="avatar" aria-hidden="true"></div>
+      <div class="me-text">
+        <h1 id="me-name">Minha conta</h1>
+        <p id="me-phone" class="sub"></p>
+      </div>
+    </header>
+
+    <div class="photo-actions">
+      <label class="button" for="photo-input">Trocar foto</label>
+      <input id="photo-input" type="file" accept="image/jpeg,image/png" hidden>
+      <button id="photo-remove" type="button" class="link" hidden>Remover foto</button>
+    </div>
+    <p id="photo-message" class="message" role="alert"></p>
+
+    <form id="name-form" novalidate>
+      <label>Seu nome
+        <input id="name" maxlength="80" autocomplete="name" required>
+      </label>
+      <button class="button">Salvar nome</button>
+      <span id="name-message" class="message" role="status"></span>
+    </form>
+
+    <h2>Suas lojas</h2>
+    <ul id="shops" class="shops"></ul>
+    <p id="shops-empty" class="hint" hidden>Você ainda não tem lojas. Peça o link pelo WhatsApp de uma loja.</p>
+    <p id="shops-message" class="message" role="alert"></p>
+
+    <h2>Entrar sem o link</h2>
+    <p id="creds-intro" class="hint"></p>
+    <form id="creds-form" novalidate>
+      <label>E-mail
+        <input id="creds-email" type="email" autocomplete="username" inputmode="email" maxlength="254" required>
+      </label>
+      <label id="current-label">Senha atual
+        <input id="creds-current" type="password" autocomplete="current-password" maxlength="200">
+      </label>
+      <label>Nova senha
+        <input id="creds-password" type="password" autocomplete="new-password" minlength="6" maxlength="200" required>
+        <small class="hint">No mínimo 6 caracteres.</small>
+      </label>
+      <p id="creds-message" class="message" role="alert"></p>
+      <button id="creds-submit" class="primary">Salvar e-mail e senha</button>
+    </form>
+
+    <p class="again"><button id="logout" type="button" class="link">Sair da conta</button></p>
+
+    <details class="danger-zone">
+      <summary>Excluir minha conta</summary>
+      <p>Apaga a sua conta, a foto e o acesso por e-mail e senha. Os pedidos continuam com cada loja, que os guarda pelo prazo dela. O link do WhatsApp segue abrindo a loja.</p>
+      <label id="delete-label">Senha atual
+        <input id="delete-current" type="password" autocomplete="current-password" maxlength="200">
+      </label>
+      <p id="delete-message" class="message" role="alert"></p>
+      <button id="delete" type="button" class="danger">Excluir minha conta</button>
+    </details>
+  </section>
+</main>
+<script src="/assets/conta.js"></script>
+</body>
+</html>

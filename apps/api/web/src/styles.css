@@ -482,3 +482,21 @@ button.primary:disabled{box-shadow:none}
 .simulated-message{margin:0 0 12px}
 .simulated-message figcaption{font-size:13px;opacity:.75;margin-bottom:6px}
 .simulated-message blockquote{margin:0;padding:12px 14px;background:var(--surface);border-radius:4px 16px 16px 16px;box-shadow:var(--shadow);white-space:pre-line;overflow-wrap:anywhere;text-align:left}
+
+/* The way into the customer's own account. */
+.account-link{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;font-size:14px;color:var(--ink);margin-left:auto}
+
+/* Earlier orders, each with the way to order it again. */
+.past{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:12px}
+.past-order{border:1px solid var(--line,#e4d9d0);border-radius:12px;padding:12px;display:grid;gap:8px;background:var(--surface,#fff)}
+.past-head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between}
+.past-head span{font-size:.9rem;color:var(--muted,#6b5b52)}
+.past-items{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.past-items li{display:flex;justify-content:space-between;gap:12px}
+.past-items small{display:block;color:var(--muted,#6b5b52)}
+.past-foot{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+.past-foot .again{min-height:44px;padding:0 18px}
+.again-note{margin:0 0 12px}
+.again-note ul{margin:8px 0 0;padding-left:18px}
+
+.clear-choice{min-height:44px;padding:0 6px}
