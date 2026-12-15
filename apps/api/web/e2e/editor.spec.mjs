@@ -74,7 +74,7 @@ test('a shop edits its copy of a model in the visual editor and creates a produc
   await page.reload();
   await stepOf(page, 'Sabor').getByRole('button', {name: 'Editar'}).click();
   await expect(stepOf(page, 'Sabor').locator('.opt').last().getByLabel('Opção', {exact: true})).toHaveValue('Banana');
-  await expect(page.getByLabel('Preço base (R$)')).toHaveValue('35.00');
+  await expect(page.getByLabel('Preço base (R$)')).toHaveValue('35,00');
   await noSideScroll(page);
 
   // A product from scratch: group, step, options, a rule between options.

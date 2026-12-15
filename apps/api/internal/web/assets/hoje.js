@@ -71,7 +71,8 @@ const move = (item, delta) => guard(async () => draw(await api('POST', '/ready/s
 const boxes = id => [...$(id).querySelectorAll('input')];
 function fill(item) {
   $('name').value = item.name;
-  $('price').value = (item.priceCents / 100).toFixed(2);
+  $('price').value = Dinheiro.format(item.priceCents);
+  $('price').setCustomValidity('');
   for (const [box, list] of [['contains', item.contains], ['may', item.mayContain]]) {
     for (const input of boxes(box)) input.checked = (list || []).includes(input.value);
   }
@@ -90,13 +91,14 @@ function edit(item) {
 
 async function saveItem(archived) {
   const chosen = id => boxes(id).filter(i => i.checked).map(i => i.value);
-  const body = {name: $('name').value, priceCents: Math.round(Number($('price').value) * 100),
+  const body = {name: $('name').value, priceCents: Dinheiro.parse($('price').value),
     contains: chosen('contains'), mayContain: chosen('may'), reviewed: $('reviewed').checked, archived};
   draw(await api(editing ? 'PUT' : 'POST', '/ready/items' + (editing ? `/${editing.id}` : ''), body));
   edit(null);
   say(archived ? 'Item retirado da lista.' : 'Item salvo. Agora diga quantos tem hoje.');
 }
 
+Dinheiro.attach($('price'));
 $('item').onsubmit = guard(() => saveItem(false));
 $('cancel-item').onclick = () => edit(null);
 $('remove-item').onclick = guard(async e => {

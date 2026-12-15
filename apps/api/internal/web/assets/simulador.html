@@ -6,9 +6,10 @@
 <title>Crie do Seu Jeito — Ver como cliente</title>
 <link rel="stylesheet" href="/assets/marca.css">
 <link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/simulador.css">
 <script src="/assets/tema.js"></script>
 </head>
-<body>
+<body class="studio">
 <div class="shell">
 <nav class="side" aria-label="Painel">
   <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
@@ -24,15 +25,59 @@
     <li><a class="nav" href="/painel">WhatsApp</a></li>
   </ul>
 </nav>
-<main>
-  <header class="page-head"><div><h1>Ver como cliente</h1><p class="sub">A sua loja no celular, com o que você está editando. Nada daqui vira pedido.</p></div></header>
+<main id="studio">
+  <header class="studio-head">
+    <div class="studio-title">
+      <h1>Ver como cliente</h1>
+      <p class="studio-note">É o seu rascunho: nada daqui vira pedido.</p>
+    </div>
+    <div class="studio-actions">
+      <button type="button" id="nav-toggle" aria-pressed="false">Recolher menu</button>
+      <button type="button" id="reload" class="primary">Atualizar</button>
+      <button type="button" id="copy" title="Copiar link para abrir no meu celular">Copiar link</button>
+    </div>
+  </header>
   <p id="message" class="message" role="status"></p>
   <div id="panel" hidden>
-    <p class="inline">
-      <button type="button" id="reload" class="primary">Atualizar</button>
-      <button type="button" id="copy">Copiar link para abrir no meu celular</button>
-    </p>
-    <div class="phone"><iframe id="screen" title="Simulação da loja no celular do cliente"></iframe></div>
+    <div class="studio-bar">
+      <fieldset class="modes">
+        <legend class="sr">Aparelho</legend>
+        <label><input type="radio" name="mode" value="mobile"><span>Celular</span></label>
+        <label><input type="radio" name="mode" value="tablet"><span>Tablet</span></label>
+        <label><input type="radio" name="mode" value="desktop"><span>Computador</span></label>
+        <label><input type="radio" name="mode" value="compare"><span>Comparar</span></label>
+      </fieldset>
+      <button type="button" id="more" aria-expanded="false" aria-controls="extra" hidden>Ajustes</button>
+      <div id="extra" class="extra">
+        <div class="group-inline" role="group" aria-label="Zoom">
+          <button type="button" id="zoom-out" aria-label="Diminuir o zoom">−</button>
+          <output id="zoom" aria-live="polite">100%</output>
+          <button type="button" id="zoom-in" aria-label="Aumentar o zoom">+</button>
+          <button type="button" id="fit" aria-pressed="true" aria-label="Ajustar à área" title="Ajustar à área">Ajustar</button>
+        </div>
+        <div class="group-inline" role="group" aria-label="Tamanho da tela simulada">
+          <input type="number" id="width" min="240" max="3840" inputmode="numeric" aria-label="Largura da tela, em pixels">
+          <span aria-hidden="true">×</span>
+          <input type="number" id="height" min="320" max="2400" inputmode="numeric" aria-label="Altura da tela, em pixels">
+          <button type="button" id="rotate" class="symbol" aria-label="Girar tela" title="Girar tela"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5M19.5 10a8 8 0 1 0-.6 6"/></svg></button>
+          <button type="button" id="preset" hidden>Tamanho padrão</button>
+        </div>
+        <label class="split" id="split-field" hidden>Espaço do celular
+          <input type="range" id="split" min="20" max="50" step="1">
+        </label>
+        <button type="button" id="full" class="symbol" aria-pressed="false" aria-label="Tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      </div>
+    </div>
+    <div id="workspace" class="screens">
+      <figure class="pane" id="pane-main">
+        <figcaption id="caption-main"></figcaption>
+        <div class="stage"><div class="device"><iframe id="screen" title="Simulação da loja na tela do cliente"></iframe></div></div>
+      </figure>
+      <figure class="pane" id="pane-side" hidden>
+        <figcaption id="caption-side"></figcaption>
+        <div class="stage"><div class="device"><iframe id="screen-side" title="Simulação da loja no celular, ao lado"></iframe></div></div>
+      </figure>
+    </div>
   </div>
 </main>
 </div>

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"time"
@@ -192,15 +193,19 @@ func (s *server) reserveReady(w http.ResponseWriter, r *http.Request) {
 	var tenantID string
 	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) (err error) {
 		customer = c
-		if c.Preview {
-			return attendance.ErrPreview
-		}
 		if err := tx.QueryRow(r.Context(), `SELECT current_tenant_id()`).Scan(&tenantID); err != nil {
 			return err
 		}
 		order, created, err = ordering.Reserve(r.Context(), tx, c.LinkID, c.Phone, r.Header.Get("Idempotency-Key"), in, time.Now())
+		if err == nil && c.Preview {
+			return errSimulated // takes nothing from the stock
+		}
 		return err
 	})
+	if errors.Is(err, errSimulated) {
+		writeSimulated(w, customer.ShopName, order)
+		return
+	}
 	if err != nil {
 		s.orderError(w, r, err)
 		return

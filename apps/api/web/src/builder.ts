@@ -3,12 +3,15 @@
 // from the product's own questions.
 import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
 import {allergenBlock} from './allergens';
+import {createCategories} from './categories';
 import {answerNames, describe, isDrawn, sized, sizeText, views, visual} from './cake';
 import {blank, broken, clear, pending, resize, restore, sizeMode, sizeModes, sizeOf, slots, tiersOf, toggle, unavailable, weightOf, type Config, type SizeMode} from './configured';
 import {$, brl, el} from './dom';
 import {lines, setLines, words} from './extras';
 import {createHelper, type Helper} from './helper';
+import {roleOf} from './looks';
 import {myOrders, send, STATUS, type Contact, type SentOrder} from './order';
+import {simulatedMessage, simulationNote} from './simulated';
 import {advise, blankPlan, perGuest, restorePlan, type Plan} from './portion';
 import {discard, MAX as MAX_PHOTOS, upload, type Picture} from './photos';
 import {pricer, type Pricing} from './pricing';
@@ -50,6 +53,17 @@ export const tierNames = (n: number) => (n === 1 ? ['Único'] : n === 2 ? ['De b
 // The preview and its buttons are one per page, shared by every product.
 let stage: ReturnType<typeof createStage> | undefined;
 let tapped = () => {};
+let categories: ReturnType<typeof createCategories> | undefined;
+// Where the questions can be read: under the preview on small screens, where it
+// stays on top, and under the categories where they stay on top instead.
+function contentTop(): number {
+  const preview = $('preview').getBoundingClientRect(), builder = $('builder').getBoundingClientRect();
+  if (preview.left < builder.left - 1 || getComputedStyle($('preview')).position !== 'sticky') {
+    const bar = document.querySelector<HTMLElement>('#panel > .cats');
+    return bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0;
+  }
+  return Math.max(0, preview.bottom);
+}
 function theStage() {
   if (stage) return stage;
   stage = createStage($('viewport'), document.getElementById('cake') as unknown as SVGSVGElement, {
@@ -369,7 +383,12 @@ export function createBuilder(o: BuilderOptions) {
   function questionBlocks(ids: string[]): HTMLElement[] {
     const open = slots(t, state.config).filter(s => ids.includes(s.attr.id));
     const n = tiersOf(t, state.config);
-    if (n <= 1 || !open.some(s => s.attr.repeat === 'tier')) return open.map(s => fields.block(s, s.attr.name));
+    const marked = (s: (typeof open)[number], title: string) => {
+      const block = fields.block(s, title);
+      block.dataset.question = s.attr.id;
+      return block;
+    };
+    if (n <= 1 || !open.some(s => s.attr.repeat === 'tier')) return open.map(s => marked(s, s.attr.name));
     state.editing = Math.max(0, Math.min(state.editing, n - 1));
     const names = tierNames(n), left = pending(t, state.config);
     const tabs = fields.choices('Qual andar?', 'tier', false, names.map((name, i): Choice => ({
@@ -378,7 +397,19 @@ export function createBuilder(o: BuilderOptions) {
     })), i => change(() => { state.editing = Number(i); }));
     tabs.className = 'tabs';
     return [tabs, ...open.filter(s => s.attr.repeat !== 'tier' || s.tier === state.editing)
-      .map(s => fields.block(s, s.attr.repeat === 'tier' ? `${s.attr.name} — ${names[state.editing].toLowerCase()}` : s.attr.name))];
+      .map(s => marked(s, s.attr.repeat === 'tier' ? `${s.attr.name} — ${names[state.editing].toLowerCase()}` : s.attr.name))];
+  }
+
+  // A step with more than one question starts with a way to each of them.
+  function categorised(blocks: HTMLElement[]): HTMLElement[] {
+    const shown = blocks.filter(b => b.dataset.question);
+    if (shown.length < 2) return blocks;
+    const list = shown.map(b => {
+      const a = question(b.dataset.question!);
+      return {id: a.id, name: a.name, icon: roleOf(a) ?? (a.interaction === 'size' ? 'size' : 'other'), done: answered(a.id)};
+    });
+    categories ??= createCategories(contentTop);
+    return [categories.build(list, shown), ...blocks];
   }
 
   // ---- review ----
@@ -547,6 +578,7 @@ export function createBuilder(o: BuilderOptions) {
 
   function doneScreen(order: SentOrder) {
     return [
+      ...simulationNote(order),
       el('div', {className: 'success', role: 'status'},
         el('span', {className: 'tick', 'aria-hidden': 'true', textContent: '✓'}),
         el('p', {textContent: 'Recebemos o seu pedido. Guarde o número:'}),
@@ -555,6 +587,7 @@ export function createBuilder(o: BuilderOptions) {
       el('p', {textContent: `Para ${longDay(order.day)}, ${timeRange(order.window)}.`}),
       el('p', {textContent: `Estimativa: ${brl(order.totalCents)}${order.partial ? ' + itens a calcular' : ''}.`}),
       el('p', {className: 'warning', textContent: 'Ainda não está confirmado. A confeitaria vai responder pelo WhatsApp.'}),
+      ...simulatedMessage(order),
       el('button', {type: 'button', textContent: 'Montar outro bolo', onclick: () => {
         sent = undefined;
         accepted = '';
@@ -567,8 +600,8 @@ export function createBuilder(o: BuilderOptions) {
 
   function paintPanel() {
     const page = pages[state.step];
-    const content = sent ? doneScreen(sent) : page.kind === 'list' ? questionBlocks(page.questions)
-      : page.kind === 'size' ? sizeStep(page) : page.kind === 'decoration' ? questionBlocks(page.questions)
+    const content = sent ? doneScreen(sent) : page.kind === 'list' ? categorised(questionBlocks(page.questions))
+      : page.kind === 'size' ? sizeStep(page) : page.kind === 'decoration' ? categorised(questionBlocks(page.questions))
       : page.kind === 'date' ? dateStep() : reviewStep();
     const only = page.questions.length === 1 ? question(page.questions[0]).name.toLowerCase() : '';
     const heading = page.kind === 'list' ? (only ? `Escolha: ${only}` : 'Escolha as opções')
@@ -632,12 +665,13 @@ export function createBuilder(o: BuilderOptions) {
       const left = mine(cart)?.missing.length ? mine(cart).missing : cart.missing;
       value = left.length > 2 ? `Faltam ${left.length} escolhas` : 'Falta ' + left.join(' e ');
     } else if (cart) {
-      label = cart.ceilingCents > cart.totalCents ? 'Estimativa' : 'Valor';
+      label = cart.ceilingCents > cart.totalCents ? 'Valor estimado' : 'Valor';
       value = brl(cart.totalCents) + (cart.partial ? ' + itens a calcular' : '');
     }
     $('price-label').textContent = label;
     $('price-value').textContent = value;
     $('price').dataset.status = pricing.status;
+    $('price').dataset.money = cart?.complete ? '1' : ''; // an amount is shown large, words are not
     $('retry').hidden = pricing.status !== 'error';
     paintQuote();
   }

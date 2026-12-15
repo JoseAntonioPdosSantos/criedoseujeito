@@ -66,6 +66,9 @@ func productLines(published, draft []product.Type) []string {
 	return summary(map[string][]string{"novos": added, "alterados": changed, "retirados": removed}, []string{"novos", "alterados", "retirados"})
 }
 
+// Differs says whether publishing draft would change anything customers see.
+func Differs(published, draft Document) bool { return !same(published, draft) }
+
 func same(a, b any) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)

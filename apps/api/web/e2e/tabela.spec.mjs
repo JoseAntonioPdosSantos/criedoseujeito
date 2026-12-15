@@ -54,7 +54,7 @@ test('the price list by flavour and size is filled in the editor and published',
   // One flavour is not made in the small size, another costs more in it.
   await flavour.getByLabel('Baunilha, Pequeno: como vende').selectOption('off');
   await expect(flavour.getByLabel('Baunilha, Pequeno: valor em reais')).toBeHidden();
-  await flavour.getByLabel('Chocolate, Pequeno: valor em reais').fill('42.50');
+  await flavour.getByLabel('Chocolate, Pequeno: valor em reais').fill('42,50');
 
   await page.getByRole('button', {name: 'Preços vazios começam em R$ 0,00'}).click();
   await page.getByRole('button', {name: 'Marcar todos os alergênicos como conferidos'}).click();
@@ -62,8 +62,8 @@ test('the price list by flavour and size is filled in the editor and published',
   await page.reload();
   await step('Sabor da massa').getByRole('button', {name: 'Editar'}).click();
   await expect(flavour.getByLabel('Baunilha, Pequeno: como vende')).toHaveValue('off');
-  await expect(flavour.getByLabel('Chocolate, Pequeno: valor em reais')).toHaveValue('42.50');
-  await expect(flavour.getByLabel('Cenoura, Por quilo: valor em reais')).toHaveValue('40.00');
+  await expect(flavour.getByLabel('Chocolate, Pequeno: valor em reais')).toHaveValue('42,50');
+  await expect(flavour.getByLabel('Cenoura, Por quilo: valor em reais')).toHaveValue('40,00');
 
   for (const width of [390, 320]) {
     await page.setViewportSize({width, height: 800});
@@ -80,6 +80,13 @@ test('the price list by flavour and size is filled in the editor and published',
   await expect(page.locator('#kind-bolo-tradicional')).not.toContainText('a resolver');
   await page.getByRole('button', {name: 'Salvar e publicar'}).click();
   await expect(page.locator('#message')).toHaveText('Publicado.');
+  // With nothing new there is nothing to save or publish, also after reloading.
+  for (let i = 0; i < 2; i++) {
+    await expect(page.locator('#save')).toBeDisabled();
+    await expect(page.locator('#publish')).toBeDisabled();
+    await page.reload();
+    await expect(page.locator('#state')).toContainText('Tudo publicado');
+  }
 });
 
 // The same shop, on the customer's side.

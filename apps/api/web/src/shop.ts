@@ -9,6 +9,7 @@ import {blank, broken, clear, pending, productsOf, resize, sizeOf, slots, tiersO
 import {$, brl, el} from './dom';
 import {lines, setLines, words, type ExtraLine} from './extras';
 import {send, STATUS, type SentOrder} from './order';
+import {simulatedMessage, simulationNote} from './simulated';
 import {pricer, type Pricing} from './pricing';
 import {createQuestions, stepper} from './questions';
 import type {Catalog, ProductType, Quote} from './types';
@@ -299,6 +300,7 @@ export function createShop(o: ShopOptions) {
 
   function done(order: SentOrder): HTMLElement[] {
     return [
+      ...simulationNote(order),
       el('div', {className: 'success', role: 'status'},
         el('span', {className: 'tick', ariaHidden: 'true', textContent: '✓'}),
         el('p', {textContent: 'Recebemos o seu pedido. Guarde o número:'}),
@@ -307,6 +309,7 @@ export function createShop(o: ShopOptions) {
       el('p', {textContent: `Para ${longDay(order.day)}, ${timeRange(order.window)}.`}),
       el('p', {textContent: `Valor: ${brl(order.totalCents)}${order.partial ? ' + itens a calcular' : ''}.`}),
       el('p', {className: 'warning', textContent: 'Ainda não está confirmado. A confeitaria vai responder pelo WhatsApp.'}),
+      ...simulatedMessage(order),
       el('button', {type: 'button', textContent: 'Fazer outro pedido', onclick: () => { sent = undefined; contact.accepted = ''; day = window_ = ''; go('menu'); }}),
     ];
   }

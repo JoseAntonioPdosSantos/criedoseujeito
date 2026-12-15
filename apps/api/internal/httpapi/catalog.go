@@ -19,6 +19,8 @@ type catalogView struct {
 	Problems []string `json:"problems"`
 	// Changes are what the saved draft has that customers do not see yet.
 	Changes []catalog.Change `json:"changes"`
+	// Unpublished is false when publishing the draft would change nothing.
+	Unpublished bool `json:"unpublished"`
 }
 
 func viewCatalog(r *http.Request, tx pgx.Tx) (catalogView, error) {
@@ -39,6 +41,7 @@ func viewCatalog(r *http.Request, tx pgx.Tx) (catalogView, error) {
 	if changes := catalog.Pending(live, &v.Draft.Document); changes != nil {
 		v.Changes = changes
 	}
+	v.Unpublished = live == nil || catalog.Differs(*live, v.Draft.Document)
 	var invalid *catalog.ValidationError
 	if errors.As(v.Draft.Document.Publishable(), &invalid) {
 		v.Problems = invalid.Problems
@@ -181,6 +184,8 @@ func (s *server) catalogError(w http.ResponseWriter, r *http.Request, err error)
 			map[string]string{"field": choice.Field, "message": choice.Message})
 	case errors.Is(err, catalog.ErrConflict):
 		problem(w, r, http.StatusConflict, "CATALOG_CHANGED", "O rascunho mudou em outra tela. Recarregue a página.")
+	case errors.Is(err, catalog.ErrNoChanges):
+		problem(w, r, http.StatusConflict, "NO_CHANGES", "Não há alterações para publicar: os clientes já veem este cardápio.")
 	case errors.Is(err, catalog.ErrNotPublished):
 		problem(w, r, http.StatusNotFound, "NOT_PUBLISHED", "A confeitaria ainda está preparando o cardápio")
 	default:

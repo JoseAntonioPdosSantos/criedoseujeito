@@ -4,6 +4,8 @@
 import {allergenBlock} from './allergens';
 import {$, brl, el} from './dom';
 import {stepper} from './questions';
+import {simulatedMessage, simulationNote} from './simulated';
+import type {SentOrder} from './order';
 import type {Cart} from './types';
 
 interface Item { id: string; name: string; priceCents: number; left: number; contains: string[]; mayContain: string[]; }
@@ -20,7 +22,7 @@ export async function readyMade(customer: string) {
   let sales = await read();
   if (!sales?.open) return;
   const picked = new Map<string, number>();
-  let name = customer, notes = '', accepted = false, message = '', done = '', sending = false;
+  let name = customer, notes = '', accepted = false, message = '', done: SentOrder | undefined, sending = false;
   let last = '', key = '';
 
   const banner = el('button', {type: 'button', id: 'ready-banner', className: 'ready-banner', textContent: 'Pronta entrega hoje · ver o que tem'});
@@ -49,7 +51,7 @@ export async function readyMade(customer: string) {
       const res = await fetch('/api/v1/public/ready/orders', {method: 'POST', headers: {'Content-Type': 'application/json', 'Idempotency-Key': key}, body});
       const data = await res.json();
       if (res.ok) {
-        done = data.protocol; last = ''; picked.clear(); accepted = false; notes = '';
+        done = data; last = ''; picked.clear(); accepted = false; notes = '';
       } else {
         message = data.errors?.[0]?.message || data.title;
         if (data.code === 'SOLD_OUT' || data.code === 'PRICE_CHANGED' || data.code === 'SALES_CLOSED') {
@@ -69,8 +71,8 @@ export async function readyMade(customer: string) {
     const focused = document.activeElement?.getAttribute('aria-label') || document.activeElement?.id;
     const close = el('button', {type: 'button', className: 'link', textContent: 'Fechar', onclick: () => dialog.close()});
     if (done) {
-      dialog.replaceChildren(el('h3', {textContent: 'Reserva enviada'}),
-        el('p', {id: 'ready-done', textContent: `Protocolo ${done}. Ela ainda não está confirmada: a confeitaria responde pelo WhatsApp.`}), close);
+      dialog.replaceChildren(el('h3', {textContent: 'Reserva enviada'}), ...simulationNote(done),
+        el('p', {id: 'ready-done', textContent: `Protocolo ${done.protocol}. Ela ainda não está confirmada: a confeitaria responde pelo WhatsApp.`}), ...simulatedMessage(done), close);
       return;
     }
     const items = sales?.items ?? [], notice = sales?.allergenNotice ?? '';
@@ -116,7 +118,7 @@ export async function readyMade(customer: string) {
 
   banner.onclick = async () => {
     sales = await read() ?? sales;
-    done = ''; message = '';
+    done = undefined; message = '';
     paint();
     dialog.showModal();
   };
