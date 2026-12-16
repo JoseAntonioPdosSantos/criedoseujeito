@@ -22,8 +22,14 @@ func TestConversation(t *testing.T) {
 		in     string
 		expect string
 	}{
-		{0, "quero um bolo para sábado", "Digite o número"}, // first contact
-		{time.Minute, "é para 20 pessoas", ""},              // ordinary talk
+		{0, "quero um bolo para sábado", ""},        // first contact: not a trigger
+		{0, "Oi, bom dia! Queria um orçamento", ""}, // a trigger inside a longer message is not one
+		{0, "menu!", ""},                       // nor with other signs around it
+		{0, "menu pedido", ""},                 // nor two triggers together
+		{0, "  MENU ", "Digite o número"},      // exactly: capitals and spaces at the ends do not matter
+		{time.Minute, "é para 20 pessoas", ""}, // ordinary talk
+		{0, "+1", ""},                          // not the digit
+		{0, "01", ""},
 		{0, "9", "Opção inválida"},
 		{0, "5", "Outras opções"},
 		{0, "1", "Rua X"},
@@ -31,9 +37,9 @@ func TestConversation(t *testing.T) {
 		{0, "4", "Já vamos te atender"}, // a person takes over
 		{time.Hour, "oi", ""},
 		{0, "1", ""},
-		{0, "Menu!", "Como podemos ajudar"}, // the explicit word brings it back
-		{time.Hour, "1", ""},                // the menu is too old to answer
-		{12 * time.Hour, "", "Como podemos ajudar"},
+		{0, "Menu", "Como podemos ajudar"}, // the explicit word brings it back
+		{time.Hour, "1", ""},               // the menu is too old to answer
+		{12 * time.Hour, "bom dia", "Como podemos ajudar"},
 		{0, "1", "Monte seu bolo"},
 		{0, "obrigada", ""},
 	} {
@@ -65,7 +71,7 @@ func TestShopTypingPausesTheBot(t *testing.T) {
 func TestValidate(t *testing.T) {
 	for name, change := range map[string]func(*Menu){
 		"no nodes":         func(m *Menu) { m.Nodes = nil },
-		"no way to start":  func(m *Menu) { m.AnswerAnyMessage, m.Triggers = false, []string{" "} },
+		"no way to start":  func(m *Menu) { m.Triggers = []string{" "} },
 		"bad pause":        func(m *Menu) { m.PauseHours = 0 },
 		"unknown action":   func(m *Menu) { m.Nodes[0].Options[0].Action = "exec" },
 		"missing target":   func(m *Menu) { m.Nodes[0].Options[0] = Option{Label: "x", Action: ActionSubmenu, Target: "nada"} },

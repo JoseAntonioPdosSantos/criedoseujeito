@@ -16,9 +16,6 @@ import (
 type Menu struct {
 	// Triggers are the words that open the main menu.
 	Triggers []string `json:"triggers"`
-	// AnswerAnyMessage also greets, at most once in a while, someone who
-	// writes anything else.
-	AnswerAnyMessage bool `json:"answerAnyMessage"`
 	// PauseHours is how long the bot stays quiet once a person takes over.
 	PauseHours int    `json:"pauseHours"`
 	Footer     string `json:"footer"`
@@ -53,10 +50,9 @@ const (
 // Template is the menu a shop starts with.
 func Template() Menu {
 	return Menu{
-		Triggers:         []string{"menu", "oi", "olá", "ola", "pedido", "bom dia", "boa tarde", "boa noite"},
-		AnswerAnyMessage: true,
-		PauseHours:       4,
-		Footer:           "Digite *menu* a qualquer momento para ver as opções.",
+		Triggers:   []string{"menu", "oi", "olá", "ola", "pedido", "bom dia", "boa tarde", "boa noite"},
+		PauseHours: 4,
+		Footer:     "Digite *menu* a qualquer momento para ver as opções.",
 		Nodes: []Node{{
 			ID:   "inicio",
 			Text: "Olá! 🎂 Que bom ter você aqui. Como podemos ajudar?",
@@ -85,8 +81,8 @@ func (m Menu) Validate() error {
 	if len(m.Triggers) > 20 || slices.ContainsFunc(m.Triggers, func(t string) bool { return tooLong(t, 30) }) {
 		return errors.New("use até 20 palavras-chave de até 30 letras")
 	}
-	if !m.AnswerAnyMessage && !slices.ContainsFunc(m.Triggers, func(t string) bool { return normalize(t) != "" }) {
-		return errors.New("defina uma palavra-chave ou responda a qualquer mensagem")
+	if !slices.ContainsFunc(m.Triggers, func(t string) bool { return normalize(t) != "" }) {
+		return errors.New("defina ao menos uma palavra-chave")
 	}
 	if tooLong(m.Footer, 200) {
 		return errors.New("rodapé longo demais")
@@ -130,8 +126,6 @@ func (m Menu) Validate() error {
 const (
 	// menuTTL is how long a number still answers the last menu shown.
 	menuTTL = 30 * time.Minute
-	// greetAgain keeps the bot from greeting in the middle of a conversation.
-	greetAgain = 12 * time.Hour
 )
 
 // State is where one conversation stands.
@@ -170,6 +164,9 @@ func (m Menu) Handle(s State, text string, now time.Time) ([]Reply, State) {
 
 	if node, ok := m.node(s.Node); ok && now.Sub(s.MenuAt) < menuTTL {
 		n, err := strconv.Atoi(word)
+		if err == nil && strconv.Itoa(n) != word { // "+1" or "01" are not the digit
+			err = strconv.ErrSyntax
+		}
 		switch {
 		case err != nil:
 			return nil, s // ordinary talk: leave it to the shop
@@ -181,9 +178,7 @@ func (m Menu) Handle(s State, text string, now time.Time) ([]Reply, State) {
 		return m.choose(s, node.Options[n-1], now)
 	}
 
-	if m.AnswerAnyMessage && now.Sub(s.GreetedAt) >= greetAgain {
-		return m.show(s, m.Nodes[0], "", now)
-	}
+	// Anything else is not for the bot: only a trigger, written exactly, opens the menu.
 	return nil, s
 }
 
@@ -246,6 +241,9 @@ func (m Menu) choose(s State, o Option, now time.Time) ([]Reply, State) {
 	return nil, s
 }
 
+// normalize is what "exactly" means for a message: the whole message, ignoring
+// only capital letters and spaces at its ends. A word inside a longer text, or
+// with other signs around it, is not a trigger.
 func normalize(s string) string {
-	return strings.Trim(strings.ToLower(strings.TrimSpace(s)), " !?.,/")
+	return strings.ToLower(strings.TrimSpace(s))
 }
