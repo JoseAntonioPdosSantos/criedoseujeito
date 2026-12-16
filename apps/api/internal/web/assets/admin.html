@@ -47,6 +47,26 @@
       <div id="created" class="created" hidden></div>
     </section>
 
+    <section id="plans-box">
+      <h2>Planos</h2>
+      <p class="hint">Editar um plano cria uma <strong>versão nova</strong>: quem já está no plano continua na versão que assinou, e só quem entra depois recebe a nova. <strong>Fechar</strong> um plano, ou passar a data de fim, impede novos clientes; quem já está nele continua. Sem data de fim, o plano fica aberto enquanto estiver ativo.</p>
+      <ul id="plans" class="shops"></ul>
+      <button id="new-plan" type="button">Novo plano</button>
+      <form id="plan-form" hidden>
+        <h3 id="plan-title">Novo plano</h3>
+        <label>Código (letras minúsculas, números e hífens)<input name="code" maxlength="40" pattern="[a-z0-9]+(-[a-z0-9]+)*" required></label>
+        <label>Nome<input name="name" maxlength="60" required></label>
+        <label>Descrição<input name="description" maxlength="300"></label>
+        <label>Valor mensal (R$)<input name="price" inputmode="decimal" required></label>
+        <label>Limite de produtos<input name="maxProducts" type="number" min="0" max="100000" required></label>
+        <label>Limite de produtos com foto<input name="maxProductPhotos" type="number" min="0" max="100000" required></label>
+        <label>Começa em<input name="startsOn" type="date" required></label>
+        <label>Termina em (opcional)<input name="endsOn" type="date"></label>
+        <button class="primary">Salvar</button>
+        <button id="plan-cancel" type="button">Cancelar</button>
+      </form>
+    </section>
+
     <section id="library">
       <h2>Biblioteca de modelos</h2>
       <p class="hint">Os modelos que toda empresa nova recebe de cópia. Alterar um modelo cria uma versão nova e <strong>não muda as empresas que já têm a sua cópia</strong>.</p>

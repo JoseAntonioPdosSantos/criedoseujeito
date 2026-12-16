@@ -9,6 +9,7 @@ import (
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/pricing"
 )
 
@@ -72,6 +73,19 @@ func (s *server) putCatalog(w http.ResponseWriter, r *http.Request, p identity.P
 	}
 	var out catalogView
 	err := s.shopTx(r, p, "CATALOG_SAVED", func(tx pgx.Tx) (err error) {
+		// The plan limits how many products a shop has. A shop already above the limit
+		// keeps what it has; it only cannot add more (decision 0027).
+		cur, err := plans.Of(r.Context(), s.pool, p.TenantID)
+		if err != nil {
+			return err
+		}
+		have, err := catalogDraftCount(r, tx)
+		if err != nil {
+			return err
+		}
+		if err := productsLimit(cur.Limits.MaxProducts, have, len(in.Document.ProductTypes)); err != nil {
+			return err
+		}
 		if _, err := catalog.SaveDraft(r.Context(), tx, in.Revision, in.Document); err != nil {
 			return err
 		}
@@ -189,10 +203,22 @@ func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// catalogDraftCount is how many products the draft has now.
+func catalogDraftCount(r *http.Request, tx pgx.Tx) (int, error) {
+	d, err := catalog.Draft(r.Context(), tx)
+	if err != nil {
+		return 0, err
+	}
+	return len(d.Document.ProductTypes), nil
+}
+
 func (s *server) catalogError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *catalog.ValidationError
+	var limit *planLimitError
 	var choice *pricing.ChoiceError
 	switch {
+	case errors.As(err, &limit):
+		problem(w, r, http.StatusUnprocessableEntity, "PLAN_LIMIT", limit.message)
 	case errors.As(err, &invalid):
 		details := make([]map[string]string, len(invalid.Problems))
 		for i, message := range invalid.Problems {

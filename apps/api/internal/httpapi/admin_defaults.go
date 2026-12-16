@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -13,6 +14,7 @@ import (
 	"criedoseujeito/api/internal/chat"
 	"criedoseujeito/api/internal/defaults"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/plans"
 )
 
 // The platform's default configuration (decision 0025): what a new shop is
@@ -78,6 +80,7 @@ func (s *server) adminSaveDefault(w http.ResponseWriter, r *http.Request, _ iden
 		var c struct {
 			TrialDays int    `json:"trialDays"`
 			AboutText string `json:"aboutText"`
+			Plan      string `json:"defaultPlan"`
 		}
 		if json.Unmarshal(raw, &c) != nil || c.TrialDays < 0 || c.TrialDays > 365 {
 			s.fieldProblem(w, r, "value", "Dias de teste de 0 a 365.")
@@ -85,6 +88,15 @@ func (s *server) adminSaveDefault(w http.ResponseWriter, r *http.Request, _ iden
 		}
 		if c.AboutText = strings.TrimSpace(c.AboutText); utf8.RuneCountInString(c.AboutText) > 1000 || strings.ContainsRune(c.AboutText, 0) {
 			s.fieldProblem(w, r, "value", "O texto sobre a loja tem até 1000 caracteres.")
+			return
+		}
+		list, err := plans.List(r.Context(), s.pool)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if !slices.ContainsFunc(list, func(p plans.Plan) bool { return p.Code == c.Plan && p.Open }) {
+			s.fieldProblem(w, r, "value", "Escolha, como plano padrão, um plano aberto a novos clientes (defaultPlan).")
 			return
 		}
 		value = c

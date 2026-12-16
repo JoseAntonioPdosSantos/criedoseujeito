@@ -102,6 +102,7 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.HandleFunc("POST /api/v1/shop/auth/login", s.login)
 	mux.Handle("POST /api/v1/shop/auth/logout", s.staff(s.logout))
 	mux.Handle("GET /api/v1/shop/me", s.staff(s.me))
+	mux.Handle("GET /api/v1/shop/plan", s.staff(s.shopPlan))
 	mux.Handle("GET /api/v1/shop/settings", s.staff(s.getSettings))
 	mux.Handle("PUT /api/v1/shop/settings", s.staff(s.putSettings, identity.RoleOwner))
 
@@ -164,6 +165,10 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("GET /api/v1/admin/defaults", s.admin(s.adminDefaults))
 	mux.Handle("GET /api/v1/admin/defaults/{key}", s.admin(s.adminDefault))
 	mux.Handle("PUT /api/v1/admin/defaults/{key}", s.admin(s.adminSaveDefault))
+	mux.Handle("GET /api/v1/admin/plans", s.admin(s.adminPlans))
+	mux.Handle("POST /api/v1/admin/plans", s.admin(s.adminCreatePlan))
+	mux.Handle("PUT /api/v1/admin/plans/{code}", s.admin(s.adminEditPlan))
+	mux.Handle("POST /api/v1/admin/plans/{code}/active", s.admin(s.adminPlanActive))
 	mux.Handle("GET /api/v1/admin/summary", s.admin(s.adminSummary))
 	mux.Handle("GET /api/v1/admin/shops/{id}", s.admin(s.adminShopDetail))
 	mux.Handle("POST /api/v1/admin/shops/{id}/payments", s.admin(s.adminPayment))

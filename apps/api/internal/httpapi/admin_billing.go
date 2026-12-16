@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/plans"
 )
 
 // Gestão comercial: a plataforma lê assinatura, pagamentos e totais diários.
@@ -115,20 +117,31 @@ func (s *server) dailySeries(r *http.Request, shop string) ([]dayTotal, error) {
 func (s *server) adminShopDetail(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
 	id := r.PathValue("id")
 	var out struct {
-		Billing    string       `json:"billing"`
-		Plan       string       `json:"plan"`
-		PriceCents int          `json:"priceCents"`
-		State      string       `json:"state"`
-		PeriodEnd  string       `json:"periodEnd"`
-		GraceDays  int          `json:"graceDays"`
-		Payments   []paymentRow `json:"payments"`
-		Days       []dayTotal   `json:"days"`
+		Billing     string       `json:"billing"`
+		Plan        string       `json:"plan"`
+		PlanCode    string       `json:"planCode"`
+		PlanVersion int          `json:"planVersion"`
+		PlanLatest  int          `json:"planLatestVersion"`
+		Limits      plans.Limits `json:"limits"`
+		PriceCents  int          `json:"priceCents"`
+		State       string       `json:"state"`
+		PeriodEnd   string       `json:"periodEnd"`
+		GraceDays   int          `json:"graceDays"`
+		Payments    []paymentRow `json:"payments"`
+		Days        []dayTotal   `json:"days"`
 	}
 	out.Payments = []paymentRow{}
+	var rawLimits []byte
 	err := s.pool.QueryRow(r.Context(), `
-		SELECT billing, plan, price_cents, state, to_char(period_end, 'YYYY-MM-DD'), grace_days
-		FROM shop_billing WHERE tenant_id = $1::uuid`, id).
-		Scan(&out.Billing, &out.Plan, &out.PriceCents, &out.State, &out.PeriodEnd, &out.GraceDays)
+		SELECT b.billing, b.plan, b.price_cents, b.state, to_char(b.period_end, 'YYYY-MM-DD'), b.grace_days,
+		       p.code, v.version, v.limits, (SELECT max(version) FROM plan_version WHERE plan_id = p.id)
+		FROM shop_billing b JOIN subscription s ON s.tenant_id = b.tenant_id
+		JOIN plan_version v ON v.id = s.plan_version_id JOIN plan p ON p.id = v.plan_id
+		WHERE b.tenant_id = $1::uuid`, id).
+		Scan(&out.Billing, &out.Plan, &out.PriceCents, &out.State, &out.PeriodEnd, &out.GraceDays, &out.PlanCode, &out.PlanVersion, &rawLimits, &out.PlanLatest)
+	if err == nil {
+		err = json.Unmarshal(rawLimits, &out.Limits)
+	}
 	if err != nil {
 		if s.uuidProblem(w, r, err) {
 			return
@@ -208,20 +221,21 @@ func (s *server) adminPayment(w http.ResponseWriter, r *http.Request, a identity
 // adminSubscription sets plan, price, state and due date by hand.
 func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
 	var in struct {
-		Plan       string
-		PriceCents int
-		State      string
-		PeriodEnd  string
-		GraceDays  int
+		PlanCode     string
+		MoveToLatest bool
+		PriceCents   int
+		State        string
+		PeriodEnd    string
+		GraceDays    int
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	in.Plan = strings.TrimSpace(in.Plan)
+	in.PlanCode = strings.TrimSpace(in.PlanCode)
 	end, endErr := time.Parse(dateLayout, in.PeriodEnd)
 	switch {
-	case in.Plan == "" || len([]rune(in.Plan)) > 40:
-		s.fieldProblem(w, r, "plan", "Informe o plano (até 40 caracteres).")
+	case in.PlanCode == "" || len(in.PlanCode) > 40:
+		s.fieldProblem(w, r, "planCode", "Escolha o plano.")
 		return
 	case in.PriceCents < 0 || in.PriceCents > 100_000_000:
 		s.fieldProblem(w, r, "priceCents", "Valor inválido.")
@@ -236,18 +250,23 @@ func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, _ ide
 		s.fieldProblem(w, r, "graceDays", "Carência de 0 a 90 dias.")
 		return
 	}
-	var done bool
-	if err := s.pool.QueryRow(r.Context(), `SELECT admin_set_subscription($1::uuid, $2, $3, $4, $5::date, $6)`,
-		r.PathValue("id"), in.Plan, in.PriceCents, in.State, end.Format(dateLayout), in.GraceDays).Scan(&done); err != nil {
+	var result string
+	if err := s.pool.QueryRow(r.Context(), `SELECT admin_set_subscription($1::uuid, $2, $3, $4, $5, $6::date, $7)`,
+		r.PathValue("id"), in.PlanCode, in.MoveToLatest, in.PriceCents, in.State, end.Format(dateLayout), in.GraceDays).Scan(&result); err != nil {
 		if s.uuidProblem(w, r, err) {
 			return
 		}
 		s.fail(w, r, err)
 		return
 	}
-	if !done {
+	switch result {
+	case "ok":
+		w.WriteHeader(http.StatusNoContent)
+	case "plano_fechado":
+		problem(w, r, http.StatusConflict, "PLAN_CLOSED", "Este plano não aceita novos clientes (fechado ou fora da vigência). Quem já está nele continua.")
+	case "plano_inexistente":
+		s.fieldProblem(w, r, "planCode", "Plano não encontrado.")
+	default:
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Loja não encontrada")
-		return
 	}
-	w.WriteHeader(http.StatusNoContent)
 }
