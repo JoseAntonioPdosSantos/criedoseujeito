@@ -76,6 +76,12 @@ test('Mosaic: highlights, categories, search, filters, sort and paging, from 320
     // Three highlights, in the shop's order, no hole; no page-wide overflow.
     await expect(page.locator('#mosaic .sf-tile-f')).toHaveCount(3);
     await expect(page.locator('#mosaic .sf-tile-f h3')).toHaveText(['Produto 01', 'Produto 03', 'Produto 12']);
+    const current = page.locator('#mosaic article:visible h3');
+    await expect(current).toHaveText('Produto 01');
+    await page.locator('#next-slide').click();
+    await expect(current).toHaveText('Produto 03');
+    await page.locator('#prev-slide').click();
+    await expect(current).toHaveText('Produto 01');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
     // Real count: 27 products, one off.
@@ -173,6 +179,11 @@ test('the owner edits photo, category and highlight on the shop page, in draft u
   await page.context().addCookies([{name, value: value.join('='), domain: '127.0.0.1', path: '/', secure: true, httpOnly: true}]);
   await page.goto('/mosaico');
   await expect(page.locator('#owner')).toBeVisible();
+  await page.locator('#organize').click();
+  await page.getByRole('button', {name: 'Descer Produto 01'}).click();
+  await expect(page.locator('#arrange-list li').first()).toContainText('Produto 03');
+  await page.locator('#arrange-cancel').click();
+  await expect(page.locator('#mosaic article:visible h3')).toHaveText('Produto 01');
   const tile = page.locator('#grid .sf-tile', {has: page.getByRole('heading', {name: 'Produto 04', exact: true})});
   await tile.getByRole('button', {name: /^Editar Produto 04/}).click();
   await page.locator('#edit-category').fill('Novidades');
