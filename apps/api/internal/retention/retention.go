@@ -96,6 +96,9 @@ func eraseLink(ctx context.Context, tx pgx.Tx, linkID, phone string, now time.Ti
 	if _, err := tx.Exec(ctx, `DELETE FROM chat_contact WHERE phone = $1`, phone); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM phone_code WHERE phone = $1`, phone); err != nil {
+		return err
+	}
 	// The shop no longer appears in the person's account.
 	if err := account.Detach(ctx, tx, linkID); err != nil {
 		return err
@@ -216,6 +219,9 @@ func sweepTenant(ctx context.Context, tx pgx.Tx, now time.Time) (Report, []Gone,
 		return r, nil, err
 	}
 	r.Contacts = int(tag.RowsAffected())
+	if _, err := tx.Exec(ctx, `DELETE FROM phone_code WHERE expires_at < $1`, now); err != nil {
+		return r, nil, err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM customer_session WHERE tenant_id = current_tenant_id() AND expires_at < $1`, now); err != nil {
 		return r, nil, err
 	}

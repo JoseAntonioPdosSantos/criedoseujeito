@@ -128,6 +128,14 @@ async function start() {
   $('save').hidden = !owner;
   $('whatsapp').hidden = !owner;
   if (owner) {
+    const url = `${location.origin}/${(await api('GET', '/settings')).slug}`;
+    $('storefront-link').href = url;
+    $('storefront-link').textContent = url;
+    $('storefront').hidden = false;
+    $('storefront-copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(url); $('storefront-note').textContent = 'Endereço copiado.'; }
+      catch { $('storefront-note').textContent = 'Não foi possível copiar. Selecione o endereço e copie.'; }
+    };
     await refreshWhatsapp();
     clearInterval(timer);
     timer = setInterval(guard(refreshWhatsapp), 3000);

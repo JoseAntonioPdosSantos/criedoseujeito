@@ -69,6 +69,13 @@ type Type struct {
 	Position int    `json:"position"`
 	// Origin is the library model it was copied from; nil when the shop made it.
 	Origin *Origin `json:"origin,omitempty"`
+	// Category groups the product on the public shop ("Bolos", "Salgados"). Empty
+	// leaves it only under "Todos". The categories of a shop are the ones its
+	// offered products name, in the order the first of each appears.
+	Category string `json:"category,omitempty"`
+	// Featured puts the product in the highlights of the public shop (up to three
+	// are shown, in the shop's order). Only a product on offer can be shown.
+	Featured bool `json:"featured,omitempty"`
 	// Drawing is which 3D drawing stands for the product (one of Drawings); empty
 	// follows the model it was copied from.
 	Drawing string `json:"drawing,omitempty"`

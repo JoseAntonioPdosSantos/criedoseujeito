@@ -24,6 +24,7 @@ export interface ShopOptions {
   repeat(order: SentOrder): void; // order an earlier order again
   ready?: (order: SentOrder) => Availability; // what a ready-made reservation can be today
   stale(): void; gone(): void;
+  photos?: Record<string, string>; // the shop's photo of each product that has one
 }
 type Screen = 'menu' | 'configured' | 'cart' | 'sent';
 
@@ -99,17 +100,21 @@ export function createShop(o: ShopOptions) {
   // ---- screens ----
   const back = (to: Screen, text: string) => el('button', {type: 'button', className: 'link back-link', textContent: `← ${text}`, onclick: () => go(to)});
 
+  // Open one product: a drawn one is a page of its own, the others a screen here.
+  function pick(t: ProductType) {
+    if (isDrawn(t)) return o.openCake(t.id);
+    draft = blank(t); mode = ''; editing = -1; pricing = {status: 'idle', next: ''}; go('configured'); ask();
+  }
+
   function menu(): HTMLElement[] {
     const count = lines().length;
     const own = productsOf(doc).map(t => {
       const inCart = lines().filter(l => l.productId === t.id).length;
       const note = isDrawn(t) ? o.begun().find(b => b.id === t.id)?.text : inCart ? `${inCart} no seu pedido` : '';
-      return el('li', {}, el('button', {type: 'button', className: 'product', id: `product-${t.id}`,
-        onclick: () => {
-          if (isDrawn(t)) return o.openCake(t.id);
-          draft = blank(t); mode = ''; editing = -1; pricing = {status: 'idle', next: ''}; go('configured'); ask();
-        }},
-        el('img', {className: 'product-picture', src: `/assets/desenhos/${family(t)}.png`, alt: '', width: 72, height: 72}),
+      const photo = o.photos?.[t.id];
+      return el('li', {}, el('button', {type: 'button', className: 'product', id: `product-${t.id}`, onclick: () => pick(t)},
+        photo ? el('img', {className: 'product-photo', src: photo, alt: '', width: 80, height: 80, loading: 'lazy'})
+          : el('img', {className: 'product-picture', src: `/assets/desenhos/${family(t)}.png`, alt: '', width: 72, height: 72}),
         el('span', {className: 'product-name', textContent: t.name}),
         ...(t.summary ? [el('span', {className: 'product-about', textContent: t.summary})] : []),
         ...(note ? [el('span', {className: 'product-note', textContent: note})] : []),
@@ -324,6 +329,7 @@ export function createShop(o: ShopOptions) {
   }
 
   return {
+    pick(id: string) { const t = typeOf(doc, id); if (t) pick(t); },
     show() { $('home').hidden = false; screen = sent ? 'sent' : 'menu'; paint(); },
     hide() { $('home').hidden = true; },
     // Something changed outside (the cake page): read the cart again.

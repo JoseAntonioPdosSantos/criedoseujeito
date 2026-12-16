@@ -94,7 +94,22 @@ func (s *server) publishCatalog(w http.ResponseWriter, r *http.Request, p identi
 	}
 	var out catalogView
 	err := s.shopTx(r, p, "CATALOG_PUBLISHED", func(tx pgx.Tx) (err error) {
-		if _, err := catalog.Publish(r.Context(), tx, in.Revision, p.UserID); err != nil {
+		_, err = catalog.Publish(r.Context(), tx, in.Revision, p.UserID)
+		// A change of photos alone has no catalogue draft to publish (or one equal to
+		// what is in force): the publication is then the photos.
+		if errors.Is(err, catalog.ErrNoChanges) || (errors.Is(err, catalog.ErrConflict) && in.Revision == 0) {
+			var n int
+			if qerr := tx.QueryRow(r.Context(), `SELECT count(*) FROM product_image WHERE state = 'draft'`).Scan(&n); qerr != nil {
+				return qerr
+			}
+			if n > 0 {
+				err = nil
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if err := promotePhotos(r, tx); err != nil {
 			return err
 		}
 		out, err = viewCatalog(r, tx)
@@ -112,6 +127,8 @@ func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
 		catalog.Version
 		// Popular are the options this shop's customers choose most, for long lists.
 		Popular []string `json:"popular"`
+		// Photos are the shop's photo of each product that has one, by product.
+		Photos map[string]string `json:"photos"`
 	}
 	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
 		v, err := catalog.Shown(r.Context(), tx, c.Preview)
@@ -120,7 +137,10 @@ func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		out.Popular, err = catalog.PopularIDs(r.Context(), tx, 2, 40)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.fillPhotos(r, tx, &out.Photos)
 	})
 	if err != nil {
 		s.catalogError(w, r, err)

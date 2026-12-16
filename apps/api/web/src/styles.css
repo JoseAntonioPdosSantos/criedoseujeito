@@ -500,3 +500,5 @@ button.primary:disabled{box-shadow:none}
 .again-note ul{margin:8px 0 0;padding-left:18px}
 
 .clear-choice{min-height:44px;padding:0 6px}
+
+.product-photo{position:absolute;top:12px;right:12px;width:80px;height:80px;object-fit:cover;border-radius:var(--radius-md,12px)}

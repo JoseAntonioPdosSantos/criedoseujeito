@@ -56,7 +56,7 @@ const ProductEditor = (() => {
     return pick ? pick() : 'generic';
   }
 
-  function mount(root, type, {onChange = () => {}, vocab = {}, notify = () => {}} = {}) {
+  function mount(root, type, {onChange = () => {}, vocab = {}, notify = () => {}, photo = null, categories = []} = {}) {
     const open = new Set(); // attribute ids whose card is open
     const allergens = vocab.allergens?.length ? vocab.allergens : Object.keys(ALLERGENS);
     type.groups ||= []; type.attributes ||= []; type.rules ||= [];
@@ -94,6 +94,39 @@ const ProductEditor = (() => {
       return el('div', {className: 'drawing-field'}, picture, field('Desenho 3D que o cliente vê', select));
     }
 
+    // A heading as the shop already uses it is offered, so one word is not typed two ways.
+    function categoryInput() {
+      const list = el('datalist', {id: 'categories'}, ...[...new Set(categories)].map(c => el('option', {value: c})));
+      const input = text(type.category, v => { type.category = v.trim(); }, {max: 40, extra: {autocomplete: 'off'}});
+      input.setAttribute('list', 'categories');
+      return el('span', {}, input, list);
+    }
+
+    // The shop's photo of the product, shown on its public page and in the menu.
+    // It is saved at once, apart from the draft: the server checks and rewrites it.
+    function photoField() {
+      const img = el('img', {className: 'photo-preview', alt: 'Foto do produto', width: 96, height: 96, hidden: true});
+      const note = el('small', {className: 'hint', role: 'status'});
+      const input = el('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true});
+      const remove = button('Remover foto', async () => {
+        try { await photo.remove(); img.hidden = true; remove.hidden = true; note.textContent = 'Foto removida.'; }
+        catch (e) { note.textContent = e.message; }
+      }, {hidden: true, className: 'link'});
+      const show = () => { img.onload = () => { img.hidden = false; remove.hidden = false; }; img.onerror = () => { img.hidden = true; remove.hidden = true; }; img.src = photo.url(); };
+      input.onchange = async () => {
+        const file = input.files[0];
+        input.value = '';
+        if (!file) return;
+        note.textContent = 'Enviando a foto…';
+        try { await photo.upload(file); note.textContent = 'Foto salva. Ela aparece na loja quando você publicar o catálogo.'; show(); }
+        catch (e) { note.textContent = e.message; }
+      };
+      show();
+      return el('div', {className: 'photo-field'}, img,
+        el('div', {}, el('label', {className: 'button'}, 'Enviar foto do produto', input), remove,
+          el('small', {className: 'hint', textContent: 'JPEG, PNG ou WebP. Sem foto, a loja mostra o desenho.'}), note));
+    }
+
     // ---- product
     function productCard() {
       const tiered = !!type.tiers;
@@ -101,6 +134,12 @@ const ProductEditor = (() => {
         field('Nome', text(type.name, v => { type.name = v; })),
         field('Descrição curta', text(type.summary, v => { type.summary = v; }, {max: 300})),
         drawingField(),
+        ...(photo ? [photoField()] : []),
+        // Where the product sits on the public shop: its heading and the highlights.
+        ...(photo ? [el('div', {className: 'grid2'},
+          field('Categoria na loja', categoryInput(), 'Agrupa os produtos na loja. Vazio: aparece só em "Todos".'),
+          el('div', {}, check('Destaque na loja', type.featured, v => { type.featured = v; }),
+            el('small', {className: 'hint', textContent: 'Até 3 destaques aparecem no topo da loja, na ordem dos produtos.'})))] : []),
         check('À venda (ligado)', type.active, v => { type.active = v; }, true),
         el('div', {className: 'grid2'},
           field('Preço base (R$)', money(type.baseCents, v => { type.baseCents = v; }), 'Somado a tudo. Pode ficar vazio se o preço vier das opções.'),

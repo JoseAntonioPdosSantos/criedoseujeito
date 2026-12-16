@@ -60,7 +60,20 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
     load(view);
     if (!type) { say('Produto não encontrado. Volte à lista de modelos.', true); return; }
     $('title').textContent = type.name;
-    ProductEditor.mount($('editor'), type, {vocab: lib.vocab, notify: say, onChange: () => { setDirty(true); say(''); }});
+    const photoPath = `/api/v1/shop/products/${encodeURIComponent(type.id)}/photo`;
+    const photo = {
+      url: () => `${photoPath}?t=${Date.now()}`,
+      async upload(file) {
+        const res = await fetch(photoPath, {method: 'PUT', body: file});
+        if (!res.ok) throw new Error((await res.json().catch(() => null))?.title || 'Não foi possível enviar a foto.');
+      },
+      async remove() {
+        const res = await fetch(photoPath, {method: 'DELETE'});
+        if (!res.ok) throw new Error('Não foi possível remover a foto.');
+      },
+    };
+    const categories = (doc.productTypes || []).filter(t => t.id !== type.id).map(t => t.category).filter(Boolean);
+    ProductEditor.mount($('editor'), type, {vocab: lib.vocab, notify: say, photo, categories, onChange: () => { setDirty(true); say(''); }});
     setDirty(false);
     problems(view.problems);
   } catch (e) { say(e.message, true); }
