@@ -73,17 +73,23 @@ function select(name, options, value) {
 
 async function details(shop, box) {
   const d = await api('GET', `/shops/${shop.id}`);
-  const plan = el('input', {name: 'plan', value: d.plan, maxLength: 40, required: true});
+  // A shop may stay on a plan that is closed, so that plan is offered even when it is not open.
+  const plan = select('plan', planList.filter(p => p.open || p.code === d.planCode).map(p => [p.code, `${p.latest.name} (${p.code})`]), d.planCode);
+  const move = el('input', {type: 'checkbox', name: 'move'});
+  const behind = d.planVersion < d.planLatestVersion;
   const price = Dinheiro.input(d.priceCents, undefined, {name: 'price'});
   const state = select('state', [['TESTE', 'Em teste'], ['PAGA', 'Paga'], ['CANCELADA', 'Cancelada']], d.state);
   const end = el('input', {name: 'periodEnd', type: 'date', value: d.periodEnd, required: true});
   const grace = el('input', {name: 'grace', type: 'number', min: '0', max: '90', value: String(d.graceDays)});
   const sub = el('form', {className: 'sub-form', onsubmit: guard(async () => {
-    await api('PUT', `/shops/${shop.id}/subscription`, {plan: plan.value, priceCents: Dinheiro.parse(price.value) ?? 0,
+    await api('PUT', `/shops/${shop.id}/subscription`, {planCode: plan.value, moveToLatest: move.checked, priceCents: Dinheiro.parse(price.value) ?? 0,
       state: state.value, periodEnd: end.value, graceDays: Number(grace.value)});
     say(`Assinatura de ${shop.name} salva.`);
     await Promise.all([load(true), summary()]);
-  })}, field('Plano', plan), field('Valor mensal (R$)', price), field('Situação combinada', state),
+  })}, field('Plano', plan),
+    ...(behind ? [el('label', {}, el('span', {textContent: `Está na versão ${d.planVersion}; a atual é a ${d.planLatestVersion}. Passar para a atual`}), move)] : []),
+    el('p', {className: 'hint', textContent: `Limites desta loja: ${d.limits.maxProducts} produtos, ${d.limits.maxProductPhotos} com foto (plano ${d.planCode}, versão ${d.planVersion}).`}),
+    field('Valor mensal (R$)', price), field('Situação combinada', state),
     field('Vence em', end), field('Dias de carência', grace), el('button', {textContent: 'Salvar assinatura'}));
 
   const months = el('input', {name: 'months', type: 'number', min: '1', max: '24', value: '1', required: true});
@@ -159,6 +165,51 @@ async function load(reset) {
   $('empty').hidden = $('shops').children.length > 0;
 }
 
+// Plans (decision 0027).
+let planList = [], editingPlan = null;
+const planWindow = v => `${dayOnly(v.startsOn)} até ${v.endsOn ? dayOnly(v.endsOn) : 'sem data de fim'}`;
+async function plans() {
+  planList = (await api('GET', '/plans')).plans;
+  $('plans').replaceChildren(...planList.map(p => el('li', {className: 'shop' + (p.open ? '' : ' off')},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: `${p.latest.name} (${p.code})`}),
+      el('small', {textContent: `versão ${p.latest.version} · ${money(p.latest.priceCents)}/mês · ${p.latest.limits.maxProducts} produtos, ${p.latest.limits.maxProductPhotos} com foto · ${planWindow(p.latest)}`}),
+      el('small', {textContent: p.versions.map(v => `v${v.version}: ${v.customers} ${v.customers === 1 ? 'cliente' : 'clientes'}`).join(' · ')})),
+    el('span', {className: 'badge' + (p.open ? '' : ' off'), textContent: p.open ? 'Aberto a novos' : p.active ? 'Fora da vigência' : 'Fechado'}),
+    el('button', {type: 'button', textContent: 'Editar', onclick: () => openPlan(p)}),
+    el('button', {type: 'button', textContent: p.active ? 'Fechar a novos' : 'Reabrir', onclick: guard(async () => {
+      await api('POST', `/plans/${p.code}/active`, {active: !p.active});
+      say(p.active ? `${p.latest.name}: fechado a novos clientes; quem já está nele continua.` : `${p.latest.name}: reaberto.`);
+      await plans();
+    })}))));
+}
+function openPlan(p) {
+  const f = $('plan-form');
+  editingPlan = p || null;
+  f.hidden = false;
+  $('plan-title').textContent = p ? `Editar ${p.latest.name}: salvar cria a versão ${p.latest.version + 1}` : 'Novo plano';
+  const v = p?.latest;
+  f.code.value = p ? p.code : ''; f.code.readOnly = !!p;
+  f.name.value = v?.name || ''; f.description.value = v?.description || '';
+  f.price.value = v ? (v.priceCents / 100).toFixed(2).replace('.', ',') : '0,00';
+  f.maxProducts.value = v ? v.limits.maxProducts : 100; f.maxProductPhotos.value = v ? v.limits.maxProductPhotos : 120;
+  f.startsOn.value = v?.startsOn || new Date().toISOString().slice(0, 10); f.endsOn.value = v?.endsOn || '';
+  f.scrollIntoView({behavior: 'smooth'});
+}
+$('new-plan').onclick = () => openPlan(null);
+$('plan-cancel').onclick = () => { $('plan-form').hidden = true; };
+$('plan-form').onsubmit = guard(async e => {
+  const f = e.target;
+  const cents = Math.round(Number(f.price.value.replace(/\./g, '').replace(',', '.')) * 100);
+  if (!Number.isFinite(cents) || cents < 0) throw new Error('Valor inválido.');
+  const spec = {name: f.name.value, description: f.description.value, priceCents: cents,
+    limits: {maxProducts: Number(f.maxProducts.value), maxProductPhotos: Number(f.maxProductPhotos.value)},
+    startsOn: f.startsOn.value, endsOn: f.endsOn.value || null};
+  const r = editingPlan ? await api('PUT', `/plans/${editingPlan.code}`, spec) : await api('POST', '/plans', {code: f.code.value, ...spec});
+  say(`Plano salvo: versão ${r.version}. Quem já estava no plano continua na versão que tinha.`);
+  f.hidden = true;
+  await plans();
+});
+
 // Product model library.
 let editing = null; // {key, version} of the model open in the form, null for a new one
 async function templates() {
@@ -229,7 +280,7 @@ $('login-form').onsubmit = guard(async e => {
   f.password.value = '';
   say('');
   show(true);
-  await Promise.all([load(true), summary(), templates()]);
+  await Promise.all([load(true), summary(), plans(), templates()]);
 });
 $('logout').onclick = guard(async () => { await api('POST', '/auth/logout'); show(false); });
 $('more').onclick = guard(() => load(false));
@@ -260,6 +311,6 @@ $('create-form').onsubmit = guard(async e => {
   try {
     await api('GET', '/me');
     show(true);
-    await Promise.all([load(true), summary(), templates()]);
+    await Promise.all([load(true), summary(), plans(), templates()]);
   } catch { show(false); }
 })();

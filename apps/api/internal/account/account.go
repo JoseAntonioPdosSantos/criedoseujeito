@@ -110,14 +110,14 @@ func Attach(ctx context.Context, tx pgx.Tx, linkID, e164, name string) (string, 
 		return "", err
 	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO account_shop (account_id, tenant_id, link_id) VALUES ($1, current_tenant_id(), $2)
+		INSERT INTO account_shop (account_id, tenant_id, link_id) VALUES ($1, nullif(current_setting('app.tenant_id', true), '')::uuid, $2)
 		ON CONFLICT (account_id, tenant_id) DO UPDATE SET link_id = excluded.link_id`, id, linkID)
 	return id, err
 }
 
 // Detach takes a link out of the accounts, when the shop erases the customer.
 func Detach(ctx context.Context, tx pgx.Tx, linkID string) error {
-	_, err := tx.Exec(ctx, `DELETE FROM account_shop WHERE tenant_id = current_tenant_id() AND link_id = $1`, linkID)
+	_, err := tx.Exec(ctx, `DELETE FROM account_shop WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND link_id = $1`, linkID)
 	if err != nil {
 		return err
 	}

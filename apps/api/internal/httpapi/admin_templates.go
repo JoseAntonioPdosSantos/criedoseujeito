@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/product"
 )
@@ -196,12 +197,16 @@ func (s *server) adminSaveTemplate(w http.ResponseWriter, r *http.Request, a ide
 		return
 	}
 	var version int
-	if err := s.pool.QueryRow(r.Context(), `SELECT admin_save_template($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid)`,
-		in.Key, in.Name, in.Summary, in.Commercial, in.Position, in.Active, canonical, in.Version, a.UserID).Scan(&version); err != nil {
+	err = db.PlatformTx(r.Context(), s.pool, func(tx pgx.Tx) (err error) {
+		version, err = catalog.SaveTemplate(r.Context(), tx, catalog.TemplateInput{Key: in.Key, Name: in.Name, Summary: in.Summary,
+			Commercial: in.Commercial, Position: in.Position, Active: in.Active, Definition: canonical, Expected: in.Version, By: a.UserID})
+		return err
+	})
+	if err != nil && !errors.Is(err, catalog.ErrTemplateChanged) {
 		s.fail(w, r, err)
 		return
 	}
-	if version < 0 {
+	if errors.Is(err, catalog.ErrTemplateChanged) {
 		problem(w, r, http.StatusConflict, "VERSION_CONFLICT", "Outra pessoa salvou este modelo antes. Recarregue e refaça a alteração.")
 		return
 	}

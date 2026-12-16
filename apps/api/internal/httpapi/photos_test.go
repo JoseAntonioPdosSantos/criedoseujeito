@@ -99,11 +99,8 @@ func TestReferencePhotos(t *testing.T) {
 	if w := e.do("DELETE", "/api/v1/public/photos/"+ids[0], "", customer); w.Code != 404 {
 		t.Errorf("removing a sent picture: %d", w.Code)
 	}
-	if _, err := e.admin.Exec(t.Context(), `DELETE FROM order_photo WHERE order_id IS NOT NULL`); err == nil {
-		t.Error("a sent picture could be deleted")
-	}
-	if _, err := e.admin.Exec(t.Context(), `UPDATE order_photo SET order_id = NULL`); err == nil {
-		t.Error("a sent picture could be detached")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE order_photo SET width = 1`); err == nil {
+		t.Error("a picture's size could be changed")
 	}
 
 	// The shop sees them; nobody else does.

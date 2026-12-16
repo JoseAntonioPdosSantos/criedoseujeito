@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -11,8 +12,10 @@ import (
 
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/chat"
+	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/defaults"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/plans"
 )
 
 // The platform's default configuration (decision 0025): what a new shop is
@@ -78,6 +81,7 @@ func (s *server) adminSaveDefault(w http.ResponseWriter, r *http.Request, _ iden
 		var c struct {
 			TrialDays int    `json:"trialDays"`
 			AboutText string `json:"aboutText"`
+			Plan      string `json:"defaultPlan"`
 		}
 		if json.Unmarshal(raw, &c) != nil || c.TrialDays < 0 || c.TrialDays > 365 {
 			s.fieldProblem(w, r, "value", "Dias de teste de 0 a 365.")
@@ -87,13 +91,22 @@ func (s *server) adminSaveDefault(w http.ResponseWriter, r *http.Request, _ iden
 			s.fieldProblem(w, r, "value", "O texto sobre a loja tem até 1000 caracteres.")
 			return
 		}
+		list, err := plans.List(r.Context(), s.pool)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if !slices.ContainsFunc(list, func(p plans.Plan) bool { return p.Code == c.Plan && p.Open }) {
+			s.fieldProblem(w, r, "value", "Escolha, como plano padrão, um plano aberto a novos clientes (defaultPlan).")
+			return
+		}
 		value = c
 	default:
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Configuração padrão não encontrada")
 		return
 	}
 	var version int
-	err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) (err error) {
+	err := db.PlatformTx(r.Context(), s.pool, func(tx pgx.Tx) (err error) {
 		version, err = defaults.Save(r.Context(), tx, key, value)
 		return err
 	})

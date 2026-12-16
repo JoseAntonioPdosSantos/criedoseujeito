@@ -144,7 +144,7 @@ func SaveDraft(ctx context.Context, tx pgx.Tx, userID string, expected int, c Co
 	var d Draft
 	if expected == 0 {
 		err := tx.QueryRow(ctx, `
-			INSERT INTO brand_draft (tenant_id, revision, config, updated_by) VALUES (current_tenant_id(), 1, $1, $2)
+			INSERT INTO brand_draft (tenant_id, revision, config, updated_by) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, 1, $1, $2)
 			ON CONFLICT (tenant_id) DO NOTHING RETURNING revision, updated_at`, raw, userID).Scan(&d.Revision, &d.UpdatedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Draft{}, ErrConflict
@@ -209,7 +209,7 @@ func insertRevision(ctx context.Context, tx pgx.Tx, userID string, c Config, sou
 	r := Revision{Config: c, SourceVersion: source}
 	err := tx.QueryRow(ctx, `
 		INSERT INTO brand_revision (tenant_id, version, schema_version, config, source_version, created_by)
-		SELECT current_tenant_id(), coalesce(max(version), 0) + 1, $1, $2, $3, $4 FROM brand_revision
+		SELECT nullif(current_setting('app.tenant_id', true), '')::uuid, coalesce(max(version), 0) + 1, $1, $2, $3, $4 FROM brand_revision
 		RETURNING version, published_at`, SchemaVersion, raw, source, userID).Scan(&r.Version, &r.PublishedAt)
 	return r, err
 }
@@ -250,7 +250,7 @@ func Restore(ctx context.Context, tx pgx.Tx, userID string, version int) (Revisi
 	}
 	c := readConfig(raw)
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO brand_draft (tenant_id, revision, config, updated_by) VALUES (current_tenant_id(), 1, $1, $2)
+		INSERT INTO brand_draft (tenant_id, revision, config, updated_by) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, 1, $1, $2)
 		ON CONFLICT (tenant_id) DO UPDATE SET config = $1, revision = brand_draft.revision + 1, updated_by = $2, updated_at = now()`,
 		raw, userID); err != nil {
 		return Revision{}, err
@@ -304,7 +304,7 @@ func PutAsset(ctx context.Context, tx pgx.Tx, userID, kind string, data []byte) 
 	a := Asset{Kind: kind, Width: w, Height: h}
 	err = tx.QueryRow(ctx, `
 		INSERT INTO brand_asset (tenant_id, kind, content_type, width, height, bytes, digest, created_by)
-		VALUES (current_tenant_id(), $1, 'image/png', $2, $3, $4, $5, $6) RETURNING id::text`,
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, 'image/png', $2, $3, $4, $5, $6) RETURNING id::text`,
 		kind, w, h, clean, hex.EncodeToString(sum[:]), userID).Scan(&a.ID)
 	return a, err
 }

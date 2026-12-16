@@ -95,7 +95,7 @@ func SaveDay(ctx context.Context, tx pgx.Tx, d ReadyDay, now time.Time) error {
 		return &FieldError{"holdMinutes", "a reserva espera de 10 minutos a 12 horas"}
 	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO ready_day (tenant_id, day, open, closes, hold_minutes) VALUES (current_tenant_id(), $1::date, $2, $3, $4)
+		INSERT INTO ready_day (tenant_id, day, open, closes, hold_minutes) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1::date, $2, $3, $4)
 		ON CONFLICT (tenant_id, day) DO UPDATE SET open = excluded.open, closes = excluded.closes, hold_minutes = excluded.hold_minutes`,
 		today(now).Format(scheduling.DateLayout), d.Open, d.Closes, d.HoldMinutes)
 	return err
@@ -131,7 +131,7 @@ func SaveItem(ctx context.Context, tx pgx.Tx, item ReadyItem, reviewed, archived
 		}
 		err := tx.QueryRow(ctx, `
 			INSERT INTO ready_item (tenant_id, name, price_cents, contains, may_contain)
-			VALUES (current_tenant_id(), $1, $2, $3, $4) RETURNING id`,
+			VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4) RETURNING id`,
 			item.Name, item.PriceCents, nonNil(item.Contains), nonNil(item.MayContain)).Scan(&item.ID)
 		return item.ID, err
 	}
@@ -198,7 +198,7 @@ func Stock(ctx context.Context, tx pgx.Tx, now time.Time) ([]ReadyStock, error) 
 // lockDay serialises what moves today's stock, so two reservations of the last
 // one are served one after the other.
 func lockDay(ctx context.Context, tx pgx.Tx, day string) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(current_tenant_id()::text || 'ready' || $1, 0))`, day)
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(nullif(current_setting('app.tenant_id', true), '')::uuid::text || 'ready' || $1, 0))`, day)
 	return err
 }
 
@@ -219,7 +219,7 @@ func Move(ctx context.Context, tx pgx.Tx, itemID string, delta int, now time.Tim
 	}
 	next := min(max(stock[i].Quantity+delta, stock[i].Reserved, 0), 10000)
 	_, err = tx.Exec(ctx, `
-		INSERT INTO ready_stock (tenant_id, day, item_id, quantity) VALUES (current_tenant_id(), $1::date, $2, $3)
+		INSERT INTO ready_stock (tenant_id, day, item_id, quantity) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1::date, $2, $3)
 		ON CONFLICT (tenant_id, day, item_id) DO UPDATE SET quantity = excluded.quantity`, day, itemID, next)
 	return err
 }
@@ -229,7 +229,7 @@ func Move(ctx context.Context, tx pgx.Tx, itemID string, delta int, now time.Tim
 func Repeat(ctx context.Context, tx pgx.Tx, now time.Time) error {
 	_, err := tx.Exec(ctx, `
 		INSERT INTO ready_stock (tenant_id, day, item_id, quantity)
-		SELECT current_tenant_id(), $1::date, s.item_id, s.quantity FROM ready_stock s
+		SELECT nullif(current_setting('app.tenant_id', true), '')::uuid, $1::date, s.item_id, s.quantity FROM ready_stock s
 		JOIN ready_item i ON i.id = s.item_id AND NOT i.archived
 		WHERE s.day = (SELECT max(day) FROM ready_stock WHERE day < $1::date AND quantity > 0)
 		ON CONFLICT (tenant_id, day, item_id) DO UPDATE SET quantity = excluded.quantity
@@ -367,15 +367,18 @@ func Reserve(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Read
 	err = tx.QueryRow(ctx, `
 		INSERT INTO customer_order (tenant_id, link_id, protocol, status, day, time_window, points, load, total_cents,
 		  floor_cents, ceiling_cents, partial, snapshot, hold_expires_at, idempotency_key, request_hash, created_at, kind)
-		VALUES (current_tenant_id(), $1, $2, $3, $4::date, $5, 0, $6, $7, $7, $7, false, $8, $9, $10, $11, $12, $13)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4::date, $5, 0, $6, $7, $7, $7, false, $8, $9, $10, $11, $12, $13)
 		RETURNING id`,
 		linkID, protocol(), Sent, sales.Day, "até "+sales.Closes, taken, total, encoded, hold, key, sum[:], now, Ready).Scan(&id)
 	if err != nil {
 		return o, false, err
 	}
+	if err := trackDaily(ctx, tx, id, 1, 0); err != nil {
+		return o, false, err
+	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO order_pii (tenant_id, order_id, contact_name, phone, address, cake_message, notes)
-		VALUES (current_tenant_id(), $1, $2, $3, '', '', $4)`, id, contact.Name, contact.Phone, contact.Notes); err != nil {
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, '', '', $4)`, id, contact.Name, contact.Phone, contact.Notes); err != nil {
 		return o, false, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE customer_link SET expires_at = greatest(expires_at, $2) WHERE id = $1`,

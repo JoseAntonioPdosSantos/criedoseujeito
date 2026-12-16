@@ -69,7 +69,7 @@ func New(pool *pgxpool.Pool, hexKey, publicURL string) (*Links, error) {
 // the staff saw never gets into an account.
 func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name string, verified bool) (string, error) {
 	var slug string
-	if err := tx.QueryRow(ctx, `SELECT slug FROM tenant WHERE id = current_tenant_id()`).Scan(&slug); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT slug FROM tenant WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&slug); err != nil {
 		return "", err
 	}
 	name = clip(strings.TrimSpace(name), 80)
@@ -111,7 +111,7 @@ func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name stri
 		stored = e164
 		err = tx.QueryRow(ctx, `
 			INSERT INTO customer_link (tenant_id, phone, name, token_enc, expires_at, phone_verified)
-			VALUES (current_tenant_id(), $1, $2, $3, now() + $4::interval, $5) RETURNING id`,
+			VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, now() + $4::interval, $5) RETURNING id`,
 			stored, name, l.aead.Seal(nil, nil, []byte(token), aad(tenantID, stored)), LinkTTL, verified).Scan(&id)
 	} else {
 		// Replacing the token also ends the sessions opened with the old one.
@@ -126,7 +126,7 @@ func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name stri
 	if err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO link_route (token_hash, tenant_id, link_id) VALUES ($1, current_tenant_id(), $2)`,
+	if _, err = tx.Exec(ctx, `INSERT INTO link_route (token_hash, tenant_id, link_id) VALUES ($1, nullif(current_setting('app.tenant_id', true), '')::uuid, $2)`,
 		hash(token), id); err != nil {
 		return "", err
 	}
@@ -140,7 +140,7 @@ func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name stri
 // hence the explicit tenant filter.
 func drop(ctx context.Context, tx pgx.Tx, linkID string) error {
 	for _, table := range []string{"link_route", "customer_session"} {
-		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE tenant_id = current_tenant_id() AND link_id = $1`, linkID); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND link_id = $1`, linkID); err != nil {
 			return err
 		}
 	}
@@ -254,7 +254,7 @@ func (l *Links) open(ctx context.Context, tenantID, linkID string, lapsedOK bool
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO customer_session (token_hash, tenant_id, link_id, expires_at)
-			VALUES ($1, current_tenant_id(), $2, now() + $3::interval)`, hash(session), linkID, SessionTTL)
+			VALUES ($1, nullif(current_setting('app.tenant_id', true), '')::uuid, $2, now() + $3::interval)`, hash(session), linkID, SessionTTL)
 		return err
 	})
 	if err != nil {

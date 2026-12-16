@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"criedoseujeito/api/internal/clock"
 )
 
 // What a new shop starts with is data the platform keeps, not code; a shop gets
@@ -37,16 +40,20 @@ func TestNewShopsGetACopyOfThePlatformDefaults(t *testing.T) {
 	}
 
 	// A new shop gets its own copy, and the trial days the default says.
-	if w := e.do("PUT", "/api/v1/admin/defaults/shop", `{"trialDays":30,"aboutText":"Doces artesanais da casa."}`, chief); w.Code != 200 {
+	if w := e.do("PUT", "/api/v1/admin/defaults/shop", `{"trialDays":30,"aboutText":"Doces artesanais da casa.","defaultPlan":"inicial"}`, chief); w.Code != 200 {
 		t.Fatalf("save the shop default: %d %s", w.Code, w.Body)
 	}
 	if w := e.do("POST", "/api/v1/public/signup", signupBody("Doces da Ana", "ana@exemplo.test"), nil); w.Code != http.StatusCreated {
 		t.Fatalf("signup: %d %s", w.Code, w.Body)
 	}
-	var days int
+	var end string
 	if err := e.admin.QueryRow(context.Background(),
-		`SELECT (period_end - sp_today()) FROM subscription s JOIN tenant t ON t.id = s.tenant_id WHERE t.slug = 'doces-da-ana'`).Scan(&days); err != nil || days != 30 {
-		t.Errorf("trial days = %d (%v), want 30", days, err)
+		`SELECT period_end::text FROM subscription s JOIN tenant t ON t.id = s.tenant_id WHERE t.slug = 'doces-da-ana'`).Scan(&end); err != nil {
+		t.Fatal(err)
+	}
+	today, _ := time.Parse(clock.DateLayout, clock.Today())
+	if want := today.AddDate(0, 0, 30).Format(clock.DateLayout); end != want {
+		t.Errorf("trial ends %s, want %s (30 days)", end, want)
 	}
 	var about string
 	if err := e.admin.QueryRow(context.Background(),
@@ -73,10 +80,12 @@ func TestNewShopsGetACopyOfThePlatformDefaults(t *testing.T) {
 	for name, body := range map[string]string{
 		"menu/chat_menu":  `{"triggers":[],"pauseHours":2,"nodes":[]}`,
 		"menu/no message": `{"triggers":["oi"],"pauseHours":2,"nodes":[{"id":"i","text":"t","options":[{"label":"x","action":"human"}]}]}`,
-		"shop/negative":   `{"trialDays":-1}`,
+		"shop/negative":   `{"trialDays":-1,"defaultPlan":"inicial"}`,
+		"shop/no plan":    `{"trialDays":10}`,
+		"shop/unknown":    `{"trialDays":10,"defaultPlan":"nao-existe"}`,
 		"catalog/mode":    `{"policy":{"mode":"inventado","toleranceBps":0}}`,
 	} {
-		key := map[string]string{"menu/chat_menu": "chat_menu", "menu/no message": "chat_menu", "shop/negative": "shop", "catalog/mode": "catalog"}[name]
+		key := map[string]string{"menu/chat_menu": "chat_menu", "menu/no message": "chat_menu", "shop/negative": "shop", "shop/no plan": "shop", "shop/unknown": "shop", "catalog/mode": "catalog"}[name]
 		if w := e.do("PUT", "/api/v1/admin/defaults/"+key, body, chief); w.Code != http.StatusBadRequest {
 			t.Errorf("%s accepted: %d", name, w.Code)
 		}

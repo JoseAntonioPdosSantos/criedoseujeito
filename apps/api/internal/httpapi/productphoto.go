@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -12,14 +13,13 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/product"
 )
 
 // The photo of a product (decision 0022). The shop sends it from the panel; it
 // is checked by what it contains, shrunk and written again as JPEG, and shown on
 // the public shop and in the customer's menu. One photo per product.
-
-const maxProductPhotos = 120
 
 func productPhotoURL(slug, id string, at int64) string {
 	return "/api/v1/public/shops/" + slug + "/products/" + id + "/photo?v=" + strconv.FormatInt(at, 10)
@@ -61,6 +61,7 @@ func (s *server) putProductPhoto(w http.ResponseWriter, r *http.Request, p ident
 		return
 	}
 	var missing, full bool
+	var limit int
 	err = s.shopTx(r, p, "PRODUCT_PHOTO", func(tx pgx.Tx) error {
 		draft, err := catalog.Draft(r.Context(), tx)
 		if err != nil {
@@ -70,17 +71,25 @@ func (s *server) putProductPhoto(w http.ResponseWriter, r *http.Request, p ident
 			missing = true
 			return nil
 		}
-		var n int
-		if err := tx.QueryRow(r.Context(), `SELECT count(DISTINCT product_id) FROM product_image WHERE product_id <> $1`, id).Scan(&n); err != nil {
+		// The plan limits how many products have a photo. Replacing the photo a product
+		// already has is always allowed, even for a shop above the limit.
+		cur, err := plans.Of(r.Context(), s.pool, p.TenantID)
+		if err != nil {
 			return err
 		}
-		if n >= maxProductPhotos {
+		var n int
+		var has bool
+		if err := tx.QueryRow(r.Context(), `SELECT count(DISTINCT product_id) FILTER (WHERE content <> ''::bytea), coalesce(bool_or(product_id = $1) FILTER (WHERE content <> ''::bytea), false) FROM product_image`, id).Scan(&n, &has); err != nil {
+			return err
+		}
+		if !has && n >= cur.Limits.MaxProductPhotos {
 			full = true
+			limit = cur.Limits.MaxProductPhotos
 			return nil
 		}
 		_, err = tx.Exec(r.Context(), `
 			INSERT INTO product_image (tenant_id, product_id, state, content, width, height)
-			VALUES (current_tenant_id(), $1, 'draft', $2, $3, $4)
+			VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, 'draft', $2, $3, $4)
 			ON CONFLICT (tenant_id, product_id, state) DO UPDATE
 			SET content = excluded.content, width = excluded.width, height = excluded.height, updated_at = now()`,
 			id, jpeg, width, height)
@@ -92,7 +101,7 @@ func (s *server) putProductPhoto(w http.ResponseWriter, r *http.Request, p ident
 	case missing:
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Produto não encontrado")
 	case full:
-		problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Há fotos demais guardadas para esta loja.")
+		problem(w, r, http.StatusUnprocessableEntity, "PLAN_LIMIT", fmt.Sprintf("O seu plano permite fotos em até %d produtos. Troque a foto de um produto que já tem ou fale com a plataforma.", limit))
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -107,7 +116,7 @@ func (s *server) deleteProductPhoto(w http.ResponseWriter, r *http.Request, p id
 		}
 		_, err := tx.Exec(r.Context(), `
 			INSERT INTO product_image (tenant_id, product_id, state, content, width, height)
-			SELECT current_tenant_id(), product_id, 'draft', ''::bytea, 0, 0 FROM product_image
+			SELECT nullif(current_setting('app.tenant_id', true), '')::uuid, product_id, 'draft', ''::bytea, 0, 0 FROM product_image
 			WHERE product_id = $1 AND state = 'published'`, id)
 		return err
 	})
@@ -143,7 +152,7 @@ func (s *server) storefrontEdit(w http.ResponseWriter, r *http.Request, p identi
 		Photos map[string]photoState `json:"photos"`
 	}{Photos: map[string]photoState{}}
 	err := s.shopTx(r, p, "", func(tx pgx.Tx) error {
-		if err := tx.QueryRow(r.Context(), `SELECT slug FROM tenant WHERE id = current_tenant_id()`).Scan(&out.Slug); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT slug FROM tenant WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&out.Slug); err != nil {
 			return err
 		}
 		rows, err := tx.Query(r.Context(), `SELECT product_id, state, octet_length(content) = 0, extract(epoch FROM updated_at)::bigint FROM product_image ORDER BY state`)
@@ -259,7 +268,7 @@ func hasProduct(types []product.Type, id string) bool {
 // addresses of the public shop (which serve only what is on offer).
 func (s *server) fillPhotos(r *http.Request, tx pgx.Tx, into *map[string]string) error {
 	var slug string
-	if err := tx.QueryRow(r.Context(), `SELECT slug FROM tenant WHERE id = current_tenant_id()`).Scan(&slug); err != nil {
+	if err := tx.QueryRow(r.Context(), `SELECT slug FROM tenant WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&slug); err != nil {
 		return err
 	}
 	have, err := productPhotos(r, tx)

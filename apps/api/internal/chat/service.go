@@ -73,7 +73,7 @@ func SaveConfig(ctx context.Context, tx pgx.Tx, enabled bool, m Menu) error {
 		return err
 	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO chat_menu (tenant_id, enabled, menu) VALUES (current_tenant_id(), $1, $2)
+		INSERT INTO chat_menu (tenant_id, enabled, menu) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2)
 		ON CONFLICT (tenant_id) DO UPDATE SET enabled = excluded.enabled, menu = excluded.menu, updated_at = now()`,
 		enabled, raw)
 	return err
@@ -85,7 +85,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 	var out []string
 	err := db.WithTenant(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		var status string
-		if err := tx.QueryRow(ctx, `SELECT status FROM tenant WHERE id = current_tenant_id()`).Scan(&status); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT status FROM tenant WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&status); err != nil {
 			return err
 		}
 		enabled, menu, err := Config(ctx, tx)
@@ -98,7 +98,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO chat_contact (tenant_id, phone) VALUES (current_tenant_id(), $1) ON CONFLICT DO NOTHING`,
+			INSERT INTO chat_contact (tenant_id, phone) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1) ON CONFLICT DO NOTHING`,
 			in.Phone); err != nil {
 			return err
 		}

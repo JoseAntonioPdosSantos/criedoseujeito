@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/clock"
+	"criedoseujeito/api/internal/plans"
 )
 
 // CreateShop registers an active shop and its owner. It runs as the schema
@@ -19,32 +23,64 @@ func CreateShop(ctx context.Context, ownerURL, slug, name, email, passwordHash s
 	defer conn.Close(ctx)
 
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		var tenantID, userID string
-		if err := tx.QueryRow(ctx, `INSERT INTO tenant (slug, display_name, status) VALUES ($1, $2, 'ATIVA') RETURNING id`,
-			slug, name).Scan(&tenantID); err != nil {
-			return fmt.Errorf("create the shop: %w", err)
-		}
-		if err := tx.QueryRow(ctx, `INSERT INTO app_user (email, password_hash) VALUES ($1, $2) RETURNING id`,
-			email, passwordHash).Scan(&userID); err != nil {
-			return fmt.Errorf("create the owner: %w", err)
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO membership (user_id, tenant_id, role) VALUES ($1, $2, 'OWNER')`,
-			userID, tenantID); err != nil {
+		planVersion, err := plans.DefaultVersion(ctx, tx)
+		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO subscription (tenant_id, state, period_end) VALUES ($1, 'TESTE', sp_today() + (SELECT (value->>'trialDays')::int FROM platform_default WHERE key = 'shop'))`,
-			tenantID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenantID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO store_profile (tenant_id, about_text) SELECT $1, coalesce(value->>'aboutText', '') FROM platform_default WHERE key = 'shop'`, tenantID); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO chat_menu (tenant_id, enabled, menu) SELECT $1, true, value FROM platform_default WHERE key = 'chat_menu'`, tenantID)
+		_, err = OpenShop(ctx, tx, Shop{Slug: slug, Name: name, Email: email, PasswordHash: passwordHash, Source: "CLI"}, planVersion)
 		return err
 	})
+}
+
+// Shop is what it takes to open one.
+type Shop struct {
+	Slug, Name, OwnerName, Email, PasswordHash, Source string
+}
+
+// OpenShop creates the shop, its owner, the subscription (a trial, on the plan version
+// given) and the shop's first profile and chat menu, copied from the platform's defaults.
+// The caller runs it with the platform role (or the schema owner) in one transaction.
+func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (string, error) {
+	if in.Source != "SELF" && in.Source != "ADMIN" && in.Source != "CLI" {
+		return "", errors.New("tenant: unknown signup source")
+	}
+	var tenantID, userID string
+	if err := tx.QueryRow(ctx, `INSERT INTO tenant (slug, display_name, owner_name, status, signup_source) VALUES ($1, $2, $3, 'ATIVA', $4) RETURNING id`,
+		in.Slug, in.Name, in.OwnerName, in.Source).Scan(&tenantID); err != nil {
+		return "", fmt.Errorf("create the shop: %w", err)
+	}
+	if err := tx.QueryRow(ctx, `INSERT INTO app_user (email, password_hash) VALUES ($1, $2) RETURNING id`,
+		in.Email, in.PasswordHash).Scan(&userID); err != nil {
+		return "", fmt.Errorf("create the owner: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO membership (user_id, tenant_id, role) VALUES ($1, $2, 'OWNER')`, userID, tenantID); err != nil {
+		return "", err
+	}
+	var trial int
+	if err := tx.QueryRow(ctx, `SELECT (value->>'trialDays')::int FROM platform_default WHERE key = 'shop'`).Scan(&trial); err != nil {
+		return "", err
+	}
+	day, err := time.Parse(clock.DateLayout, clock.Today())
+	if err != nil {
+		return "", err
+	}
+	end := day.AddDate(0, 0, trial).Format(clock.DateLayout)
+	tag, err := tx.Exec(ctx, `INSERT INTO subscription (tenant_id, state, period_end, plan_version_id, plan, price_cents)
+		SELECT $1::uuid, 'TESTE', $2::date, id, name, price_cents FROM plan_version WHERE id = $3::uuid`, tenantID, end, planVersion)
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", errors.New("tenant: plan version not found")
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenantID); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO store_profile (tenant_id, about_text) SELECT $1, coalesce(value->>'aboutText', '') FROM platform_default WHERE key = 'shop'`, tenantID); err != nil {
+		return "", err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO chat_menu (tenant_id, enabled, menu) SELECT $1, true, value FROM platform_default WHERE key = 'chat_menu'`, tenantID)
+	return tenantID, err
 }
 
 // CreateAdmin makes someone an administrator of the platform. An email that

@@ -8,6 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/billing"
+	"criedoseujeito/api/internal/clock"
+	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/tenant"
 )
@@ -114,23 +119,23 @@ func (s *server) adminShops(w http.ResponseWriter, r *http.Request, _ identity.A
 	if len(search) > 80 {
 		search = search[:80]
 	}
-	status, billing := q.Get("status"), q.Get("billing")
+	status, billingFilter := q.Get("status"), q.Get("billing")
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT t.id, t.slug, t.display_name, t.owner_name, coalesce(o.email, ''), t.status, t.signup_source, t.created_at,
 		       coalesce(b.billing, ''), coalesce(b.plan, ''), coalesce(b.price_cents, 0), coalesce(to_char(b.period_end, 'YYYY-MM-DD'), ''),
 		       coalesce(d.orders, 0), coalesce(d.cents, 0)
 		FROM tenant t
-		LEFT JOIN shop_billing b ON b.tenant_id = t.id
+		LEFT JOIN `+billing.Source("$6")+` b ON b.tenant_id = t.id
 		LEFT JOIN LATERAL (
 		  SELECT sum(orders)::int AS orders, sum(confirmed_cents)::bigint AS cents FROM shop_daily
-		  WHERE tenant_id = t.id AND day > sp_today() - 30) d ON true
+		  WHERE tenant_id = t.id AND day > $6::date - 30) d ON true
 		LEFT JOIN LATERAL (
 		  SELECT u.email FROM membership m JOIN app_user u ON u.id = m.user_id
 		  WHERE m.tenant_id = t.id AND m.role = 'OWNER' ORDER BY m.created_at LIMIT 1) o ON true
 		WHERE ($1 = '' OR t.status = $1)
 		  AND ($5 = '' OR b.billing = $5 OR ($5 = 'EM_DEBITO' AND b.billing IN ('EM_ATRASO', 'INADIMPLENTE')))
 		  AND ($2 = '' OR t.display_name ILIKE '%' || $2 || '%' OR t.slug ILIKE '%' || $2 || '%' OR o.email ILIKE '%' || $2 || '%')
-		ORDER BY t.created_at DESC, t.id LIMIT $3 OFFSET $4`, status, escapeLike(search), limit+1, offset, billing)
+		ORDER BY t.created_at DESC, t.id LIMIT $3 OFFSET $4`, status, escapeLike(search), limit+1, offset, billingFilter, clock.Today())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -229,7 +234,10 @@ func (s *server) adminShopStatus(w http.ResponseWriter, r *http.Request, _ ident
 		return
 	}
 	var done bool
-	if err := s.pool.QueryRow(r.Context(), `SELECT admin_set_shop_status($1::uuid, $2)`, r.PathValue("id"), in.Status).Scan(&done); err != nil {
+	if err := db.PlatformTx(r.Context(), s.pool, func(tx pgx.Tx) (err error) {
+		done, err = tenant.SetStatus(r.Context(), tx, r.PathValue("id"), in.Status)
+		return err
+	}); err != nil {
 		if strings.Contains(err.Error(), "invalid input syntax for type uuid") {
 			problem(w, r, http.StatusNotFound, "NOT_FOUND", "Loja não encontrada")
 			return

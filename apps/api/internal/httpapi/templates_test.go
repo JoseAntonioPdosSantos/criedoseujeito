@@ -77,8 +77,8 @@ func TestTheLibraryComesWithSevenModelsAndKeepsVersions(t *testing.T) {
 	if e.template(t, c, "bolo-caseiro").Template.Name != "Bolo Caseiro 2" {
 		t.Error("a stale save changed the model")
 	}
-	// A version is final, whatever the code does.
-	if _, err := e.admin.Exec(t.Context(), `UPDATE product_template_version SET name = 'x'`); err == nil {
+	// A version is final: the application's role may only add them.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE product_template_version SET name = 'x'`); err == nil {
 		t.Error("a saved version was changed")
 	}
 

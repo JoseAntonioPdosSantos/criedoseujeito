@@ -11,8 +11,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/plans"
 )
 
 // Where a shop came from.
@@ -96,8 +100,8 @@ func (in *Signup) Check() error {
 
 // Register opens a shop and its owner in one step, choosing a free address from
 // the name ("Doces da Ana" becomes doces-da-ana, then doces-da-ana-2…). It
-// returns the address. Only the function of the database does the writing, so
-// the API role still cannot create shops or users freely.
+// returns the address. The writing runs with the platform role, so the shop's
+// own role still cannot create shops or users.
 func Register(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error) {
 	if err := in.Check(); err != nil {
 		return "", err
@@ -105,6 +109,10 @@ func Register(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error
 	base := Slugify(in.ShopName)
 	if reserved[base] || !slugShape.MatchString(base) {
 		base += "-doces"
+	}
+	planVersion, err := plans.DefaultVersion(ctx, pool)
+	if err != nil {
+		return "", err
 	}
 	for attempt := 0; attempt < 8; attempt++ {
 		slug := base
@@ -115,8 +123,11 @@ func Register(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error
 		default:
 			slug = base + "-" + strings.ToLower(rand.Text()[:5])
 		}
-		_, err := pool.Exec(ctx, `SELECT signup_shop($1, $2, $3, $4, $5, $6)`,
-			slug, in.ShopName, in.OwnerName, in.Email, in.PasswordHash, in.Source)
+		err := db.PlatformTx(ctx, pool, func(tx pgx.Tx) error {
+			_, err := OpenShop(ctx, tx, Shop{Slug: slug, Name: in.ShopName, OwnerName: in.OwnerName, Email: in.Email,
+				PasswordHash: in.PasswordHash, Source: in.Source}, planVersion)
+			return err
+		})
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23505" {
 			if strings.Contains(pg.ConstraintName, "slug") {

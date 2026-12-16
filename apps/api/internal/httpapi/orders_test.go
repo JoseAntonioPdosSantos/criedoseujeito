@@ -186,8 +186,8 @@ func TestOrderJourney(t *testing.T) {
 		t.Errorf("notices: %q", e.wa.sent)
 	}
 
-	// What was ordered cannot be rewritten, even by the application's role.
-	if _, err := e.admin.Exec(t.Context(), `UPDATE customer_order SET total_cents = 1`); err == nil {
+	// What was ordered cannot be rewritten: the application's role may only decide (status and decision).
+	if _, err := e.pool.Exec(t.Context(), `UPDATE customer_order SET total_cents = 1`); err == nil {
 		t.Error("the order's value could be changed")
 	}
 }

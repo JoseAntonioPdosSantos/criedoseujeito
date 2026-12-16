@@ -65,7 +65,7 @@ func TestBillingAndSalesForThePlatform(t *testing.T) {
 
 	// Past due: inside the grace days it is late; beyond them, in default.
 	set := func(end string, grace int) {
-		body := `{"plan":"mensal","priceCents":4900,"state":"PAGA","periodEnd":"` + end + `","graceDays":` + string(rune('0'+grace)) + `}`
+		body := `{"planCode":"inicial","priceCents":4900,"state":"PAGA","periodEnd":"` + end + `","graceDays":` + string(rune('0'+grace)) + `}`
 		if w := e.do("PUT", "/api/v1/admin/shops/"+id+"/subscription", body, c); w.Code != http.StatusNoContent {
 			t.Fatalf("subscription: %d %s", w.Code, w.Body)
 		}
@@ -87,10 +87,10 @@ func TestBillingAndSalesForThePlatform(t *testing.T) {
 	if w.Code != 200 || e.adminShops(c, "")["loja-a"].Billing != "EM_DIA" {
 		t.Errorf("paying a late shop: %d %s", w.Code, w.Body)
 	}
-	for _, bad := range []string{`{"plan":"","priceCents":1,"state":"PAGA","periodEnd":"2030-01-01","graceDays":1}`,
-		`{"plan":"x","priceCents":1,"state":"VIP","periodEnd":"2030-01-01","graceDays":1}`,
-		`{"plan":"x","priceCents":1,"state":"PAGA","periodEnd":"ontem","graceDays":1}`,
-		`{"plan":"x","priceCents":1,"state":"PAGA","periodEnd":"2030-01-01","graceDays":999}`} {
+	for _, bad := range []string{`{"planCode":"","priceCents":1,"state":"PAGA","periodEnd":"2030-01-01","graceDays":1}`,
+		`{"planCode":"inicial","priceCents":1,"state":"VIP","periodEnd":"2030-01-01","graceDays":1}`,
+		`{"planCode":"inicial","priceCents":1,"state":"PAGA","periodEnd":"ontem","graceDays":1}`,
+		`{"planCode":"inicial","priceCents":1,"state":"PAGA","periodEnd":"2030-01-01","graceDays":999}`} {
 		if w := e.do("PUT", "/api/v1/admin/shops/"+id+"/subscription", bad, c); w.Code != http.StatusBadRequest {
 			t.Errorf("subscription %s: %d", bad, w.Code)
 		}

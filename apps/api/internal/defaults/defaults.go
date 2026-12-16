@@ -68,6 +68,8 @@ func Save(ctx context.Context, tx pgx.Tx, key string, value any) (int, error) {
 		return 0, err
 	}
 	var v int
-	err = tx.QueryRow(ctx, `SELECT admin_save_default($1, $2)`, key, raw).Scan(&v)
+	err = tx.QueryRow(ctx, `INSERT INTO platform_default (key, value) VALUES ($1, $2)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, version = platform_default.version + 1, updated_at = now()
+		RETURNING version`, key, raw).Scan(&v)
 	return v, err
 }

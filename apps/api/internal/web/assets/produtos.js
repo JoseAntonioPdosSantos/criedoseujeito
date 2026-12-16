@@ -114,7 +114,7 @@ function saveThenGo(event) {
 // The page the catalogue opens on: one card per product, with what it holds, what is missing and the way in.
 function productsPane() {
   const cards = el('div', {className: 'kinds'});
-  let photos = {}, filter = '', onlyPending = false;
+  let photos = {}, filter = '', onlyPending = false, plan = null;
   const search = el('input', {type: 'search', id: 'kind-search', placeholder: 'Buscar produto pelo nome', ariaLabel: 'Buscar produto pelo nome', oninput: e => { filter = fold(e.target.value.trim()); draw(); }});
   const pendingBox = el('input', {type: 'checkbox', id: 'kind-pending', onchange: e => { onlyPending = e.target.checked; draw(); }});
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -138,7 +138,7 @@ function productsPane() {
             el('a', {className: 'button', href: `/painel/modelos/editar?id=${encodeURIComponent(t.id)}`, ariaLabel: `Configurar ${t.name}`, textContent: 'Configurar', onclick: saveThenGo}),
             ...(owner && allergens ? [el('button', {type: 'button', ariaLabel: `Conferir alergênicos de ${t.name}`, textContent: `Conferir alergênicos (${allergens})`,
               onclick: () => reviewDialog(t, () => keepSwitch(cards, draw, () => {}, () => {}))})] : []),
-            ...(owner && (doc.productTypes || []).length < 100 ? [el('button', {type: 'button', ariaLabel: `Duplicar ${t.name}`, textContent: 'Duplicar',
+            ...(owner && (!plan || (doc.productTypes || []).length < plan.plan.limits.maxProducts) ? [el('button', {type: 'button', ariaLabel: `Duplicar ${t.name}`, textContent: 'Duplicar',
               onclick: () => duplicateDialog(t, copy => keepSwitch(cards, draw, () => { doc.productTypes.push(copy); }, () => { doc.productTypes.pop(); }))})] : [])));
       }),
       el('div', {className: 'kind on', id: 'kind-modelos'},
@@ -153,10 +153,18 @@ function productsPane() {
   };
   draw();
   if (owner) api('GET', '/storefront-edit').then(r => { photos = r.photos || {}; draw(); }).catch(() => {});
+  const usage = el('p', {className: 'hint', id: 'plan-usage'});
+  const showUsage = () => {
+    if (!plan) return;
+    const n = (doc.productTypes || []).length, max = plan.plan.limits.maxProducts, photoMax = plan.plan.limits.maxProductPhotos;
+    usage.textContent = `Plano ${plan.plan.name}: ${n} de ${max} produtos` + (n > max ? ' (acima do limite: você mantém o que tem, mas não cria novos)' : '') +
+      ` · ${plan.usage.productPhotos} de ${photoMax} produtos com foto.`;
+  };
+  if (owner) api('GET', '/plan').then(r => { plan = r; showUsage(); draw(); }).catch(() => {});
   const node = el('div', {className: 'pane-list'}, el('div', {className: 'group-head'}, el('div', {},
     el('h2', {}, 'Seus produtos'),
     el('p', {className: 'blurb', textContent: 'Escolha com o que sua loja trabalha. Cada produto ligado tem suas próprias configurações e aparece no cardápio do cliente depois de publicar.'}))),
-    el('div', {className: 'kind-tools'}, search, el('label', {className: 'kind-only'}, pendingBox, ' Só com pendências')), cards);
-  node.refresh = draw;
+    usage, el('div', {className: 'kind-tools'}, search, el('label', {className: 'kind-only'}, pendingBox, ' Só com pendências')), cards);
+  node.refresh = () => { showUsage(); draw(); };
   return node;
 }
