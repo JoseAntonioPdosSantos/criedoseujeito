@@ -110,3 +110,14 @@ label.file:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 .compare figure{margin:0}.compare figcaption{font-size:13px;color:var(--muted);margin-bottom:4px}
 .swatches{display:flex;border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden;min-height:44px}
 .swatches span{flex:1;min-height:44px}
+
+.pv .pv-bar .marca{font-size:16px}
+.pv .pv-bar .logo-marca{height:40px}
+.pv .pv-bar .logo-marca[data-forma=circle],.pv .pv-bar .logo-marca[data-forma=rounded]{width:40px}
+.shapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 12px}
+.shapes .check{display:flex;align-items:center;gap:8px}
+.shape-sample{flex:none;display:inline-block;width:28px;height:28px;background:var(--accent,#C58B68);border:1px solid var(--line,#ddd)}
+.shape-sample[data-forma=circle]{border-radius:50%}
+.shape-sample[data-forma=rounded]{border-radius:8px}
+.shape-sample[data-forma=wide]{width:44px;height:26px;border-radius:5px}
+.shape-sample[data-forma=free]{background:transparent;border:1px dashed var(--muted,#888)}

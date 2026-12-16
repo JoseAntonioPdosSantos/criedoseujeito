@@ -345,6 +345,8 @@ type View struct {
 	Revision      int               `json:"revision"`
 	DisplayName   string            `json:"displayName"`
 	LogoURL       *string           `json:"logoUrl"`
+	LogoShape     string            `json:"logoShape"`
+	LogoHideName  bool              `json:"logoHideName"`
 	IconURL       *string           `json:"iconUrl"`
 	Colors        Colors            `json:"colors"`
 	Tokens        map[string]string `json:"tokens"`
@@ -355,7 +357,7 @@ type View struct {
 // Project builds the view of a revision. assetBase is where the images are
 // served for this audience; the version is in the URL so a new logo is never cached.
 func Project(r *Revision, assetBase string, withManagement bool) View {
-	v := View{SchemaVersion: SchemaVersion, Tokens: Resolve(Config{}).Tokens, Colors: Config{}.effective()}
+	v := View{SchemaVersion: SchemaVersion, Tokens: Resolve(Config{}).Tokens, Colors: Config{}.effective(), LogoShape: ShapeCircle}
 	if r == nil {
 		return v
 	}
@@ -369,6 +371,7 @@ func Project(r *Revision, assetBase string, withManagement bool) View {
 		return &u
 	}
 	v.LogoURL, v.IconURL = url(c.Identity.LogoAssetID), url(c.Identity.IconAssetID)
+	v.LogoShape, v.LogoHideName = Shape(c.Identity.LogoShape), c.Identity.LogoHideName
 	if withManagement {
 		m := c.Management
 		v.Management = &m

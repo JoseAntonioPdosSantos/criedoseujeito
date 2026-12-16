@@ -51,6 +51,12 @@ legend{font:600 18px var(--sf-serif);color:var(--text-primary);padding:0;margin-
 .sf-brand{display:flex;align-items:center;gap:12px;min-width:0;text-decoration:none;color:var(--text-primary);min-height:44px}
 .sf-logo{flex:none;width:46px;height:46px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--accent);color:var(--accent-foreground);font:700 16px var(--sf-serif)}
 .sf-logo img{width:100%;height:100%;object-fit:contain;background:var(--surface)}
+.sf-logo[data-forma=rounded]{border-radius:12px}
+.sf-logo[data-forma=wide]{width:auto;max-width:132px;border-radius:8px}
+.sf-logo[data-forma=wide] img{width:auto;max-width:100%;padding:0 8px}
+.sf-logo[data-forma=free]{width:auto;max-width:132px;border-radius:0;background:transparent}
+.sf-logo[data-forma=free] img{width:auto;max-width:100%;background:transparent}
+.sf-name.so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sf-name{font:600 21px/1.1 var(--sf-serif);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .sf-search{grid-column:1/-1;grid-row:2;position:relative}
 .sf-search input{padding:8px 52px 8px 20px;border:0;border-radius:999px;background:var(--surface-soft)}

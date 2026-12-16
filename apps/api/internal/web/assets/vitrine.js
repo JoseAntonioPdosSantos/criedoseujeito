@@ -115,11 +115,14 @@ function theme() {
   document.title = `${name} · Encomendas`;
   $('name').textContent = name;
   $('initials').textContent = initialsOf(name);
+  // The frame the shop chose for the logo, and whether its own name stays beside it.
+  const shape = ['circle', 'rounded', 'wide', 'free'].includes(b.logoShape) ? b.logoShape : 'circle';
+  document.querySelector('.sf-logo').dataset.forma = shape;
   const base = `/api/v1/public/shops/${slug}/branding/assets/`;
   if (typeof b.logoUrl === 'string' && b.logoUrl.startsWith(base) && !/[\s"'<>\\]|\.\./.test(b.logoUrl)) {
     const logo = $('logo');
-    logo.onload = () => { logo.hidden = false; $('initials').hidden = true; };
-    logo.onerror = () => { logo.hidden = true; $('initials').hidden = false; };
+    logo.onload = () => { logo.hidden = false; $('initials').hidden = true; $('name').classList.toggle('so-leitor', !!b.logoHideName); };
+    logo.onerror = () => { logo.hidden = true; $('initials').hidden = false; $('name').classList.remove('so-leitor'); };
     logo.src = b.logoUrl;
   }
 }
