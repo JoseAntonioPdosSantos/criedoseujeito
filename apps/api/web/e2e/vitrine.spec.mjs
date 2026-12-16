@@ -12,6 +12,13 @@ test('the shop has a page at its own name; ordering asks for the phone', async (
   await expect(page).toHaveTitle(/Doceria 1/);
   const card = page.locator('#grid .sf-tile').first();
   await expect(card).toBeVisible();
+  await card.locator('button.sf-hit').click();
+  await expect(page.locator('#detail-title')).toHaveText(await card.locator('h3').innerText());
+  await page.keyboard.press('Escape');
+  await expect(card.locator('button.sf-hit')).toBeFocused();
+  await page.locator('#about-shop').click();
+  await expect(page.locator('#detail-title')).toHaveText('Doceria 1');
+  await page.getByRole('button', {name: 'Voltar à loja'}).click();
   // The photo the shop sent, not the drawing.
   await expect(card.locator('img[src*="/products/"]')).toHaveCount(1);
   await expect(page.locator('#account')).toHaveAttribute('href', '/conta?loja=conta1');
@@ -180,6 +187,14 @@ test('the owner edits photo, category and highlight on the shop page, in draft u
   if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/vitrine-dona.png`});
   const axe = await new AxeBuilder({page}).analyze();
   expect(axe.violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', '))).toEqual([]);
+
+  await page.getByRole('button', {name: 'Ver como cliente'}).click();
+  await expect(page.locator('.sf-draft, .sf-edit-btn')).toHaveCount(0);
+  await expect(page.locator('#owner-publish')).toBeHidden();
+  await expect(page.locator('#grid img[src^="/api/v1/shop/products/"]')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Voltar à edição'}).click();
+  await expect(page.locator('#owner-publish')).toBeVisible();
+  await expect(tile.locator('.sf-draft')).toBeVisible();
 
   // A visitor sees none of it: no controls, no photo, no category, no highlight.
   const visitor = await (await browser.newContext({viewport: {width: 1024, height: 900}})).newPage();
