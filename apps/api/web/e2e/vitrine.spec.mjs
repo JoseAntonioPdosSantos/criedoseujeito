@@ -176,7 +176,7 @@ test('the owner edits photo, category and highlight on the shop page, in draft u
   await expect(page.locator('#edit')).not.toBeVisible();
   await expect(tile.locator('.sf-draft')).toHaveText('Rascunho');
   await expect(tile.locator('img[src^="/api/v1/shop/products/item-04/photo"]')).toHaveCount(1);
-  await expect(page.getByRole('button', {name: 'Publicar alterações'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Publicar', exact: true})).toBeVisible();
   if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/vitrine-dona.png`});
   const axe = await new AxeBuilder({page}).analyze();
   expect(axe.violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', '))).toEqual([]);
@@ -192,8 +192,8 @@ test('the owner edits photo, category and highlight on the shop page, in draft u
   await expect(visitor.locator('#mosaic .sf-tile-f h3')).toHaveText(['Produto 01', 'Produto 03', 'Produto 12']);
 
   // Publishing makes it public.
-  await page.getByRole('button', {name: 'Publicar alterações'}).click();
-  await expect(page.locator('#grid .sf-tile').first()).toBeVisible();
+  await page.getByRole('button', {name: 'Publicar', exact: true}).click();
+  await expect(page.locator('#owner-text')).toHaveText('Tudo publicado.');
   await expect(page.locator('.sf-draft')).toHaveCount(0);
   await visitor.reload();
   await expect(visitor.getByRole('button', {name: /^Novidades/})).toBeVisible();

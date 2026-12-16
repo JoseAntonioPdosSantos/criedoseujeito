@@ -37,7 +37,7 @@ func TestNewShopsGetACopyOfThePlatformDefaults(t *testing.T) {
 	}
 
 	// A new shop gets its own copy, and the trial days the default says.
-	if w := e.do("PUT", "/api/v1/admin/defaults/shop", `{"trialDays":30}`, chief); w.Code != 200 {
+	if w := e.do("PUT", "/api/v1/admin/defaults/shop", `{"trialDays":30,"aboutText":"Doces artesanais da casa."}`, chief); w.Code != 200 {
 		t.Fatalf("save the shop default: %d %s", w.Code, w.Body)
 	}
 	if w := e.do("POST", "/api/v1/public/signup", signupBody("Doces da Ana", "ana@exemplo.test"), nil); w.Code != http.StatusCreated {
@@ -47,6 +47,11 @@ func TestNewShopsGetACopyOfThePlatformDefaults(t *testing.T) {
 	if err := e.admin.QueryRow(context.Background(),
 		`SELECT (period_end - sp_today()) FROM subscription s JOIN tenant t ON t.id = s.tenant_id WHERE t.slug = 'doces-da-ana'`).Scan(&days); err != nil || days != 30 {
 		t.Errorf("trial days = %d (%v), want 30", days, err)
+	}
+	var about string
+	if err := e.admin.QueryRow(context.Background(),
+		`SELECT p.about_text FROM store_profile p JOIN tenant t ON t.id = p.tenant_id WHERE t.slug = 'doces-da-ana'`).Scan(&about); err != nil || about != "Doces artesanais da casa." {
+		t.Errorf("the new shop's about text = %q (%v), want the default's", about, err)
 	}
 	var has bool
 	if err := e.admin.QueryRow(context.Background(),
