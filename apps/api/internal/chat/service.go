@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"criedoseujeito/api/internal/defaults"
 	"encoding/json"
 	"errors"
 	"time"
@@ -37,17 +38,32 @@ func New(pool *pgxpool.Pool, links *attendance.Links) *Service {
 	return &Service{pool: pool, links: links, replies: identity.NewLimiter(15, 10*time.Minute), now: time.Now}
 }
 
-// Config reads the shop's menu, or the template while it has none.
+// Config reads the shop's menu. A shop that has none yet gets a copy of the
+// platform's default menu, which is then the shop's own. The messages the shop
+// left empty take the default's wording.
 func Config(ctx context.Context, tx pgx.Tx) (enabled bool, m Menu, err error) {
 	var raw []byte
 	err = tx.QueryRow(ctx, `SELECT enabled, menu FROM chat_menu`).Scan(&enabled, &raw)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return true, Template(), nil
+		if err = defaults.Get(ctx, tx, defaults.ChatMenu, &m); err != nil {
+			return false, Menu{}, err
+		}
+		return true, m, SaveConfig(ctx, tx, true, m)
 	}
 	if err != nil {
 		return false, Menu{}, err
 	}
-	return enabled, m, json.Unmarshal(raw, &m)
+	if err = json.Unmarshal(raw, &m); err != nil {
+		return false, Menu{}, err
+	}
+	if m.Messages.OrderLinkNote == "" || m.Messages.NoInstagram == "" || m.Messages.OrderCode == "" {
+		var d Menu
+		if err = defaults.Get(ctx, tx, defaults.ChatMenu, &d); err != nil {
+			return false, Menu{}, err
+		}
+		m.Messages.Fill(d.Messages)
+	}
+	return enabled, m, nil
 }
 
 // SaveConfig stores a menu that passed Validate.
@@ -112,7 +128,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 				if err != nil {
 					return err
 				}
-				text += "\n" + url + "\n\nO link é só seu: não compartilhe."
+				text += "\n" + url + "\n\n" + menu.Messages.OrderLinkNote
 			case r.Instagram:
 				settings, err := tenant.Get(ctx, tx)
 				if err != nil {
@@ -121,7 +137,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 				if settings.InstagramEnabled {
 					text += "\n" + settings.InstagramURL
 				} else {
-					text = "Ainda não temos um perfil para mostrar. Digite *menu* para ver outras opções."
+					text = menu.Messages.NoInstagram
 				}
 			}
 			out = append(out, text)

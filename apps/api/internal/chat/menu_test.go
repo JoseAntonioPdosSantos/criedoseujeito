@@ -6,8 +6,28 @@ import (
 	"time"
 )
 
+// testMenu is a menu for the tests: the real default lives in the database.
+func testMenu() Menu {
+	return Menu{
+		Triggers:   []string{"menu", "oi", "olá", "ola", "pedido", "bom dia", "boa tarde", "boa noite"},
+		PauseHours: 4,
+		Footer:     "Digite *menu* a qualquer momento para ver as opções.",
+		Messages:   Messages{OrderLinkNote: "Link só seu.", NoInstagram: "Sem perfil.", OrderCode: "Código {codigo} da {loja}, {minutos} min."},
+		Nodes: []Node{{
+			ID:   "inicio",
+			Text: "Olá! Como podemos ajudar?",
+			Options: []Option{
+				{Label: "Montar meu bolo", Action: ActionOrderLink},
+				{Label: "Como funcionam os preços", Action: ActionText, Text: "Depende do tamanho."},
+				{Label: "Ver nosso Instagram", Action: ActionInstagram},
+				{Label: "Falar com a confeiteira", Action: ActionHuman},
+			},
+		}},
+	}
+}
+
 func TestConversation(t *testing.T) {
-	m := Template()
+	m := testMenu()
 	m.Nodes[0].Options = append(m.Nodes[0].Options, Option{Label: "Mais", Action: ActionSubmenu, Target: "mais"})
 	m.Nodes = append(m.Nodes, Node{ID: "mais", Text: "Outras opções", Options: []Option{{Label: "Endereço", Action: ActionText, Text: "Rua X"}}})
 	if err := m.Validate(); err != nil {
@@ -57,7 +77,7 @@ func TestConversation(t *testing.T) {
 }
 
 func TestShopTypingPausesTheBot(t *testing.T) {
-	m := Template()
+	m := testMenu()
 	now := time.Now()
 	s := m.Pause(State{}, now)
 	if replies, _ := m.Handle(s, "oi", now.Add(time.Hour)); len(replies) != 0 {
@@ -79,7 +99,7 @@ func TestValidate(t *testing.T) {
 		"repeated node":    func(m *Menu) { m.Nodes = append(m.Nodes, m.Nodes[0]) },
 		"too many options": func(m *Menu) { m.Nodes[0].Options = make([]Option, 10) },
 	} {
-		m := Template()
+		m := testMenu()
 		change(&m)
 		if m.Validate() == nil {
 			t.Errorf("%s accepted", name)

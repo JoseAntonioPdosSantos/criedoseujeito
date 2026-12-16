@@ -17,9 +17,40 @@ type Menu struct {
 	// Triggers are the words that open the main menu.
 	Triggers []string `json:"triggers"`
 	// PauseHours is how long the bot stays quiet once a person takes over.
-	PauseHours int    `json:"pauseHours"`
-	Footer     string `json:"footer"`
-	Nodes      []Node `json:"nodes"`
+	PauseHours int      `json:"pauseHours"`
+	Footer     string   `json:"footer"`
+	Messages   Messages `json:"messages"`
+	Nodes      []Node   `json:"nodes"`
+}
+
+// Messages are the texts the system sends in the shop's name, outside the menu
+// screens. Their starting wording is the platform's default (see package defaults).
+type Messages struct {
+	// OrderLinkNote follows the personal link.
+	OrderLinkNote string `json:"orderLinkNote"`
+	// NoInstagram answers the Instagram option when the shop shows no profile.
+	NoInstagram string `json:"noInstagram"`
+	// OrderCode is the verification code sent for ordering from the shop page;
+	// {loja}, {codigo} and {minutos} are replaced.
+	OrderCode string `json:"orderCode"`
+}
+
+// Fill gives the messages the shop has not set the default's wording.
+func (m *Messages) Fill(d Messages) {
+	if strings.TrimSpace(m.OrderLinkNote) == "" {
+		m.OrderLinkNote = d.OrderLinkNote
+	}
+	if strings.TrimSpace(m.NoInstagram) == "" {
+		m.NoInstagram = d.NoInstagram
+	}
+	if strings.TrimSpace(m.OrderCode) == "" {
+		m.OrderCode = d.OrderCode
+	}
+}
+
+// OrderCodeText writes the code message of a shop.
+func (m Messages) OrderCodeText(shop, code string, minutes int) string {
+	return strings.NewReplacer("{loja}", shop, "{codigo}", code, "{minutos}", strconv.Itoa(minutes)).Replace(m.OrderCode)
 }
 
 type Node struct {
@@ -47,26 +78,6 @@ const (
 	ActionHuman     Action = "human"
 )
 
-// Template is the menu a shop starts with.
-func Template() Menu {
-	return Menu{
-		Triggers:   []string{"menu", "oi", "olá", "ola", "pedido", "bom dia", "boa tarde", "boa noite"},
-		PauseHours: 4,
-		Footer:     "Digite *menu* a qualquer momento para ver as opções.",
-		Nodes: []Node{{
-			ID:   "inicio",
-			Text: "Olá! 🎂 Que bom ter você aqui. Como podemos ajudar?",
-			Options: []Option{
-				{Label: "Montar meu bolo", Action: ActionOrderLink},
-				{Label: "Como funcionam os preços", Action: ActionText,
-					Text: "O valor depende do tamanho, dos sabores e da decoração. Escolha *Montar meu bolo* para ver a estimativa."},
-				{Label: "Ver nosso Instagram", Action: ActionInstagram},
-				{Label: "Falar com a confeiteira", Action: ActionHuman},
-			},
-		}},
-	}
-}
-
 var nodeID = regexp.MustCompile(`^[a-z0-9-]{1,30}$`)
 
 // Validate rejects a menu the bot could not run.
@@ -83,6 +94,14 @@ func (m Menu) Validate() error {
 	}
 	if !slices.ContainsFunc(m.Triggers, func(t string) bool { return normalize(t) != "" }) {
 		return errors.New("defina ao menos uma palavra-chave")
+	}
+	for _, text := range []string{m.Messages.OrderLinkNote, m.Messages.NoInstagram, m.Messages.OrderCode} {
+		if tooLong(text, 500) {
+			return errors.New("mensagem longa demais (até 500 letras)")
+		}
+	}
+	if m.Messages.OrderCode != "" && !strings.Contains(m.Messages.OrderCode, "{codigo}") {
+		return errors.New("a mensagem do código precisa ter {codigo}")
 	}
 	if tooLong(m.Footer, 200) {
 		return errors.New("rodapé longo demais")

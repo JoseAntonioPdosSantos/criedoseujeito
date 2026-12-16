@@ -32,14 +32,17 @@ func CreateShop(ctx context.Context, ownerURL, slug, name, email, passwordHash s
 			userID, tenantID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO subscription (tenant_id, state, period_end) VALUES ($1, 'TESTE', sp_today() + 14)`,
+		if _, err := tx.Exec(ctx, `INSERT INTO subscription (tenant_id, state, period_end) VALUES ($1, 'TESTE', sp_today() + (SELECT (value->>'trialDays')::int FROM platform_default WHERE key = 'shop'))`,
 			tenantID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenantID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO store_profile (tenant_id) VALUES ($1)`, tenantID)
+		if _, err := tx.Exec(ctx, `INSERT INTO store_profile (tenant_id) VALUES ($1)`, tenantID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO chat_menu (tenant_id, enabled, menu) SELECT $1, true, value FROM platform_default WHERE key = 'chat_menu'`, tenantID)
 		return err
 	})
 }

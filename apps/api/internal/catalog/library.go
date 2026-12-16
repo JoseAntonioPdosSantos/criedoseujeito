@@ -168,7 +168,10 @@ func SeedDraft(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	d := Template()
+	d, err := StartingDocument(ctx, tx)
+	if err != nil {
+		return err
+	}
 	for _, m := range models {
 		d.AddModel(m)
 	}

@@ -24,7 +24,7 @@ func modelsOfTheLibrary(t *testing.T) []catalog.Model {
 }
 
 func TestCopiedModelsStartOffAndNeverBlockPublishing(t *testing.T) {
-	d := catalog.Template()
+	d := catalog.NewDocument(catalog.Policy{Mode: catalog.ByWeight, ToleranceBps: 1000})
 	base := d
 	for _, m := range modelsOfTheLibrary(t) {
 		if !d.AddModel(m) {
@@ -95,7 +95,7 @@ func TestCopiedModelsStartOffAndNeverBlockPublishing(t *testing.T) {
 }
 
 func TestOnSaleListsTheProductsSwitchedOnAndWhatStillMissesSomething(t *testing.T) {
-	d := catalog.Template()
+	d := catalog.NewDocument(catalog.Policy{Mode: catalog.ByWeight, ToleranceBps: 1000})
 	for _, m := range modelsOfTheLibrary(t) {
 		d.AddModel(m)
 	}
