@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"criedoseujeito/api/internal/chat"
 	"errors"
 	"net/http"
 	"strings"
@@ -77,6 +78,7 @@ func (s *server) storefrontCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var code string
+	var messages chat.Messages
 	err := db.WithTenant(r.Context(), s.pool, t.tenantID, func(tx pgx.Tx) error {
 		if _, err := catalog.Published(r.Context(), tx); err != nil {
 			return err
@@ -86,6 +88,11 @@ func (s *server) storefrontCode(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		t.shopName = cfg.DisplayName
+		if _, menu, err := chat.Config(r.Context(), tx); err != nil {
+			return err
+		} else {
+			messages = menu.Messages
+		}
 		code, err = phonecode.Issue(r.Context(), tx, t.tenantID, t.phone)
 		return err
 	})
@@ -105,7 +112,7 @@ func (s *server) storefrontCode(w http.ResponseWriter, r *http.Request) {
 		tooMany(w, r, "Muitos códigos pedidos para este número. Aguarde um pouco e tente de novo.")
 		return
 	}
-	text := "Seu código para pedir na " + t.shopName + ": *" + code + "*\nVale por " + "10 minutos. Se não foi você, ignore esta mensagem."
+	text := messages.OrderCodeText(t.shopName, code, phonecode.TTLMinutes)
 	ctx, cancel := contextWithTimeout(r, 20*time.Second)
 	defer cancel()
 	if err := s.whatsapp.Send(ctx, t.tenantID, t.phone, text); err != nil {

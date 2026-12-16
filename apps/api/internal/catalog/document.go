@@ -3,12 +3,16 @@
 package catalog
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/defaults"
 	"criedoseujeito/api/internal/product"
 )
 
@@ -315,12 +319,25 @@ func (d *Document) Offered() Document {
 	return out
 }
 
-// Template is the starting point of a new shop: the price model, and no product.
-// Products are copies of the library's models or made by the shop.
-func Template() Document {
-	d := Document{Policy: Policy{Mode: ByWeight, ToleranceBps: 1000}, Products: Products{Enabled: []string{}}}
+// NewDocument is an empty catalogue with the given price model: no product.
+// Products are copies of the library's models or made by the shop. The model a
+// new shop starts with is the platform's default (see package defaults).
+func NewDocument(p Policy) Document {
+	d := Document{Policy: p, Products: Products{Enabled: []string{}}}
 	d.Normalize()
 	return d
+}
+
+// StartingDocument is the empty catalogue of a new shop, as the platform's
+// defaults say.
+func StartingDocument(ctx context.Context, tx pgx.Tx) (Document, error) {
+	var start struct {
+		Policy Policy `json:"policy"`
+	}
+	if err := defaults.Get(ctx, tx, defaults.Catalog, &start); err != nil {
+		return Document{}, err
+	}
+	return NewDocument(start.Policy), nil
 }
 
 // withoutPrices is what customers may see of a product: choices, limits and

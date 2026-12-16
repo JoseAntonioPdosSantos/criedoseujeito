@@ -57,7 +57,8 @@ func Draft(ctx context.Context, tx pgx.Tx) (Version, error) {
 		return v, err
 	}
 	if !found {
-		return Version{Version: 1, Document: Template()}, nil
+		d, err := StartingDocument(ctx, tx)
+		return Version{Version: 1, Document: d}, err
 	}
 	return Version{Version: v.Version + 1, Document: v.Document}, nil
 }

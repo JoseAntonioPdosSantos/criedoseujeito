@@ -13,7 +13,7 @@ func money(v int64) *int64 { return &v }
 // bakery is a shop that sold the fixed kinds before: loading the catalogue
 // turns them into products of the engine (see catalog.adoptLegacy).
 func bakery() *catalog.Document {
-	d := catalog.Template()
+	d := catalog.NewDocument(catalog.Policy{Mode: catalog.ByWeight, ToleranceBps: 1000})
 	d.Products.Enabled = []string{catalog.FestiveCake, catalog.SimpleCake, catalog.SavoryPack, catalog.Item}
 	d.Simple.Flavors = []catalog.Entry{
 		{ID: "fuba", Name: "Fubá", Active: true, Edible: true, Reviewed: true, Contains: []string{"gluten", "ovos"}},
