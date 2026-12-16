@@ -13,6 +13,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/clock"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -160,15 +162,6 @@ func OpenOn(active bool, latest Version, today string) bool {
 	return active && latest.StartsOn <= today && (latest.EndsOn == nil || *latest.EndsOn >= today)
 }
 
-// Today is the platform's calendar day (the database owns the time zone).
-func Today(ctx context.Context, q interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}) (string, error) {
-	var d string
-	err := q.QueryRow(ctx, `SELECT to_char(sp_today(), 'YYYY-MM-DD')`).Scan(&d)
-	return d, err
-}
-
 // Subscription is what the platform sets on a shop's subscription.
 type Subscription struct {
 	PlanCode     string
@@ -215,20 +208,17 @@ func Assign(ctx context.Context, tx Executor, tenantID string, in Subscription) 
 			}
 		}
 	} else {
-		today, err := Today(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if !OpenOn(active, latest, today) {
+		if !OpenOn(active, latest, clock.Today()) {
 			return ErrClosed
 		}
 	}
-	var done bool
-	if err := tx.QueryRow(ctx, `SELECT admin_write_subscription($1::uuid, $2::uuid, $3, $4, $5::date, $6)`,
-		tenantID, target, in.PriceCents, in.State, in.PeriodEnd, in.GraceDays).Scan(&done); err != nil {
+	tag, err := tx.Exec(ctx, `UPDATE subscription s SET plan_version_id = v.id, plan = v.name, price_cents = $3, state = $4,
+		period_end = $5::date, grace_days = $6, updated_at = now() FROM plan_version v
+		WHERE v.id = $2::uuid AND s.tenant_id = $1::uuid`, tenantID, target, in.PriceCents, in.State, in.PeriodEnd, in.GraceDays)
+	if err != nil {
 		return err
 	}
-	if !done {
+	if tag.RowsAffected() == 0 {
 		return ErrNoShop
 	}
 	return nil
@@ -255,11 +245,7 @@ func DefaultVersion(ctx context.Context, q interface {
 	if err != nil {
 		return "", err
 	}
-	today, err := Today(ctx, q)
-	if err != nil {
-		return "", err
-	}
-	if !OpenOn(active, Version{StartsOn: starts, EndsOn: ends}, today) {
+	if !OpenOn(active, Version{StartsOn: starts, EndsOn: ends}, clock.Today()) {
 		return "", fmt.Errorf("%w: plano padrão %q", ErrClosed, code)
 	}
 	return id, nil
@@ -292,10 +278,7 @@ func List(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 	QueryRow(context.Context, string, ...any) pgx.Row
 }) ([]Plan, error) {
-	today, err := Today(ctx, q)
-	if err != nil {
-		return nil, err
-	}
+	today := clock.Today()
 	rows, err := q.Query(ctx, `
 		SELECT p.code, p.active, v.version, v.name, v.description, v.price_cents, v.limits,
 		       to_char(v.starts_on, 'YYYY-MM-DD'), to_char(v.ends_on, 'YYYY-MM-DD'),

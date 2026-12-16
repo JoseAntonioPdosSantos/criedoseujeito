@@ -28,7 +28,7 @@ func (s *server) shopTx(r *http.Request, p identity.Principal, action string, fn
 		}
 		_, err := tx.Exec(r.Context(), `
 			INSERT INTO audit_log (tenant_id, actor_id, action, request_id)
-			VALUES (current_tenant_id(), $1, $2, $3)`, p.UserID, action, info(r).id)
+			VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3)`, p.UserID, action, info(r).id)
 		return err
 	})
 }

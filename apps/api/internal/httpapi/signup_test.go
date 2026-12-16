@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
 )
 
@@ -222,7 +225,24 @@ func TestTheAppRoleCannotCreateShopsByItself(t *testing.T) {
 	if _, err := e.pool.Exec(context.Background(), `UPDATE tenant SET status = 'SUSPENSA' WHERE slug = 'loja-a'`); err == nil {
 		t.Fatal("the API role must not change a shop's status directly")
 	}
-	if _, err := e.pool.Exec(context.Background(), `SELECT signup_shop('x', 'X', '', 'x@exemplo.test', 'h', 'CLI', (SELECT id FROM plan_version LIMIT 1))`); err == nil {
-		t.Fatal("the signup function takes only SELF and ADMIN")
+	// The same goes for what the platform writes: subscriptions, payments, models, defaults.
+	for _, q := range []string{
+		`UPDATE subscription SET state = 'PAGA'`,
+		`INSERT INTO payment (tenant_id, amount_cents, months, paid_until) SELECT id, 1, 1, now() FROM tenant`,
+		`INSERT INTO plan (code) VALUES ('invasor')`,
+		`UPDATE platform_default SET version = version + 1`,
+		`UPDATE product_template SET active = false`,
+		`INSERT INTO shop_daily (tenant_id, day) SELECT id, now() FROM tenant`,
+	} {
+		if _, err := e.pool.Exec(context.Background(), q); err == nil {
+			t.Errorf("the API role wrote on its own: %s", q)
+		}
+	}
+	// Only the platform role (taken by the platform's own code) does.
+	if err := db.PlatformTx(context.Background(), e.pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), `UPDATE platform_default SET version = version`)
+		return err
+	}); err != nil {
+		t.Errorf("the platform role could not write: %v", err)
 	}
 }

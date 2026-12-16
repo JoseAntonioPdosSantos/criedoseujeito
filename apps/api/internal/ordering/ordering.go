@@ -338,7 +338,7 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	}
 	// The lock of the shop's week: two orders for the last place are served one
 	// after the other, and the second sees the first.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(current_tenant_id()::text || $1, 0))`,
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(nullif(current_setting('app.tenant_id', true), '')::uuid::text || $1, 0))`,
 		scheduling.Week(day).Format(scheduling.DateLayout)); err != nil {
 		return o, false, err
 	}
@@ -370,16 +370,19 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	err = tx.QueryRow(ctx, `
 		INSERT INTO customer_order (tenant_id, link_id, protocol, status, day, time_window, points, load, total_cents,
 		  floor_cents, ceiling_cents, partial, snapshot, hold_expires_at, idempotency_key, request_hash, created_at)
-		VALUES (current_tenant_id(), $1, $2, $3, $4::date, $5, $6, $16, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4::date, $5, $6, $16, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING id`,
 		linkID, protocol(), Sent, req.Day, req.Window, points, quote.TotalCents,
 		quote.FloorCents, quote.CeilingCents, quote.Partial, encoded, hold, key, sum[:], now, taken).Scan(&id)
 	if err != nil {
 		return o, false, err
 	}
+	if err := trackDaily(ctx, tx, id, 1, 0); err != nil {
+		return o, false, err
+	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO order_pii (tenant_id, order_id, contact_name, phone, address, cake_message, notes)
-		VALUES (current_tenant_id(), $1, $2, $3, $4, $5, $6)`,
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4, $5, $6)`,
 		id, contact.Name, contact.Phone, contact.Address, contact.CakeMessage, contact.Notes); err != nil {
 		return o, false, err
 	}
@@ -598,6 +601,15 @@ func Decide(ctx context.Context, tx pgx.Tx, id, userID string, d Decision, now t
 	if _, err := tx.Exec(ctx, `
 		UPDATE customer_order SET status = $2, decided_at = $3, decided_by = $4, decision_note = $5 WHERE id::text = $1`,
 		id, next, now, userID, d.Note); err != nil {
+		return Order{}, err
+	}
+	switch next {
+	case Confirmed:
+		err = trackDaily(ctx, tx, id, 0, 1)
+	case Cancelled:
+		err = trackDaily(ctx, tx, id, 0, -1)
+	}
+	if err != nil {
 		return Order{}, err
 	}
 	return Get(ctx, tx, id, now)

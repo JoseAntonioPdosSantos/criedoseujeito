@@ -279,7 +279,7 @@ func Save(ctx context.Context, tx pgx.Tx, s Settings) error {
 		return err
 	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO schedule (tenant_id, settings) VALUES (current_tenant_id(), $1)
+		INSERT INTO schedule (tenant_id, settings) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1)
 		ON CONFLICT (tenant_id) DO UPDATE SET settings = excluded.settings, updated_at = now()`, raw)
 	return err
 }

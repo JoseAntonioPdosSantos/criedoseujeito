@@ -66,9 +66,6 @@ func eraseOrders(ctx context.Context, tx pgx.Tx, ids []string, now time.Time) (n
 }
 
 func deletePhotos(ctx context.Context, tx pgx.Tx, where string, arg any) ([]Gone, error) {
-	if _, err := tx.Exec(ctx, `SELECT set_config('app.erasing', 'on', true)`); err != nil {
-		return nil, err
-	}
 	rows, err := tx.Query(ctx, `DELETE FROM order_photo WHERE `+where+` RETURNING tenant_id::text, id::text`, arg)
 	if err != nil {
 		return nil, err
@@ -89,7 +86,7 @@ func deletePhotos(ctx context.Context, tx pgx.Tx, where string, arg any) ([]Gone
 // conversation state. Orders already erased or not are handled by the caller.
 func eraseLink(ctx context.Context, tx pgx.Tx, linkID, phone string, now time.Time) error {
 	for _, table := range []string{"link_route", "customer_session"} {
-		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE tenant_id = current_tenant_id() AND link_id::text = $1`, linkID); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND link_id::text = $1`, linkID); err != nil {
 			return err
 		}
 	}
@@ -222,12 +219,12 @@ func sweepTenant(ctx context.Context, tx pgx.Tx, now time.Time) (Report, []Gone,
 	if _, err := tx.Exec(ctx, `DELETE FROM phone_code WHERE expires_at < $1`, now); err != nil {
 		return r, nil, err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM customer_session WHERE tenant_id = current_tenant_id() AND expires_at < $1`, now); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM customer_session WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND expires_at < $1`, now); err != nil {
 		return r, nil, err
 	}
 	r.Photos = len(gone)
 	if r.any() {
-		if _, err := tx.Exec(ctx, `INSERT INTO audit_log (tenant_id, action) VALUES (current_tenant_id(), 'RETENTION_SWEEP')`); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO audit_log (tenant_id, action) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, 'RETENTION_SWEEP')`); err != nil {
 			return r, nil, err
 		}
 	}

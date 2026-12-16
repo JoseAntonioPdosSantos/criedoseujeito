@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/plans"
 )
@@ -55,7 +56,7 @@ func (s *server) adminCreatePlan(w http.ResponseWriter, r *http.Request, _ ident
 		s.fieldProblem(w, r, "code", "Código com letras minúsculas, números e hífens (até 40).")
 		return
 	}
-	err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error { return plans.Create(r.Context(), tx, in.Code, in.Spec) })
+	err := db.PlatformTx(r.Context(), s.pool, func(tx pgx.Tx) error { return plans.Create(r.Context(), tx, in.Code, in.Spec) })
 	if err != nil {
 		if !s.planProblem(w, r, err) {
 			s.fail(w, r, err)
@@ -72,7 +73,7 @@ func (s *server) adminEditPlan(w http.ResponseWriter, r *http.Request, _ identit
 		return
 	}
 	var version int
-	err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) (err error) {
+	err := db.PlatformTx(r.Context(), s.pool, func(tx pgx.Tx) (err error) {
 		version, err = plans.NewVersion(r.Context(), tx, r.PathValue("code"), in)
 		return err
 	})
@@ -92,7 +93,7 @@ func (s *server) adminPlanActive(w http.ResponseWriter, r *http.Request, _ ident
 	if !decode(w, r, &in) {
 		return
 	}
-	err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error { return plans.SetActive(r.Context(), tx, r.PathValue("code"), in.Active) })
+	err := db.PlatformTx(r.Context(), s.pool, func(tx pgx.Tx) error { return plans.SetActive(r.Context(), tx, r.PathValue("code"), in.Active) })
 	if err != nil {
 		if !s.planProblem(w, r, err) {
 			s.fail(w, r, err)

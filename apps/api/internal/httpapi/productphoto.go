@@ -89,7 +89,7 @@ func (s *server) putProductPhoto(w http.ResponseWriter, r *http.Request, p ident
 		}
 		_, err = tx.Exec(r.Context(), `
 			INSERT INTO product_image (tenant_id, product_id, state, content, width, height)
-			VALUES (current_tenant_id(), $1, 'draft', $2, $3, $4)
+			VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, 'draft', $2, $3, $4)
 			ON CONFLICT (tenant_id, product_id, state) DO UPDATE
 			SET content = excluded.content, width = excluded.width, height = excluded.height, updated_at = now()`,
 			id, jpeg, width, height)
@@ -116,7 +116,7 @@ func (s *server) deleteProductPhoto(w http.ResponseWriter, r *http.Request, p id
 		}
 		_, err := tx.Exec(r.Context(), `
 			INSERT INTO product_image (tenant_id, product_id, state, content, width, height)
-			SELECT current_tenant_id(), product_id, 'draft', ''::bytea, 0, 0 FROM product_image
+			SELECT nullif(current_setting('app.tenant_id', true), '')::uuid, product_id, 'draft', ''::bytea, 0, 0 FROM product_image
 			WHERE product_id = $1 AND state = 'published'`, id)
 		return err
 	})
@@ -152,7 +152,7 @@ func (s *server) storefrontEdit(w http.ResponseWriter, r *http.Request, p identi
 		Photos map[string]photoState `json:"photos"`
 	}{Photos: map[string]photoState{}}
 	err := s.shopTx(r, p, "", func(tx pgx.Tx) error {
-		if err := tx.QueryRow(r.Context(), `SELECT slug FROM tenant WHERE id = current_tenant_id()`).Scan(&out.Slug); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT slug FROM tenant WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&out.Slug); err != nil {
 			return err
 		}
 		rows, err := tx.Query(r.Context(), `SELECT product_id, state, octet_length(content) = 0, extract(epoch FROM updated_at)::bigint FROM product_image ORDER BY state`)
@@ -268,7 +268,7 @@ func hasProduct(types []product.Type, id string) bool {
 // addresses of the public shop (which serve only what is on offer).
 func (s *server) fillPhotos(r *http.Request, tx pgx.Tx, into *map[string]string) error {
 	var slug string
-	if err := tx.QueryRow(r.Context(), `SELECT slug FROM tenant WHERE id = current_tenant_id()`).Scan(&slug); err != nil {
+	if err := tx.QueryRow(r.Context(), `SELECT slug FROM tenant WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&slug); err != nil {
 		return err
 	}
 	have, err := productPhotos(r, tx)

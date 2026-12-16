@@ -12,6 +12,7 @@ import (
 
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/chat"
+	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/defaults"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/plans"
@@ -105,7 +106,7 @@ func (s *server) adminSaveDefault(w http.ResponseWriter, r *http.Request, _ iden
 		return
 	}
 	var version int
-	err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) (err error) {
+	err := db.PlatformTx(r.Context(), s.pool, func(tx pgx.Tx) (err error) {
 		version, err = defaults.Save(r.Context(), tx, key, value)
 		return err
 	})

@@ -97,7 +97,7 @@ func SaveDraft(ctx context.Context, tx pgx.Tx, revision int, d Document) (int, e
 		// A draft created meanwhile by someone else makes this insert nothing.
 		err = tx.QueryRow(ctx, `
 			INSERT INTO catalog (tenant_id, version, status, document)
-			SELECT current_tenant_id(), coalesce(max(version), 0) + 1, 'DRAFT', $1 FROM catalog
+			SELECT nullif(current_setting('app.tenant_id', true), '')::uuid, coalesce(max(version), 0) + 1, 'DRAFT', $1 FROM catalog
 			ON CONFLICT DO NOTHING
 			RETURNING revision`, raw).Scan(&next)
 	} else {

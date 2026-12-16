@@ -66,7 +66,7 @@ func Issue(ctx context.Context, tx pgx.Tx, tenantID, phone string) (string, erro
 	code := fmt.Sprintf("%06d", n.Int64())
 	_, err = tx.Exec(ctx, `
 		INSERT INTO phone_code (tenant_id, phone, code_hash, expires_at)
-		VALUES (current_tenant_id(), $1, $2, now() + make_interval(mins => $3))
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, now() + make_interval(mins => $3))
 		ON CONFLICT (tenant_id, phone) DO UPDATE
 		SET code_hash = excluded.code_hash, attempts = 0, created_at = now(), expires_at = excluded.expires_at`,
 		phone, hash(tenantID, phone, code), TTLMinutes)

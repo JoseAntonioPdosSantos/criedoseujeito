@@ -242,8 +242,8 @@ func TestHistoryIsKeptAndRestoringCreatesANewVersion(t *testing.T) {
 	if reset.Current.DisplayName != "Primeira" {
 		t.Errorf("reset reached customers: %+v", reset.Current)
 	}
-	// A published revision cannot be rewritten, whatever the application does.
-	if _, err := e.admin.Exec(t.Context(), `UPDATE brand_revision SET config = '{}'`); err == nil {
+	// A published revision cannot be rewritten: the application's role may only add them.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE brand_revision SET config = '{}'`); err == nil {
 		t.Errorf("a published revision was changed")
 	}
 }

@@ -379,7 +379,7 @@ func (s *server) putSettings(w http.ResponseWriter, r *http.Request, p identity.
 		}
 		if _, err := tx.Exec(r.Context(), `
 			INSERT INTO audit_log (tenant_id, actor_id, action, request_id)
-			VALUES (current_tenant_id(), $1, 'SETTINGS_UPDATED', $2)`, p.UserID, info(r).id); err != nil {
+			VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, 'SETTINGS_UPDATED', $2)`, p.UserID, info(r).id); err != nil {
 			return err
 		}
 		out, err = tenant.Get(r.Context(), tx)

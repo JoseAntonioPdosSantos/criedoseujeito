@@ -62,7 +62,7 @@ func Add(ctx context.Context, tx pgx.Tx, store *Store, linkID string, data []byt
 	var tenantID string
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO order_photo (tenant_id, link_id, width, height, bytes)
-		VALUES (current_tenant_id(), $1, $2, $3, $4) RETURNING id::text, tenant_id::text`,
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4) RETURNING id::text, tenant_id::text`,
 		linkID, w, h, len(clean)).Scan(&p.ID, &tenantID); err != nil {
 		return Photo{}, err
 	}

@@ -207,3 +207,32 @@ func TestLibraryFollowsTheShippedModels(t *testing.T) {
 		t.Errorf("an edited model was replaced: %d %q", v, name)
 	}
 }
+
+// Business rules live in the application (decision 0028): the database holds no function,
+// trigger or view of its own. Extensions (citext) bring theirs; those are not ours.
+func TestTheDatabaseHoldsNoRuleOfItsOwn(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, d.Admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	for what, query := range map[string]string{
+		"function": `SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+			WHERE n.nspname = 'public' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')`,
+		"trigger": `SELECT tgname FROM pg_trigger WHERE NOT tgisinternal`,
+		"view":    `SELECT viewname FROM pg_views WHERE schemaname = 'public'`,
+	} {
+		rows, err := conn.Query(ctx, query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var name string
+			_ = rows.Scan(&name)
+			t.Errorf("the database has a %s of its own: %s", what, name)
+		}
+		rows.Close()
+	}
+}

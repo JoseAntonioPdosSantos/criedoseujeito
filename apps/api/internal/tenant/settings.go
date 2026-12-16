@@ -48,7 +48,7 @@ func Get(ctx context.Context, tx pgx.Tx) (Settings, error) {
 		       coalesce(p.instagram_username, ''), coalesce(p.instagram_enabled, false), coalesce(p.instagram_label, ''),
 		       coalesce(p.pickup_note, ''), coalesce(p.hours_note, ''), coalesce(p.payment_note, '')
 		FROM tenant t LEFT JOIN store_profile p ON p.tenant_id = t.id
-		WHERE t.id = current_tenant_id()`).
+		WHERE t.id = nullif(current_setting('app.tenant_id', true), '')::uuid`).
 		Scan(&s.Slug, &s.DisplayName, &s.Status, &s.City, &s.AboutText, &s.Whatsapp,
 			&s.InstagramUsername, &s.InstagramEnabled, &s.InstagramLabel, &s.Pickup, &s.Hours, &s.Payment)
 	if s.InstagramUsername != "" {
@@ -65,7 +65,7 @@ func Update(ctx context.Context, tx pgx.Tx, s Settings) error {
 	}
 	// The tenant table is global (no row level security), so the filter by the
 	// transaction's tenant is what keeps this update inside the shop.
-	tag, err := tx.Exec(ctx, `UPDATE tenant SET display_name = $1 WHERE id = current_tenant_id()`, s.DisplayName)
+	tag, err := tx.Exec(ctx, `UPDATE tenant SET display_name = $1 WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`, s.DisplayName)
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func Update(ctx context.Context, tx pgx.Tx, s Settings) error {
 	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO store_profile (tenant_id, city, about_text, whatsapp_e164, instagram_username, instagram_enabled, instagram_label, pickup_note, hours_note, payment_note)
-		VALUES (current_tenant_id(), $1, $2, nullif($3, ''), nullif($4, ''), $5, $6, $7, $8, $9)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, nullif($3, ''), nullif($4, ''), $5, $6, $7, $8, $9)
 		ON CONFLICT (tenant_id) DO UPDATE SET
 		  city = excluded.city, about_text = excluded.about_text, whatsapp_e164 = excluded.whatsapp_e164,
 		  instagram_username = excluded.instagram_username, instagram_enabled = excluded.instagram_enabled,

@@ -195,7 +195,7 @@ func (s *server) reserveReady(w http.ResponseWriter, r *http.Request) {
 	var tenantID string
 	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) (err error) {
 		customer = c
-		if err := tx.QueryRow(r.Context(), `SELECT current_tenant_id()`).Scan(&tenantID); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&tenantID); err != nil {
 			return err
 		}
 		order, created, err = ordering.Reserve(r.Context(), tx, c.LinkID, c.Phone, r.Header.Get("Idempotency-Key"), in, time.Now())
