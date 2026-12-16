@@ -488,6 +488,78 @@ func TestRefusedChoices(t *testing.T) {
 	}
 }
 
+// The same name twice is the same thing twice, whatever the case, the accents,
+// the spaces or the punctuation: the shop is told, and nothing is saved.
+func TestRepeatedNamesAreRefused(t *testing.T) {
+	good := priced(library(t)["bolo-confeitado"].Clone())
+	clone := func(f func(*product.Type)) product.Type {
+		var c product.Type
+		raw, _ := json.Marshal(good)
+		_ = json.Unmarshal(raw, &c)
+		f(&c)
+		return c
+	}
+	opts := func(c *product.Type) *product.Attribute {
+		for i := range c.Attributes {
+			if len(c.Attributes[i].Options) > 1 {
+				return &c.Attributes[i]
+			}
+		}
+		t.Fatal("no attribute with options")
+		return nil
+	}
+	for name, f := range map[string]func(*product.Type){
+		"option, upper case": func(c *product.Type) {
+			a := opts(c)
+			o := a.Options[0]
+			o.ID, o.Name = o.ID+"-2", strings.ToUpper(o.Name)
+			a.Options = append(a.Options, o)
+		},
+		"option, accents and spaces": func(c *product.Type) {
+			a := opts(c)
+			o := a.Options[0]
+			o.ID, o.Name = o.ID+"-2", "  "+strings.ReplaceAll(o.Name, " ", "   ")+"! "
+			a.Options = append(a.Options, o)
+		},
+		"attribute": func(c *product.Type) {
+			a := c.Attributes[0]
+			a.ID, a.Name = a.ID+"-2", strings.ToLower(a.Name)
+			c.Attributes = append(c.Attributes, a)
+		},
+		"group": func(c *product.Type) {
+			g := c.Groups[0]
+			g.ID, g.Name = g.ID+"-2", strings.ToUpper(g.Name)
+			c.Groups = append(c.Groups, g)
+		},
+	} {
+		for _, publish := range []bool{false, true} {
+			if err := product.Check(clone(f), publish, vocab); err == nil || !strings.Contains(err.Error(), "repetid") {
+				t.Errorf("%s (publish %v): %v", name, publish, err)
+			}
+		}
+	}
+	// A name has to be something a person can read: letters or numbers, no control characters.
+	for name, f := range map[string]func(*product.Type){
+		"product, only punctuation": func(c *product.Type) { c.Name = "!!!" },
+		"product, line break":       func(c *product.Type) { c.Name = "Bolo\nde fubá" },
+		"product, NUL":              func(c *product.Type) { c.Name = "Bolo\x00X" },
+		"option, only punctuation":  func(c *product.Type) { opts(c).Options[0].Name = "--" },
+		"option, tab":               func(c *product.Type) { opts(c).Options[0].Name = "Red\tvelvet" },
+		"attribute, NUL":            func(c *product.Type) { c.Attributes[0].Name = "Tamanho\x00" },
+		"group, only punctuation":   func(c *product.Type) { c.Groups[0].Name = "?" },
+	} {
+		if err := product.Check(clone(f), false, vocab); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if product.NameKey("Bolo de Óreo!") != product.NameKey("  bolo   DE oreo") || product.NameKey("Bolo A") == product.NameKey("Bolo B") {
+		t.Error("NameKey folds case, accents, spaces and punctuation, and nothing else")
+	}
+	if err := product.Check(good, true, vocab); err != nil {
+		t.Fatalf("the library model must still pass: %v", err)
+	}
+}
+
 func TestCheckCatchesBrokenConfigurations(t *testing.T) {
 	good := priced(library(t)["bolo-confeitado"].Clone())
 	clone := func(f func(*product.Type)) product.Type {
