@@ -1,5 +1,5 @@
 'use strict';
-// The shop's public page (Mosaic 2.0). The address names the shop; the server
+// The shop's public page (Mosaic 3.0). The address names the shop; the server
 // says what the shop published and answers every search, filter, sort and page.
 // Nothing is priced or decided here. Ordering needs a phone the person holds: the
 // shop's WhatsApp sends a code, and the right code opens the same session the
@@ -195,13 +195,30 @@ function featured() {
   $('featured').hidden = list.length === 0;
   const m = $('mosaic');
   m.dataset.n = String(list.length);
-  m.replaceChildren(...list.map((p, i) => featuredTile(p, i)));
+  m.replaceChildren(...list.map(featuredTile));
+  $('pager').hidden = list.length < 2;
+  let index = 0;
+  function select(next) {
+    index = (next + list.length) % list.length;
+    Array.from(m.children).forEach((card, i) => { card.hidden = i !== index; });
+    $('position').textContent = (index + 1) + ' / ' + list.length;
+  }
+  if (list.length) select(0);
+  $('prev-slide').onclick = () => select(index - 1);
+  $('next-slide').onclick = () => select(index + 1);
+  let start;
+  m.ontouchstart = e => { start = e.touches.length === 1 ? e.touches[0] : null; };
+  m.ontouchend = e => {
+    if (!start || list.length < 2) return;
+    const end = e.changedTouches[0], dx = end.clientX - start.clientX;
+    if (Math.abs(dx) > Math.max(48, Math.abs(end.clientY - start.clientY))) select(index + (dx < 0 ? 1 : -1));
+  };
 }
 
 function featuredTile(p, i) {
   const main = i === 0;
   const body = el('div', {className: 'body'},
-    p.category ? el('span', {className: 'eyebrow', textContent: p.category}) : null,
+    el('span', {className: 'eyebrow', textContent: p.category || 'Em destaque'}),
     el('h3', {textContent: p.name}),
     p.summary ? el('p', {className: 'about', textContent: p.summary}) : null,
     priceLine(p),
@@ -267,7 +284,25 @@ async function load(reset) {
   } finally { if (mine === ticket) $('more').disabled = false; }
 }
 
+// Enrich categories using only images already returned with public products.
+const categoryImages = new Map();
+function categoryPhotos() {
+  for (const p of [...(shop.featured || []), ...items]) {
+    if (p.category && p.photoUrl?.startsWith(api + '/products/') && !categoryImages.has(p.category))
+      categoryImages.set(p.category, p.photoUrl);
+  }
+  for (const button of $('cat-list').querySelectorAll('button')) {
+    const src = categoryImages.get(button.dataset.cat);
+    if (src && !button.querySelector('img')) {
+      const img = el('img', {alt: '', width: 32, height: 32, loading: 'lazy'});
+      img.onerror = () => img.remove();
+      img.src = src;
+      button.prepend(img);
+    }
+  }
+}
 function paintGrid(before) {
+  categoryPhotos();
   $('count').textContent = total ? `${total} ${total === 1 ? 'produto' : 'produtos'}` : '';
   const grid = $('grid');
   if (!items.length) {
@@ -515,6 +550,7 @@ async function refreshOwner() {
 }
 
 function renderOwner() {
+  $('organize').hidden = preview || owner.doc.productTypes.filter(t => t.active && t.featured).length < 2;
   $('preview').textContent = preview ? 'Voltar à edição' : 'Ver como cliente';
   if (preview) {
     $('owner-publish').hidden = true;
@@ -528,6 +564,52 @@ function renderOwner() {
     pending ? 'Há alterações em rascunho que os clientes ainda não veem.' : 'Use “Editar” em cada produto: foto, categoria e destaque ficam em rascunho até você publicar.');
 }
 
+// Keep non-featured slots fixed and save against the revision opened by the editor.
+function openOrganizer() {
+  const {revision} = owner;
+  const doc = structuredClone(owner.doc);
+  const active = t => t.active && t.featured;
+  const rows = doc.productTypes.filter(active);
+  const list = $('arrange-list'), save = $('arrange-save'), dialog = $('arrange');
+  let drag = null;
+  function move(from, to) {
+    if (save.disabled || from === null || from === to || to < 0 || to >= rows.length) return;
+    rows.splice(to, 0, rows.splice(from, 1)[0]);
+    render();
+    list.children[to].focus();
+  }
+  function render() {
+    list.replaceChildren(...rows.map((t, i) => {
+      const arrow = (delta, text, label) => el('button', {type: 'button', className: 'sf-btn',
+        disabled: !rows[i + delta], textContent: text, 'aria-label': label + t.name, onclick: () => move(i, i + delta)});
+      return el('li', {draggable: true, tabIndex: -1,
+        ondragstart: e => { drag = i; e.dataTransfer.setData('text/plain', String(i)); },
+        ondragend: () => { drag = null; },
+        ondragover: e => e.preventDefault(),
+        ondrop: e => { e.preventDefault(); move(drag, i); drag = null; }},
+        el('span', {textContent: (i + 1) + '. ' + t.name}), arrow(-1, '↑', 'Subir '), arrow(1, '↓', 'Descer '));
+    }));
+  }
+  say('arrange-message', '');
+  render();
+  $('arrange-cancel').onclick = () => dialog.close();
+  dialog.oncancel = e => { if (save.disabled) e.preventDefault(); };
+  save.onclick = async () => {
+    save.disabled = $('arrange-cancel').disabled = true;
+    let index = 0;
+    doc.productTypes = doc.productTypes.map(t => active(t) ? rows[index++] : t);
+    try {
+      await shopApi('PUT', '/catalog', {revision, document: doc});
+      await refreshOwner();
+      dialog.close();
+      repaint();
+      say('owner-message', 'Ordem salva em rascunho. O banner muda após a publicação.', false);
+    } catch (err) { say('arrange-message', err.message); }
+    finally { save.disabled = $('arrange-cancel').disabled = false; }
+  };
+  dialog.showModal();
+}
+
 async function ownerMode() {
   try {
     const res = await fetch('/api/v1/shop/storefront-edit', {headers: {Accept: 'application/json'}});
@@ -535,6 +617,7 @@ async function ownerMode() {
     await refreshOwner();
   } catch { owner = null; return; }
   $('owner').hidden = false;
+  $('organize').onclick = openOrganizer;
   $('preview').onclick = () => {
     preview = !preview;
     renderOwner();
