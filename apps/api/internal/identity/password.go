@@ -19,7 +19,7 @@ const (
 	argonThreads = 1
 	argonKeyLen  = 32
 
-	MinPasswordLen = 6
+	MinPasswordLen = 10
 	MaxPasswordLen = 200
 )
 
@@ -35,8 +35,8 @@ func derive(password string, salt []byte, time, memory uint32, threads uint8, le
 
 // HashPassword returns the password in the PHC string format.
 func HashPassword(password string) (string, error) {
-	if len(password) < MinPasswordLen || len(password) > MaxPasswordLen {
-		return "", fmt.Errorf("the password needs %d to %d characters", MinPasswordLen, MaxPasswordLen)
+	if err := CheckStrength(password); err != nil {
+		return "", err
 	}
 	salt := make([]byte, 16)
 	rand.Read(salt)

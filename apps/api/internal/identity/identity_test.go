@@ -9,8 +9,11 @@ func TestPassword(t *testing.T) {
 	if _, err := HashPassword("curta"); err == nil {
 		t.Error("short password accepted")
 	}
-	if _, err := HashPassword("abc123"); err != nil {
-		t.Errorf("six characters is the minimum: %v", err)
+	if _, err := HashPassword("abc123"); err == nil {
+		t.Error("six characters accepted: the minimum is ten")
+	}
+	if _, err := HashPassword("bolo-de-fuba-9"); err != nil {
+		t.Errorf("a fair password refused: %v", err)
 	}
 	hash, err := HashPassword("senha-comprida-1")
 	if err != nil {
