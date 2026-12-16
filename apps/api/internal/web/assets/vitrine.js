@@ -79,6 +79,7 @@ async function start() {
   } catch { /* browsing does not need it */ }
   notice();
   footer();
+  shopInfo();
   await ownerMode();
   fromUrl();
   sync();
@@ -205,7 +206,7 @@ function featuredTile(p, i) {
     p.summary ? el('p', {className: 'about', textContent: p.summary}) : null,
     priceLine(p),
     cta(p));
-  const hit = el('div', {className: 'photo sf-hit', onclick: () => go(p)}, photo(p, main), draftBadge(p));
+  const hit = detailButton(p, main);
   body.append(...[editButton(p)].filter(Boolean));
   return el('article', {className: `sf-tile-f ${main ? 'main' : 'plain'}`}, hit, body);
 }
@@ -320,11 +321,48 @@ function cta(p, primary = true) {
 function tile(p) {
   const info = el('div', {className: 'info'}, el('h3', {textContent: p.name, title: p.name}),
     p.summary ? el('p', {className: 'about', textContent: p.summary}) : null, priceLine(p), cta(p), editButton(p));
-  // The picture and the title open what the button opens; the button is the only control.
-  const hit = el('div', {className: 'photo sf-hit', onclick: () => go(p)}, photo(p, false), draftBadge(p));
+  const hit = detailButton(p, false);
   info.firstChild.classList.add('sf-hit');
   info.firstChild.onclick = () => go(p);
   return el('li', {className: 'sf-tile'}, hit, info);
+}
+
+function detailButton(p, eager) {
+  return el('button', {type: 'button', className: 'photo sf-hit', 'aria-label': 'Ver detalhes de ' + p.name,
+    'aria-haspopup': 'dialog', onclick: () => showDetails(p)},
+    photo(p, eager), draftBadge(p), el('span', {className: 'sf-zoom', textContent: 'Detalhes'}));
+}
+
+function openPanel(...nodes) {
+  $('detail-body').replaceChildren(...nodes.filter(Boolean));
+  $('details').showModal();
+  $('details').scrollTop = 0;
+}
+
+function showDetails(p) {
+  const action = cta(p);
+  if (action) action.onclick = () => { $('details').close(); go(p); };
+  openPanel(el('div', {className: 'photo'}, photo(p, true), draftBadge(p)),
+    p.category && el('small', {textContent: p.category}),
+    el('h2', {id: 'detail-title', textContent: p.name}),
+    p.summary && el('p', {textContent: p.summary}), priceLine(p), action);
+}
+
+function shopInfo() {
+  const n = shop.productCount;
+  const summary = n === 1 ? '1 produto' : n + ' produtos';
+  $('shop-summary').textContent = summary + (orderable() ? (shop.online ? ' · Encomendas online' : ' · Pedidos pelo WhatsApp') : '');
+  const links = [$('whatsapp'), $('instagram')].filter(a => !a.hidden);
+  if (links.length) $('about-shop').textContent = 'Sobre e contato';
+  $('about-shop').onclick = () => {
+    const channels = links.map(a => el('a', {className: 'sf-btn', href: a.href,
+      textContent: a.textContent, target: '_blank', rel: 'noopener noreferrer'}));
+    openPanel(el('h2', {id: 'detail-title', textContent: $('name').textContent}),
+      el('p', {textContent: [summary, ...(shop.categories || []).map(c => c.name)].join(' · ')}),
+      el('p', {textContent: !$('notice').hidden ? $('notice').textContent : shop.online
+        ? 'Escolha um produto e toque em Personalizar. Se solicitado, confirme seu número com o código enviado pelo WhatsApp.'
+        : 'Escolha o produto e toque em Pedir pelo WhatsApp para conversar com a loja.'}), ...channels);
+  };
 }
 
 const go = p => order(p.id);
@@ -441,22 +479,23 @@ $('code-form').onsubmit = async e => {
 // ---- the shop's own view: photo, category and highlight, in draft until published ----
 // The same page, for the owner's session: nothing is trusted from here, the panel's
 // routes check who is asking. A visitor never gets past the first request.
+let preview = false;
 let owner = null; // {photos, types (draft, by id), revision, unpublished, categories}
 
 const photoOf = p => {
-  if (!owner) return p.photoUrl || '';
+  if (!owner || preview) return p.photoUrl || '';
   const st = owner.photos[p.id];
   return st ? st.url || '' : '';
 };
 const draftOf = p => {
-  if (!owner) return false;
+  if (!owner || preview) return false;
   const t = owner.types[p.id], st = owner.photos[p.id];
   if (st?.draft) return true;
   if (!t) return false;
   return (t.category || '') !== (p.category || '') || !!t.featured !== (shop.featured || []).some(f => f.id === p.id);
 };
 const draftBadge = p => draftOf(p) ? el('span', {className: 'sf-draft', textContent: 'Rascunho'}) : null;
-const editButton = p => owner && owner.types[p.id]
+const editButton = p => !preview && owner && owner.types[p.id]
   ? el('button', {type: 'button', className: 'sf-btn sf-edit-btn', textContent: 'Editar', 'aria-label': `Editar ${p.name}: foto, categoria e destaque`, onclick: () => openEdit(p)})
   : null;
 
@@ -472,7 +511,17 @@ async function refreshOwner() {
   const types = Object.fromEntries((cat.draft.document.productTypes || []).map(t => [t.id, t]));
   owner = {photos: edit.photos || {}, types, revision: cat.draft.revision, unpublished: cat.unpublished, doc: cat.draft.document,
     categories: [...new Set(Object.values(types).map(t => t.category).filter(Boolean))]};
-  const pending = cat.unpublished || Object.values(owner.photos).some(s => s.draft);
+  renderOwner();
+}
+
+function renderOwner() {
+  $('preview').textContent = preview ? 'Voltar à edição' : 'Ver como cliente';
+  if (preview) {
+    $('owner-publish').hidden = true;
+    $('owner-text').textContent = 'Versão publicada · Rascunhos ocultos';
+    return;
+  }
+  const pending = owner.unpublished || Object.values(owner.photos).some(s => s.draft);
   $('owner-publish').hidden = !pending;
   $('owner-text').innerHTML = '';
   $('owner-text').append(el('strong', {textContent: 'Você está vendo a loja como dona. '}),
@@ -486,6 +535,11 @@ async function ownerMode() {
     await refreshOwner();
   } catch { owner = null; return; }
   $('owner').hidden = false;
+  $('preview').onclick = () => {
+    preview = !preview;
+    renderOwner();
+    repaint();
+  };
   $('owner-publish').onclick = async () => {
     $('owner-publish').disabled = true;
     say('owner-message', 'Publicando…', false);
@@ -509,10 +563,19 @@ function openEdit(p) {
   $('edit-categories').replaceChildren(...owner.categories.map(c => el('option', {value: c})));
   say('edit-message', '');
   editPhoto();
-  const count = Object.values(owner.types).filter(x => x.featured && x.active).length;
-  $('edit-hint').textContent = `Aparecem até 3 destaques na loja, na ordem dos produtos. Hoje há ${count} marcado${count === 1 ? '' : 's'}.`;
+  updateHighlights();
   $('edit').showModal();
 }
+
+function updateHighlights() {
+  const selected = owner.doc.productTypes.filter(t => t.active &&
+    (t.id === editing.product.id ? $('edit-featured').checked : t.featured));
+  const names = selected.slice(0, 3).map(t => t.name).join(' · ');
+  const extra = selected.length - 3;
+  $('edit-hint').textContent = (names ? 'Destaques após publicar: ' + names : 'Nenhum destaque selecionado.') +
+    (extra > 0 ? ' Apenas os 3 primeiros aparecem. Fora da vitrine de destaques: ' + extra + '.' : '');
+}
+$('edit-featured').onchange = updateHighlights;
 function editPhoto() {
   const p = editing.product, st = owner.photos[p.id];
   const slot = $('edit-preview-slot');
