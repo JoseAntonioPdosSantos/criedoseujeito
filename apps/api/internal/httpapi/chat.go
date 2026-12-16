@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -180,14 +179,8 @@ func (s *server) openLink(w http.ResponseWriter, r *http.Request) {
 		s.linkError(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: customerCookie, Value: session, Path: "/", MaxAge: int(attendance.SessionTTL / time.Second),
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
-	})
 	// A link the system sent is also the way into the customer's own account.
-	if customer.Verified && !customer.Preview {
-		s.startAccountSession(w, r, customer.AccountID)
-	}
+	s.startCustomerSession(w, r, session, customer)
 	writeJSON(w, http.StatusOK, customer)
 }
 

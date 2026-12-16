@@ -46,6 +46,12 @@ function stop(code: string) {
     account.href = `/conta?loja=${encodeURIComponent(slug.replace(/~previa$/, ''))}`;
     account.textContent = 'Já tenho conta: entrar com e-mail e senha';
     account.hidden = false;
+    // Without a link, the shop's public page is where ordering starts.
+    const site = document.createElement('a');
+    site.href = `/${slug.replace(/~previa$/, '')}`;
+    site.className = 'account-link';
+    site.textContent = 'Ver a loja e pedir';
+    account.after(site);
   }
 }
 
@@ -85,7 +91,7 @@ async function open() {
       link.append(el('span', {className: 'sr', textContent: ' (abre em nova aba)'}));
       link.hidden = false;
     }
-    const menu: { version: number; document: Catalog; popular?: string[] } = await json('/api/v1/public/catalog');
+    const menu: { version: number; document: Catalog; popular?: string[]; photos?: Record<string, string> } = await json('/api/v1/public/catalog');
     const popular = new Set(menu.popular || []);
     const orders = await myOrders();
     const ready = await readyUi;
@@ -147,7 +153,7 @@ async function open() {
     document.title = `Faça seu pedido · ${shopName}`;
     greet(customer.name || '', '');
     shop = createShop({
-      version: menu.version, doc: menu.document, name: customer.name || '', orders,
+      version: menu.version, doc: menu.document, name: customer.name || '', orders, photos: menu.photos,
       openCake(id) {
         shop!.hide();
         $('menu-bar').hidden = false;
@@ -162,6 +168,12 @@ async function open() {
     });
     $('to-menu').onclick = () => { $('app').hidden = true; $('menu-bar').hidden = true; greet(customer.name || '', ''); shop!.show(); shop!.refresh(); scrollTo({top: 0, behavior: 'auto'}); };
     shop.show();
+    // Coming from the shop's public page with a product already chosen.
+    const wanted = new URLSearchParams(location.search).get('produto');
+    if (wanted) {
+      history.replaceState(null, '', location.pathname);
+      if (/^[a-z0-9-]{1,40}$/.test(wanted)) shop.pick(wanted);
+    }
   } catch (e) {
     stop((e as Error).message);
   }

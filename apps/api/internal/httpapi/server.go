@@ -10,6 +10,8 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,8 +55,15 @@ type server struct {
 	accounts *account.Service // the customer's own account
 	log      *slog.Logger
 	// Failed logins are limited per address, and per address and email.
-	byIP    *identity.Limiter
-	byLogin *identity.Limiter
+	byIP *identity.Limiter
+	// byStore limits the data of the public shop, per address.
+	byStore *identity.Limiter
+	// byStoreAsset limits the pictures of the public shop, which come many at a time.
+	byStoreAsset *identity.Limiter
+	// The codes the shop's WhatsApp sends to visitors: per address, per phone and per shop.
+	byCodeIP, byCodePhone, byCodeShop *identity.Limiter
+	byProductPhoto                    *identity.Limiter // photos of products sent by a shop
+	byLogin                           *identity.Limiter
 	// Signups: per address, and all together.
 	bySignup    *identity.Limiter
 	bySignupAll *identity.Limiter
@@ -72,14 +81,20 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	}
 	s := &server{
 		pool: pool, identity: ids, accounts: accounts, log: log, links: links, whatsapp: wa, store: store,
-		byLink:      identity.NewLimiter(60, 15*time.Minute),
-		byPrice:     identity.NewLimiter(600, 15*time.Minute),
-		byOrder:     identity.NewLimiter(20, 15*time.Minute),
-		byPhoto:     identity.NewLimiter(12, 15*time.Minute),
-		byIP:        identity.NewLimiter(30, 15*time.Minute),
-		byLogin:     identity.NewLimiter(5, 15*time.Minute),
-		bySignup:    identity.NewLimiter(10, time.Hour),
-		bySignupAll: identity.NewLimiter(300, time.Hour),
+		byLink:         identity.NewLimiter(60, 15*time.Minute),
+		byPrice:        identity.NewLimiter(600, 15*time.Minute),
+		byOrder:        identity.NewLimiter(20, 15*time.Minute),
+		byPhoto:        identity.NewLimiter(12, 15*time.Minute),
+		byIP:           identity.NewLimiter(loginsPerIP(), 15*time.Minute),
+		byStore:        identity.NewLimiter(1200, 15*time.Minute),
+		byStoreAsset:   identity.NewLimiter(6000, 15*time.Minute),
+		byProductPhoto: identity.NewLimiter(60, 15*time.Minute),
+		byCodeIP:       identity.NewLimiter(10, time.Hour),
+		byCodePhone:    identity.NewLimiter(3, time.Hour),
+		byCodeShop:     identity.NewLimiter(300, 24*time.Hour),
+		byLogin:        identity.NewLimiter(5, 15*time.Minute),
+		bySignup:       identity.NewLimiter(10, time.Hour),
+		bySignupAll:    identity.NewLimiter(300, time.Hour),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
@@ -120,6 +135,10 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("GET /api/v1/shop/orders", s.staff(s.listOrders, owner, desk))
 	mux.Handle("POST /api/v1/shop/orders/{id}/decision", s.staff(s.decideOrder, owner, desk))
 	mux.Handle("GET /api/v1/shop/orders/{id}/photos/{photo}", s.staff(s.orderPhoto, owner, desk))
+	mux.Handle("PUT /api/v1/shop/products/{id}/photo", s.staff(s.putProductPhoto, owner))
+	mux.Handle("DELETE /api/v1/shop/products/{id}/photo", s.staff(s.deleteProductPhoto, owner))
+	mux.Handle("GET /api/v1/shop/products/{id}/photo", s.staff(s.getProductPhoto, owner, desk))
+	mux.Handle("GET /api/v1/shop/storefront-edit", s.staff(s.storefrontEdit, owner))
 	mux.Handle("GET /api/v1/shop/theme", s.staff(s.getTheme, owner, desk))
 	mux.Handle("GET /api/v1/shop/branding", s.staff(s.getBranding, owner, desk))
 	mux.Handle("PUT /api/v1/shop/branding/draft", s.staff(s.putBrandingDraft, owner))
@@ -146,6 +165,12 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("GET /api/v1/admin/shops/{id}", s.admin(s.adminShopDetail))
 	mux.Handle("POST /api/v1/admin/shops/{id}/payments", s.admin(s.adminPayment))
 	mux.Handle("PUT /api/v1/admin/shops/{id}/subscription", s.admin(s.adminSubscription))
+	mux.HandleFunc("GET /api/v1/public/shops/{slug}", s.storefront)
+	mux.HandleFunc("GET /api/v1/public/shops/{slug}/branding/assets/{id}", s.storefrontAsset)
+	mux.HandleFunc("GET /api/v1/public/shops/{slug}/products", s.storefrontProducts)
+	mux.HandleFunc("GET /api/v1/public/shops/{slug}/products/{id}/photo", s.storefrontPhoto)
+	mux.HandleFunc("POST /api/v1/public/shops/{slug}/code", s.storefrontCode)
+	mux.HandleFunc("POST /api/v1/public/shops/{slug}/session", s.storefrontSession)
 	mux.HandleFunc("GET /api/v1/public/branding", s.publicBranding)
 	mux.HandleFunc("GET /api/v1/public/branding/assets/{id}", s.publicBrandAsset)
 	mux.HandleFunc("POST /api/v1/public/photos", s.uploadPhoto)
@@ -418,4 +443,13 @@ func problem(w http.ResponseWriter, r *http.Request, status int, code, title str
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.Error("request failed", "requestId", info(r).id, "error", err)
 	problem(w, r, http.StatusInternalServerError, "INTERNAL", "Erro interno")
+}
+
+// loginsPerIP is how many sign-in attempts one address may make in 15 minutes.
+// MC_LOGIN_IP_LIMIT raises it for the browser tests, which sign in from one address.
+func loginsPerIP() int {
+	if n, err := strconv.Atoi(os.Getenv("MC_LOGIN_IP_LIMIT")); err == nil && n >= 30 {
+		return n
+	}
+	return 30
 }

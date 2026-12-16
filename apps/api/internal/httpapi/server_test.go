@@ -31,6 +31,8 @@ type fakeWhatsApp struct {
 	calls []string
 	sent  []string // "phone: text"
 	down  bool
+	// online makes Status report a connected WhatsApp.
+	online bool
 }
 
 func (f *fakeWhatsApp) Send(_ context.Context, id, phone, text string) error {
@@ -42,6 +44,9 @@ func (f *fakeWhatsApp) Send(_ context.Context, id, phone, text string) error {
 }
 func (f *fakeWhatsApp) Status(id string) whatsapp.Status {
 	f.calls = append(f.calls, "status "+id)
+	if f.online {
+		return whatsapp.Status{State: whatsapp.StateConnected}
+	}
 	return whatsapp.Status{State: whatsapp.StateDisconnected}
 }
 func (f *fakeWhatsApp) Pair(id string) error {

@@ -45,6 +45,9 @@ func Check(t Type, publish bool, v Vocab) error {
 	if t.Drawing != "" && !slices.Contains(Drawings, t.Drawing) {
 		p.add("produto %q: desenho 3D desconhecido", label)
 	}
+	if c := strings.TrimSpace(t.Category); utf8.RuneCountInString(c) > 40 || strings.ContainsFunc(c, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		p.add("produto %q: categoria com até 40 caracteres, sem quebras de linha", label)
+	}
 	if utf8.RuneCountInString(t.Summary) > 300 {
 		p.add("produto %q: descrição com até 300 caracteres", label)
 	}

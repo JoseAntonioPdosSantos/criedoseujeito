@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 
 	"criedoseujeito/api/internal/product"
@@ -23,6 +24,8 @@ var contentTypes = map[string]string{
 }
 
 // Register adds the pages to the mux.
+var slugShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
 func Register(mux *http.ServeMux) {
 	// Everything is compressed once, at start.
 	page := func(file, cache string) http.HandlerFunc {
@@ -115,6 +118,18 @@ func Register(mux *http.ServeMux) {
 		mux.HandleFunc("GET /assets/"+f, page(f, "public, max-age=86400"))
 	}
 	mux.HandleFunc("GET /{slug}/a", page("app/index.html", ""))
+	// The shop's public page at its own address. Only a shape that can be a
+	// shop's address gets it; anything else (a robot's file, a typo) is a plain 404.
+	storefront := page("vitrine.html", "")
+	mux.HandleFunc("GET /{slug}", func(w http.ResponseWriter, r *http.Request) {
+		if !slugShape.MatchString(r.PathValue("slug")) {
+			http.NotFound(w, r)
+			return
+		}
+		storefront(w, r)
+	})
+	mux.HandleFunc("GET /assets/vitrine.js", page("vitrine.js", ""))
+	mux.HandleFunc("GET /assets/vitrine.css", page("vitrine.css", ""))
 
 	// Built files carry a hash in their names. Each gets its own route: a
 	// wildcard under /assets would clash with /{slug}/a.

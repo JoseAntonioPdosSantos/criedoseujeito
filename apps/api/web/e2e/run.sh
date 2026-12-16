@@ -22,7 +22,7 @@ MC_DATABASE_URL=$(db "$MC_DATABASE_URL") MC_MIGRATE_DATABASE_URL=$(db "$MC_MIGRA
 MC_CHAT_DATABASE_URL=$(db "$MC_CHAT_DATABASE_URL")
 export MC_DATABASE_URL MC_MIGRATE_DATABASE_URL MC_CHAT_DATABASE_URL
 export MC_UPLOAD_DIR=$work/uploads
-export MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWORD=senha-de-teste-e2e
+export MC_LOGIN_IP_LIMIT=300 MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWORD=senha-de-teste-e2e
 
 (cd apps/api && go build -o "$work/criedoseujeito" ./cmd/criedoseujeito)
 "$work/criedoseujeito" migrate
@@ -42,6 +42,8 @@ for n in 1 2; do
   "$work/criedoseujeito" create-shop -slug conta$n -name "Doceria $n" -email conta$n@exemplo.test >/dev/null
   "$work/criedoseujeito" load-catalog -slug conta$n -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 done
+"$work/criedoseujeito" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null
+"$work/criedoseujeito" load-catalog -slug mosaico -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/criedoseujeito" create-admin -email chefe@exemplo.test >/dev/null
 "$work/criedoseujeito" serve > "$work/server.log" 2>&1 &
 server=$!
@@ -54,6 +56,7 @@ node e2e/seed-padaria.mjs > "$work/link-padaria.txt"
 # The robot has no WhatsApp: it stands in for the shop's bot, which sends a link to
 # the number that wrote and so makes it a verified one, with the person's account.
 node e2e/seed-conta.mjs > "$work/links-conta.json"
+node e2e/seed-mosaico.mjs > /dev/null
 sql -d mc_e2e -c "
   WITH made AS (INSERT INTO customer_account (phone, name) VALUES ('+5581900009999', 'Dona Rita') RETURNING id)
   UPDATE customer_link SET phone_verified = true, account_id = (SELECT id FROM made) WHERE phone = '+5581900009999'" \

@@ -312,3 +312,10 @@ button.nav-item[aria-current=page]{background:var(--ink);color:var(--bg)}
 .drawing{flex:none;object-fit:contain;border-radius:12px;background:var(--surface)}
 .drawing-field{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .drawing-field>:last-child{flex:1 1 200px}
+
+#storefront-link{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+
+.photo-field .photo-preview{width:96px;height:96px;object-fit:cover;border-radius:var(--radius-md,12px);border:1px solid var(--line)}
+.photo-field label.button{cursor:pointer}
+.photo-field{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:8px 0}
+.photo-field>:last-child{flex:1 1 200px}

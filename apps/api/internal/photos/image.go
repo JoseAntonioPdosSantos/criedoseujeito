@@ -136,3 +136,29 @@ func Avatar(data []byte) ([]byte, error) {
 	}
 	return buf.Bytes(), nil
 }
+
+// CardEdge is the longest side of the photo of a product.
+const CardEdge = 1000
+
+// Card returns the picture of a product shrunk to CardEdge and written again as
+// a clean JPEG. It is not cropped: the page decides how to frame it.
+func Card(data []byte) (out []byte, width, height int, err error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (format != "jpeg" && format != "png" && format != "webp") {
+		return nil, 0, 0, ErrImage
+	}
+	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels {
+		return nil, 0, 0, ErrImage
+	}
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, 0, ErrImage
+	}
+	dst := shrink(src, CardEdge)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, 0, 0, err
+	}
+	b := dst.Bounds()
+	return buf.Bytes(), b.Dx(), b.Dy(), nil
+}
