@@ -100,7 +100,6 @@ async function loadMenu() {
   const data = await api('GET', '/menu');
   menu = data.menu;
   $('enabled').checked = data.enabled;
-  $('any').checked = menu.answerAnyMessage;
   $('triggers').value = menu.triggers.join(', ');
   $('pause').value = menu.pauseHours;
   $('footer').value = menu.footer;
@@ -160,7 +159,6 @@ $('add-node').onclick = () => {
   renderNodes();
 };
 $('save').onclick = guard(async () => {
-  menu.answerAnyMessage = $('any').checked;
   menu.pauseHours = Number($('pause').value);
   menu.triggers = $('triggers').value.split(',').map(t => t.trim()).filter(Boolean);
   await api('PUT', '/menu', {enabled: $('enabled').checked, menu});
