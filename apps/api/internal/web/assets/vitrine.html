@@ -48,11 +48,16 @@
     <div class="sf-wrap sf-owner-in">
       <p id="owner-text" role="status"><strong>Você está vendo a loja como dona.</strong> Use “Editar” em cada produto: foto, categoria e destaque ficam em rascunho até você publicar.</p>
       <p id="owner-message" class="sf-msg" role="alert"></p>
+      <button id="preview" type="button" class="sf-btn">Ver como cliente</button>
       <button id="owner-publish" type="button" class="sf-btn sf-primary" hidden>Publicar alterações</button>
     </div>
   </div>
 
   <main class="sf-wrap sf-main" id="main">
+    <div class="sf-intro">
+      <span id="shop-summary"></span>
+      <button type="button" id="about-shop" class="sf-btn">Sobre a loja</button>
+    </div>
     <p id="notice" class="sf-notice" hidden></p>
 
     <section id="featured" class="sf-featured" aria-labelledby="featured-title" hidden>
@@ -100,6 +105,11 @@
   </nav>
 </div>
 
+<dialog id="details" class="sf-dialog" aria-labelledby="detail-title">
+  <div id="detail-body"></div>
+  <form method="dialog"><button class="sf-btn" autofocus>Voltar à loja</button></form>
+</dialog>
+
 <dialog id="edit" class="sf-dialog" aria-labelledby="edit-title">
   <form id="edit-form" method="dialog" novalidate>
     <h2 id="edit-title">Editar produto</h2>
@@ -118,7 +128,7 @@
       <datalist id="edit-categories"></datalist>
     </label>
     <label><input id="edit-featured" type="checkbox"> Destaque na loja</label>
-    <p id="edit-hint" class="sf-hint"></p>
+    <p id="edit-hint" aria-live="polite" class="sf-hint"></p>
     <p id="edit-message" class="sf-msg" role="alert"></p>
     <div class="sf-actions-row">
       <button id="edit-save" type="submit" class="sf-btn sf-primary">Salvar rascunho</button>
