@@ -5,10 +5,31 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 var idPattern = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
+
+// NameKey is what makes two names the same name: it ignores case, accents,
+// spaces and punctuation, so "Bolo de Óreo!" and "bolo  de oreo" are one.
+func NameKey(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(s)) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// plainName is a name a person can read: it has letters or numbers and no
+// control characters (a line break or a NUL would break lists and the database).
+func plainName(s string) bool {
+	return NameKey(s) != "" && !strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r == 0x7f })
+}
 
 // Vocab is what the platform fixes and the engine does not own: the drawings
 // each visual role has and the controlled list of allergens. The catalogue
@@ -41,6 +62,8 @@ func Check(t Type, publish bool, v Vocab) error {
 	}
 	if n := utf8.RuneCountInString(strings.TrimSpace(t.Name)); n < 1 || n > 80 {
 		p.add("produto %q: nome de 1 a 80 caracteres", label)
+	} else if !plainName(t.Name) {
+		p.add("produto %q: o nome precisa ter letras ou números, sem quebras de linha", label)
 	}
 	if t.Drawing != "" && !slices.Contains(Drawings, t.Drawing) {
 		p.add("produto %q: desenho 3D desconhecido", label)
@@ -99,14 +122,21 @@ func Check(t Type, publish bool, v Vocab) error {
 	}
 
 	groups := map[string]bool{}
+	names := map[string]bool{} // the names a customer or the shop would tell apart
 	for _, g := range t.Groups {
+		if k := NameKey(g.Name); k != "" {
+			if names["g:"+k] {
+				p.add("%s: grupo %q repetido (mesmo nome)", label, g.Name)
+			}
+			names["g:"+k] = true
+		}
 		switch {
 		case !idPattern.MatchString(g.ID):
 			p.add("%s: grupo com identificador inválido", label)
 		case groups[g.ID]:
 			p.add("%s: grupo %q repetido", label, g.ID)
-		case strings.TrimSpace(g.Name) == "":
-			p.add("%s: grupo %q sem nome", label, g.ID)
+		case strings.TrimSpace(g.Name) == "" || !plainName(g.Name):
+			p.add("%s: grupo %q sem nome legível (use letras ou números)", label, g.ID)
 		}
 		groups[g.ID] = true
 	}
@@ -135,11 +165,17 @@ func Check(t Type, publish bool, v Vocab) error {
 	}
 	for _, a := range t.Attributes {
 		where := fmt.Sprintf("%s › %s", label, a.Name)
+		if k := NameKey(a.Name); k != "" {
+			if names["a:"+a.GroupID+":"+k] {
+				p.add("%s: etapa %q repetida (mesmo nome no mesmo grupo)", label, a.Name)
+			}
+			names["a:"+a.GroupID+":"+k] = true
+		}
 		switch {
 		case !idPattern.MatchString(a.ID):
 			p.add("%s: identificador inválido", where)
-		case strings.TrimSpace(a.Name) == "" || utf8.RuneCountInString(a.Name) > 60:
-			p.add("%s: nome de 1 a 60 caracteres", a.ID)
+		case strings.TrimSpace(a.Name) == "" || utf8.RuneCountInString(a.Name) > 60 || !plainName(a.Name):
+			p.add("%s: nome de 1 a 60 caracteres, com letras ou números e sem quebras de linha", a.ID)
 		}
 		if !groups[a.GroupID] {
 			p.add("%s: grupo inexistente", where)
@@ -219,15 +255,22 @@ func Check(t Type, publish bool, v Vocab) error {
 			}
 		}
 		seen := map[string]bool{}
+		seenName := map[string]bool{}
 		for _, o := range a.Options {
 			ow := fmt.Sprintf("%s › %s", where, o.Name)
+			if k := NameKey(o.Name); k != "" {
+				if seenName[k] {
+					p.add("%s: opção %q repetida (mesmo nome)", where, o.Name)
+				}
+				seenName[k] = true
+			}
 			switch {
 			case !idPattern.MatchString(o.ID):
 				p.add("%s: identificador de opção inválido", where)
 			case seen[o.ID]:
 				p.add("%s: opção %q repetida", where, o.ID)
-			case strings.TrimSpace(o.Name) == "" || utf8.RuneCountInString(o.Name) > 60:
-				p.add("%s: nome de 1 a 60 caracteres", where)
+			case strings.TrimSpace(o.Name) == "" || utf8.RuneCountInString(o.Name) > 60 || !plainName(o.Name):
+				p.add("%s: nome de 1 a 60 caracteres, com letras ou números e sem quebras de linha", where)
 			}
 			seen[o.ID] = true
 			if o.Look != "" && v.Looks != nil && a.Visual != "" && !slices.Contains(v.Looks[a.Visual], o.Look) {
@@ -296,8 +339,11 @@ func Check(t Type, publish bool, v Vocab) error {
 		}
 	}
 	checkRules(t, attrs, label, &p)
+	if t.PriceOnRequest && (t.BaseCents != nil || t.BasePerKgCents != nil) {
+		p.add("%s: valor a combinar não vale junto com preço base", label)
+	}
 	if publish && t.Active {
-		if t.BaseCents == nil && t.BasePerKgCents == nil && !priced {
+		if t.BaseCents == nil && t.BasePerKgCents == nil && !priced && !t.PriceOnRequest {
 			p.add("%s: defina de onde vem o preço (preço base ou preço nas opções)", label)
 		}
 		if t.BasePerKgCents != nil && !hasOfferableSize(t) {

@@ -22,6 +22,19 @@ const el = (tag, props = {}, ...kids) => {
   return node;
 };
 const initialsOf = name => { const w = name.split(/\s+/).filter(Boolean); return ((w[0]?.[0] ?? '?') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };
+const NS = 'http://www.w3.org/2000/svg';
+const ICONS = {
+  cake: '<path d="M4 20h16M5 20v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6M8 12V9m4 3V8m4 4V9M8 6.5c.6-.7.6-1.3 0-2M12 5.5c.6-.7.6-1.3 0-2M16 6.5c.6-.7.6-1.3 0-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  arrow: '<path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+const icon = (name, size = 18) => {
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size); s.setAttribute('height', size);
+  s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
+  s.innerHTML = ICONS[name];
+  return s;
+};
 const letterOf = name => (name.trim()[0] || '?').toUpperCase();
 
 // ---- colour: the text on a surface must be readable, whatever the shop chose ----
@@ -167,7 +180,26 @@ function notice() {
   else if (!orderable()) { n.textContent = 'Esta loja ainda não divulgou um WhatsApp para pedidos. Você pode ver os produtos, mas ainda não dá para pedir por aqui.'; n.hidden = false; }
 }
 
+function intro() {
+  const about = (shop.about || '').trim();
+  $('lead').textContent = about;
+  $('lead').hidden = !about;
+  $('lead').classList.toggle('long', about.length > 110);
+  if (shop.city) { $('eyebrow').textContent = shop.city; $('eyebrow').hidden = false; }
+  if (shop.whatsappUrl) { $('intro-whatsapp').href = shop.whatsappUrl; $('intro-whatsapp').hidden = false; }
+  if (shop.instagramUrl?.startsWith('https://www.instagram.com/')) { $('intro-instagram').href = shop.instagramUrl; $('intro-instagram').textContent = shop.instagramLabel || 'Instagram'; $('intro-instagram').hidden = false; }
+  $('intro').hidden = !about && !shop.city && !shop.whatsappUrl && !shop.instagramUrl;
+  for (const [key, text] of [['pickup', shop.pickup], ['hours', shop.hours], ['payment', shop.payment]]) {
+    $('info-' + key).hidden = !text;
+    $('info-' + key).querySelector('dd').textContent = text || '';
+  }
+  $('foot-info').hidden = !(shop.pickup || shop.hours || shop.payment);
+  $('foot-name').textContent = $('name').textContent;
+  $('foot-about').textContent = about && about.length <= 160 ? about : '';
+}
+
 function footer() {
+  intro();
   if (shop.instagramUrl?.startsWith('https://www.instagram.com/')) { $('instagram').href = shop.instagramUrl; $('instagram').textContent = shop.instagramLabel || 'Instagram'; $('instagram').hidden = false; }
   if (shop.whatsappUrl) { $('whatsapp').href = shop.whatsappUrl; $('whatsapp').hidden = false; }
 }
@@ -205,8 +237,7 @@ function featuredTile(p, i) {
     p.summary ? el('p', {className: 'about', textContent: p.summary}) : null,
     priceLine(p),
     cta(p));
-  const hit = el('div', {className: 'photo sf-hit', onclick: () => go(p)}, photo(p, main), draftBadge(p));
-  body.append(...[editButton(p)].filter(Boolean));
+  const hit = el('div', {className: 'photo sf-hit', onclick: () => go(p)}, photo(p, main), draftBadge(p), editButton(p));
   return el('article', {className: `sf-tile-f ${main ? 'main' : 'plain'}`}, hit, body);
 }
 
@@ -217,6 +248,9 @@ function tools() {
   select.value = state.sort;
   select.onchange = () => { state.sort = select.value; commit(); sync(); void load(true); };
   $('filters-open').hidden = !shop.price;
+  const active = (state.min || state.max) ? 1 : 0;
+  $('filters-badge').hidden = !active;
+  $('filters-badge').textContent = String(active);
   $('tools').hidden = shop.productCount < 2;
   chips();
 }
@@ -291,7 +325,7 @@ $('more').onclick = () => { page += 1; void load(false); };
 function photo(p, eager) {
   const box = document.createElement('div');
   box.style.display = 'contents';
-  const fallback = () => box.replaceChildren(el('span', {className: 'ph', 'aria-hidden': 'true', textContent: letterOf(p.name)}));
+  const fallback = () => box.replaceChildren(el('span', {className: 'ph', 'aria-hidden': 'true'}, icon('cake', 44)));
   const url = photoOf(p);
   if (url.startsWith(`/api/v1/public/shops/${slug}/products/`) || (owner && url.startsWith('/api/v1/shop/products/'))) {
     const img = el('img', {alt: '', width: 400, height: 300, decoding: 'async', onerror: fallback});
@@ -307,23 +341,24 @@ function photo(p, eager) {
 }
 
 const priceLine = p => p.baseCents > 0
-  ? el('p', {className: 'price', textContent: `Preço base ${brl(p.baseCents)}`})
-  : el('p', {className: 'price none', textContent: 'Preço conforme suas escolhas'});
+  ? el('p', {className: 'price'}, el('small', {textContent: 'Preço base '}), brl(p.baseCents))
+  : el('p', {className: 'price none', textContent: p.onRequest ? 'Valor combinado no pedido' : 'Preço conforme suas escolhas'});
 
 // "Personalizar" while ordering by code works; a conversation when the shop's WhatsApp is off.
 const label = () => shop.online ? 'Personalizar' : 'Pedir pelo WhatsApp';
 function cta(p, primary = true) {
   if (!orderable()) return null;
-  return el('button', {type: 'button', className: `sf-btn ${primary ? 'sf-cta' : ''}`, textContent: label(), 'aria-label': `${label()}: ${p.name}`, onclick: () => go(p)});
+  return el('button', {type: 'button', className: `sf-go ${primary ? 'sf-cta' : ''}`, 'aria-label': `${label()}: ${p.name}`, onclick: e => { e.stopPropagation(); go(p); }}, label(), icon('arrow', 16));
 }
 
 function tile(p) {
-  const info = el('div', {className: 'info'}, el('h3', {textContent: p.name, title: p.name}),
-    p.summary ? el('p', {className: 'about', textContent: p.summary}) : null, priceLine(p), cta(p), editButton(p));
-  // The picture and the title open what the button opens; the button is the only control.
-  const hit = el('div', {className: 'photo sf-hit', onclick: () => go(p)}, photo(p, false), draftBadge(p));
-  info.firstChild.classList.add('sf-hit');
-  info.firstChild.onclick = () => go(p);
+  const hit = el('div', {className: 'photo sf-hit', onclick: () => go(p)}, photo(p, false), draftBadge(p), editButton(p));
+  const title = el('h3', {className: 'sf-hit', textContent: p.name, title: p.name, onclick: () => go(p)});
+  const info = el('div', {className: 'info'},
+    p.category ? el('span', {className: 'sf-cat-tag', textContent: p.category}) : null,
+    title,
+    p.summary ? el('p', {className: 'about', textContent: p.summary}) : null,
+    el('div', {className: 'foot'}, priceLine(p), cta(p)));
   return el('li', {className: 'sf-tile'}, hit, info);
 }
 
@@ -333,7 +368,20 @@ const go = p => order(p.id);
 const dialog = $('filters');
 const toCents = text => { const t = text.trim().replace(/\./g, '').replace(',', '.'); if (!t) return 0; const n = Number(t); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN; };
 const toText = cents => cents ? (cents / 100).toFixed(2).replace('.', ',') : '';
+const presets = () => {
+  if (!shop.price || shop.price.maxCents <= shop.price.minCents) return [];
+  const {minCents: lo, maxCents: hi} = shop.price;
+  const step = Math.max(500, Math.round((hi - lo) / 3 / 500) * 500);
+  const a = Math.round((lo + step) / 500) * 500, b = Math.round((lo + 2 * step) / 500) * 500;
+  const out = [[0, a, `Até ${brl(a)}`]];
+  if (b > a && b < hi) out.push([a, b, `${brl(a)} a ${brl(b)}`], [b, 0, `Acima de ${brl(b)}`]);
+  else out.push([a, 0, `Acima de ${brl(a)}`]);
+  return out;
+};
 $('filters-open').onclick = () => {
+  $('price-presets').replaceChildren(...presets().map(([min, max, text]) => el('button', {type: 'button', className: 'sf-preset', textContent: text,
+    'aria-pressed': String(state.min === min && state.max === max),
+    onclick: e => { $('price-min').value = toText(min); $('price-max').value = toText(max); for (const b of $('price-presets').children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); }})));
   $('price-min').value = toText(state.min); $('price-max').value = toText(state.max);
   $('price-hint').textContent = shop.price ? `Os preços base vão de ${brl(shop.price.minCents)} a ${brl(shop.price.maxCents)}. Produtos sem preço base não entram no filtro.` : '';
   $('filters-message').textContent = '';
@@ -453,11 +501,11 @@ const draftOf = p => {
   const t = owner.types[p.id], st = owner.photos[p.id];
   if (st?.draft) return true;
   if (!t) return false;
-  return (t.category || '') !== (p.category || '') || !!t.featured !== (shop.featured || []).some(f => f.id === p.id);
+  return (t.category || '') !== (p.category || '') || owner.featuredIds.has(p.id) !== (shop.featured || []).some(f => f.id === p.id);
 };
 const draftBadge = p => draftOf(p) ? el('span', {className: 'sf-draft', textContent: 'Rascunho'}) : null;
 const editButton = p => owner && owner.types[p.id]
-  ? el('button', {type: 'button', className: 'sf-btn sf-edit-btn', textContent: 'Editar', 'aria-label': `Editar ${p.name}: foto, categoria e destaque`, onclick: () => openEdit(p)})
+  ? el('button', {type: 'button', className: 'sf-edit-btn', 'aria-label': `Editar ${p.name}: foto, categoria e destaque`, title: 'Editar', onclick: e => { e.stopPropagation(); openEdit(p); }}, icon('pencil', 18))
   : null;
 
 async function shopApi(method, path, body, raw) {
@@ -472,11 +520,12 @@ async function refreshOwner() {
   const types = Object.fromEntries((cat.draft.document.productTypes || []).map(t => [t.id, t]));
   owner = {photos: edit.photos || {}, types, revision: cat.draft.revision, unpublished: cat.unpublished, doc: cat.draft.document,
     categories: [...new Set(Object.values(types).map(t => t.category).filter(Boolean))]};
+  // The page shows at most three highlights, by the shop's order: that is what the draft would show.
+  owner.featuredIds = new Set(Object.values(types).filter(t => t.featured && t.active).sort((x, y) => x.position - y.position).slice(0, 3).map(t => t.id));
   const pending = cat.unpublished || Object.values(owner.photos).some(s => s.draft);
   $('owner-publish').hidden = !pending;
-  $('owner-text').innerHTML = '';
-  $('owner-text').append(el('strong', {textContent: 'Você está vendo a loja como dona. '}),
-    pending ? 'Há alterações em rascunho que os clientes ainda não veem.' : 'Use “Editar” em cada produto: foto, categoria e destaque ficam em rascunho até você publicar.');
+  const n = (cat.changes || []).reduce((sum, c) => sum + Math.max(1, (c.ids || []).length), 0) + Object.values(owner.photos).filter(x => x.draft).length;
+  $('owner-text').textContent = !pending ? 'Tudo publicado.' : n > 0 ? `${n} ${n === 1 ? 'alteração' : 'alterações'} em rascunho.` : 'Alterações em rascunho.';
 }
 
 async function ownerMode() {

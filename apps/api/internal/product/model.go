@@ -82,6 +82,9 @@ type Type struct {
 	// Price sources besides the options: a fixed base and a base per kilogram.
 	BaseCents      *int64 `json:"baseCents"`
 	BasePerKgCents *int64 `json:"basePerKgCents"`
+	// PriceOnRequest is a product the shop prices with each customer: it is sold
+	// without a price, and the estimate says the value is agreed afterwards.
+	PriceOnRequest bool `json:"priceOnRequest,omitempty"`
 	// Quantity bounds how many the customer may order; zero values mean 1 to 99.
 	Quantity Quantity `json:"quantity"`
 	// Tiers is nil for a product with a single body.

@@ -4,6 +4,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -238,8 +239,16 @@ func (d *Document) Normalize() {
 	if d.ProductTypes == nil {
 		d.ProductTypes = []product.Type{}
 	}
+	heading := map[string]string{} // the first spelling of a heading is the one every product uses
 	for i := range d.ProductTypes {
 		d.ProductTypes[i].Normalize()
+		if c := strings.Join(strings.Fields(d.ProductTypes[i].Category), " "); c != "" {
+			k := product.NameKey(c)
+			if _, ok := heading[k]; !ok {
+				heading[k] = c
+			}
+			d.ProductTypes[i].Category = heading[k]
+		}
 	}
 	d.Simple.normalize()
 	d.Savory.normalize()
@@ -264,6 +273,9 @@ func (d *Document) Valid() error {
 	}
 
 	d.Normalize()
+	if raw, err := json.Marshal(d); err == nil && strings.Contains(string(raw), `\u0000`) {
+		p.add("o texto não pode ter o caractere nulo (NUL)")
+	}
 	d.Products.check(p.add)
 	d.checkProductTypes(&p, false)
 	pt := d.Portion

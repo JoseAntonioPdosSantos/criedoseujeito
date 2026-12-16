@@ -45,6 +45,19 @@
       <button id="storefront-copy" type="button">Copiar endereço</button>
       <span id="storefront-note" class="message" role="status"></span>
     </section>
+    <section id="about" hidden>
+      <h2>Apresentação da loja</h2>
+      <p class="hint">Aparece no topo da sua página, em letra grande. Conte em poucas palavras o que você faz.</p>
+      <form id="about-form">
+        <label>Cidade<input id="city" maxlength="80" autocomplete="off"></label>
+        <label>Texto de apresentação<textarea id="about-text" rows="3" maxlength="1000"></textarea></label>
+        <label>Retirada ou entrega<textarea id="pickup" rows="2" maxlength="300" placeholder="Ex.: Retirada na Rua das Flores, 10. Não fazemos entregas."></textarea></label>
+        <label>Horário de atendimento<input id="hours" maxlength="300" placeholder="Ex.: Segunda a sábado, das 9h às 17h"></label>
+        <label>Formas de pagamento<input id="payment" maxlength="300" placeholder="Ex.: Pix e dinheiro; sinal de 50% para confirmar"></label>
+        <button class="primary">Salvar apresentação</button>
+        <span id="about-note" class="message" role="status"></span>
+      </form>
+    </section>
     <section id="whatsapp">
       <h2>WhatsApp</h2>
       <p id="wa-status"></p>

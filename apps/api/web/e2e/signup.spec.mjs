@@ -161,3 +161,32 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await expect(page.getByRole('heading', {name: 'Entrar'})).toBeVisible();
   await owner.close();
 });
+
+test('a new shop starts with the default intro and the owner edits it in the panel', async ({page, browser}) => {
+  await signUp(page, `Casa Lia ${stamp}`, `lia-${stamp}@exemplo.test`);
+  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  const slug = `casa-lia-${stamp}`;
+  const visitor = await (await browser.newContext()).newPage();
+  // The platform's default text is the shop's own copy from the start.
+  await visitor.goto(`/${slug}`);
+  await expect(visitor.locator('#lead')).toHaveText('Bolos, doces e encomendas feitos sob medida.');
+
+  await page.goto('/painel');
+  await expect(page.getByRole('heading', {name: 'Apresentação da loja'})).toBeVisible();
+  await page.getByLabel('Cidade').fill('Olinda');
+  await page.getByLabel('Texto de apresentação').fill('Bolos de festa feitos com calma, para a sua mesa.');
+  await page.getByRole('button', {name: 'Salvar apresentação'}).click();
+  await expect(page.locator('#about-note')).toContainText('Apresentação salva');
+  expect(await serious(page)).toEqual([]);
+  await visitor.reload();
+  await expect(visitor.locator('#lead')).toHaveText('Bolos de festa feitos com calma, para a sua mesa.');
+  await expect(visitor.locator('#eyebrow')).toHaveText('Olinda');
+
+  // Emptied, the page shows no invented phrase.
+  await page.getByLabel('Texto de apresentação').fill('');
+  await page.getByRole('button', {name: 'Salvar apresentação'}).click();
+  await expect(page.locator('#about-note')).toContainText('Apresentação salva');
+  await visitor.reload();
+  await expect(visitor.locator('#lead')).toBeHidden();
+  await visitor.context().close();
+});

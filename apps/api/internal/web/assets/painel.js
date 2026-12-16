@@ -118,6 +118,20 @@ async function refreshWhatsapp() {
   $('wa-logout').hidden = s.state === 'disconnected';
 }
 
+let settings;
+async function loadAbout() {
+  settings = await api('GET', '/settings');
+  $('city').value = settings.city;
+  $('about-text').value = settings.aboutText;
+  $('pickup').value = settings.pickup; $('hours').value = settings.hours; $('payment').value = settings.payment;
+  $('about').hidden = false;
+}
+$('about-form').onsubmit = guard(async e => {
+  e.preventDefault();
+  settings = await api('PUT', '/settings', {...settings, city: $('city').value, aboutText: $('about-text').value, pickup: $('pickup').value, hours: $('hours').value, payment: $('payment').value});
+  $('about-note').textContent = 'Apresentação salva. Já aparece na sua página.';
+});
+
 async function start() {
   const me = await api('GET', '/me');
   role = me.role;
@@ -135,6 +149,7 @@ async function start() {
       try { await navigator.clipboard.writeText(url); $('storefront-note').textContent = 'Endereço copiado.'; }
       catch { $('storefront-note').textContent = 'Não foi possível copiar. Selecione o endereço e copie.'; }
     };
+    await loadAbout();
     await refreshWhatsapp();
     clearInterval(timer);
     timer = setInterval(guard(refreshWhatsapp), 3000);

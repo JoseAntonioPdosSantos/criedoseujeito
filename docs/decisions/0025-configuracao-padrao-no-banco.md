@@ -24,3 +24,7 @@ Parâmetros operacionais e de segurança da plataforma, iguais para todas as loj
 - Tela do administrador para editar os padrões (hoje só a API).
 - Padrões de porção (`DefaultPortion`), dimensionamento (`DefaultSizing`) e paleta inicial de marca (`branding.Default*`): ainda valores de código usados quando a loja não definiu os seus.
 - Textos fixos das telas (rótulos, avisos) continuam no front; não são configuração de loja.
+
+## Atualização: texto de apresentação da loja
+
+O molde `shop` ganhou `aboutText` (migração 022): a frase do topo da vitrine. A loja nova recebe uma cópia em `store_profile.about_text` (função `signup_shop` e `create-shop`) e a confeiteira edita em **Painel → WhatsApp e menu → Apresentação da loja**, junto com a cidade. Texto vazio não mostra frase nenhuma. O administrador muda o molde por `PUT /api/v1/admin/defaults/shop` (o corpo substitui o molde inteiro: enviar `trialDays` e `aboutText`).

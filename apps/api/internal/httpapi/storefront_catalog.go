@@ -54,7 +54,7 @@ func shopProducts(r *http.Request, tx pgx.Tx, slug string) (items, featured []st
 	}
 	for _, t := range v.Document.Offered().ProductTypes {
 		item := storefrontProduct{ID: t.ID, Name: t.Name, Summary: t.Summary, Drawing: t.Drawing,
-			Category: strings.TrimSpace(t.Category), BaseCents: raw[t.ID].base, order: raw[t.ID].position}
+			Category: strings.TrimSpace(t.Category), BaseCents: raw[t.ID].base, OnRequest: t.PriceOnRequest, order: raw[t.ID].position}
 		if at, ok := photos[t.ID]; ok {
 			item.PhotoURL = productPhotoURL(slug, t.ID, at)
 		}

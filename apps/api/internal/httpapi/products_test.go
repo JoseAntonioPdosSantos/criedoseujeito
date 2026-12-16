@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/product"
 )
 
 func cents(v int64) *int64 { return &v }
@@ -137,4 +138,26 @@ func TestCatalogueOfOtherProductsMustBeComplete(t *testing.T) {
 	if w.Code != 400 || !strings.Contains(w.Body.String(), "defina de onde vem o preço") || !strings.Contains(w.Body.String(), "revise os alergênicos") {
 		t.Fatalf("publish: %d %s", w.Code, w.Body)
 	}
+}
+
+// The same product twice, even in other case or with other spaces, never
+// reaches the draft: the shop is told which name is repeated.
+func TestTheSameProductTwiceNeverReachesTheDraft(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	d := bakery(t)
+	list, err := product.Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.AddModel(catalog.Model{Key: list[0].Key, Name: list[0].Name, Version: list[0].Version, Type: list[0].Type})
+	twin := d.ProductTypes[0]
+	twin.ID, twin.Name = twin.ID+"-copia", "  "+strings.ToUpper(twin.Name)+" "
+	d.ProductTypes = append(d.ProductTypes, twin)
+	w := e.do("PUT", "/api/v1/shop/catalog", mustJSON(map[string]any{"revision": 0, "document": d}), a)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "produto repetido") {
+		t.Fatalf("a repeated product was accepted: %d %s", w.Code, w.Body)
+	}
+	d.ProductTypes = d.ProductTypes[:len(d.ProductTypes)-1]
+	e.catalog("PUT", "", map[string]any{"revision": 0, "document": d}, a, 200)
 }

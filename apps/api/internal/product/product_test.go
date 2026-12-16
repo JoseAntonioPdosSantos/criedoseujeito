@@ -488,6 +488,105 @@ func TestRefusedChoices(t *testing.T) {
 	}
 }
 
+// The same name twice is the same thing twice, whatever the case, the accents,
+// the spaces or the punctuation: the shop is told, and nothing is saved.
+func TestRepeatedNamesAreRefused(t *testing.T) {
+	good := priced(library(t)["bolo-confeitado"].Clone())
+	clone := func(f func(*product.Type)) product.Type {
+		var c product.Type
+		raw, _ := json.Marshal(good)
+		_ = json.Unmarshal(raw, &c)
+		f(&c)
+		return c
+	}
+	opts := func(c *product.Type) *product.Attribute {
+		for i := range c.Attributes {
+			if len(c.Attributes[i].Options) > 1 {
+				return &c.Attributes[i]
+			}
+		}
+		t.Fatal("no attribute with options")
+		return nil
+	}
+	for name, f := range map[string]func(*product.Type){
+		"option, upper case": func(c *product.Type) {
+			a := opts(c)
+			o := a.Options[0]
+			o.ID, o.Name = o.ID+"-2", strings.ToUpper(o.Name)
+			a.Options = append(a.Options, o)
+		},
+		"option, accents and spaces": func(c *product.Type) {
+			a := opts(c)
+			o := a.Options[0]
+			o.ID, o.Name = o.ID+"-2", "  "+strings.ReplaceAll(o.Name, " ", "   ")+"! "
+			a.Options = append(a.Options, o)
+		},
+		"attribute": func(c *product.Type) {
+			a := c.Attributes[0]
+			a.ID, a.Name = a.ID+"-2", strings.ToLower(a.Name)
+			c.Attributes = append(c.Attributes, a)
+		},
+		"group": func(c *product.Type) {
+			g := c.Groups[0]
+			g.ID, g.Name = g.ID+"-2", strings.ToUpper(g.Name)
+			c.Groups = append(c.Groups, g)
+		},
+	} {
+		for _, publish := range []bool{false, true} {
+			if err := product.Check(clone(f), publish, vocab); err == nil || !strings.Contains(err.Error(), "repetid") {
+				t.Errorf("%s (publish %v): %v", name, publish, err)
+			}
+		}
+	}
+	// A name has to be something a person can read: letters or numbers, no control characters.
+	for name, f := range map[string]func(*product.Type){
+		"product, only punctuation": func(c *product.Type) { c.Name = "!!!" },
+		"product, line break":       func(c *product.Type) { c.Name = "Bolo\nde fubá" },
+		"product, NUL":              func(c *product.Type) { c.Name = "Bolo\x00X" },
+		"option, only punctuation":  func(c *product.Type) { opts(c).Options[0].Name = "--" },
+		"option, tab":               func(c *product.Type) { opts(c).Options[0].Name = "Red\tvelvet" },
+		"attribute, NUL":            func(c *product.Type) { c.Attributes[0].Name = "Tamanho\x00" },
+		"group, only punctuation":   func(c *product.Type) { c.Groups[0].Name = "?" },
+	} {
+		if err := product.Check(clone(f), false, vocab); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if product.NameKey("Bolo de Óreo!") != product.NameKey("  bolo   DE oreo") || product.NameKey("Bolo A") == product.NameKey("Bolo B") {
+		t.Error("NameKey folds case, accents, spaces and punctuation, and nothing else")
+	}
+	if err := product.Check(good, true, vocab); err != nil {
+		t.Fatalf("the library model must still pass: %v", err)
+	}
+}
+
+// A product whose price the shop works out with each customer is a product: it
+// can be published without a price, and says so in the estimate.
+func TestAPriceAgreedWithTheCustomer(t *testing.T) {
+	ty := product.Type{ID: "x", Name: "Bolo sob medida", Active: true, PriceOnRequest: true,
+		Quantity: product.Quantity{Min: 1, Max: 5, Step: 1},
+		Groups:   []product.Group{{ID: "g", Name: "G"}},
+		Attributes: []product.Attribute{{ID: "rec", GroupID: "g", Name: "Recheio", Active: true, Interaction: product.Single,
+			Options: []product.Option{{ID: "a", Name: "Doce de leite", Active: true, Charge: product.OnRequest, Edible: true, Reviewed: true}}}}}
+	if err := product.Check(ty, true, vocab); err != nil {
+		t.Fatalf("no price, agreed later: %v", err)
+	}
+	r := compute(t, ty, product.Selection{Quantity: 1, Answers: []product.Answer{{Attr: "rec", Options: []product.Chosen{{ID: "a"}}}}})
+	if !r.Partial || r.TotalCents != 0 || !slices.ContainsFunc(r.Lines, func(l product.Line) bool { return l.Code == "ON_REQUEST" && l.Charge == product.OnRequest }) {
+		t.Errorf("the estimate must say the value is agreed later: %+v", r)
+	}
+	// Without the flag the same product still needs a price source.
+	ty.PriceOnRequest = false
+	if err := product.Check(ty, true, vocab); err == nil {
+		t.Error("a product with no price and no flag was publishable")
+	}
+	// A fixed price and "agreed later" contradict each other.
+	ty.PriceOnRequest, ty.BaseCents = true, cents(5000)
+	if err := product.Check(ty, false, vocab); err == nil {
+		t.Error("a base price together with a price agreed later was accepted")
+	}
+}
+
 func TestCheckCatchesBrokenConfigurations(t *testing.T) {
 	good := priced(library(t)["bolo-confeitado"].Clone())
 	clone := func(f func(*product.Type)) product.Type {

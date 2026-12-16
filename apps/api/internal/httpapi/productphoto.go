@@ -19,7 +19,7 @@ import (
 // is checked by what it contains, shrunk and written again as JPEG, and shown on
 // the public shop and in the customer's menu. One photo per product.
 
-const maxProductPhotos = 80
+const maxProductPhotos = 120
 
 func productPhotoURL(slug, id string, at int64) string {
 	return "/api/v1/public/shops/" + slug + "/products/" + id + "/photo?v=" + strconv.FormatInt(at, 10)

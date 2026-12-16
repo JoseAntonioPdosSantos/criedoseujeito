@@ -37,6 +37,8 @@ type storefrontProduct struct {
 	// an order is still the server's, from the choices made. Zero is no base
 	// price (the price follows the choices), never a price of zero.
 	BaseCents int64 `json:"baseCents,omitempty"`
+	// OnRequest: the shop prices it with each customer ("valor combinado").
+	OnRequest bool `json:"onRequest,omitempty"`
 	// order is the product's place in the shop's own order.
 	order int
 }
@@ -59,7 +61,11 @@ type storefrontView struct {
 	Instagram string `json:"instagramUrl,omitempty"`
 	Label     string `json:"instagramLabel,omitempty"`
 	WhatsApp  string `json:"whatsappUrl,omitempty"`
-	Open      bool   `json:"open"`
+	// How the shop serves, in its own words.
+	Pickup  string `json:"pickup,omitempty"`
+	Hours   string `json:"hours,omitempty"`
+	Payment string `json:"payment,omitempty"`
+	Open    bool   `json:"open"`
 	// Online says the shop's WhatsApp is connected, so it can send the code that
 	// ordering from the page needs. Without it the page sends the person to chat.
 	Online bool `json:"online"`
@@ -109,6 +115,7 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		out.Slug, out.Name, out.City, out.About = cfg.Slug, cfg.DisplayName, cfg.City, cfg.AboutText
+		out.Pickup, out.Hours, out.Payment = cfg.Pickup, cfg.Hours, cfg.Payment
 		if cfg.InstagramEnabled {
 			out.Instagram, out.Label = cfg.InstagramURL, cfg.InstagramLabel
 		}

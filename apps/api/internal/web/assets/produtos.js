@@ -18,8 +18,71 @@ function typeIssues(t) {
       if (o.edible && !o.allergensReviewed) n++;
     }
   }
-  if (t.baseCents == null && t.basePerKgCents == null && !t.attributes.some(a => a.options.some(o => o.active && (o.priceCents > 0 || Object.values(o.prices || {}).some(c => c.cents > 0))))) n++;
+  if (t.baseCents == null && t.basePerKgCents == null && !t.priceOnRequest && !t.attributes.some(a => a.options.some(o => o.active && (o.priceCents > 0 || Object.values(o.prices || {}).some(c => c.cents > 0))))) n++;
   return n;
+}
+
+const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const nameKey = s => fold(s).replace(/[^a-z0-9]+/g, '');
+const slugOf = s => fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34).replace(/-+$/, '') || 'produto';
+
+// The shop's own photo when it has one; the stock drawing otherwise.
+function cardPicture(t, photos) {
+  const ph = photos[t.id];
+  if (!ph || ph.removed || !ph.url) return drawingPicture(t);
+  const img = el('img', {className: 'kind-photo', src: ph.url, alt: '', width: 56, height: 56, loading: 'lazy'});
+  img.onerror = () => img.replaceWith(drawingPicture(t));
+  return img;
+}
+
+// What the shop must confirm before a product with allergens to check can go out.
+const pendingAllergens = t => t.attributes.flatMap(a => a.active ? a.options.filter(o => o.active && o.edible && !o.allergensReviewed).map(o => ({a, o})) : []);
+
+function reviewDialog(t, done) {
+  const rows = pendingAllergens(t);
+  const names = list => (list?.length ? list.join(', ') : 'nenhum marcado');
+  const ok = el('input', {type: 'checkbox', id: 'review-ok'});
+  const go = el('button', {type: 'button', className: 'primary', textContent: `Marcar ${rows.length} como revisadas`, disabled: true});
+  ok.onchange = () => { go.disabled = !ok.checked; };
+  const dlg = el('dialog', {className: 'review', ariaLabel: `Conferir alergênicos de ${t.name}`},
+    el('h2', {textContent: 'Conferir alergênicos'}),
+    el('p', {className: 'hint', textContent: `${t.name}: confira o que cada opção leva. Quem compra com restrição confia nesta lista.`}),
+    el('ul', {className: 'review-list'}, ...rows.map(({a, o}) => el('li', {}, el('strong', {textContent: `${a.name}: ${o.name}`}),
+      el('small', {textContent: ` · contém: ${names(o.contains)} · pode conter: ${names(o.mayContain)}`})))),
+    el('label', {className: 'review-confirm'}, ok, ' Conferi o que cada opção leva. Opções com "nenhum marcado" serão apresentadas como sem alergênicos.'),
+    el('div', {className: 'actions'}, go, el('button', {type: 'button', textContent: 'Cancelar', onclick: () => dlg.close()})));
+  dlg.onclose = () => dlg.remove();
+  go.onclick = () => { for (const {o} of rows) o.allergensReviewed = true; dlg.close(); done(); };
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+function duplicateDialog(t, done) {
+  const input = el('input', {type: 'text', maxLength: 80, value: `${t.name} (cópia)`, id: 'dup-name'});
+  const msg = el('p', {className: 'message', role: 'alert'});
+  const go = el('button', {type: 'button', className: 'primary', textContent: 'Duplicar'});
+  const dlg = el('dialog', {className: 'review', ariaLabel: `Duplicar ${t.name}`},
+    el('h2', {textContent: 'Duplicar produto'}),
+    el('p', {className: 'hint', textContent: 'A cópia leva as mesmas etapas e opções, nasce desligada e sem foto. Dê um nome diferente.'}),
+    el('label', {}, 'Nome da cópia', input), msg,
+    el('div', {className: 'actions'}, go, el('button', {type: 'button', textContent: 'Cancelar', onclick: () => dlg.close()})));
+  dlg.onclose = () => dlg.remove();
+  go.onclick = () => {
+    const name = input.value.trim();
+    if (!name || !nameKey(name)) { msg.textContent = 'Dê um nome com letras ou números.'; return; }
+    if ((doc.productTypes || []).some(x => nameKey(x.name) === nameKey(name))) { msg.textContent = 'Já existe um produto com esse nome.'; return; }
+    const ids = new Set(doc.productTypes.map(x => x.id));
+    let id = slugOf(name), n = 2;
+    while (ids.has(id)) id = `${slugOf(name).slice(0, 36)}-${n++}`;
+    const copy = JSON.parse(JSON.stringify(t));
+    Object.assign(copy, {id, name, active: false, featured: false, position: Math.max(0, ...doc.productTypes.map(x => x.position || 0)) + 1});
+    delete copy.origin;
+    dlg.close();
+    done(copy);
+  };
+  document.body.append(dlg);
+  dlg.showModal();
+  input.select();
 }
 
 function productPanes() {
@@ -51,23 +114,32 @@ function saveThenGo(event) {
 // The page the catalogue opens on: one card per product, with what it holds, what is missing and the way in.
 function productsPane() {
   const cards = el('div', {className: 'kinds'});
+  let photos = {}, filter = '', onlyPending = false;
+  const search = el('input', {type: 'search', id: 'kind-search', placeholder: 'Buscar produto pelo nome', ariaLabel: 'Buscar produto pelo nome', oninput: e => { filter = fold(e.target.value.trim()); draw(); }});
+  const pendingBox = el('input', {type: 'checkbox', id: 'kind-pending', onchange: e => { onlyPending = e.target.checked; draw(); }});
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const live = list => list.filter(o => o.active).length;
   const draw = () => {
     cards.replaceChildren(
       ...(!typesOn() ? [el('p', {className: 'message', textContent: 'Nenhum produto ligado: o cliente não tem o que pedir.'})] : []),
-      ...(doc.productTypes || []).map(t => {
+      ...(doc.productTypes || []).filter(t => (!filter || fold(t.name).includes(filter)) && (!onlyPending || (t.active && typeIssues(t) > 0))).map(t => {
         const issues = t.active ? typeIssues(t) : 0;
+        const allergens = t.active ? pendingAllergens(t).length : 0;
         const steps = t.attributes.filter(a => a.active).length;
         return el('div', {className: 'kind' + (t.active ? ' on' : ''), id: 'kind-' + t.id},
           el('label', {className: 'kind-switch'}, el('input', {type: 'checkbox', checked: t.active, onchange: e => {
             if (!e.target.checked && typesOn() === 1) { e.target.checked = true; say('Mantenha pelo menos um produto ligado.', true); return; }
             const on = e.target.checked;
             keepSwitch(cards, draw, () => { t.active = on; }, () => { t.active = !on; });
-          }}), drawingPicture(t), el('span', {}, el('strong', {textContent: t.name}), el('small', {textContent: t.summary || ''}))),
+          }}), cardPicture(t, photos), el('span', {}, el('strong', {textContent: t.name}), el('small', {textContent: t.summary || ''}))),
           el('p', {className: 'kind-state' + (issues ? ' warn' : ''), textContent: t.active
             ? [plural(steps, 'etapa', 'etapas'), issues ? `${issues} a resolver antes de publicar` : ''].filter(Boolean).join(' · ') : 'Desligado: não aparece para o cliente.'}),
-          el('a', {className: 'button', href: `/painel/modelos/editar?id=${encodeURIComponent(t.id)}`, ariaLabel: `Configurar ${t.name}`, textContent: 'Configurar', onclick: saveThenGo}));
+          el('div', {className: 'kind-actions'},
+            el('a', {className: 'button', href: `/painel/modelos/editar?id=${encodeURIComponent(t.id)}`, ariaLabel: `Configurar ${t.name}`, textContent: 'Configurar', onclick: saveThenGo}),
+            ...(owner && allergens ? [el('button', {type: 'button', ariaLabel: `Conferir alergênicos de ${t.name}`, textContent: `Conferir alergênicos (${allergens})`,
+              onclick: () => reviewDialog(t, () => keepSwitch(cards, draw, () => {}, () => {}))})] : []),
+            ...(owner && (doc.productTypes || []).length < 100 ? [el('button', {type: 'button', ariaLabel: `Duplicar ${t.name}`, textContent: 'Duplicar',
+              onclick: () => duplicateDialog(t, copy => keepSwitch(cards, draw, () => { doc.productTypes.push(copy); }, () => { doc.productTypes.pop(); }))})] : [])));
       }),
       el('div', {className: 'kind on', id: 'kind-modelos'},
         el('div', {className: 'kind-switch'}, el('span', {}, el('strong', {textContent: 'Mais produtos'}),
@@ -80,9 +152,11 @@ function productsPane() {
         el('button', {type: 'button', ariaLabel: 'Configurar entrega', textContent: 'Configurar', onclick: () => { location.hash = 'entrega'; }})));
   };
   draw();
+  if (owner) api('GET', '/storefront-edit').then(r => { photos = r.photos || {}; draw(); }).catch(() => {});
   const node = el('div', {className: 'pane-list'}, el('div', {className: 'group-head'}, el('div', {},
     el('h2', {}, 'Seus produtos'),
-    el('p', {className: 'blurb', textContent: 'Escolha com o que sua loja trabalha. Cada produto ligado tem suas próprias configurações e aparece no cardápio do cliente depois de publicar.'}))), cards);
+    el('p', {className: 'blurb', textContent: 'Escolha com o que sua loja trabalha. Cada produto ligado tem suas próprias configurações e aparece no cardápio do cliente depois de publicar.'}))),
+    el('div', {className: 'kind-tools'}, search, el('label', {className: 'kind-only'}, pendingBox, ' Só com pendências')), cards);
   node.refresh = draw;
   return node;
 }

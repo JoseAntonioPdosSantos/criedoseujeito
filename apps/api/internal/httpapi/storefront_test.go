@@ -23,8 +23,23 @@ func TestStorefront(t *testing.T) {
 	if w := e.do("PUT", "/api/v1/shop/settings", body, a); w.Code != 200 {
 		t.Fatalf("settings: %d %s", w.Code, w.Body)
 	}
+	// How the shop serves reaches the public page; a text that is too long is refused.
+	info := `{"displayName":"Loja A","city":"Recife","aboutText":"Bolos de festa","whatsapp":"(81) 91234-5678","instagramUsername":"loja.a","instagramEnabled":true,` +
+		`"pickup":"Retirada na Rua das Flores, 10. Não fazemos entregas.","hours":"Seg a sáb, 9h às 17h","payment":"Pix e dinheiro; 50% de sinal"}`
+	if w := e.do("PUT", "/api/v1/shop/settings", info, a); w.Code != 200 {
+		t.Fatalf("settings with how the shop serves: %d %s", w.Code, w.Body)
+	}
+	tooLong := strings.Replace(info, "Seg a sáb, 9h às 17h", strings.Repeat("x", 301), 1)
+	if w := e.do("PUT", "/api/v1/shop/settings", tooLong, a); w.Code != http.StatusBadRequest {
+		t.Errorf("a 301-letter text: %d", w.Code)
+	}
 	w = e.do("GET", "/api/v1/public/shops/loja-a", "", nil)
 	got := w.Body.String()
+	for _, want := range []string{`"pickup":"Retirada na Rua das Flores, 10. Não fazemos entregas."`, `"hours":"Seg a sáb, 9h às 17h"`, `"payment":"Pix e dinheiro; 50% de sinal"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in %s", want, got)
+		}
+	}
 	for _, want := range []string{`"open":true`, `"city":"Recife"`, `"whatsappUrl":"https://wa.me/5581912345678?text=menu"`, `"instagramUrl":"https://www.instagram.com/loja.a/"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in %s", want, got)

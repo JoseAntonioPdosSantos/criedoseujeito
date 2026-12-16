@@ -93,7 +93,7 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 		byCodePhone:    identity.NewLimiter(3, time.Hour),
 		byCodeShop:     identity.NewLimiter(300, 24*time.Hour),
 		byLogin:        identity.NewLimiter(5, 15*time.Minute),
-		bySignup:       identity.NewLimiter(10, time.Hour),
+		bySignup:       identity.NewLimiter(signupsPerIP(), time.Hour),
 		bySignupAll:    identity.NewLimiter(300, time.Hour),
 	}
 	mux := http.NewServeMux()
@@ -446,6 +446,15 @@ func problem(w http.ResponseWriter, r *http.Request, status int, code, title str
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	s.log.Error("request failed", "requestId", info(r).id, "error", err)
 	problem(w, r, http.StatusInternalServerError, "INTERNAL", "Erro interno")
+}
+
+// signupsPerIP is how many shops one address may open in an hour. MC_SIGNUP_IP_LIMIT
+// raises it for the browser tests, which open many shops from one address.
+func signupsPerIP() int {
+	if n, err := strconv.Atoi(os.Getenv("MC_SIGNUP_IP_LIMIT")); err == nil && n >= 10 {
+		return n
+	}
+	return 10
 }
 
 // loginsPerIP is how many sign-in attempts one address may make in 15 minutes.

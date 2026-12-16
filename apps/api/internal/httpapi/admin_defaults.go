@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -74,10 +76,15 @@ func (s *server) adminSaveDefault(w http.ResponseWriter, r *http.Request, _ iden
 		value = c
 	case defaults.Shop:
 		var c struct {
-			TrialDays int `json:"trialDays"`
+			TrialDays int    `json:"trialDays"`
+			AboutText string `json:"aboutText"`
 		}
 		if json.Unmarshal(raw, &c) != nil || c.TrialDays < 0 || c.TrialDays > 365 {
 			s.fieldProblem(w, r, "value", "Dias de teste de 0 a 365.")
+			return
+		}
+		if c.AboutText = strings.TrimSpace(c.AboutText); utf8.RuneCountInString(c.AboutText) > 1000 || strings.ContainsRune(c.AboutText, 0) {
+			s.fieldProblem(w, r, "value", "O texto sobre a loja tem até 1000 caracteres.")
 			return
 		}
 		value = c

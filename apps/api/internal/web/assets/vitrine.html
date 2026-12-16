@@ -44,13 +44,25 @@
     </div>
   </header>
 
-  <div id="owner" class="sf-owner" hidden>
+  <div id="owner" class="sf-owner" role="region" aria-label="Modo de edição" hidden>
     <div class="sf-wrap sf-owner-in">
-      <p id="owner-text" role="status"><strong>Você está vendo a loja como dona.</strong> Use “Editar” em cada produto: foto, categoria e destaque ficam em rascunho até você publicar.</p>
+      <span class="sf-owner-tag"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Modo edição</span>
+      <p id="owner-text" role="status"></p>
       <p id="owner-message" class="sf-msg" role="alert"></p>
-      <button id="owner-publish" type="button" class="sf-btn sf-primary" hidden>Publicar alterações</button>
+      <button id="owner-publish" type="button" class="sf-owner-btn" hidden>Publicar</button>
     </div>
   </div>
+
+  <section class="sf-intro" id="intro">
+    <div class="sf-wrap sf-intro-in">
+      <p id="eyebrow" class="sf-eyebrow" hidden></p>
+      <h1 id="lead" class="sf-lead"></h1>
+      <p class="sf-intro-links" id="intro-links">
+        <a id="intro-whatsapp" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Falar no WhatsApp</a>
+        <a id="intro-instagram" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Instagram</a>
+      </p>
+    </div>
+  </section>
 
   <main class="sf-wrap sf-main" id="main">
     <p id="notice" class="sf-notice" hidden></p>
@@ -70,9 +82,13 @@
         <p id="count" class="sf-count" role="status" aria-live="polite"></p>
       </div>
       <div class="sf-tools" id="tools" hidden>
-        <button id="filters-open" type="button" class="sf-btn" aria-haspopup="dialog" hidden>Filtros</button>
-        <label class="sf-sort">Ordenar por
+        <button id="filters-open" type="button" class="sf-tool" aria-haspopup="dialog" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span>Filtros</span><b id="filters-badge" class="sf-badge" hidden></b>
+        </button>
+        <label class="sf-sort"><span class="sr">Ordenar por</span>
           <select id="sort"></select>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
         </label>
       </div>
       <ul id="chips" class="sf-chips" aria-label="Filtros ativos" hidden></ul>
@@ -84,11 +100,20 @@
 
   <footer class="sf-footer">
     <div class="sf-wrap sf-footer-in">
+      <div class="sf-foot-brand">
+        <p id="foot-name" class="sf-foot-name"></p>
+        <p id="foot-about" class="sf-foot-about"></p>
+      </div>
+      <dl id="foot-info" class="sf-foot-info" hidden>
+        <div id="info-pickup" hidden><dt>Retirada e entrega</dt><dd></dd></div>
+        <div id="info-hours" hidden><dt>Atendimento</dt><dd></dd></div>
+        <div id="info-payment" hidden><dt>Pagamento</dt><dd></dd></div>
+      </dl>
       <p class="sf-foot-links">
+        <a id="whatsapp" target="_blank" rel="noopener noreferrer" hidden>WhatsApp da loja</a>
         <a id="instagram" target="_blank" rel="noopener noreferrer" hidden></a>
-        <a id="whatsapp" target="_blank" rel="noopener noreferrer" hidden>Falar com a loja no WhatsApp</a>
       </p>
-      <p class="sf-made">Powered by <a href="/cadastro">Crie do Seu Jeito</a></p>
+      <p class="sf-made">Loja criada com <a href="/cadastro">Crie do Seu Jeito</a></p>
     </div>
   </footer>
 
@@ -103,7 +128,7 @@
 <dialog id="edit" class="sf-dialog" aria-labelledby="edit-title">
   <form id="edit-form" method="dialog" novalidate>
     <h2 id="edit-title">Editar produto</h2>
-    <p class="sf-hint">Fica em rascunho. Os clientes só veem depois de “Publicar alterações”.</p>
+    <p class="sf-hint">Fica em rascunho até você publicar.</p>
     <div class="sf-edit-photo">
       <div class="photo sf-edit-preview"><span id="edit-preview-slot"></span></div>
       <div>
@@ -131,7 +156,8 @@
   <form id="filters-form" method="dialog" novalidate>
     <h2 id="filters-title">Filtros</h2>
     <fieldset id="price-set">
-      <legend>Preço base (R$)</legend>
+      <legend>Preço base</legend>
+      <div id="price-presets" class="sf-presets"></div>
       <p class="sf-hint" id="price-hint"></p>
       <div class="sf-two">
         <label>De <input id="price-min" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
