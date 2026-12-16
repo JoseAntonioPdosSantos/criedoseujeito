@@ -24,12 +24,19 @@ func (d *Document) checkProductTypes(p *problems, publish bool) {
 	if len(d.ProductTypes) > maxProductTypes {
 		p.add("no máximo %d produtos configuráveis", maxProductTypes)
 	}
-	seen := map[string]bool{}
+	seen, names := map[string]bool{}, map[string]bool{}
 	for _, t := range d.ProductTypes {
 		if seen[t.ID] {
 			p.add("produto configurável repetido: %q", t.ID)
 		}
 		seen[t.ID] = true
+		// The same name twice is the same product twice (case, accents and spaces do not tell them apart).
+		if k := product.NameKey(t.Name); k != "" {
+			if names[k] {
+				p.add("produto repetido: já existe um produto chamado %q", t.Name)
+			}
+			names[k] = true
+		}
 		if publish && !t.Active {
 			continue
 		}

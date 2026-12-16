@@ -108,3 +108,51 @@ func TestOnSaleListsTheProductsSwitchedOnAndWhatStillMissesSomething(t *testing.
 		t.Errorf("on sale: %+v", list)
 	}
 }
+
+// The database cannot hold a NUL, and a heading spelled two ways would split the
+// shop window in two: the first is refused, the second is made one.
+func TestTextTheDatabaseCannotHoldAndHeadingsSpelledTwoWays(t *testing.T) {
+	d := catalog.NewDocument(catalog.Policy{Mode: catalog.ByWeight, ToleranceBps: 1000})
+	for _, m := range modelsOfTheLibrary(t)[:3] {
+		d.AddModel(m)
+	}
+	d.ProductTypes[0].Category, d.ProductTypes[1].Category, d.ProductTypes[2].Category = "Bolos e tortas", "  BOLOS   e TORTAS ", "Docinhos"
+	if err := d.Valid(); err != nil {
+		t.Fatal(err)
+	}
+	if got := []string{d.ProductTypes[0].Category, d.ProductTypes[1].Category, d.ProductTypes[2].Category}; got[0] != "Bolos e tortas" || got[1] != "Bolos e tortas" || got[2] != "Docinhos" {
+		t.Errorf("headings after saving: %q", got)
+	}
+	d.AllergenNote = "contém\u0000nozes"
+	if err := d.Valid(); err == nil {
+		t.Error("a NUL in the text was accepted")
+	}
+	d.AllergenNote = ""
+	d.ProductTypes[0].Summary = "linha 1\nlinha 2"
+	if err := d.Valid(); err != nil {
+		t.Errorf("a description may have line breaks: %v", err)
+	}
+}
+
+// Two products with the same name are one product twice, whatever the case,
+// the accents or the spaces: the draft is refused, active or not.
+func TestTheSameProductTwiceIsRefusedInTheDraft(t *testing.T) {
+	d := catalog.NewDocument(catalog.Policy{Mode: catalog.ByWeight, ToleranceBps: 1000})
+	for _, m := range modelsOfTheLibrary(t)[:2] {
+		d.AddModel(m)
+	}
+	if err := d.Valid(); err != nil {
+		t.Fatalf("two different products: %v", err)
+	}
+	for _, name := range []string{d.ProductTypes[0].Name, strings.ToUpper(d.ProductTypes[0].Name), "  " + strings.ToLower(d.ProductTypes[0].Name) + " ", strings.ReplaceAll(d.ProductTypes[0].Name, "o", "ó")} {
+		twin := d
+		twin.ProductTypes = slices.Clone(d.ProductTypes)
+		second := twin.ProductTypes[1]
+		second.Name = name
+		twin.ProductTypes[1] = second
+		err := twin.Valid()
+		if err == nil || !strings.Contains(err.Error(), "produto repetido") {
+			t.Errorf("%q: the repeated product was accepted (%v)", name, err)
+		}
+	}
+}
