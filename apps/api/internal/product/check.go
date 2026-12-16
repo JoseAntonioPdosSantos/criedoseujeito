@@ -339,8 +339,11 @@ func Check(t Type, publish bool, v Vocab) error {
 		}
 	}
 	checkRules(t, attrs, label, &p)
+	if t.PriceOnRequest && (t.BaseCents != nil || t.BasePerKgCents != nil) {
+		p.add("%s: valor a combinar não vale junto com preço base", label)
+	}
 	if publish && t.Active {
-		if t.BaseCents == nil && t.BasePerKgCents == nil && !priced {
+		if t.BaseCents == nil && t.BasePerKgCents == nil && !priced && !t.PriceOnRequest {
 			p.add("%s: defina de onde vem o preço (preço base ou preço nas opções)", label)
 		}
 		if t.BasePerKgCents != nil && !hasOfferableSize(t) {

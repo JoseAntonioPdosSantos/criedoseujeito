@@ -24,6 +24,11 @@ type Settings struct {
 	InstagramUsername string `json:"instagramUsername"`
 	InstagramEnabled  bool   `json:"instagramEnabled"`
 	InstagramLabel    string `json:"instagramLabel"`
+	// How the shop serves: where to pick up or whether it delivers, when it is
+	// open and how it is paid. Short texts the public page shows.
+	Pickup  string `json:"pickup"`
+	Hours   string `json:"hours"`
+	Payment string `json:"payment"`
 	// InstagramURL is built by the server from the username; shops never
 	// store a free URL.
 	InstagramURL string `json:"instagramUrl"`
@@ -40,11 +45,12 @@ func Get(ctx context.Context, tx pgx.Tx) (Settings, error) {
 	err := tx.QueryRow(ctx, `
 		SELECT t.slug, t.display_name, t.status,
 		       coalesce(p.city, ''), coalesce(p.about_text, ''), coalesce(p.whatsapp_e164, ''),
-		       coalesce(p.instagram_username, ''), coalesce(p.instagram_enabled, false), coalesce(p.instagram_label, '')
+		       coalesce(p.instagram_username, ''), coalesce(p.instagram_enabled, false), coalesce(p.instagram_label, ''),
+		       coalesce(p.pickup_note, ''), coalesce(p.hours_note, ''), coalesce(p.payment_note, '')
 		FROM tenant t LEFT JOIN store_profile p ON p.tenant_id = t.id
 		WHERE t.id = current_tenant_id()`).
 		Scan(&s.Slug, &s.DisplayName, &s.Status, &s.City, &s.AboutText, &s.Whatsapp,
-			&s.InstagramUsername, &s.InstagramEnabled, &s.InstagramLabel)
+			&s.InstagramUsername, &s.InstagramEnabled, &s.InstagramLabel, &s.Pickup, &s.Hours, &s.Payment)
 	if s.InstagramUsername != "" {
 		s.InstagramURL = "https://www.instagram.com/" + s.InstagramUsername + "/"
 	}
@@ -67,13 +73,14 @@ func Update(ctx context.Context, tx pgx.Tx, s Settings) error {
 		return errors.New("tenant: shop not found")
 	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO store_profile (tenant_id, city, about_text, whatsapp_e164, instagram_username, instagram_enabled, instagram_label)
-		VALUES (current_tenant_id(), $1, $2, nullif($3, ''), nullif($4, ''), $5, $6)
+		INSERT INTO store_profile (tenant_id, city, about_text, whatsapp_e164, instagram_username, instagram_enabled, instagram_label, pickup_note, hours_note, payment_note)
+		VALUES (current_tenant_id(), $1, $2, nullif($3, ''), nullif($4, ''), $5, $6, $7, $8, $9)
 		ON CONFLICT (tenant_id) DO UPDATE SET
 		  city = excluded.city, about_text = excluded.about_text, whatsapp_e164 = excluded.whatsapp_e164,
 		  instagram_username = excluded.instagram_username, instagram_enabled = excluded.instagram_enabled,
-		  instagram_label = excluded.instagram_label, updated_at = now()`,
-		s.City, s.AboutText, s.Whatsapp, s.InstagramUsername, s.InstagramEnabled, s.InstagramLabel)
+		  instagram_label = excluded.instagram_label, pickup_note = excluded.pickup_note,
+		  hours_note = excluded.hours_note, payment_note = excluded.payment_note, updated_at = now()`,
+		s.City, s.AboutText, s.Whatsapp, s.InstagramUsername, s.InstagramEnabled, s.InstagramLabel, s.Pickup, s.Hours, s.Payment)
 	return err
 }
 
@@ -87,6 +94,9 @@ func normalize(s Settings) (Settings, error) {
 		{"city", &s.City, 80},
 		{"aboutText", &s.AboutText, 1000},
 		{"instagramLabel", &s.InstagramLabel, 40},
+		{"pickup", &s.Pickup, 300},
+		{"hours", &s.Hours, 300},
+		{"payment", &s.Payment, 300},
 	} {
 		*f.value = strings.TrimSpace(*f.value)
 		if utf8.RuneCountInString(*f.value) > f.max || strings.ContainsRune(*f.value, 0) {

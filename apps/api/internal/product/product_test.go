@@ -560,6 +560,33 @@ func TestRepeatedNamesAreRefused(t *testing.T) {
 	}
 }
 
+// A product whose price the shop works out with each customer is a product: it
+// can be published without a price, and says so in the estimate.
+func TestAPriceAgreedWithTheCustomer(t *testing.T) {
+	ty := product.Type{ID: "x", Name: "Bolo sob medida", Active: true, PriceOnRequest: true,
+		Quantity: product.Quantity{Min: 1, Max: 5, Step: 1},
+		Groups:   []product.Group{{ID: "g", Name: "G"}},
+		Attributes: []product.Attribute{{ID: "rec", GroupID: "g", Name: "Recheio", Active: true, Interaction: product.Single,
+			Options: []product.Option{{ID: "a", Name: "Doce de leite", Active: true, Charge: product.OnRequest, Edible: true, Reviewed: true}}}}}
+	if err := product.Check(ty, true, vocab); err != nil {
+		t.Fatalf("no price, agreed later: %v", err)
+	}
+	r := compute(t, ty, product.Selection{Quantity: 1, Answers: []product.Answer{{Attr: "rec", Options: []product.Chosen{{ID: "a"}}}}})
+	if !r.Partial || r.TotalCents != 0 || !slices.ContainsFunc(r.Lines, func(l product.Line) bool { return l.Code == "ON_REQUEST" && l.Charge == product.OnRequest }) {
+		t.Errorf("the estimate must say the value is agreed later: %+v", r)
+	}
+	// Without the flag the same product still needs a price source.
+	ty.PriceOnRequest = false
+	if err := product.Check(ty, true, vocab); err == nil {
+		t.Error("a product with no price and no flag was publishable")
+	}
+	// A fixed price and "agreed later" contradict each other.
+	ty.PriceOnRequest, ty.BaseCents = true, cents(5000)
+	if err := product.Check(ty, false, vocab); err == nil {
+		t.Error("a base price together with a price agreed later was accepted")
+	}
+}
+
 func TestCheckCatchesBrokenConfigurations(t *testing.T) {
 	good := priced(library(t)["bolo-confeitado"].Clone())
 	clone := func(f func(*product.Type)) product.Type {

@@ -319,3 +319,17 @@ button.nav-item[aria-current=page]{background:var(--ink);color:var(--bg)}
 .photo-field label.button{cursor:pointer}
 .photo-field{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:8px 0}
 .photo-field>:last-child{flex:1 1 200px}
+
+/* lista de produtos: foto da loja, busca, ações e conferência de alergênicos */
+.kind-photo{width:56px;height:56px;object-fit:cover;border-radius:var(--radius-md);flex:none;background:var(--surface)}
+.kind-tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:16px 0 0}
+.kind-tools input[type=search]{max-width:360px}
+.kind-only{display:flex;align-items:center;gap:8px;margin:0;min-height:44px}
+.kind-only input{width:20px;height:20px}
+.kind-actions{display:flex;flex-wrap:wrap;gap:8px}
+.kind-actions .button,.kind-actions button{margin:0}
+dialog.review{width:min(92vw,640px);max-height:86vh;overflow:auto;border:0;border-radius:var(--radius-lg);padding:24px;background:var(--surface);color:var(--ink)}
+dialog.review::backdrop{background:rgba(20,10,25,.5)}
+.review-list{margin:12px 0;padding-left:20px;display:grid;gap:8px}
+.review-confirm{display:flex;gap:10px;align-items:flex-start;min-height:44px}
+.review-confirm input{width:20px;height:20px;flex:none;margin-top:2px}

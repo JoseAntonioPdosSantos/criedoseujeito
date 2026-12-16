@@ -141,6 +141,8 @@ const ProductEditor = (() => {
           el('div', {}, check('Destaque na loja', type.featured, v => { type.featured = v; }),
             el('small', {className: 'hint', textContent: 'Até 3 destaques aparecem no topo da loja, na ordem dos produtos.'})))] : []),
         check('À venda (ligado)', type.active, v => { type.active = v; }, true),
+        check('Valor combinado com cada cliente (sem preço fixo)', type.priceOnRequest, v => { type.priceOnRequest = v; if (v) { type.baseCents = null; type.basePerKgCents = null; } }),
+        el('small', {className: 'hint', textContent: 'Para quando o preço depende da conversa. A loja mostra "valor combinado no pedido" e a estimativa avisa que o valor será combinado. Não vale junto com preço base.'}),
         el('div', {className: 'grid2'},
           field('Preço base (R$)', money(type.baseCents, v => { type.baseCents = v; }), 'Somado a tudo. Pode ficar vazio se o preço vier das opções.'),
           field('Preço base por quilo (R$)', money(type.basePerKgCents, v => { type.basePerKgCents = v; }), 'Exige uma etapa de tamanho com peso.')),

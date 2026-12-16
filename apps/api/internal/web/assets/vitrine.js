@@ -189,6 +189,11 @@ function intro() {
   if (shop.whatsappUrl) { $('intro-whatsapp').href = shop.whatsappUrl; $('intro-whatsapp').hidden = false; }
   if (shop.instagramUrl?.startsWith('https://www.instagram.com/')) { $('intro-instagram').href = shop.instagramUrl; $('intro-instagram').textContent = shop.instagramLabel || 'Instagram'; $('intro-instagram').hidden = false; }
   $('intro').hidden = !about && !shop.city && !shop.whatsappUrl && !shop.instagramUrl;
+  for (const [key, text] of [['pickup', shop.pickup], ['hours', shop.hours], ['payment', shop.payment]]) {
+    $('info-' + key).hidden = !text;
+    $('info-' + key).querySelector('dd').textContent = text || '';
+  }
+  $('foot-info').hidden = !(shop.pickup || shop.hours || shop.payment);
   $('foot-name').textContent = $('name').textContent;
   $('foot-about').textContent = about && about.length <= 160 ? about : '';
 }
@@ -337,7 +342,7 @@ function photo(p, eager) {
 
 const priceLine = p => p.baseCents > 0
   ? el('p', {className: 'price'}, el('small', {textContent: 'Preço base '}), brl(p.baseCents))
-  : el('p', {className: 'price none', textContent: 'Preço conforme suas escolhas'});
+  : el('p', {className: 'price none', textContent: p.onRequest ? 'Valor combinado no pedido' : 'Preço conforme suas escolhas'});
 
 // "Personalizar" while ordering by code works; a conversation when the shop's WhatsApp is off.
 const label = () => shop.online ? 'Personalizar' : 'Pedir pelo WhatsApp';

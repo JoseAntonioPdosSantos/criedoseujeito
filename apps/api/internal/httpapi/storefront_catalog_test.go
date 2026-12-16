@@ -70,6 +70,7 @@ func (e *env) bigShop(owner *http.Cookie) {
 		if i%3 != 0 { // every third one has no base price: its price follows the choices
 			t.BaseCents = cents(int64(1000 + i*100))
 		}
+		t.PriceOnRequest = i == 6 // priced with each customer: published with no price at all
 		d.ProductTypes = append(d.ProductTypes, t)
 	}
 	d.ProductTypes[2].Name = "Pão de queijo"
@@ -103,6 +104,11 @@ func TestStorefrontCatalogue(t *testing.T) {
 	}
 	if shop.ProductCount != 29 { // thirty, one off
 		t.Errorf("count = %d", shop.ProductCount)
+	}
+	// A product priced with each customer says so on the page, and only that one.
+	list := e.do("GET", "/api/v1/public/shops/loja-a/products?por=60", "", nil).Body.String()
+	if strings.Count(list, `"onRequest":true`) != 1 || !strings.Contains(list, `"id":"item-06"`) {
+		t.Errorf("the product priced with the customer: %s", list)
 	}
 	// Headings in the order they first appear, with what is really on offer.
 	got := []string{}

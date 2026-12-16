@@ -134,6 +134,10 @@ func Compute(t Type, sel Selection, allergenOrder []string) (Result, error) {
 		r.LeadDays += band.LeadDays
 		r.Points += band.Points
 	}
+	if t.PriceOnRequest {
+		r.Lines = append(r.Lines, Line{Code: "ON_REQUEST", Label: "Valor combinado com a confeiteira", Charge: OnRequest})
+		r.Partial = true
+	}
 	for _, f := range t.TierFees {
 		if f.Tiers != s.tiers {
 			continue
