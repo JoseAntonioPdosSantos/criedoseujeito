@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/plans"
 )
 
 // CreateShop registers an active shop and its owner. It runs as the schema
@@ -32,7 +34,13 @@ func CreateShop(ctx context.Context, ownerURL, slug, name, email, passwordHash s
 			userID, tenantID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `SELECT new_subscription($1)`, tenantID); err != nil {
+		planVersion, err := plans.DefaultVersion(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO subscription (tenant_id, state, period_end, plan_version_id, plan, price_cents)
+			SELECT $1, 'TESTE', sp_today() + (SELECT (value->>'trialDays')::int FROM platform_default WHERE key = 'shop'), id, name, price_cents
+			FROM plan_version WHERE id = $2::uuid`, tenantID, planVersion); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenantID); err != nil {
@@ -41,7 +49,7 @@ func CreateShop(ctx context.Context, ownerURL, slug, name, email, passwordHash s
 		if _, err := tx.Exec(ctx, `INSERT INTO store_profile (tenant_id, about_text) SELECT $1, coalesce(value->>'aboutText', '') FROM platform_default WHERE key = 'shop'`, tenantID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO chat_menu (tenant_id, enabled, menu) SELECT $1, true, value FROM platform_default WHERE key = 'chat_menu'`, tenantID)
+		_, err = tx.Exec(ctx, `INSERT INTO chat_menu (tenant_id, enabled, menu) SELECT $1, true, value FROM platform_default WHERE key = 'chat_menu'`, tenantID)
 		return err
 	})
 }

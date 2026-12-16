@@ -13,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"criedoseujeito/api/internal/plans"
 )
 
 // Where a shop came from.
@@ -106,6 +108,10 @@ func Register(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error
 	if reserved[base] || !slugShape.MatchString(base) {
 		base += "-doces"
 	}
+	planVersion, err := plans.DefaultVersion(ctx, pool)
+	if err != nil {
+		return "", err
+	}
 	for attempt := 0; attempt < 8; attempt++ {
 		slug := base
 		switch {
@@ -115,8 +121,8 @@ func Register(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error
 		default:
 			slug = base + "-" + strings.ToLower(rand.Text()[:5])
 		}
-		_, err := pool.Exec(ctx, `SELECT signup_shop($1, $2, $3, $4, $5, $6)`,
-			slug, in.ShopName, in.OwnerName, in.Email, in.PasswordHash, in.Source)
+		_, err := pool.Exec(ctx, `SELECT signup_shop($1, $2, $3, $4, $5, $6, $7::uuid)`,
+			slug, in.ShopName, in.OwnerName, in.Email, in.PasswordHash, in.Source, planVersion)
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23505" {
 			if strings.Contains(pg.ConstraintName, "slug") {

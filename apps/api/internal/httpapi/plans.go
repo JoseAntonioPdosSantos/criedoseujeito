@@ -26,6 +26,8 @@ func (s *server) planProblem(w http.ResponseWriter, r *http.Request, err error) 
 		problem(w, r, http.StatusConflict, "PLAN_EXISTS", "Já existe um plano com esse código.")
 	case errors.Is(err, plans.ErrUnknown):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Plano não encontrado")
+	case errors.Is(err, plans.ErrClosed):
+		problem(w, r, http.StatusConflict, "PLAN_CLOSED", "Este plano não aceita novos clientes (fechado ou fora da vigência). Quem já está nele continua.")
 	default:
 		return false
 	}

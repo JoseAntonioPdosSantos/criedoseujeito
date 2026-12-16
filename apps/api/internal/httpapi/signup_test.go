@@ -222,7 +222,7 @@ func TestTheAppRoleCannotCreateShopsByItself(t *testing.T) {
 	if _, err := e.pool.Exec(context.Background(), `UPDATE tenant SET status = 'SUSPENSA' WHERE slug = 'loja-a'`); err == nil {
 		t.Fatal("the API role must not change a shop's status directly")
 	}
-	if _, err := e.pool.Exec(context.Background(), `SELECT signup_shop('x', 'X', '', 'x@exemplo.test', 'h', 'CLI')`); err == nil {
+	if _, err := e.pool.Exec(context.Background(), `SELECT signup_shop('x', 'X', '', 'x@exemplo.test', 'h', 'CLI', (SELECT id FROM plan_version LIMIT 1))`); err == nil {
 		t.Fatal("the signup function takes only SELF and ADMIN")
 	}
 }

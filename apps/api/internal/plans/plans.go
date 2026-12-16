@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Limits is what a plan allows. Zero is not "unlimited": it allows none.
@@ -44,8 +45,8 @@ func (p *Problem) Error() string { return p.Field + ": " + p.Message }
 func (s *Spec) Check() (starts time.Time, ends *time.Time, err error) {
 	s.Name, s.Description = strings.TrimSpace(s.Name), strings.TrimSpace(s.Description)
 	switch {
-	case s.Name == "" || utf8.RuneCountInString(s.Name) > 60 || strings.ContainsFunc(s.Name, func(r rune) bool { return r < ' ' }):
-		return starts, nil, &Problem{"name", "Dê um nome de até 60 letras."}
+	case s.Name == "" || utf8.RuneCountInString(s.Name) > 40 || strings.ContainsFunc(s.Name, func(r rune) bool { return r < ' ' }):
+		return starts, nil, &Problem{"name", "Dê um nome de até 40 letras."}
 	case utf8.RuneCountInString(s.Description) > 300 || strings.ContainsRune(s.Description, 0):
 		return starts, nil, &Problem{"description", "A descrição tem até 300 letras."}
 	case s.PriceCents < 0 || s.PriceCents > 100_000_000:
@@ -69,7 +70,7 @@ func (s *Spec) Check() (starts time.Time, ends *time.Time, err error) {
 	return starts, ends, nil
 }
 
-func (s Spec) endArg(ends *time.Time) any {
+func endArg(ends *time.Time) any {
 	if ends == nil {
 		return nil
 	}
@@ -79,54 +80,189 @@ func (s Spec) endArg(ends *time.Time) any {
 // ErrExists means a plan with that code is already registered.
 var ErrExists = errors.New("plans: code in use")
 
-// Create registers a plan with its first version.
-func Create(ctx context.Context, tx pgx.Tx, code string, s Spec) error {
-	starts, ends, err := s.Check()
-	if err != nil {
-		return err
-	}
-	raw, _ := json.Marshal(s.Limits)
-	var one int
-	err = tx.QueryRow(ctx, `SELECT admin_create_plan($1, $2, $3, $4, $5::jsonb, $6::date, $7::date)`,
-		code, s.Name, s.Description, s.PriceCents, raw, starts.Format(dateLayout), s.endArg(ends)).Scan(&one)
-	if err != nil && strings.Contains(err.Error(), "23505") {
-		return ErrExists
-	}
-	return err
-}
-
 // ErrUnknown means there is no plan with that code.
 var ErrUnknown = errors.New("plans: unknown plan")
 
+// ErrClosed means the plan does not take new shops now: it is closed or outside its dates.
+var ErrClosed = errors.New("plans: closed to new shops")
+
+// Executor is what the writes need: a transaction.
+type Executor interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func insertVersion(ctx context.Context, tx Executor, planID string, version int, s Spec, starts time.Time, ends *time.Time) error {
+	raw, _ := json.Marshal(s.Limits)
+	_, err := tx.Exec(ctx, `INSERT INTO plan_version (plan_id, version, name, description, price_cents, limits, starts_on, ends_on)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb, $7::date, $8::date)`,
+		planID, version, s.Name, s.Description, s.PriceCents, raw, starts.Format(dateLayout), endArg(ends))
+	return err
+}
+
+// Create registers a plan with its first version.
+func Create(ctx context.Context, tx Executor, code string, s Spec) error {
+	starts, ends, err := s.Check()
+	if err != nil {
+		return err
+	}
+	var id string
+	if err := tx.QueryRow(ctx, `INSERT INTO plan (code) VALUES ($1) RETURNING id`, code).Scan(&id); err != nil {
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && pg.Code == "23505" {
+			return ErrExists
+		}
+		return err
+	}
+	return insertVersion(ctx, tx, id, 1, s, starts, ends)
+}
+
 // NewVersion is how a plan is edited: the next version. Shops already on the
 // plan keep the version they have.
-func NewVersion(ctx context.Context, tx pgx.Tx, code string, s Spec) (int, error) {
+func NewVersion(ctx context.Context, tx Executor, code string, s Spec) (int, error) {
 	starts, ends, err := s.Check()
 	if err != nil {
 		return 0, err
 	}
-	raw, _ := json.Marshal(s.Limits)
-	var v int
-	if err := tx.QueryRow(ctx, `SELECT admin_new_plan_version($1, $2, $3, $4, $5::jsonb, $6::date, $7::date)`,
-		code, s.Name, s.Description, s.PriceCents, raw, starts.Format(dateLayout), s.endArg(ends)).Scan(&v); err != nil {
-		return 0, err
-	}
-	if v == 0 {
+	var id string
+	var last int
+	err = tx.QueryRow(ctx, `SELECT p.id, coalesce(max(v.version), 0) FROM plan p LEFT JOIN plan_version v ON v.plan_id = p.id
+		WHERE p.code = $1 GROUP BY p.id`, code).Scan(&id, &last)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrUnknown
 	}
-	return v, nil
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM plan WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
+		return 0, err
+	}
+	// The unique (plan, version) makes two edits at once fail instead of both taking one number.
+	return last + 1, insertVersion(ctx, tx, id, last+1, s, starts, ends)
 }
 
 // SetActive opens or closes a plan to new shops.
-func SetActive(ctx context.Context, tx pgx.Tx, code string, active bool) error {
-	var found bool
-	if err := tx.QueryRow(ctx, `SELECT admin_set_plan_active($1, $2)`, code, active).Scan(&found); err != nil {
+func SetActive(ctx context.Context, tx Executor, code string, active bool) error {
+	tag, err := tx.Exec(ctx, `UPDATE plan SET active = $2 WHERE code = $1`, code, active)
+	if err != nil {
 		return err
 	}
-	if !found {
+	if tag.RowsAffected() == 0 {
 		return ErrUnknown
 	}
 	return nil
+}
+
+// OpenOn says whether a plan takes new shops on a day (YYYY-MM-DD): it is active
+// and the version in force has started and not ended. Ending only closes the plan
+// to new shops; whoever is on it stays.
+func OpenOn(active bool, latest Version, today string) bool {
+	return active && latest.StartsOn <= today && (latest.EndsOn == nil || *latest.EndsOn >= today)
+}
+
+// Today is the platform's calendar day (the database owns the time zone).
+func Today(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (string, error) {
+	var d string
+	err := q.QueryRow(ctx, `SELECT to_char(sp_today(), 'YYYY-MM-DD')`).Scan(&d)
+	return d, err
+}
+
+// Subscription is what the platform sets on a shop's subscription.
+type Subscription struct {
+	PlanCode     string
+	MoveToLatest bool
+	PriceCents   int
+	State        string
+	PeriodEnd    string
+	GraceDays    int
+}
+
+// ErrNoShop means the shop has no subscription.
+var ErrNoShop = errors.New("plans: shop not found")
+
+// Assign sets a shop's plan and subscription. Entering a different plan needs it
+// open; a shop already on a plan may stay on it even when closed. Within its own
+// plan a shop keeps its version unless the platform asks for the latest.
+func Assign(ctx context.Context, tx Executor, tenantID string, in Subscription) error {
+	var curPlan string
+	err := tx.QueryRow(ctx, `SELECT v.plan_id FROM subscription s JOIN plan_version v ON v.id = s.plan_version_id
+		WHERE s.tenant_id = $1::uuid`, tenantID).Scan(&curPlan)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoShop
+	}
+	if err != nil {
+		return err
+	}
+	var planID, latestID string
+	var active bool
+	var latest Version
+	err = tx.QueryRow(ctx, `SELECT p.id, p.active, v.id, v.starts_on::text, v.ends_on::text
+		FROM plan p JOIN plan_version v ON v.plan_id = p.id WHERE p.code = $1 ORDER BY v.version DESC LIMIT 1`, in.PlanCode).
+		Scan(&planID, &active, &latestID, &latest.StartsOn, &latest.EndsOn)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrUnknown
+	}
+	if err != nil {
+		return err
+	}
+	target := latestID
+	if curPlan == planID {
+		if !in.MoveToLatest {
+			if err := tx.QueryRow(ctx, `SELECT plan_version_id FROM subscription WHERE tenant_id = $1::uuid`, tenantID).Scan(&target); err != nil {
+				return err
+			}
+		}
+	} else {
+		today, err := Today(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !OpenOn(active, latest, today) {
+			return ErrClosed
+		}
+	}
+	var done bool
+	if err := tx.QueryRow(ctx, `SELECT admin_write_subscription($1::uuid, $2::uuid, $3, $4, $5::date, $6)`,
+		tenantID, target, in.PriceCents, in.State, in.PeriodEnd, in.GraceDays).Scan(&done); err != nil {
+		return err
+	}
+	if !done {
+		return ErrNoShop
+	}
+	return nil
+}
+
+// DefaultVersion is the plan version a new shop gets: the latest of the plan the
+// platform's default names, which must be open today.
+func DefaultVersion(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (string, error) {
+	var code string
+	if err := q.QueryRow(ctx, `SELECT coalesce(value->>'defaultPlan', '') FROM platform_default WHERE key = 'shop'`).Scan(&code); err != nil {
+		return "", err
+	}
+	var id string
+	var active bool
+	var starts string
+	var ends *string
+	err := q.QueryRow(ctx, `SELECT v.id, p.active, v.starts_on::text, v.ends_on::text FROM plan p JOIN plan_version v ON v.plan_id = p.id
+		WHERE p.code = $1 ORDER BY v.version DESC LIMIT 1`, code).Scan(&id, &active, &starts, &ends)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("%w: plano padrão %q", ErrUnknown, code)
+	}
+	if err != nil {
+		return "", err
+	}
+	today, err := Today(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	if !OpenOn(active, Version{StartsOn: starts, EndsOn: ends}, today) {
+		return "", fmt.Errorf("%w: plano padrão %q", ErrClosed, code)
+	}
+	return id, nil
 }
 
 // Version is one stored version of a plan.
@@ -154,12 +290,16 @@ type Plan struct {
 // List reads every plan, with how many shops are on each version.
 func List(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
 }) ([]Plan, error) {
+	today, err := Today(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := q.Query(ctx, `
 		SELECT p.code, p.active, v.version, v.name, v.description, v.price_cents, v.limits,
 		       to_char(v.starts_on, 'YYYY-MM-DD'), to_char(v.ends_on, 'YYYY-MM-DD'),
-		       (SELECT count(*) FROM subscription s WHERE s.plan_version_id = v.id),
-		       v.starts_on <= sp_today() AND (v.ends_on IS NULL OR v.ends_on >= sp_today())
+		       (SELECT count(*) FROM subscription s WHERE s.plan_version_id = v.id)
 		FROM plan p JOIN plan_version v ON v.plan_id = p.id
 		ORDER BY p.code, v.version DESC`)
 	if err != nil {
@@ -169,17 +309,17 @@ func List(ctx context.Context, q interface {
 	out := []Plan{}
 	for rows.Next() {
 		var code string
-		var active, inWindow bool
+		var active bool
 		var v Version
 		var raw []byte
-		if err := rows.Scan(&code, &active, &v.Version, &v.Name, &v.Description, &v.PriceCents, &raw, &v.StartsOn, &v.EndsOn, &v.Customers, &inWindow); err != nil {
+		if err := rows.Scan(&code, &active, &v.Version, &v.Name, &v.Description, &v.PriceCents, &raw, &v.StartsOn, &v.EndsOn, &v.Customers); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(raw, &v.Limits); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].Code != code {
-			out = append(out, Plan{Code: code, Active: active, Open: active && inWindow, Latest: v})
+			out = append(out, Plan{Code: code, Active: active, Open: OpenOn(active, v, today), Latest: v})
 		}
 		p := &out[len(out)-1]
 		p.Versions = append(p.Versions, v)

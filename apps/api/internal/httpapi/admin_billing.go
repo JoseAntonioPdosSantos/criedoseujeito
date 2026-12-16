@@ -250,23 +250,20 @@ func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, _ ide
 		s.fieldProblem(w, r, "graceDays", "Carência de 0 a 90 dias.")
 		return
 	}
-	var result string
-	if err := s.pool.QueryRow(r.Context(), `SELECT admin_set_subscription($1::uuid, $2, $3, $4, $5, $6::date, $7)`,
-		r.PathValue("id"), in.PlanCode, in.MoveToLatest, in.PriceCents, in.State, end.Format(dateLayout), in.GraceDays).Scan(&result); err != nil {
-		if s.uuidProblem(w, r, err) {
-			return
-		}
-		s.fail(w, r, err)
-		return
-	}
-	switch result {
-	case "ok":
+	err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
+		return plans.Assign(r.Context(), tx, r.PathValue("id"), plans.Subscription{PlanCode: in.PlanCode, MoveToLatest: in.MoveToLatest,
+			PriceCents: in.PriceCents, State: in.State, PeriodEnd: end.Format(dateLayout), GraceDays: in.GraceDays})
+	})
+	switch {
+	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
-	case "plano_fechado":
-		problem(w, r, http.StatusConflict, "PLAN_CLOSED", "Este plano não aceita novos clientes (fechado ou fora da vigência). Quem já está nele continua.")
-	case "plano_inexistente":
-		s.fieldProblem(w, r, "planCode", "Plano não encontrado.")
-	default:
+	case errors.Is(err, plans.ErrNoShop):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Loja não encontrada")
+	case errors.Is(err, plans.ErrUnknown):
+		s.fieldProblem(w, r, "planCode", "Plano não encontrado.")
+	case s.planProblem(w, r, err):
+	case s.uuidProblem(w, r, err):
+	default:
+		s.fail(w, r, err)
 	}
 }
