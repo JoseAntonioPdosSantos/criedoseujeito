@@ -68,6 +68,24 @@ const ProductEditor = (() => {
       oninput: e => { set(e.target.value); changed(); }, ...props.extra});
     const num = (value, set, {min = 0, max = 100000, step = 1} = {}) => el('input', {type: 'number', min, max, step, value: value ?? '',
       oninput: e => { set(e.target.value === '' ? 0 : Number(e.target.value)); changed(); }});
+    // A number with decimals as a person writes it in Brazil: comma, never a dot. The browser's own
+    // number field follows the browser's language and would show "1.5"; this one always shows "1,5".
+    const shown = n => (n === '' || n == null ? '' : String(n).replace('.', ','));
+    const tidy = (text, places) => {
+      const [whole, ...rest] = text.replace(/[^\d.,]/g, '').replace(/\./g, ',').split(',');
+      return rest.length ? `${whole},${rest.join('').replace(/\D/g, '').slice(0, places)}` : whole;
+    };
+    const decimal = (value, set, {min = 0, max = 100000, places = 2, touch = true} = {}) => el('input', {
+      type: 'text', inputMode: 'decimal', autocomplete: 'off', maxLength: 8, value: shown(value),
+      oninput: e => {
+        const input = e.target, at = input.selectionStart ?? input.value.length, clean = tidy(input.value, places);
+        if (clean !== input.value) { const caret = tidy(input.value.slice(0, at), places).length; input.value = clean; input.setSelectionRange(caret, caret); }
+        const n = clean === '' ? 0 : Number(clean.replace(',', '.'));
+        const bad = Number.isNaN(n) || n < min || n > max;
+        input.setCustomValidity(bad ? `Digite um valor de ${shown(min)} a ${shown(max)}, como 1,5` : '');
+        if (!bad) { set(n); if (touch) changed(); }
+      },
+      onblur: e => { if (e.target.validity.valid && e.target.value !== '') e.target.value = shown(Number(e.target.value.replace(',', '.'))); }});
     const money = (value, set) => Dinheiro.input(value, v => { set(v); changed(); }, {placeholder: 'sem preço'});
     const check = (label, value, set, structural) => el('label', {className: 'check'},
       el('input', {type: 'checkbox', checked: !!value, onchange: e => { set(e.target.checked); structural ? redo() : changed(); }}), label);
@@ -185,13 +203,13 @@ const ProductEditor = (() => {
       const kids = [el('h2', {textContent: 'Montagem, prazo por peso e pesagem'}),
         el('p', {className: 'hint', textContent: 'Opcional. Serve para produtos vendidos por peso, como bolos de festa.'})];
       if (tiered) {
-        const parts = f => (f.splitBps || []).map(b => b / 100).join(' + ');
+        const parts = f => (f.splitBps || []).map(b => shown(b / 100)).join(' + ');
         kids.push(el('h3', {textContent: 'Regras por quantidade de andares'}),
           el('p', {className: 'hint', textContent: 'Opcional. Só o que estiver preenchido vale.'}),
           ...fees.map((f, i) => el('div', {className: 'row'},
             field('Andares', num(f.tiers, v => { f.tiers = v; }, {min: 1, max: 10})),
             check('Oferecido', !f.off, v => { f.off = !v; }),
-            field('Peso mínimo (kg)', num(f.minG ? f.minG / 1000 : '', v => { f.minG = Math.round(v * 1000); }, {min: 0, max: 100, step: 0.1})),
+            field('Peso mínimo (kg)', decimal(f.minG ? f.minG / 1000 : '', v => { f.minG = Math.round(v * 1000); }, {min: 0, max: 100, places: 3})),
             field('Divisão do peso em %, de baixo para cima', text(parts(f), v => {
               f.splitBps = v.trim() ? v.split('+').map(x => Math.round(Number(x.trim().replace(',', '.')) * 100) || 0) : [];
             }, {max: 60}), 'Ex.: 60 + 40'),
@@ -209,7 +227,7 @@ const ProductEditor = (() => {
           button('Remover', () => { bands.splice(i, 1); redo(); }, {ariaLabel: `Remover faixa até ${b.upToG} g`}))),
         button('Adicionar faixa de peso', () => { bands.push({upToG: (bands.at(-1)?.upToG || 0) + 1000, leadDays: 0, points: 0}); redo(); }),
         check('O valor final segue o peso do produto pronto', !!type.weighing, v => { type.weighing = v ? {toleranceBps: 1000} : null; }, true),
-        type.weighing ? field('Variação aceita no peso (%)', num(type.weighing.toleranceBps / 100, v => { type.weighing.toleranceBps = Math.round(v * 100); }, {min: 0, max: 50}),
+        type.weighing ? field('Variação aceita no peso (%)', decimal(type.weighing.toleranceBps / 100, v => { type.weighing.toleranceBps = Math.round(v * 100); }, {min: 0, max: 50}),
           'O cliente vê o valor estimado e a faixa entre o mínimo e o máximo da pesagem.') : null);
       return el('section', {}, ...kids);
     }
@@ -284,7 +302,7 @@ const ProductEditor = (() => {
       const weighed = o => (kilo ? !!o.byWeight : !!o.weightG);
       const weights = a.options.filter(weighed).map(o => o.weightG).filter(Boolean).sort((x, y) => x - y);
       const range = {from: (weights[0] || 1000) / 1000, to: (weights.at(-1) || 6000) / 1000, step: ((weights[1] - weights[0]) || 500) / 1000};
-      const input = key => el('input', {type: 'number', min: 0.1, max: 100, step: 0.1, value: range[key], oninput: e => { range[key] = Number(e.target.value); }});
+      const input = key => decimal(range[key], v => { range[key] = v; }, {min: 0.1, max: 100, places: 3, touch: false});
       return el('details', {}, el('summary', {textContent: 'Gerar pesos de quanto em quanto'}),
         el('div', {className: 'grid3'}, field('Menor (kg)', input('from')), field('Maior (kg)', input('to')), field('De quanto em quanto (kg)', input('step'))),
         button('Gerar tamanhos', () => {
