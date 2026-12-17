@@ -135,7 +135,7 @@ $('creds-form').onsubmit = async event => {
   event.preventDefault();
   const email = $('creds-email').value.trim(), password = $('creds-password').value;
   if (!email) { say('creds-message', 'Informe o e-mail.', true); $('creds-email').focus(); return; }
-  if (password.length < 6) { say('creds-message', 'Use uma senha de pelo menos 6 caracteres.', true); $('creds-password').focus(); return; }
+  if (password.length < 10) { say('creds-message', 'Use uma senha de pelo menos 10 caracteres.', true); $('creds-password').focus(); return; }
   $('creds-submit').disabled = true;
   try {
     await call('PUT', '/credentials', {email, password, currentPassword: $('creds-current').value});
