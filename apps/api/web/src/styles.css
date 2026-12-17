@@ -390,6 +390,12 @@ button.primary:disabled{box-shadow:none}
 @media (prefers-reduced-motion:reduce){.meter span{transition:none}}
 
 .shop-logo{mix-blend-mode:multiply;display:block;max-height:56px;max-width:min(60vw,220px);width:auto;height:auto;object-fit:contain;border-radius:6px;margin-right:12px}
+.shop-logo[data-forma]{mix-blend-mode:normal;height:48px;width:48px;max-height:none;max-width:none;object-fit:contain;background:var(--card,#fff);border:1px solid var(--line)}
+.shop-logo[data-forma=circle]{border-radius:50%}
+.shop-logo[data-forma=rounded]{border-radius:12px}
+.shop-logo[data-forma=wide]{width:auto;max-width:132px;border-radius:8px;padding:0 8px}
+.shop-logo[data-forma=free]{width:auto;max-width:132px;border:0;border-radius:0;background:transparent}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .top{flex-wrap:wrap}
 .assinatura{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--muted);padding:16px 16px 96px}
 .assinatura img{height:26px;width:auto;mix-blend-mode:multiply}
