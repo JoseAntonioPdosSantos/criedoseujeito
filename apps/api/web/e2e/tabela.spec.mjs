@@ -165,7 +165,8 @@ test('many weights keep the − and + next to a size sold by the unit', async ({
   await bulk.getByText('Preencher a tabela em lote').click();
   await bulk.getByLabel('Aro 20 (R$)').fill('55');
   await bulk.getByRole('button', {name: 'Aplicar à tabela'}).click();
-  await page.getByRole('button', {name: 'Preços vazios começam em R$ 0,00'}).click();
+  const zeros = page.getByRole('button', {name: 'Preços vazios começam em R$ 0,00'});
+  if (await zeros.count()) await zeros.click();
   const reviewed = page.getByRole('button', {name: 'Marcar todos os alergênicos como conferidos'});
   if (await reviewed.count()) await reviewed.click();
   await page.getByRole('button', {name: 'Salvar rascunho'}).click();

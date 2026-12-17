@@ -167,7 +167,7 @@ async function load(reset) {
 
 // Plans (decision 0027).
 let planList = [], editingPlan = null;
-const planWindow = v => `${dayOnly(v.startsOn)} até ${v.endsOn ? dayOnly(v.endsOn) : 'sem data de fim'}`;
+const planWindow = v => v.endsOn ? `de ${dayOnly(v.startsOn)} até ${dayOnly(v.endsOn)}` : `desde ${dayOnly(v.startsOn)}, sem data de fim`;
 async function plans() {
   planList = (await api('GET', '/plans')).plans;
   $('plans').replaceChildren(...planList.map(p => el('li', {className: 'shop' + (p.open ? '' : ' off')},

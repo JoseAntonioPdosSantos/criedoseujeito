@@ -196,7 +196,7 @@ test('a shop publishes its identity in the panel; the login never inherits it, n
 
   // Logging out, or opening the login again, never keeps the shop's identity.
   await page.goto('/painel');
-  await page.locator('#logout').click();
+  await page.locator('#nav-logout').click();
   await expect(page.locator('#login')).toBeVisible();
   expect(await nonInstitutional(page)).toBe('0||');
   await expect(page.locator('#brand img[alt="Crie do Seu Jeito"]')).toBeVisible();

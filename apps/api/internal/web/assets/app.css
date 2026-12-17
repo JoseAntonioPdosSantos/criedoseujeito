@@ -333,3 +333,17 @@ dialog.review::backdrop{background:rgba(20,10,25,.5)}
 .review-list{margin:12px 0;padding-left:20px;display:grid;gap:8px}
 .review-confirm{display:flex;gap:10px;align-items:flex-start;min-height:44px}
 .review-confirm input{width:20px;height:20px;flex:none;margin-top:2px}
+
+/* "Sair" at the end of the side menu */
+.side .nav-exit{margin-left:auto}
+.side button.nav-logout{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-weight:500;font-size:15px;cursor:pointer}
+.side button.nav-logout:hover{background:var(--surface-soft)}
+.side button.nav-logout:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media (min-width:1024px){.side .nav-exit{margin:18px 0 0}.side button.nav-logout{width:100%;justify-content:center}}
+
+/* Minha empresa */
+#company-form .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+#company-form label.check{display:flex;align-items:flex-start;gap:10px;color:var(--ink);font-size:15px;margin-top:14px}
+#company-form label.check input{width:auto;margin-top:3px}
+#company-form [aria-invalid=true]{border-color:var(--danger,#a33)}
+@media (max-width:420px){#company-form .two{grid-template-columns:1fr}}

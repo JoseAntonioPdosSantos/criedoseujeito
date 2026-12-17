@@ -105,6 +105,8 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("GET /api/v1/shop/plan", s.staff(s.shopPlan))
 	mux.Handle("GET /api/v1/shop/settings", s.staff(s.getSettings))
 	mux.Handle("PUT /api/v1/shop/settings", s.staff(s.putSettings, identity.RoleOwner))
+	mux.Handle("GET /api/v1/shop/company", s.staff(s.getCompany, identity.RoleOwner))
+	mux.Handle("PUT /api/v1/shop/company", s.staff(s.putCompany, identity.RoleOwner))
 
 	owner, desk := identity.RoleOwner, identity.RoleAttendant
 	mux.Handle("GET /api/v1/shop/menu", s.staff(s.getMenu, owner, desk))

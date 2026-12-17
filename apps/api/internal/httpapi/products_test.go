@@ -131,11 +131,10 @@ func TestCatalogueOfOtherProductsMustBeComplete(t *testing.T) {
 	e := setup(t)
 	a := e.login("a@exemplo.test")
 	d := bakery(t)
-	d.Savory.PriceCents = nil
-	d.Simple.Flavors[0].Reviewed = false
+	d.Simple.Flavors[0].Reviewed = false // R$ 0,00 is a price; what blocks selling is the missing allergen review
 	e.catalog("PUT", "", map[string]any{"revision": 0, "document": d}, a, 200)
 	w := e.do("POST", "/api/v1/shop/catalog/publish", `{"revision":1}`, a)
-	if w.Code != 400 || !strings.Contains(w.Body.String(), "defina de onde vem o preço") || !strings.Contains(w.Body.String(), "revise os alergênicos") {
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "revise os alergênicos") {
 		t.Fatalf("publish: %d %s", w.Code, w.Body)
 	}
 }

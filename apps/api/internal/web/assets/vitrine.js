@@ -192,11 +192,11 @@ function intro() {
   if (shop.whatsappUrl) { $('intro-whatsapp').href = shop.whatsappUrl; $('intro-whatsapp').hidden = false; }
   if (shop.instagramUrl?.startsWith('https://www.instagram.com/')) { $('intro-instagram').href = shop.instagramUrl; $('intro-instagram').textContent = shop.instagramLabel || 'Instagram'; $('intro-instagram').hidden = false; }
   $('intro').hidden = !about && !shop.city && !shop.whatsappUrl && !shop.instagramUrl;
-  for (const [key, text] of [['pickup', shop.pickup], ['hours', shop.hours], ['payment', shop.payment]]) {
+  for (const [key, text] of [['address', shop.address], ['pickup', shop.pickup], ['hours', shop.hours], ['payment', shop.payment]]) {
     $('info-' + key).hidden = !text;
     $('info-' + key).querySelector('dd').textContent = text || '';
   }
-  $('foot-info').hidden = !(shop.pickup || shop.hours || shop.payment);
+  $('foot-info').hidden = !(shop.address || shop.pickup || shop.hours || shop.payment);
   $('foot-name').textContent = $('name').textContent;
   $('foot-about').textContent = about && about.length <= 160 ? about : '';
 }
