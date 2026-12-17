@@ -332,7 +332,8 @@ func Check(t Type, publish bool, v Vocab) error {
 						priced = true
 					}
 				}
-				if o.PriceCents != nil && *o.PriceCents > 0 {
+				// R$ 0,00 is a price: it is where every option starts, and the shop raises it.
+				if o.PriceCents != nil {
 					priced = true
 				}
 			}

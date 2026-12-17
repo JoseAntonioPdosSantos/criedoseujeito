@@ -58,6 +58,7 @@ const ProductEditor = (() => {
 
   function mount(root, type, {onChange = () => {}, vocab = {}, notify = () => {}, photo = null, categories = []} = {}) {
     const open = new Set(); // attribute ids whose card is open
+    const openAllergens = new Set(); // options whose allergen block is open: it must survive a redraw
     const allergens = vocab.allergens?.length ? vocab.allergens : Object.keys(ALLERGENS);
     type.groups ||= []; type.attributes ||= []; type.rules ||= [];
     let previewNode = null;
@@ -415,7 +416,7 @@ const ProductEditor = (() => {
         const priced = o.charge !== 'on_request' && a.interaction !== 'split';
         const gaps = table ? missingCells(o, columns()) : 0;
         const charges = Object.entries(CHARGES).filter(([k]) => k !== 'by_size' || tableAllowed(a));
-        return el('div', {className: 'opt' + (o.active ? '' : ' off')},
+        return el('div', {className: 'opt' + (o.active ? '' : ' off'), id: `opt-${a.id}-${o.id}`},
           el('div', {className: 'row'},
             field('Opção', text(o.name, v => { o.name = v; }, {max: 60})),
             check('Ativa', o.active, v => { o.active = v; }, true),
@@ -443,9 +444,13 @@ const ProductEditor = (() => {
             field('Categoria (opcional)', text(o.category, v => { o.category = v; }, {max: 40}), 'Agrupa as opções para o cliente filtrar.'),
             field('Observação (opcional)', text(o.note, v => { o.note = v; }, {max: 60}))),
           a.visual ? field('Aparência no desenho', select(o.look || 'generic', (vocab.looks?.[a.visual] || ['generic']).map(k => [k, LOOKS[k] || k]), v => { o.look = v; }, false)) : null,
-          el('details', {}, el('summary', {textContent: 'Alergênicos'}),
-            check('É um alimento (precisa declarar alergênicos)', o.edible, v => { o.edible = v; }, true),
-            o.edible ? [check('Já conferi os alergênicos desta opção', o.allergensReviewed, v => { o.allergensReviewed = v; }),
+          el('details', {open: openAllergens.has(`${a.id}.${o.id}`),
+            ontoggle: e => { const key = `${a.id}.${o.id}`; e.target.open ? openAllergens.add(key) : openAllergens.delete(key); }},
+            el('summary', {textContent: o.edible ? (o.allergensReviewed ? 'Alergênicos · conferidos' : 'Alergênicos · por conferir') : 'Alergênicos'}),
+            check('É um alimento (precisa declarar alergênicos)', o.edible, v => { o.edible = v; openAllergens.add(`${a.id}.${o.id}`); }, true),
+            o.edible && !o.allergensReviewed ? button('Não contém nenhum alergênico', () => { o.contains = []; o.mayContain = []; o.allergensReviewed = true; redo(); },
+              {ariaLabel: `Confirmar que ${o.name} não contém nenhum alergênico`}) : null,
+            o.edible ? [check('Já conferi os alergênicos desta opção', o.allergensReviewed, v => { o.allergensReviewed = v; }, true),
               el('div', {className: 'allergens'}, ...allergens.map(al => el('fieldset', {},
                 el('legend', {textContent: ALLERGENS[al] || al}),
                 check('Contém', o.contains?.includes(al), v => toggle(o, 'contains', al, v)),
@@ -487,7 +492,7 @@ const ProductEditor = (() => {
       const active = a.options.filter(o => o.active).length;
       const hidden = !a.active ? 'desligada' : a.interaction !== 'text' && !active ? 'sem opções ativas: o cliente não vê' : '';
       const isOpen = open.has(a.id);
-      const card = el('div', {className: 'pstep' + (hidden ? ' off' : '')},
+      const card = el('div', {className: 'pstep' + (hidden ? ' off' : ''), id: `step-${a.id}`},
         el('div', {className: 'row'},
           el('div', {className: 'pstep-title'}, el('strong', {textContent: a.name || '(sem nome)'}),
             el('small', {textContent: [INTERACTIONS[a.interaction], a.required ? 'obrigatória' : 'opcional', a.interaction === 'text' ? '' : `${active} de ${a.options.length} opções ativas`, hidden && `⚠ ${hidden}`].filter(Boolean).join(' · ')})),
@@ -530,7 +535,7 @@ const ProductEditor = (() => {
           ...optionRows(a),
           button('Adicionar opção', () => {
             const name = `Opção ${a.options.length + 1}`;
-            a.options.push({id: unique(slug(name), a.options.map(o => o.id)), name, active: true, position: a.options.length, charge: 'fixed', priceCents: null,
+            a.options.push({id: unique(slug(name), a.options.map(o => o.id)), name, active: true, position: a.options.length, charge: 'fixed', priceCents: 0,
               edible: false, allergensReviewed: false, contains: [], mayContain: []});
             redo();
           }));
@@ -606,8 +611,42 @@ const ProductEditor = (() => {
       root.replaceChildren(...[productCard(), bulkCard(), weightCard(), groupsCard(), stepsCard(), rulesCard(), previewNode].filter(Boolean));
       root.scrollTop = keep;
     }
+    // Every option charged as a plain amount starts at R$ 0,00: an empty price is never left for
+    // publishing to find. This also settles products copied before that rule.
+    let zeroed = 0;
+    for (const a of type.attributes) {
+      if (a.interaction === 'split' || a.interaction === 'text') continue;
+      for (const o of a.options) if (o.priceCents == null && o.charge !== 'on_request' && o.charge !== 'by_size') { o.priceCents = 0; zeroed++; }
+    }
+    if (zeroed) { changed(); notify(`${zeroed} ${zeroed === 1 ? 'opção sem valor começou' : 'opções sem valor começaram'} em R$ 0,00. Salve o rascunho para guardar.`); }
     render();
-    return {render};
+
+    // Takes the shop to what a pending item is about: opens the step, scrolls to the option (or the
+    // section of the product) and puts the cursor in the field that is missing. Returns false when it
+    // cannot tell where it is, so the caller can say so.
+    function reveal({step = '', option = '', section = '', price = false, allergens = false}) {
+      let target = null;
+      const a = step ? type.attributes.find(x => plain(x.name) === plain(step)) : null;
+      if (a) {
+        open.add(a.id);
+        render();
+        const o = option ? a.options.find(x => plain(x.name) === plain(option)) : null;
+        if (o && allergens) { openAllergens.add(`${a.id}.${o.id}`); render(); }
+        target = document.getElementById(o ? `opt-${a.id}-${o.id}` : `step-${a.id}`);
+      } else if (section) {
+        target = [...root.querySelectorAll('section')].find(s => plain(s.querySelector('h2')?.textContent || '').includes(plain(section)));
+      }
+      if (!target) return false;
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({block: 'center', behavior: calm ? 'auto' : 'smooth'});
+      target.classList.remove('flash');
+      void target.offsetWidth;
+      target.classList.add('flash');
+      const field = (allergens && target.querySelector('details[open] input[type=checkbox]')) || (price && target.querySelector('input[inputmode=decimal]')) || target.querySelector('input:not([type=checkbox]),select,button');
+      field?.focus({preventScroll: true});
+      return true;
+    }
+    return {render, reveal, zeroed};
   }
   return {mount};
 })();

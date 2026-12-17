@@ -65,7 +65,7 @@ test('a shop edits its copy of a model in the visual editor and creates a produc
   // Switched on without prices, the server says what is missing.
   await page.getByLabel('À venda (ligado)').check();
   await page.getByRole('button', {name: 'Salvar rascunho'}).click();
-  await expect(page.locator('#problems')).toContainText('falta o preço');
+  await expect(page.locator('#problems')).toContainText('alergênicos por conferir');
   await page.getByLabel('À venda (ligado)').uncheck();
   await page.getByRole('button', {name: 'Salvar rascunho'}).click();
   await expect(page.locator('#problems')).toBeHidden();
