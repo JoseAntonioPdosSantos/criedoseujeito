@@ -212,11 +212,51 @@ function render(data) {
   panes = [...productPanes(), {id: 'entrega', node: zonesPane()}, {id: 'regras', node: rulesPane()}];
   $('groups').replaceChildren(...panes.map(p => Object.assign(p.node, {id: 'pane-' + p.id, hidden: true})));
   drawTabs();
-  $('problems').hidden = !data.problems.length;
-  $('problem-title').textContent = `Falta para publicar (${data.problems.length})`;
-  $('problem-list').replaceChildren(...data.problems.map(p => el('li', {textContent: p})));
+  paintReadiness(data);
   $('save').hidden = $('publish').hidden = !owner;
   $('editor').hidden = false;
+}
+
+// What stands between the shop and publishing, by product: compact, with a way to each product's
+// own central. The server decides what blocks; this only shows it.
+function paintReadiness(data) {
+  const box = $('readiness');
+  const reports = (data.readiness || []).filter(r => r.active);
+  const shopIssues = (data.issues || []).filter(i => i.category === 'shop');
+  const blocked = reports.filter(r => (r.issues || []).some(i => i.severity === 'BLOCKING'));
+  const total = reports.reduce((s, r) => s + r.total, 0), passed = reports.reduce((s, r) => s + r.passed, 0);
+  box.hidden = !reports.length && !shopIssues.length;
+  if (box.hidden) { box.replaceChildren(); return; }
+  const n = blocked.length + shopIssues.length;
+  const ready = n === 0;
+  const rows = [...blocked.map(r => {
+    const open = (r.issues || []).filter(i => i.severity === 'BLOCKING').length;
+    return el('li', {className: 'rv-row'},
+      el('span', {}, el('strong', {textContent: r.name}), ` — ${open === 1 ? '1 configuração precisa ser concluída' : `${open} configurações precisam ser concluídas`}`),
+      el('a', {className: 'button', href: `/painel/modelos/editar?id=${encodeURIComponent(r.productId)}&central=1`, textContent: 'Resolver', ariaLabel: `Resolver as pendências de ${r.name}`}));
+  }), ...shopIssues.map(i => el('li', {className: 'rv-row'}, el('span', {textContent: i.message})))];
+  box.dataset.state = ready ? 'ready' : 'configuring';
+  const stateOf = node => { node.dataset.state = ready ? 'ready' : 'configuring'; return node; };
+  box.replaceChildren(
+    stateOf(el('div', {className: 'ri'},
+      el('div', {className: 'ri-text'},
+        el('p', {className: 'ri-title', id: 'readiness-title', textContent: ready ? 'Tudo pronto para publicar' : 'Preparando para publicar'}),
+        el('p', {className: 'ri-sub', role: 'status', textContent: ready ? 'Os produtos que estão à venda não têm pendências.' : `${n === 1 ? '1 item precisa' : `${n} itens precisam`} de ajuste antes de publicar.`})),
+      Prontidao.ReadinessProgress(passed, total),
+      ready ? null : el('button', {type: 'button', id: 'readiness-toggle', ariaExpanded: 'false', textContent: 'Ver o que falta', onclick: e => {
+        const list = $('readiness-list'); list.hidden = !list.hidden;
+        e.target.ariaExpanded = String(!list.hidden); e.target.textContent = list.hidden ? 'Ver o que falta' : 'Ocultar';
+      }}))),
+    ready ? null : el('ul', {className: 'plain', id: 'readiness-list', hidden: true}, ...rows));
+}
+function openReadiness() {
+  const list = $('readiness-list');
+  if (!list) return;
+  list.hidden = false;
+  const toggle = $('readiness-toggle');
+  if (toggle) { toggle.ariaExpanded = 'true'; toggle.textContent = 'Ocultar'; }
+  $('readiness').scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  list.querySelector('a')?.focus({preventScroll: true});
 }
 
 async function save() {
@@ -225,19 +265,25 @@ async function save() {
 $('save').onclick = guard(async () => { await save(); say('Rascunho salvo.'); notify('Rascunho salvo. Os clientes ainda veem a versão publicada: use "Salvar e publicar" para liberar.'); });
 $('publish').onclick = guard(async () => {
   if (dirty || !revision) await save();
+  // Blocked: say what, and take the shop to where it is solved. The button is never just dead.
+  const blocked = (last.readiness || []).some(r => r.active && (r.issues || []).some(i => i.severity === 'BLOCKING')) || (last.issues || []).some(i => i.category === 'shop');
+  if (blocked) {
+    openReadiness();
+    const text = 'Ainda não dá para publicar. Veja abaixo o que falta em cada produto e toque em Resolver.';
+    say(text, true);
+    notify(text, true);
+    return;
+  }
   try {
     const data = await api('POST', '/catalog/publish', {revision});
     render(data);
     say('Publicado.');
     notify(`Publicado. Os clientes já veem a versão ${data.publishedVersion}.`);
   } catch (e) {
-    // Nothing was published: show what is missing, where it cannot be missed.
+    // The server judges again at publishing; what it refuses is shown the same way.
     render(await api('GET', '/catalog'));
-    $('problems').open = true;
-    $('problems').scrollIntoView({block: 'start', behavior: 'smooth'});
-    const n = last.problems.length;
-    const what = [last.problems.some(t => t.includes('falta o preço')) && 'preço', last.problems.some(t => t.includes('alergênicos')) && 'alergênicos'].filter(Boolean).join(' e ');
-    const text = n ? `Não foi possível publicar: ${n === 1 ? 'falta 1 pendência' : `faltam ${n} pendências`}${what ? ` (${what})` : ''}. Veja a lista "Falta para publicar".` : `Não foi possível publicar: ${e.message}`;
+    openReadiness();
+    const text = `Não foi possível publicar: ${e.message}`;
     say(text, true);
     notify(text, true);
   }

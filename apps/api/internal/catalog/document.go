@@ -185,19 +185,38 @@ const (
 var idPattern = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 
 // ValidationError lists everything wrong, so it can be fixed in one pass.
-type ValidationError struct{ Problems []string }
+type ValidationError struct {
+	Problems []string        // the sentences, as they always were
+	Issues   []product.Issue // the same, structured
+}
 
 func (e *ValidationError) Error() string { return "catalog: " + strings.Join(e.Problems, "; ") }
 
-type problems []string
+type problems struct {
+	texts  []string
+	issues []product.Issue
+}
 
-func (p *problems) add(format string, args ...any) { *p = append(*p, fmt.Sprintf(format, args...)) }
+// add is a problem of the shop's catalogue as a whole (policy, zones, limits).
+func (p *problems) add(format string, args ...any) {
+	text := fmt.Sprintf(format, args...)
+	i := product.Issue{Code: "catalog.invalid", Severity: product.Blocking, Category: product.CatShop, Resolution: product.ResNavigate, Message: text, Legacy: text}
+	i.ID = "catalog.invalid|||" + text
+	p.texts, p.issues = append(p.texts, text), append(p.issues, i)
+}
+
+// addIssues carries over what the product checks found, structured.
+func (p *problems) addIssues(list []product.Issue) {
+	for _, i := range list {
+		p.texts, p.issues = append(p.texts, i.Legacy), append(p.issues, i)
+	}
+}
 
 func (p problems) err() error {
-	if len(p) == 0 {
+	if len(p.texts) == 0 {
 		return nil
 	}
-	return &ValidationError{p}
+	return &ValidationError{Problems: p.texts, Issues: p.issues}
 }
 
 func (p *problems) money(what string, v *int64) {

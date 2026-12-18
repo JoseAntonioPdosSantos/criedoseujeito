@@ -39,8 +39,10 @@ test('a shop edits its copy of a model in the visual editor and creates a produc
   await expect(preview).not.toContainText('Recheio');
 
   // Product data and the price.
+  await page.getByRole('tab', {name: 'Preços'}).click();
   await page.getByLabel('Preço base (R$)').fill('35');
   await expect(page.locator('#dirty')).toHaveText('Alterações não salvas');
+  await page.getByRole('tab', {name: 'Etapas e opções'}).click();
 
   // A new option in the "Sabor" step, with its price.
   const sabor = stepOf(page, 'Sabor');
@@ -63,17 +65,20 @@ test('a shop edits its copy of a model in the visual editor and creates a produc
   await expect(page.locator('#dirty')).toHaveText('Tudo salvo');
 
   // Switched on without prices, the server says what is missing.
+  await page.getByRole('tab', {name: 'Produto'}).click();
   await page.getByLabel('À venda (ligado)').check();
   await page.getByRole('button', {name: 'Salvar rascunho'}).click();
-  await expect(page.locator('#problems')).toContainText('alergênicos por conferir');
+  await expect(page.locator('#readiness')).toContainText('Preparando para publicar');
   await page.getByLabel('À venda (ligado)').uncheck();
   await page.getByRole('button', {name: 'Salvar rascunho'}).click();
-  await expect(page.locator('#problems')).toBeHidden();
+  await expect(page.locator('#readiness .sc')).toBeVisible(); // an off product is prepared too
 
   // It is all still there after a reload.
   await page.reload();
+  await page.getByRole('tab', {name: 'Etapas e opções'}).click();
   await stepOf(page, 'Sabor').getByRole('button', {name: 'Editar'}).click();
   await expect(stepOf(page, 'Sabor').locator('.opt').last().getByLabel('Opção', {exact: true})).toHaveValue('Banana');
+  await page.getByRole('tab', {name: 'Preços'}).click();
   await expect(page.getByLabel('Preço base (R$)')).toHaveValue('35,00');
   await noSideScroll(page);
 
@@ -135,8 +140,10 @@ test('a shop that sold the old fixed kinds finds them as products and edits the 
   await expect(page.locator('#message')).toContainText('Salvo no rascunho');
   await page.getByRole('link', {name: 'Configurar Cento de salgados'}).click();
   await expect(page.getByRole('heading', {name: 'Cento de salgados', level: 1})).toBeVisible();
+  await page.getByRole('tab', {name: 'Preços'}).click();
   await expect(page.getByLabel('Vendido por lote (ex.: cento de salgados)')).toBeChecked();
   await expect(page.getByLabel('Unidades que o preço base paga')).toHaveValue('100');
+  await page.getByRole('tab', {name: 'Etapas e opções'}).click();
   await page.locator('.pstep').first().getByRole('button', {name: 'Editar'}).click();
   await expect(page.getByLabel('Como o cliente responde')).toHaveValue('split');
   await expect(page.getByLabel('Mínimo de cada opção')).toHaveValue('25');

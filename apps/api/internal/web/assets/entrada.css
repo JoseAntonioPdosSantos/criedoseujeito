@@ -38,7 +38,6 @@ label .hint,.hint{display:block;margin-top:4px;font-size:13px;color:var(--muted)
 .plain{list-style:none;padding:0}
 .check{display:flex;align-items:center;gap:6px;min-height:44px;width:fit-content;max-width:100%}
 .savebar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;background:var(--bg);padding:8px 0}
-.problems{background:var(--error-bg);border:1px solid var(--err);border-radius:var(--radius-md);padding:8px 16px;margin:8px 0}
 .row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 10px}
 .row>label{flex:1 1 200px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0 12px}
@@ -121,30 +120,6 @@ label.file:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 .shape-sample[data-forma=rounded]{border-radius:8px}
 .shape-sample[data-forma=wide]{width:44px;height:26px;border-radius:5px}
 .shape-sample[data-forma=free]{background:transparent;border:1px dashed var(--muted,#888)}
-
-/* Pendências do produto: lista curta por etapa, com ação direta */
-.problems details>summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:44px;cursor:pointer;list-style:none}
-.problems details>summary::-webkit-details-marker{display:none}
-.problems details>summary::before{content:"▸";font-size:14px}
-.problems details[open]>summary::before{content:"▾"}
-.pending-count{padding:2px 10px;border-radius:999px;background:var(--err);color:#fff;font-size:14px;font-weight:700}
-.pending-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:4px 0}
-.pending-chips{display:flex;flex-wrap:wrap;gap:6px}
-.pending-chip{padding:2px 10px;border-radius:999px;border:1px solid var(--err);font-size:14px}
-.pending-group{margin-top:10px}
-.pending-group h3{margin:0 0 4px;font-size:16px}
-.pending-group ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--err)}
-.pending-group li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:4px 0;border-bottom:1px solid var(--err)}
-.pending-text{flex:1;overflow-wrap:anywhere}
-.pending-group li button{flex:none;min-height:44px}
-.problems{max-height:60vh;overflow:auto}
 .flash{animation:flash 2s ease-out}
 @keyframes flash{0%,40%{outline:3px solid var(--action,#713453);outline-offset:3px;background:var(--surface-selected,#fbf3f6)}100%{outline:3px solid transparent;outline-offset:3px}}
 @media (prefers-reduced-motion:reduce){.flash{animation:none;outline:3px solid var(--action,#713453);outline-offset:3px}}
-.pending-progress{height:8px;border-radius:999px;background:#fff;border:1px solid var(--err);overflow:hidden;margin:6px 0}
-.pending-progress span{display:block;height:100%;background:var(--ok,#2f6b3f);transition:width .3s}
-.pending-how{margin:0 0 6px;font-size:15px}
-.pending-bulk{margin-bottom:6px}
-.pending-step h4{margin:8px 0 2px;font-size:15px}
-.pending-elsewhere .button{flex:none;min-height:44px;display:inline-flex;align-items:center}
-@media (prefers-reduced-motion:reduce){.pending-progress span{transition:none}}
