@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
+  node.append(...children.filter(c => c !== null && c !== undefined && c !== false)); // a missing child is nothing, never the word "null"
   return node;
 }
 
