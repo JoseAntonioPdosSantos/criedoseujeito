@@ -114,6 +114,8 @@ test('allergens: real options of the item, a confirmation for "mark all", server
   await expect(page).toHaveURL(/\/painel\/catalogo$/);
   expect((await view(page)).publishedVersion).toBe(0);
   await expect(page.locator('#readiness')).toBeVisible(); // the catalog page reads the reports: none may be null
+  await expect(page.locator('#readiness')).toContainText('Tudo pronto para publicar');
+  await expect(page.locator('#readiness')).not.toContainText('null'); // a missing child is nothing, never the word "null"
   expect(mineOf(await view(page)).issues.filter(i => i.severity === 'BLOCKING')).toEqual([]);
 });
 

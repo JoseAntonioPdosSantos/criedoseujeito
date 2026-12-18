@@ -26,7 +26,7 @@ const guard = fn => async event => {
 // el builds an element.
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
+  node.append(...children.filter(c => c !== null && c !== undefined && c !== false)); // a missing child is nothing, never the word "null"
   return node;
 }
 

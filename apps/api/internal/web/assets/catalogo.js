@@ -32,7 +32,7 @@ const guard = fn => async () => {
 // el builds an element; text from the shop never becomes HTML.
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
+  node.append(...children.filter(c => c !== null && c !== undefined && c !== false)); // a missing child is nothing, never the word "null"
   return node;
 }
 const field = (label, input) => el('label', {}, label, input);
@@ -237,7 +237,7 @@ function paintReadiness(data) {
   }), ...shopIssues.map(i => el('li', {className: 'rv-row'}, el('span', {textContent: i.message})))];
   box.dataset.state = ready ? 'ready' : 'configuring';
   const stateOf = node => { node.dataset.state = ready ? 'ready' : 'configuring'; return node; };
-  box.replaceChildren(
+  box.replaceChildren(...[
     stateOf(el('div', {className: 'ri'},
       el('div', {className: 'ri-text'},
         el('p', {className: 'ri-title', id: 'readiness-title', textContent: ready ? 'Tudo pronto para publicar' : 'Preparando para publicar'}),
@@ -247,7 +247,7 @@ function paintReadiness(data) {
         const list = $('readiness-list'); list.hidden = !list.hidden;
         e.target.ariaExpanded = String(!list.hidden); e.target.textContent = list.hidden ? 'Ver o que falta' : 'Ocultar';
       }}))),
-    ready ? null : el('ul', {className: 'plain', id: 'readiness-list', hidden: true}, ...rows));
+    ready ? null : el('ul', {className: 'plain', id: 'readiness-list', hidden: true}, ...rows)].filter(Boolean)); // replaceChildren(null) writes "null"
 }
 function openReadiness() {
   const list = $('readiness-list');
