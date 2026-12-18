@@ -168,3 +168,22 @@ func TestInstitutionalTokensMatchTheStylesheet(t *testing.T) {
 		t.Errorf("marca.css text-secondary differs from the derived %s", tok["--text-secondary"])
 	}
 }
+
+func TestLogoShapeIsClosedAndDefaultsToCircle(t *testing.T) {
+	for in, want := range map[string]string{"": "circle", "circle": "circle", "rounded": "rounded", "wide": "wide", "free": "free",
+		"star": "circle", "url(x)": "circle", "<b>": "circle"} {
+		c := Config{Identity: Identity{LogoShape: in}}.Normalize()
+		if c.Identity.LogoShape != want {
+			t.Errorf("shape %q became %q, want %q", in, c.Identity.LogoShape, want)
+		}
+	}
+	// An old revision (no shape, no hide-name) is drawn as before: circle, name shown.
+	v := Project(&Revision{Version: 1, Config: Config{Identity: Identity{DisplayName: "Loja"}}}, "/a/", false)
+	if v.LogoShape != "circle" || v.LogoHideName {
+		t.Errorf("old revision view: %q hide=%v", v.LogoShape, v.LogoHideName)
+	}
+	v = Project(&Revision{Version: 2, Config: Config{Identity: Identity{LogoShape: "wide", LogoHideName: true}}.Normalize()}, "/a/", false)
+	if v.LogoShape != "wide" || !v.LogoHideName {
+		t.Errorf("view lost the choice: %q hide=%v", v.LogoShape, v.LogoHideName)
+	}
+}

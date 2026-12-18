@@ -59,6 +59,8 @@ async function load() {
 // ---- form
 function fill() {
   $('name').value = cfg.identity.displayName || '';
+  for (const r of document.querySelectorAll('input[name=shape]')) r.checked = r.value === (cfg.identity.logoShape || 'circle');
+  $('hide-name').checked = !!cfg.identity.logoHideName;
   for (const r of document.querySelectorAll('input[name=radius]')) r.checked = r.value === cfg.managementAppearance.radiusPreset;
   for (const r of document.querySelectorAll('input[name=density]')) r.checked = r.value === cfg.managementAppearance.density;
   for (const [key] of COLORS) syncColor(key);
@@ -95,6 +97,8 @@ function setColor(key, value, typing) {
 }
 
 $('name').oninput = () => { cfg.identity.displayName = $('name').value; touch(); };
+for (const r of document.querySelectorAll('input[name=shape]')) r.onchange = () => { cfg.identity.logoShape = r.value; touch(); };
+$('hide-name').onchange = () => { cfg.identity.logoHideName = $('hide-name').checked; touch(); };
 for (const r of document.querySelectorAll('input[name=radius]')) r.onchange = () => { cfg.managementAppearance.radiusPreset = r.value; touch(); };
 for (const r of document.querySelectorAll('input[name=density]')) r.onchange = () => { cfg.managementAppearance.density = r.value; touch(); };
 
@@ -201,8 +205,13 @@ function renderCompare() {
 
 function logoNode() {
   const id = cfg.identity.logoAssetId;
-  if (id) return el('img', {src: STAFF_ASSETS + id, alt: cfg.identity.displayName || 'Logo da loja'});
   const name = cfg.identity.displayName || 'Sua loja';
+  if (id) {
+    // The same drawing the real screens use: the logo in its frame, the name beside it.
+    const frame = el('span', {className: 'logo-marca'}, el('img', {src: STAFF_ASSETS + id, alt: ''}));
+    frame.dataset.forma = cfg.identity.logoShape || 'circle';
+    return el('span', {className: 'marca'}, frame, cfg.identity.logoHideName ? '' : el('span', {className: 'nome', textContent: name}));
+  }
   const w = name.split(/\s+/).filter(Boolean);
   const ini = ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase();
   return el('span', {className: 'marca'}, el('span', {className: 'iniciais', textContent: ini, ariaHidden: 'true'}), name);

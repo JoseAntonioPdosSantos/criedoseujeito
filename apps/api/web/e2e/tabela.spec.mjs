@@ -12,6 +12,21 @@ test.beforeEach(async ({page}) => {
 });
 test.afterEach(() => expect(problems).toEqual([]));
 
+// The allergens are settled in the pendências drawer, on purpose and with a confirmation.
+async function reviewAllergens(page) {
+  const review = page.locator('#ri-review');
+  if (!(await review.textContent()).includes('Revisar')) return;
+  await review.click();
+  const drawer = page.getByRole('dialog');
+  if (await drawer.locator('#mark-all').count()) {
+    await drawer.locator('#mark-all').click();
+    await drawer.locator('#confirm-all').click();
+    await drawer.locator('#save').click();
+    await expect(page.locator('.pr-toast')).toContainText('resolvida');
+  }
+  await page.keyboard.press('Escape');
+}
+
 const stamp = Date.now().toString(36);
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
@@ -24,7 +39,9 @@ test('the price list by flavour and size is filled in the editor and published',
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   await page.goto('/painel/modelos/editar?id=bolo-tradicional');
+  await page.getByRole('tab', {name: 'Produto'}).click();
   await page.getByLabel('À venda (ligado)').check();
+  await page.getByRole('tab', {name: 'Etapas e opções'}).click();
   const step = name => page.locator('.pstep').filter({has: page.locator('.pstep-title strong', {hasText: new RegExp(`^${name}$`)})});
   const save = async () => {
     await page.getByRole('button', {name: 'Salvar rascunho'}).click();
@@ -56,9 +73,8 @@ test('the price list by flavour and size is filled in the editor and published',
   await expect(flavour.getByLabel('Baunilha, Pequeno: valor em reais')).toBeHidden();
   await flavour.getByLabel('Chocolate, Pequeno: valor em reais').fill('42,50');
 
-  await page.getByRole('button', {name: 'Preços vazios começam em R$ 0,00'}).click();
-  await page.getByRole('button', {name: 'Marcar todos os alergênicos como conferidos'}).click();
   await save();
+  await reviewAllergens(page);
   await page.reload();
   await step('Sabor da massa').getByRole('button', {name: 'Editar'}).click();
   await expect(flavour.getByLabel('Baunilha, Pequeno: como vende')).toHaveValue('off');
@@ -165,9 +181,7 @@ test('many weights keep the − and + next to a size sold by the unit', async ({
   await bulk.getByText('Preencher a tabela em lote').click();
   await bulk.getByLabel('Aro 20 (R$)').fill('55');
   await bulk.getByRole('button', {name: 'Aplicar à tabela'}).click();
-  await page.getByRole('button', {name: 'Preços vazios começam em R$ 0,00'}).click();
-  const reviewed = page.getByRole('button', {name: 'Marcar todos os alergênicos como conferidos'});
-  if (await reviewed.count()) await reviewed.click();
+  await reviewAllergens(page);
   await page.getByRole('button', {name: 'Salvar rascunho'}).click();
   await expect(page.locator('#message')).toContainText('Rascunho salvo');
   await page.goto('/painel/catalogo');

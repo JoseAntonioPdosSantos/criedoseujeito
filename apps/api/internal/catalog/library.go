@@ -50,19 +50,11 @@ func (d *Document) checkProductTypes(p *problems, publish bool) {
 func typeProblems(p *problems, t product.Type, publish bool) {
 	var ve *product.ValidationError
 	if err := product.Check(t, publish, Vocab); errors.As(err, &ve) {
-		for _, problem := range ve.Problems {
-			p.add("%s", problem)
-		}
+		p.addIssues(ve.Issues)
 	}
 	if publish {
 		// What a customer may eat is only sold once the shop has said what is in it.
-		for _, a := range t.Attributes {
-			for _, o := range a.ActiveOptions() {
-				if a.Active && o.Edible && !o.Reviewed {
-					p.add("%s › %s › %s: revise os alergênicos", t.Name, a.Name, o.Name)
-				}
-			}
-		}
+		p.addIssues(product.AllergenIssues(t))
 	}
 }
 

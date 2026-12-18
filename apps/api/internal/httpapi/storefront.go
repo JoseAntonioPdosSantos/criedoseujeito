@@ -62,6 +62,7 @@ type storefrontView struct {
 	Label     string `json:"instagramLabel,omitempty"`
 	WhatsApp  string `json:"whatsappUrl,omitempty"`
 	// How the shop serves, in its own words.
+	Address string `json:"address,omitempty"` // only when the owner chose to show it
 	Pickup  string `json:"pickup,omitempty"`
 	Hours   string `json:"hours,omitempty"`
 	Payment string `json:"payment,omitempty"`
@@ -116,6 +117,13 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Slug, out.Name, out.City, out.About = cfg.Slug, cfg.DisplayName, cfg.City, cfg.AboutText
 		out.Pickup, out.Hours, out.Payment = cfg.Pickup, cfg.Hours, cfg.Payment
+		company, err := tenant.GetCompany(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		if company.AddressPublic {
+			out.Address = company.FormatAddress()
+		}
 		if cfg.InstagramEnabled {
 			out.Instagram, out.Label = cfg.InstagramURL, cfg.InstagramLabel
 		}

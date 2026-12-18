@@ -51,11 +51,12 @@ func TestCopiedModelsStartOffAndNeverBlockPublishing(t *testing.T) {
 	if pubBefore != pubAfter {
 		t.Errorf("copies changed whether the shop can publish: %v then %v (%v)", pubBefore, pubAfter, d.Publishable())
 	}
-	// Turned on without prices, it does.
+	// Turned on, a copy starts every option at R$ 0,00 (nothing is left unpriced), but it is still
+	// not sold until the shop has said what is in each food.
 	d.ProductTypes[0].Active = true
 	err := d.Publishable()
-	if err == nil || !strings.Contains(err.Error(), "falta o preço") {
-		t.Errorf("an unpriced product that is on was publishable: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "revise os alergênicos") || strings.Contains(err.Error(), "falta o preço") {
+		t.Errorf("a copy that is on starts priced at zero and waits for the allergen review: %v", err)
 	}
 	// The document keeps them across a save and a load.
 	raw, _ := json.Marshal(d)

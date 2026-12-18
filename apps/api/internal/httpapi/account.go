@@ -139,8 +139,8 @@ func (s *server) accountCredentials(w http.ResponseWriter, r *http.Request) {
 		problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
 		return
 	}
-	if n := len(in.Password); n < identity.MinPasswordLen || n > identity.MaxPasswordLen {
-		problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", "A senha precisa de 6 a 200 caracteres")
+	if identity.CheckStrength(in.Password) != nil {
+		problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", identity.ErrWeakPassword.Error())
 		return
 	}
 	err := s.accounts.SetCredentials(r.Context(), a, token, in.Email, in.Password, in.CurrentPassword)

@@ -616,11 +616,11 @@ func TestCheckCatchesBrokenConfigurations(t *testing.T) {
 		"unknown allergen":    func(c *product.Type) { c.Attributes[2].Options[0].Contains = []string{"poeira"} },
 		"price out of range":  func(c *product.Type) { c.Attributes[2].Options[0].PriceCents = cents(-1) },
 		"tiers repeat w/o":    func(c *product.Type) { c.Tiers = nil },
-		"no price source": func(c *product.Type) {
+		"nothing priced": func(c *product.Type) {
 			c.BaseCents = nil
 			for i := range c.Attributes {
 				for j := range c.Attributes[i].Options {
-					c.Attributes[i].Options[j].PriceCents = cents(0)
+					c.Attributes[i].Options[j].PriceCents = nil
 				}
 			}
 		},

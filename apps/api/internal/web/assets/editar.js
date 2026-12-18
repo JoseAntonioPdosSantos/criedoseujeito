@@ -24,15 +24,7 @@ function setDirty(v) {
   $('save').disabled = !v;
   $('dirty').textContent = v ? 'Alterações não salvas' : 'Tudo salvo';
 }
-function problems(list) {
-  // What still blocks selling this product, as the server says it (only when it is on).
-  const mine = (list || []).filter(p => type.name && p.startsWith(type.name));
-  $('problems').hidden = mine.length === 0;
-  if (!mine.length) { $('problems').replaceChildren(); return; }
-  const ul = document.createElement('ul');
-  ul.append(...mine.map(p => Object.assign(document.createElement('li'), {textContent: p})));
-  $('problems').replaceChildren(Object.assign(document.createElement('strong'), {textContent: 'Falta para vender este produto'}), ul);
-}
+let editorApi = null, readiness = null;
 function load(view) {
   revision = view.draft.revision;
   doc = view.draft.document;
@@ -40,13 +32,19 @@ function load(view) {
   return view;
 }
 
+// persist saves the draft and returns what the server says now: every indicator on the page, and
+// the central, are drawn from that answer and from nothing else.
+async function persist() {
+  const view = await api('PUT', '/catalog', {revision, document: doc});
+  revision = view.draft.revision; // the editor keeps working on the same objects
+  setDirty(false);
+  readiness.update(view);
+  return view;
+}
 async function save() {
   try {
-    const view = await api('PUT', '/catalog', {revision, document: doc});
-    revision = view.draft.revision; // the editor keeps working on the same objects
-    setDirty(false);
+    await persist();
     say('Rascunho salvo. O cliente só vê depois de publicar.');
-    problems(view.problems);
   } catch (e) {
     say(e.status === 409 ? 'O catálogo mudou em outra tela. Recarregue a página para não perder nada do que já foi salvo.' : e.message, true);
   }
@@ -74,8 +72,14 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
       },
     };
     const categories = (doc.productTypes || []).filter(t => t.id !== type.id).map(t => t.category).filter(Boolean);
-    ProductEditor.mount($('editor'), type, {vocab: lib.vocab, notify: say, photo, categories, onChange: () => { setDirty(true); say(''); }});
+    readiness = Prontidao.center({productId: id, host: $('readiness'), getType: () => type, editor: () => editorApi, persist, publishHref: '/painel/catalogo', allergens: ProductEditor.allergens});
+    const params = new URLSearchParams(location.search);
+    const tabs = {current: params.get('aba'), onTab: k => { params.set('aba', k); history.replaceState(null, '', `${location.pathname}?${params}`); }};
+    editorApi = ProductEditor.mount($('editor'), type, {vocab: lib.vocab, notify: say, photo, categories, readiness, tabs, onChange: () => { setDirty(true); say(''); }});
+    $('publish-top').onclick = async e => { const from = e.currentTarget; if (dirty) await save(); readiness.publish(from); };
     setDirty(false);
-    problems(view.problems);
+    readiness.update(view);
+    if (editorApi.zeroed) { setDirty(true); await save(); } // prices that were empty now are R$ 0,00, and kept
+    if (new URLSearchParams(location.search).get('central')) readiness.open();
   } catch (e) { say(e.message, true); }
 })();

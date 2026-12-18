@@ -140,7 +140,9 @@ test('the shop creates, duplicates, orders and turns off presets of a product, w
   const copy = page.locator('#list .pre-card', {hasText: 'Torta de festa (cópia)'});
   await copy.getByRole('button', {name: 'Excluir'}).click();
   await copy.getByRole('button', {name: 'Confirmar exclusão'}).click();
+  const saved = page.waitForResponse(r => r.url().endsWith('/catalog') && r.request().method() === 'PUT'); // the revision below is read only after the save
   await page.getByRole('button', {name: 'Salvar rascunho'}).click();
+  expect((await saved).ok()).toBeTruthy();
   await expect(page.locator('#list .pre-card')).toHaveCount(3);
 
   // The draft is private: published, the customer sees the new preset, with its photo.
