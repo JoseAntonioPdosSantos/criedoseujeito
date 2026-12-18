@@ -38,7 +38,7 @@ func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := identity.HashPassword(in.Password)
 	if err != nil {
-		s.fieldProblem(w, r, "password", "Use uma senha de 6 a 200 caracteres.")
+		s.fieldProblem(w, r, "password", identity.ErrWeakPassword.Error())
 		return
 	}
 	slug, err := tenant.Register(r.Context(), s.pool, tenant.Signup{
@@ -91,7 +91,7 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 			  coalesce(p.city <> '' OR p.whatsapp_e164 IS NOT NULL, false),
 			  EXISTS (SELECT 1 FROM catalog WHERE revision > 1 OR status <> 'DRAFT'), EXISTS (SELECT 1 FROM catalog WHERE status = 'PUBLISHED'),
 			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link WHERE NOT preview)
-			FROM tenant t LEFT JOIN store_profile p ON p.tenant_id = t.id WHERE t.id = current_tenant_id()`).
+			FROM tenant t LEFT JOIN store_profile p ON p.tenant_id = t.id WHERE t.id = nullif(current_setting('app.tenant_id', true), '')::uuid`).
 			Scan(&out.Slug, &out.Name, &out.Profile, &out.Products, &out.Published, &out.Schedule, &out.Link); err != nil {
 			return err
 		}

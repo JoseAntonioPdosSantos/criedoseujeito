@@ -46,10 +46,31 @@ type Colors struct {
 	Background string `json:"background"`
 }
 
+// The frame the logo is shown in, next to the shop's name (decision 0030).
+const (
+	ShapeCircle  = "circle"  // round, the default
+	ShapeRounded = "rounded" // square with rounded corners
+	ShapeWide    = "wide"    // rectangle, for a horizontal logo
+	ShapeFree    = "free"    // no frame: the logo as it is
+)
+
+// Shape is the logo's frame; anything unknown, or empty in an old revision, is the circle.
+func Shape(s string) string {
+	switch s {
+	case ShapeRounded, ShapeWide, ShapeFree:
+		return s
+	}
+	return ShapeCircle
+}
+
 type Identity struct {
 	DisplayName string  `json:"displayName"`
 	LogoAssetID *string `json:"logoAssetId"`
 	IconAssetID *string `json:"iconAssetId"`
+	LogoShape   string  `json:"logoShape"`
+	// LogoHideName takes the name away when the logo already says it. The name is
+	// shown by default, next to the logo, never in its place.
+	LogoHideName bool `json:"logoHideName"`
 }
 
 type Shared struct {
@@ -82,6 +103,7 @@ type Finding struct {
 func (c Config) Normalize() Config {
 	c.SchemaVersion = SchemaVersion
 	c.Identity.DisplayName = strings.Join(strings.Fields(c.Identity.DisplayName), " ")
+	c.Identity.LogoShape = Shape(c.Identity.LogoShape)
 	c.Shared.Colors = Colors{
 		Primary: normalizeHex(c.Shared.Colors.Primary), Secondary: normalizeHex(c.Shared.Colors.Secondary),
 		Accent: normalizeHex(c.Shared.Colors.Accent), Background: normalizeHex(c.Shared.Colors.Background),

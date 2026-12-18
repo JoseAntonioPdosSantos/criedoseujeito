@@ -100,7 +100,6 @@ async function loadMenu() {
   const data = await api('GET', '/menu');
   menu = data.menu;
   $('enabled').checked = data.enabled;
-  $('any').checked = menu.answerAnyMessage;
   $('triggers').value = menu.triggers.join(', ');
   $('pause').value = menu.pauseHours;
   $('footer').value = menu.footer;
@@ -119,6 +118,20 @@ async function refreshWhatsapp() {
   $('wa-logout').hidden = s.state === 'disconnected';
 }
 
+let settings;
+async function loadAbout() {
+  settings = await api('GET', '/settings');
+  $('city').value = settings.city;
+  $('about-text').value = settings.aboutText;
+  $('pickup').value = settings.pickup; $('hours').value = settings.hours; $('payment').value = settings.payment;
+  $('about').hidden = false;
+}
+$('about-form').onsubmit = guard(async e => {
+  e.preventDefault();
+  settings = await api('PUT', '/settings', {...settings, city: $('city').value, aboutText: $('about-text').value, pickup: $('pickup').value, hours: $('hours').value, payment: $('payment').value});
+  $('about-note').textContent = 'Apresentação salva. Já aparece na sua página.';
+});
+
 async function start() {
   const me = await api('GET', '/me');
   role = me.role;
@@ -128,6 +141,15 @@ async function start() {
   $('save').hidden = !owner;
   $('whatsapp').hidden = !owner;
   if (owner) {
+    const url = `${location.origin}/${(await api('GET', '/settings')).slug}`;
+    $('storefront-link').href = url;
+    $('storefront-link').textContent = url;
+    $('storefront').hidden = false;
+    $('storefront-copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(url); $('storefront-note').textContent = 'Endereço copiado.'; }
+      catch { $('storefront-note').textContent = 'Não foi possível copiar. Selecione o endereço e copie.'; }
+    };
+    await loadAbout();
     await refreshWhatsapp();
     clearInterval(timer);
     timer = setInterval(guard(refreshWhatsapp), 3000);
@@ -142,7 +164,6 @@ $('login-form').onsubmit = guard(async e => {
   await start();
   window.Tema?.load();
 });
-$('logout').onclick = guard(async () => { await api('POST', '/auth/logout'); show(false); say('Você saiu.'); });
 $('wa-pair').onclick = guard(async () => { await api('POST', '/whatsapp/pair'); await refreshWhatsapp(); });
 $('wa-logout').onclick = guard(async () => { await api('POST', '/whatsapp/logout'); await refreshWhatsapp(); });
 $('add-node').onclick = () => {
@@ -152,7 +173,6 @@ $('add-node').onclick = () => {
   renderNodes();
 };
 $('save').onclick = guard(async () => {
-  menu.answerAnyMessage = $('any').checked;
   menu.pauseHours = Number($('pause').value);
   menu.triggers = $('triggers').value.split(',').map(t => t.trim()).filter(Boolean);
   await api('PUT', '/menu', {enabled: $('enabled').checked, menu});
@@ -163,8 +183,14 @@ $('link-form').onsubmit = guard(async e => {
   const data = await api('POST', '/links', {phone: form.phone.value, name: form.name.value});
   $('link-url').textContent = data.url;
   $('link-send').href = data.whatsappUrl;
-  $('link-send').hidden = false;
-  say('Link gerado.');
+  $('link-note').textContent = '';
+  $('link-result').hidden = false;
+  $('link-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(data.url); $('link-note').textContent = 'Link copiado. É só colar na conversa com o cliente.'; }
+    catch { $('link-note').textContent = 'Não foi possível copiar automaticamente. Selecione o link acima e copie.'; }
+  };
+  $('link-copy').focus();
+  say('Link de pedido gerado com sucesso.');
 });
 
 start().catch(() => show(false));

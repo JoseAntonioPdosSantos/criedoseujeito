@@ -34,7 +34,7 @@ export function createQuestions(host: Host) {
   // Long lists get a search box and a line with what is chosen, so nobody scrolls to find it.
   const searches = new Map<string, string>(), shelf = new Map<string, string>();
 
-  function choices(title: string, name: string, multiple: boolean, given: Choice[], pick: (value: string, on: boolean) => void, hint = '') {
+  function choices(title: string, name: string, multiple: boolean, given: Choice[], pick: (value: string, on: boolean) => void, hint = '', clearAll?: () => void) {
     const many = given.length > MANY;
     // The most chosen come first (up to 6), marked; the rest keep the shop's order.
     const top = many ? given.filter(i => i.popular).slice(0, 6) : [];
@@ -92,6 +92,10 @@ export function createQuestions(host: Host) {
       set.append(el('div', {className: 'options'}, ...labels));
     }
     if (hint) set.append(el('p', {className: 'hint', textContent: hint}));
+    // A choice that was made can be taken back, not only swapped for another.
+    if (clearAll && given.some(i => i.checked)) {
+      set.append(el('button', {type: 'button', className: 'link clear-choice', id: `clear-${name}`, textContent: 'Limpar seleção', onclick: clearAll}));
+    }
     return set;
   }
 
@@ -169,7 +173,9 @@ export function createQuestions(host: Host) {
     if (single && !attr.required && host.none === 'radio') items.unshift({value: '', name: 'Sem esta escolha', checked: !chosen.length});
     const set = choices(heading, name, !single, items,
       v => host.set(v ? toggle(t, host.config(), attr, tier, v) : clear(t, host.config(), attr, tier)),
-      [hint, full ? `Máximo de ${attr.max}: desmarque uma opção para trocar.` : ''].filter(Boolean).join(' '));
+      [hint, full ? `Máximo de ${attr.max}: desmarque uma opção para trocar.` : ''].filter(Boolean).join(' '),
+      // An optional answer already has its own way off (the "no choice" row or button).
+      attr.required || !single ? () => host.set(clear(t, host.config(), attr, tier)) : undefined);
     if (single && !attr.required && host.none === 'button' && chosen.length) {
       set.append(el('button', {type: 'button', className: 'link', id: `no-${name}`, textContent: attr.visual === 'color' ? 'Tirar a cor' : 'Tirar a escolha',
         onclick: () => host.set(clear(t, host.config(), attr, tier))}));

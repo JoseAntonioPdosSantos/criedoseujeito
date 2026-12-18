@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"criedoseujeito/api/internal/defaults"
 	"encoding/json"
 	"errors"
 	"time"
@@ -37,17 +38,32 @@ func New(pool *pgxpool.Pool, links *attendance.Links) *Service {
 	return &Service{pool: pool, links: links, replies: identity.NewLimiter(15, 10*time.Minute), now: time.Now}
 }
 
-// Config reads the shop's menu, or the template while it has none.
+// Config reads the shop's menu. A shop that has none yet gets a copy of the
+// platform's default menu, which is then the shop's own. The messages the shop
+// left empty take the default's wording.
 func Config(ctx context.Context, tx pgx.Tx) (enabled bool, m Menu, err error) {
 	var raw []byte
 	err = tx.QueryRow(ctx, `SELECT enabled, menu FROM chat_menu`).Scan(&enabled, &raw)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return true, Template(), nil
+		if err = defaults.Get(ctx, tx, defaults.ChatMenu, &m); err != nil {
+			return false, Menu{}, err
+		}
+		return true, m, SaveConfig(ctx, tx, true, m)
 	}
 	if err != nil {
 		return false, Menu{}, err
 	}
-	return enabled, m, json.Unmarshal(raw, &m)
+	if err = json.Unmarshal(raw, &m); err != nil {
+		return false, Menu{}, err
+	}
+	if m.Messages.OrderLinkNote == "" || m.Messages.NoInstagram == "" || m.Messages.OrderCode == "" {
+		var d Menu
+		if err = defaults.Get(ctx, tx, defaults.ChatMenu, &d); err != nil {
+			return false, Menu{}, err
+		}
+		m.Messages.Fill(d.Messages)
+	}
+	return enabled, m, nil
 }
 
 // SaveConfig stores a menu that passed Validate.
@@ -57,7 +73,7 @@ func SaveConfig(ctx context.Context, tx pgx.Tx, enabled bool, m Menu) error {
 		return err
 	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO chat_menu (tenant_id, enabled, menu) VALUES (current_tenant_id(), $1, $2)
+		INSERT INTO chat_menu (tenant_id, enabled, menu) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2)
 		ON CONFLICT (tenant_id) DO UPDATE SET enabled = excluded.enabled, menu = excluded.menu, updated_at = now()`,
 		enabled, raw)
 	return err
@@ -69,7 +85,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 	var out []string
 	err := db.WithTenant(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		var status string
-		if err := tx.QueryRow(ctx, `SELECT status FROM tenant WHERE id = current_tenant_id()`).Scan(&status); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT status FROM tenant WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&status); err != nil {
 			return err
 		}
 		enabled, menu, err := Config(ctx, tx)
@@ -82,7 +98,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO chat_contact (tenant_id, phone) VALUES (current_tenant_id(), $1) ON CONFLICT DO NOTHING`,
+			INSERT INTO chat_contact (tenant_id, phone) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1) ON CONFLICT DO NOTHING`,
 			in.Phone); err != nil {
 			return err
 		}
@@ -108,11 +124,11 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 			text := r.Text
 			switch {
 			case r.OrderLink:
-				url, err := s.links.Ensure(ctx, tx, tenantID, in.Phone, in.Name)
+				url, err := s.links.Ensure(ctx, tx, tenantID, in.Phone, in.Name, true)
 				if err != nil {
 					return err
 				}
-				text += "\n" + url + "\n\nO link é só seu: não compartilhe."
+				text += "\n" + url + "\n\n" + menu.Messages.OrderLinkNote
 			case r.Instagram:
 				settings, err := tenant.Get(ctx, tx)
 				if err != nil {
@@ -121,7 +137,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 				if settings.InstagramEnabled {
 					text += "\n" + settings.InstagramURL
 				} else {
-					text = "Ainda não temos um perfil para mostrar. Digite *menu* para ver outras opções."
+					text = menu.Messages.NoInstagram
 				}
 			}
 			out = append(out, text)

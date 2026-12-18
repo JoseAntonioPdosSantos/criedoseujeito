@@ -69,12 +69,22 @@ type Type struct {
 	Position int    `json:"position"`
 	// Origin is the library model it was copied from; nil when the shop made it.
 	Origin *Origin `json:"origin,omitempty"`
+	// Category groups the product on the public shop ("Bolos", "Salgados"). Empty
+	// leaves it only under "Todos". The categories of a shop are the ones its
+	// offered products name, in the order the first of each appears.
+	Category string `json:"category,omitempty"`
+	// Featured puts the product in the highlights of the public shop (up to three
+	// are shown, in the shop's order). Only a product on offer can be shown.
+	Featured bool `json:"featured,omitempty"`
 	// Drawing is which 3D drawing stands for the product (one of Drawings); empty
 	// follows the model it was copied from.
 	Drawing string `json:"drawing,omitempty"`
 	// Price sources besides the options: a fixed base and a base per kilogram.
 	BaseCents      *int64 `json:"baseCents"`
 	BasePerKgCents *int64 `json:"basePerKgCents"`
+	// PriceOnRequest is a product the shop prices with each customer: it is sold
+	// without a price, and the estimate says the value is agreed afterwards.
+	PriceOnRequest bool `json:"priceOnRequest,omitempty"`
 	// Quantity bounds how many the customer may order; zero values mean 1 to 99.
 	Quantity Quantity `json:"quantity"`
 	// Tiers is nil for a product with a single body.
@@ -97,6 +107,8 @@ type Type struct {
 	Groups     []Group     `json:"groups"`
 	Attributes []Attribute `json:"attributes"`
 	Rules      []Rule      `json:"rules"`
+	// Presets are ready-made starting points of this product (decision 0031).
+	Presets []Preset `json:"presets,omitempty"`
 }
 
 // Origin says which library model and version a type was copied from.
@@ -219,8 +231,12 @@ type Option struct {
 	ExtraPoints int              `json:"extraPoints,omitempty"`
 	Edible      bool             `json:"edible"`
 	Reviewed    bool             `json:"allergensReviewed"`
-	Contains    []string         `json:"contains"`
-	MayContain  []string         `json:"mayContain"`
+	// ReviewedAt and ReviewedBy say when and by whom the allergens were reviewed. The server
+	// writes them (a browser cannot), and clears them when the review is taken back.
+	ReviewedAt string   `json:"allergensReviewedAt,omitempty"`
+	ReviewedBy string   `json:"allergensReviewedBy,omitempty"`
+	Contains   []string `json:"contains"`
+	MayContain []string `json:"mayContain"`
 }
 
 // Price is one cell of a price table. Off means the shop does not make the

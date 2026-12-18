@@ -49,7 +49,13 @@ const ana = "+5581987654321"
 func TestPersonalLink(t *testing.T) {
 	e := setup(t)
 
-	if out := e.say("a", ana, "Oi!"); len(out) != 1 || !strings.Contains(out[0], "*1* - Montar meu bolo") {
+	// Only the trigger itself, exactly, opens the menu: not with other signs or words around it.
+	for _, text := range []string{"Oi!", "oi, tudo bem?", "queria um bolo"} {
+		if out := e.say("a", ana, text); len(out) != 0 {
+			t.Fatalf("%q answered %q", text, out)
+		}
+	}
+	if out := e.say("a", ana, "Oi"); len(out) != 1 || !strings.Contains(out[0], "*1* - Montar meu bolo") {
 		t.Fatalf("greeting = %q", out)
 	}
 	slug, token := e.askLink("a", ana)
@@ -71,10 +77,14 @@ func TestPersonalLink(t *testing.T) {
 	}
 
 	code, body, cookies := e.open(token)
-	if code != http.StatusOK || !strings.Contains(body, `"shopName":"Loja A"`) || len(cookies) != 1 {
+	// The shop's session, and the customer's own account (see account_test.go).
+	if code != http.StatusOK || !strings.Contains(body, `"shopName":"Loja A"`) || len(cookies) != 2 {
 		t.Fatalf("open: %d %s", code, body)
 	}
-	session := cookies[0]
+	session := cookieNamed(cookies, customerCookie)
+	if session == nil {
+		t.Fatalf("no shop session: %+v", cookies)
+	}
 	if !session.HttpOnly || !session.Secure || !strings.HasPrefix(session.Name, "__Host-") {
 		t.Errorf("weak cookie: %+v", session)
 	}
@@ -145,7 +155,7 @@ func TestChatEndpoints(t *testing.T) {
 	e := setup(t)
 	owner, desk := e.login("a@exemplo.test"), e.login("atendente@exemplo.test")
 
-	menu := `{"enabled":true,"menu":{"answerAnyMessage":true,"pauseHours":2,"nodes":[
+	menu := `{"enabled":true,"menu":{"triggers":["boa tarde"],"pauseHours":2,"nodes":[
 		{"id":"inicio","text":"Bem-vindo à A","options":[{"label":"Pedir","action":"order_link"}]}]}}`
 	if w := e.do("PUT", "/api/v1/shop/menu", menu, desk); w.Code != http.StatusForbidden {
 		t.Errorf("attendant editing the menu: %d", w.Code)
@@ -156,7 +166,7 @@ func TestChatEndpoints(t *testing.T) {
 	if w := e.do("PUT", "/api/v1/shop/menu", menu, owner); w.Code != http.StatusOK {
 		t.Fatalf("save: %d %s", w.Code, w.Body)
 	}
-	if w := e.do("GET", "/api/v1/shop/menu", "", owner); !strings.Contains(w.Body.String(), `"triggers":[]`) {
+	if w := e.do("GET", "/api/v1/shop/menu", "", owner); !strings.Contains(w.Body.String(), `"triggers":["boa tarde"]`) {
 		t.Errorf("menu = %s", w.Body)
 	}
 	if out := e.say("a", ana, "boa tarde"); len(out) != 1 || !strings.HasPrefix(out[0], "Bem-vindo à A") {

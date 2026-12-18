@@ -1,0 +1,200 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/branding"
+	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/tenant"
+	"criedoseujeito/api/internal/whatsapp"
+)
+
+// The shop's public window (decision 0021): /{slug} shows who the shop is and
+// what it makes, and sends the person to the shop's WhatsApp, where the bot
+// answers with a link that is theirs alone. Nothing here takes an order, opens
+// a session or shows a price; the shop is found by the address, which is public
+// on purpose, and only what the shop published is read.
+
+type storefrontProduct struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Summary string `json:"summary,omitempty"`
+	Drawing string `json:"drawing,omitempty"`
+	// Category is the heading the shop put the product under; empty means none.
+	Category string `json:"category,omitempty"`
+	// PhotoURL is the shop's photo of the product, when it sent one.
+	PhotoURL string `json:"photoUrl,omitempty"`
+	// BaseCents is the published base price, shown as "preço base"; the price of
+	// an order is still the server's, from the choices made. Zero is no base
+	// price (the price follows the choices), never a price of zero.
+	BaseCents int64 `json:"baseCents,omitempty"`
+	// OnRequest: the shop prices it with each customer ("valor combinado").
+	OnRequest bool `json:"onRequest,omitempty"`
+	// order is the product's place in the shop's own order.
+	order int
+}
+
+type storefrontCategory struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+type priceRange struct {
+	MinCents int64 `json:"minCents"`
+	MaxCents int64 `json:"maxCents"`
+}
+
+type storefrontView struct {
+	Slug      string `json:"slug"`
+	Name      string `json:"name"`
+	City      string `json:"city,omitempty"`
+	About     string `json:"about,omitempty"`
+	Instagram string `json:"instagramUrl,omitempty"`
+	Label     string `json:"instagramLabel,omitempty"`
+	WhatsApp  string `json:"whatsappUrl,omitempty"`
+	// How the shop serves, in its own words.
+	Address string `json:"address,omitempty"` // only when the owner chose to show it
+	Pickup  string `json:"pickup,omitempty"`
+	Hours   string `json:"hours,omitempty"`
+	Payment string `json:"payment,omitempty"`
+	Open    bool   `json:"open"`
+	// Online says the shop's WhatsApp is connected, so it can send the code that
+	// ordering from the page needs. Without it the page sends the person to chat.
+	Online bool `json:"online"`
+	// ProductCount is how many products the shop offers, whatever the filter.
+	ProductCount int                  `json:"productCount"`
+	Categories   []storefrontCategory `json:"categories"`
+	// Featured are the shop's highlights: products it marked, offered today, at most three.
+	Featured []storefrontProduct `json:"featured"`
+	// Price is the span of base prices, only when at least two products have one
+	// (a filter by price means nothing otherwise).
+	Price    *priceRange   `json:"price,omitempty"`
+	Branding branding.View `json:"branding"`
+}
+
+// storefrontTenant finds an active shop by its address.
+func (s *server) storefrontTenant(w http.ResponseWriter, r *http.Request) (string, bool) {
+	return s.storefrontTenantWith(w, r, s.byStore)
+}
+
+// storefrontTenantWith is the same with the limiter that fits the request: the
+// pictures of a page are many, so they have a wider one than its data.
+func (s *server) storefrontTenantWith(w http.ResponseWriter, r *http.Request, limit *identity.Limiter) (string, bool) {
+	if !limit.Allow(clientIP(r)) {
+		problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas consultas em pouco tempo. Tente de novo em alguns minutos.")
+		return "", false
+	}
+	var id string
+	err := s.pool.QueryRow(r.Context(), `SELECT id FROM tenant WHERE slug = $1 AND status = 'ATIVA'`, r.PathValue("slug")).Scan(&id)
+	if err != nil {
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Loja não encontrada")
+		return "", false
+	}
+	return id, true
+}
+
+func assetBase(slug string) string { return "/api/v1/public/shops/" + slug + "/branding/assets/" }
+
+func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.storefrontTenant(w, r)
+	if !ok {
+		return
+	}
+	out := storefrontView{Categories: []storefrontCategory{}, Featured: []storefrontProduct{}, Online: s.whatsapp.Status(id).State == whatsapp.StateConnected}
+	err := db.WithTenant(r.Context(), s.pool, id, func(tx pgx.Tx) error {
+		cfg, err := tenant.Get(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		out.Slug, out.Name, out.City, out.About = cfg.Slug, cfg.DisplayName, cfg.City, cfg.AboutText
+		out.Pickup, out.Hours, out.Payment = cfg.Pickup, cfg.Hours, cfg.Payment
+		company, err := tenant.GetCompany(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		if company.AddressPublic {
+			out.Address = company.FormatAddress()
+		}
+		if cfg.InstagramEnabled {
+			out.Instagram, out.Label = cfg.InstagramURL, cfg.InstagramLabel
+		}
+		digits := onlyDigits(cfg.Whatsapp)
+		if digits == "" {
+			// Not typed in the settings: the number the shop's WhatsApp is connected with.
+			var device string
+			if err := tx.QueryRow(r.Context(), `SELECT phone FROM chat_device WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&device); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			digits = onlyDigits(device)
+		}
+		if digits != "" {
+			out.WhatsApp = "https://wa.me/" + digits + "?text=" + url.QueryEscape("menu")
+		}
+		pub, err := branding.Published(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		out.Branding = branding.Project(pub, assetBase(cfg.Slug), false)
+		items, featured, err := shopProducts(r, tx, cfg.Slug)
+		switch {
+		case errors.Is(err, catalog.ErrNotPublished):
+			return nil // a shop still preparing its menu has a page, with no products
+		case err != nil:
+			return err
+		}
+		out.Open = true
+		out.ProductCount = len(items)
+		out.Categories = categoriesOf(items)
+		out.Price = priceSpan(items)
+		if featured != nil {
+			out.Featured = featured
+		}
+		return nil
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) storefrontAsset(w http.ResponseWriter, r *http.Request) {
+	tenantID, ok := s.storefrontTenantWith(w, r, s.byStoreAsset)
+	if !ok {
+		return
+	}
+	var a branding.Asset
+	err := db.WithTenant(r.Context(), s.pool, tenantID, func(tx pgx.Tx) (err error) {
+		a, err = branding.ReadPublishedAsset(r.Context(), tx, r.PathValue("id"))
+		return err
+	})
+	if err != nil {
+		s.brandingError(w, r, err)
+		return
+	}
+	writeAsset(w, a)
+}
+
+func onlyDigits(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func contextWithTimeout(r *http.Request, d time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(r.Context(), d)
+}

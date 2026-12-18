@@ -130,7 +130,7 @@ func (s *server) decideOrder(w http.ResponseWriter, r *http.Request, p identity.
 }
 
 func shopName(ctx context.Context, tx pgx.Tx) (name string, err error) {
-	err = tx.QueryRow(ctx, `SELECT display_name FROM tenant WHERE id = current_tenant_id()`).Scan(&name)
+	err = tx.QueryRow(ctx, `SELECT display_name FROM tenant WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&name)
 	return name, err
 }
 
@@ -272,7 +272,7 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 	var tenantID string
 	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) (err error) {
 		customer = c
-		if err := tx.QueryRow(r.Context(), `SELECT current_tenant_id()`).Scan(&tenantID); err != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&tenantID); err != nil {
 			return err
 		}
 		if c.Preview {
@@ -345,7 +345,7 @@ func (s *server) orderError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, photos.ErrNotFound):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Foto não encontrada")
 	case errors.Is(err, photos.ErrImage):
-		problem(w, r, http.StatusUnprocessableEntity, "INVALID_IMAGE", "Não foi possível usar esta foto. Envie uma imagem JPEG ou PNG.")
+		problem(w, r, http.StatusUnprocessableEntity, "INVALID_IMAGE", "Não foi possível usar esta foto. Envie uma imagem JPEG, PNG ou WebP.")
 	case errors.Is(err, ordering.ErrNotFound):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Pedido não encontrado")
 	case errors.Is(err, retention.ErrNotFound):

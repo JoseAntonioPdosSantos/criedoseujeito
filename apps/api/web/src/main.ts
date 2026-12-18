@@ -4,7 +4,7 @@ import {createBuilder, begun} from './builder';
 import {applyBrand} from './brand';
 import {isDrawn} from './cake';
 import {icon} from './icons';
-import {productsOf, typeOf} from './configured';
+import {productsOf, typeOf, type ConfiguredLine} from './configured';
 import {$, el} from './dom';
 import {again as restoreOrder} from './again';
 import {lines, loadLines, setLines} from './extras';
@@ -40,6 +40,19 @@ function stop(code: string) {
   $('message').textContent = gone
     ? 'Este link não está mais ativo. Peça um novo pelo WhatsApp da confeitaria.'
     : 'Confira sua conexão e toque novamente no link que você recebeu.';
+  if (gone) {
+    // Opening the address without a link the system sent needs the account's e-mail and password.
+    const account = $<HTMLAnchorElement>('account-link');
+    account.href = `/conta?loja=${encodeURIComponent(slug.replace(/~previa$/, ''))}`;
+    account.textContent = 'Já tenho conta: entrar com e-mail e senha';
+    account.hidden = false;
+    // Without a link, the shop's public page is where ordering starts.
+    const site = document.createElement('a');
+    site.href = `/${slug.replace(/~previa$/, '')}`;
+    site.className = 'account-link';
+    site.textContent = 'Ver a loja e pedir';
+    account.after(site);
+  }
 }
 
 async function json(url: string, init?: RequestInit) {
@@ -65,6 +78,7 @@ async function open() {
       // Inside the panel's simulator: like a phone, without a scroll bar taking width.
       if (window !== parent) document.documentElement.classList.add('framed');
     }
+    $('account-link').hidden = !!customer.preview; // a shop looking at its own page has no account
     const shopName = await applyBrand(customer.shopName);
     $('shop').textContent = shopName;
     // What is ready today does not wait for the menu, nor depend on it.
@@ -77,7 +91,7 @@ async function open() {
       link.append(el('span', {className: 'sr', textContent: ' (abre em nova aba)'}));
       link.hidden = false;
     }
-    const menu: { version: number; document: Catalog; popular?: string[] } = await json('/api/v1/public/catalog');
+    const menu: { version: number; document: Catalog; popular?: string[]; photos?: Record<string, string> } = await json('/api/v1/public/catalog');
     const popular = new Set(menu.popular || []);
     const orders = await myOrders();
     const ready = await readyUi;
@@ -93,7 +107,9 @@ async function open() {
       }
       return made;
     };
-    const openBuilder = (id: string) => {
+    const openBuilder = (id: string, from?: ConfiguredLine) => {
+      // Starting from a preset always begins with its answers, as a copy; starting from scratch resumes what was begun.
+      if (from) return builderOf(id).from(from);
       const found = builders.get(id);
       if (found) return found.refresh();
       builderOf(id).start();
@@ -131,7 +147,7 @@ async function open() {
     }
     // A shop with a single product, with a drawing, opens straight on it.
     const [first, ...others] = productsOf(menu.document);
-    if (first && !others.length && isDrawn(first) && !lines().length) {
+    if (first && !others.length && isDrawn(first) && !first.presets?.length && !lines().length) {
       greet(customer.name || '', 'Monte o bolo do seu jeito.');
       openBuilder(first.id);
       return;
@@ -139,12 +155,12 @@ async function open() {
     document.title = `Faça seu pedido · ${shopName}`;
     greet(customer.name || '', '');
     shop = createShop({
-      version: menu.version, doc: menu.document, name: customer.name || '', orders,
-      openCake(id) {
+      version: menu.version, doc: menu.document, name: customer.name || '', orders, photos: menu.photos,
+      openCake(id, from) {
         shop!.hide();
         $('menu-bar').hidden = false;
         greet(customer.name || '', 'Monte o bolo do seu jeito.');
-        openBuilder(id);
+        openBuilder(id, from);
         scrollTo({top: 0, behavior: 'auto'});
       },
       begun: () => begun(slug, menu.document),
@@ -154,6 +170,15 @@ async function open() {
     });
     $('to-menu').onclick = () => { $('app').hidden = true; $('menu-bar').hidden = true; greet(customer.name || '', ''); shop!.show(); shop!.refresh(); scrollTo({top: 0, behavior: 'auto'}); };
     shop.show();
+    // Coming from the shop's public page with a product already chosen.
+    const wanted = new URLSearchParams(location.search).get('produto');
+    const model = new URLSearchParams(location.search).get('modelo');
+    if (wanted) {
+      history.replaceState(null, '', location.pathname);
+      if (/^[a-z0-9-]{1,40}$/.test(wanted)) shop.pick(wanted, model && /^[a-z0-9-]{1,40}$/.test(model) ? model : undefined);
+    } else if (first && !others.length && first.presets?.length) {
+      shop.pick(first.id); // a shop of one product with suggestions starts on the choice
+    }
   } catch (e) {
     stop((e as Error).message);
   }

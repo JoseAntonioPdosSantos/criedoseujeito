@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -29,7 +28,7 @@ func (s *server) shopTx(r *http.Request, p identity.Principal, action string, fn
 		}
 		_, err := tx.Exec(r.Context(), `
 			INSERT INTO audit_log (tenant_id, actor_id, action, request_id)
-			VALUES (current_tenant_id(), $1, $2, $3)`, p.UserID, action, info(r).id)
+			VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3)`, p.UserID, action, info(r).id)
 		return err
 	})
 }
@@ -134,7 +133,7 @@ func (s *server) createLink(w http.ResponseWriter, r *http.Request, p identity.P
 	}
 	var link string
 	err = s.shopTx(r, p, "LINK_CREATED", func(tx pgx.Tx) (err error) {
-		link, err = s.links.Ensure(r.Context(), tx, p.TenantID, number, in.Name)
+		link, err = s.links.Ensure(r.Context(), tx, p.TenantID, number, in.Name, false)
 		return err
 	})
 	if err != nil {
@@ -180,10 +179,8 @@ func (s *server) openLink(w http.ResponseWriter, r *http.Request) {
 		s.linkError(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: customerCookie, Value: session, Path: "/", MaxAge: int(attendance.SessionTTL / time.Second),
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
-	})
+	// A link the system sent is also the way into the customer's own account.
+	s.startCustomerSession(w, r, session, customer)
 	writeJSON(w, http.StatusOK, customer)
 }
 

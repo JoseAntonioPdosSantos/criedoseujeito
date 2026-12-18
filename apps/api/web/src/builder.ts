@@ -282,6 +282,8 @@ export function createBuilder(o: BuilderOptions) {
           to => { month = to; refresh(); }),
         fields.choices('Horário', 'window', false, agenda.windows.map(w => ({value: w, name: timeRange(w), checked: w === state.window})),
           w => change(() => { state.window = w; trouble = ''; })),
+        ...(state.day || state.window ? [el('button', {type: 'button', className: 'link clear-choice', id: 'clear-date', textContent: 'Limpar data e horário',
+          onclick: () => change(() => { state.day = ''; state.window = ''; trouble = ''; })})] : []),
         el('p', {className: 'hint', textContent: 'A data só fica reservada quando você envia o pedido.'}));
     }
     return parts;
@@ -724,6 +726,15 @@ export function createBuilder(o: BuilderOptions) {
     start,
     // Back from the other products: what is in the order may have changed.
     refresh() { asked = ''; start(); },
+    // A preset as the start of this one: its answers, as a copy; the date and contact are chosen after.
+    from(line: ConfiguredLine) {
+      started = undefined; sent = undefined; accepted = ''; pictures = [];
+      state = {...fresh(), config: structuredClone(line.config), tiered: line.config.tiers > 0};
+      view = viewAt(0);
+      asked = '';
+      start();
+      keep();
+    },
     // An earlier order as the start of this one: the date is chosen again.
     again(a: Again, lead: ConfiguredLine) {
       started = a;

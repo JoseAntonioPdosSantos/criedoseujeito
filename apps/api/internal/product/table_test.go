@@ -155,7 +155,7 @@ func TestEachTierUsesItsOwnColumn(t *testing.T) {
 func TestCustomersNeverReceiveThePriceTable(t *testing.T) {
 	ty := traditional()
 	ty.Attributes[1].Options[0].Prices["m"] = product.Price{Cents: cents(123457)}
-	doc := catalog.Template()
+	doc := catalog.NewDocument(catalog.Policy{Mode: catalog.ByWeight, ToleranceBps: 1000})
 	doc.ProductTypes = []product.Type{ty}
 	offered := doc.Offered()
 	raw, err := json.Marshal(offered)

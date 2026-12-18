@@ -8,10 +8,10 @@ import (
 )
 
 func TestPendingNamesWhatCustomersDoNotSeeYet(t *testing.T) {
-	published := Template()
+	published := NewDocument(Policy{Mode: ByWeight, ToleranceBps: 1000})
 	published.Zones = []Zone{{ID: "a", Name: "Centro", Active: true}, {ID: "b", Name: "Norte", Active: true}}
 	published.ProductTypes = []product.Type{{ID: "t", Name: "Torta", Active: true}}
-	draft := Template()
+	draft := NewDocument(Policy{Mode: ByWeight, ToleranceBps: 1000})
 	draft.Zones = []Zone{{ID: "a", Name: "Centro", Active: true}, {ID: "b", Name: "Norte"}, {ID: "c", Name: "Sul", Active: true}}
 	draft.ProductTypes = []product.Type{{ID: "t", Name: "Torta", Active: true, Summary: "De limão"}, {ID: "p", Name: "Pudim", Active: true}}
 
@@ -31,7 +31,7 @@ func TestPendingNamesWhatCustomersDoNotSeeYet(t *testing.T) {
 }
 
 func TestPendingReportsRuleChanges(t *testing.T) {
-	live, next := Template(), Template()
+	live, next := NewDocument(Policy{Mode: ByWeight, ToleranceBps: 1000}), NewDocument(Policy{Mode: ByWeight, ToleranceBps: 1000})
 	next.Policy.ToleranceBps += 100
 	got := Pending(&live, &next)
 	if len(got) != 1 || got[0].Group != "rules" {

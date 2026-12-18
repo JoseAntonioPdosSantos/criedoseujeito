@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/phone"
 )
@@ -59,11 +60,16 @@ func New(pool *pgxpool.Pool, hexKey, publicURL string) (*Links, error) {
 }
 
 // Ensure returns the person's link in the shop of the transaction, creating a
-// new one when there is none or it expired or was revoked. e164 must be a
-// number the caller has reason to trust.
-func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name string) (string, error) {
+// new one when there is none or it expired or was revoked.
+//
+// verified says the number is the one that wrote to the shop's WhatsApp, so the
+// link goes to its owner and no one else: only such a link opens the person's
+// account. A link the staff made by typing a number is not verified. The two
+// kinds never share a token: asking for the other kind replaces it, so a token
+// the staff saw never gets into an account.
+func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name string, verified bool) (string, error) {
 	var slug string
-	if err := tx.QueryRow(ctx, `SELECT slug FROM tenant WHERE id = current_tenant_id()`).Scan(&slug); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT slug FROM tenant WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&slug); err != nil {
 		return "", err
 	}
 	name = clip(strings.TrimSpace(name), 80)
@@ -74,22 +80,28 @@ func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name stri
 	}
 	var id, stored string
 	var enc []byte
-	var usable bool
+	var usable, was bool
 	err := tx.QueryRow(ctx, `
-		SELECT id, phone, token_enc, revoked_at IS NULL AND expires_at > now()
+		SELECT id, phone, token_enc, revoked_at IS NULL AND expires_at > now(), phone_verified
 		FROM customer_link WHERE phone = ANY($1) ORDER BY (phone = $2) DESC LIMIT 1`,
-		phone.Variants(e164), e164).Scan(&id, &stored, &enc, &usable)
+		phone.Variants(e164), e164).Scan(&id, &stored, &enc, &usable, &was)
 	exists := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
 
-	if exists && usable {
+	if exists && usable && was == verified {
 		// A token that cannot be decrypted (the key changed) is replaced.
 		if token, err := l.aead.Open(nil, nil, enc, aad(tenantID, stored)); err == nil {
 			_, err := tx.Exec(ctx, `
 				UPDATE customer_link SET expires_at = now() + $2::interval, name = coalesce(nullif($3, ''), name)
 				WHERE id = $1`, id, LinkTTL, name)
+			if err != nil {
+				return "", err
+			}
+			if err == nil && verified {
+				_, err = account.Attach(ctx, tx, id, stored, name)
+			}
 			return l.url(slug, string(token)), err
 		}
 	}
@@ -98,9 +110,9 @@ func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name stri
 	if !exists {
 		stored = e164
 		err = tx.QueryRow(ctx, `
-			INSERT INTO customer_link (tenant_id, phone, name, token_enc, expires_at)
-			VALUES (current_tenant_id(), $1, $2, $3, now() + $4::interval) RETURNING id`,
-			stored, name, l.aead.Seal(nil, nil, []byte(token), aad(tenantID, stored)), LinkTTL).Scan(&id)
+			INSERT INTO customer_link (tenant_id, phone, name, token_enc, expires_at, phone_verified)
+			VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, now() + $4::interval, $5) RETURNING id`,
+			stored, name, l.aead.Seal(nil, nil, []byte(token), aad(tenantID, stored)), LinkTTL, verified).Scan(&id)
 	} else {
 		// Replacing the token also ends the sessions opened with the old one.
 		if err := drop(ctx, tx, id); err != nil {
@@ -108,14 +120,19 @@ func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name stri
 		}
 		_, err = tx.Exec(ctx, `
 			UPDATE customer_link SET token_enc = $2, expires_at = now() + $3::interval, revoked_at = NULL,
-			  name = coalesce(nullif($4, ''), name)
-			WHERE id = $1`, id, l.aead.Seal(nil, nil, []byte(token), aad(tenantID, stored)), LinkTTL, name)
+			  name = coalesce(nullif($4, ''), name), phone_verified = $5
+			WHERE id = $1`, id, l.aead.Seal(nil, nil, []byte(token), aad(tenantID, stored)), LinkTTL, name, verified)
 	}
 	if err != nil {
 		return "", err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO link_route (token_hash, tenant_id, link_id) VALUES ($1, current_tenant_id(), $2)`,
-		hash(token), id)
+	if _, err = tx.Exec(ctx, `INSERT INTO link_route (token_hash, tenant_id, link_id) VALUES ($1, nullif(current_setting('app.tenant_id', true), '')::uuid, $2)`,
+		hash(token), id); err != nil {
+		return "", err
+	}
+	if verified {
+		_, err = account.Attach(ctx, tx, id, stored, name)
+	}
 	return l.url(slug, token), err
 }
 
@@ -123,7 +140,7 @@ func (l *Links) Ensure(ctx context.Context, tx pgx.Tx, tenantID, e164, name stri
 // hence the explicit tenant filter.
 func drop(ctx context.Context, tx pgx.Tx, linkID string) error {
 	for _, table := range []string{"link_route", "customer_session"} {
-		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE tenant_id = current_tenant_id() AND link_id = $1`, linkID); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND link_id = $1`, linkID); err != nil {
 			return err
 		}
 	}
@@ -191,6 +208,10 @@ type Customer struct {
 	Phone  string `json:"-"`
 	// Preview is the shop looking at its own page: draft menu, nothing sent.
 	Preview bool `json:"preview,omitempty"`
+	// AccountID is the customer's account, above the shops (see package account),
+	// and Verified says this link may open it (see Ensure).
+	AccountID string `json:"-"`
+	Verified  bool   `json:"-"`
 }
 
 // Open exchanges a link token for a session.
@@ -204,12 +225,24 @@ func (l *Links) Open(ctx context.Context, token string) (string, Customer, error
 	if err != nil {
 		return "", Customer{}, err
 	}
+	return l.open(ctx, tenantID, linkID, false)
+}
+
+// OpenForAccount opens the shop of a link the account already has, for a person
+// who entered their account: the link may have lapsed from lack of use, which
+// the account's own login makes up for, but never one the shop revoked. The
+// shop and the link come from the account, not from the browser.
+func (l *Links) OpenForAccount(ctx context.Context, tenantID, linkID string) (string, Customer, error) {
+	return l.open(ctx, tenantID, linkID, true)
+}
+
+func (l *Links) open(ctx context.Context, tenantID, linkID string, lapsedOK bool) (string, Customer, error) {
 	session := newToken()
 	var c Customer
-	err = db.WithTenant(ctx, l.pool, tenantID, func(tx pgx.Tx) error {
+	err := db.WithTenant(ctx, l.pool, tenantID, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 			UPDATE customer_link SET last_used_at = now(), expires_at = now() + $2::interval
-			WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()`, linkID, LinkTTL)
+			WHERE id = $1 AND revoked_at IS NULL AND erased_at IS NULL AND (expires_at > now() OR $3)`, linkID, LinkTTL, lapsedOK)
 		if err != nil {
 			return err
 		}
@@ -221,7 +254,7 @@ func (l *Links) Open(ctx context.Context, token string) (string, Customer, error
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO customer_session (token_hash, tenant_id, link_id, expires_at)
-			VALUES ($1, current_tenant_id(), $2, now() + $3::interval)`, hash(session), linkID, SessionTTL)
+			VALUES ($1, nullif(current_setting('app.tenant_id', true), '')::uuid, $2, now() + $3::interval)`, hash(session), linkID, SessionTTL)
 		return err
 	})
 	if err != nil {
@@ -267,12 +300,12 @@ func customer(ctx context.Context, tx pgx.Tx, linkID string) (Customer, error) {
 	var enabled bool
 	err := tx.QueryRow(ctx, `
 		SELECT l.id, l.phone, l.name, t.display_name, coalesce(p.instagram_username, ''), coalesce(p.instagram_enabled, false),
-		       coalesce(p.instagram_label, ''), l.preview
+		       coalesce(p.instagram_label, ''), l.preview, coalesce(l.account_id::text, ''), l.phone_verified
 		FROM customer_link l
 		JOIN tenant t ON t.id = l.tenant_id
 		LEFT JOIN store_profile p ON p.tenant_id = l.tenant_id
 		WHERE l.id = $1 AND l.revoked_at IS NULL AND l.expires_at > now() AND t.status = 'ATIVA'`, linkID).
-		Scan(&c.LinkID, &c.Phone, &c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel, &c.Preview)
+		Scan(&c.LinkID, &c.Phone, &c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel, &c.Preview, &c.AccountID, &c.Verified)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrUnavailable
 	}

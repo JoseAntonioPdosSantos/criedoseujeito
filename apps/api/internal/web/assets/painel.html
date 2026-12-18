@@ -21,7 +21,9 @@
     <li><a class="nav" href="/painel/simulador">Ver como cliente</a></li>
     <li><a class="nav" href="/painel/modelos">Modelos de produto</a></li>
     <li><a class="nav" href="/painel/aparencia">Aparência e marca</a></li>
+    <li><a class="nav" href="/painel/empresa">Minha empresa</a></li>
     <li><a class="nav" href="/painel" aria-current="page">WhatsApp</a></li>
+    <li class="nav-exit"><button id="nav-logout" type="button" class="nav-logout">Sair</button></li>
   </ul>
 </nav>
 <main>
@@ -38,6 +40,26 @@
   </section>
 
   <div id="panel" hidden>
+    <section id="storefront" hidden>
+      <h2>Página da sua loja</h2>
+      <p class="hint">Este é o endereço da sua loja. Divulgue no Instagram: o cliente vê seus produtos e pede pelo seu WhatsApp.</p>
+      <p><a id="storefront-link" target="_blank" rel="noopener noreferrer"></a></p>
+      <button id="storefront-copy" type="button">Copiar endereço</button>
+      <span id="storefront-note" class="message" role="status"></span>
+    </section>
+    <section id="about" hidden>
+      <h2>Apresentação da loja</h2>
+      <p class="hint">Aparece no topo da sua página, em letra grande. Conte em poucas palavras o que você faz.</p>
+      <form id="about-form">
+        <label>Cidade<input id="city" maxlength="80" autocomplete="off"></label>
+        <label>Texto de apresentação<textarea id="about-text" rows="3" maxlength="1000"></textarea></label>
+        <label>Retirada ou entrega<textarea id="pickup" rows="2" maxlength="300" placeholder="Ex.: Retirada na Rua das Flores, 10. Não fazemos entregas."></textarea></label>
+        <label>Horário de atendimento<input id="hours" maxlength="300" placeholder="Ex.: Segunda a sábado, das 9h às 17h"></label>
+        <label>Formas de pagamento<input id="payment" maxlength="300" placeholder="Ex.: Pix e dinheiro; sinal de 50% para confirmar"></label>
+        <button class="primary">Salvar apresentação</button>
+        <span id="about-note" class="message" role="status"></span>
+      </form>
+    </section>
     <section id="whatsapp">
       <h2>WhatsApp</h2>
       <p id="wa-status"></p>
@@ -51,8 +73,8 @@
     <section>
       <h2>Menu de atendimento</h2>
       <label><input id="enabled" type="checkbox">Robô ligado</label>
-      <label><input id="any" type="checkbox">Cumprimentar quem escrever qualquer coisa</label>
       <label>Palavras que abrem o menu (separadas por vírgula)<input id="triggers"></label>
+      <p class="hint">O atendimento automático responde apenas quando a mensagem do cliente corresponde exatamente a uma dessas palavras, sem distinção entre maiúsculas e minúsculas.</p>
       <label>Horas em silêncio quando você responde<input id="pause" type="number" min="1" max="72"></label>
       <label>Rodapé<input id="footer" maxlength="200"></label>
       <div id="nodes"></div>
@@ -66,20 +88,28 @@
     </div>
 
     <section>
-      <h2>Enviar um link à mão</h2>
+      <h2>Enviar link de pedido ao cliente</h2>
+      <p class="hint">Gere um link exclusivo e seguro para o cliente montar o pedido. Ele fica vinculado ao WhatsApp informado e pode ser enviado por qualquer canal.</p>
       <form id="link-form">
         <label>WhatsApp do cliente<input name="phone" type="tel" placeholder="(11) 91234-5678" required></label>
-        <label>Nome<input name="name" maxlength="80"></label>
-        <button>Gerar link</button>
+        <label>Nome do cliente (opcional)<input name="name" maxlength="80"></label>
+        <button class="primary">Gerar link de pedido</button>
       </form>
-      <p id="link-url"></p>
-      <a id="link-send" class="button" target="_blank" rel="noopener noreferrer" hidden>Enviar pelo WhatsApp</a>
+      <div id="link-result" class="link-result" role="status" aria-live="polite" hidden>
+        <p class="link-title">Link de pedido pronto</p>
+        <p id="link-url" class="link-url"></p>
+        <div class="link-actions">
+          <button id="link-copy" type="button" class="primary">Copiar link</button>
+          <a id="link-send" class="button" target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp</a>
+        </div>
+        <p id="link-note" class="hint"></p>
+      </div>
     </section>
-    <button id="logout">Sair</button>
   </div>
 </main>
 </div>
 <script src="/assets/painel.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
 </body>
 </html>

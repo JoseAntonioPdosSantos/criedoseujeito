@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf7f5">
+<title>Carregando… · Crie do Seu Jeito</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/vitrine.css">
+</head>
+<body class="sf">
+<a class="skip" href="#catalogo">Ir para os produtos</a>
+<p id="loading" class="sf-loading" role="status">Carregando…</p>
+
+<main id="missing" class="sf-missing" hidden>
+  <h1>Loja não encontrada</h1>
+  <p>Confira o endereço digitado. Se você recebeu um link pelo WhatsApp, abra-o direto por lá.</p>
+  <p><a class="sf-btn" href="/conta">Entrar na minha conta</a></p>
+</main>
+
+<div id="shop" hidden>
+  <header class="sf-header" id="top">
+    <div class="sf-wrap sf-bar">
+      <a class="sf-brand" id="brand" href="#top">
+        <span class="sf-logo"><img id="logo" alt="" hidden><span id="initials" aria-hidden="true"></span></span>
+        <span id="name" class="sf-name"></span>
+      </a>
+      <form id="search-form" class="sf-search" role="search">
+        <label class="sr" for="search">Buscar produtos</label>
+        <input id="search" type="search" placeholder="Buscar produtos" autocomplete="off" maxlength="80" enterkeyhint="search">
+        <button type="submit" class="sf-search-go" aria-label="Buscar">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16 16 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </form>
+      <nav class="sf-actions" aria-label="Minha conta">
+        <a id="account" class="sf-link" href="/conta">Conta</a>
+        <button id="my-orders" type="button" class="sf-link">Meus pedidos</button>
+      </nav>
+    </div>
+    <div class="sf-wrap sf-cats-row" id="cats-row" hidden>
+      <button id="cats-left" type="button" class="sf-arrow" aria-label="Categorias anteriores" hidden>‹</button>
+      <nav id="cats" class="sf-cats" aria-label="Categorias"><ul id="cat-list"></ul></nav>
+      <button id="cats-right" type="button" class="sf-arrow" aria-label="Mais categorias" hidden>›</button>
+    </div>
+  </header>
+
+  <div id="owner" class="sf-owner" role="region" aria-label="Modo de edição" hidden>
+    <div class="sf-wrap sf-owner-in">
+      <span class="sf-owner-tag"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Modo edição</span>
+      <p id="owner-text" role="status"></p>
+      <p id="owner-message" class="sf-msg" role="alert"></p>
+      <button id="owner-publish" type="button" class="sf-owner-btn" hidden>Publicar</button>
+    </div>
+  </div>
+
+  <section class="sf-intro" id="intro">
+    <div class="sf-wrap sf-intro-in">
+      <p id="eyebrow" class="sf-eyebrow" hidden></p>
+      <h1 id="lead" class="sf-lead"></h1>
+      <p class="sf-intro-links" id="intro-links">
+        <a id="intro-whatsapp" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Falar no WhatsApp</a>
+        <a id="intro-instagram" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Instagram</a>
+      </p>
+    </div>
+  </section>
+
+  <main class="sf-wrap sf-main" id="main">
+    <p id="notice" class="sf-notice" hidden></p>
+
+    <section id="featured" class="sf-featured" aria-labelledby="featured-title" hidden>
+      <h2 id="featured-title" class="sf-h2">Em destaque</h2>
+      <div id="mosaic" class="sf-mosaic"></div>
+    </section>
+
+    <section id="catalogo" class="sf-catalog" aria-labelledby="cat-title" tabindex="-1">
+      <nav id="crumbs" class="sf-crumbs" aria-label="Você está em" hidden>
+        <button id="back" type="button" class="sf-back">← Todos os produtos</button>
+        <ol><li><a id="crumb-all" href="#">Todos os produtos</a></li><li id="crumb-here" aria-current="page"></li></ol>
+      </nav>
+      <div class="sf-head">
+        <h2 id="cat-title" class="sf-h2">Todos os produtos</h2>
+        <p id="count" class="sf-count" role="status" aria-live="polite"></p>
+      </div>
+      <div class="sf-tools" id="tools" hidden>
+        <button id="filters-open" type="button" class="sf-tool" aria-haspopup="dialog" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span>Filtros</span><b id="filters-badge" class="sf-badge" hidden></b>
+        </button>
+        <label class="sf-sort"><span class="sr">Ordenar por</span>
+          <select id="sort"></select>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        </label>
+      </div>
+      <ul id="chips" class="sf-chips" aria-label="Filtros ativos" hidden></ul>
+      <ul id="grid" class="sf-grid"></ul>
+      <div id="state" class="sf-state" role="status"></div>
+      <p class="sf-more-row"><button id="more" type="button" class="sf-btn sf-more" hidden>Mostrar mais</button></p>
+    </section>
+  </main>
+
+  <footer class="sf-footer">
+    <div class="sf-wrap sf-footer-in">
+      <div class="sf-foot-brand">
+        <p id="foot-name" class="sf-foot-name"></p>
+        <p id="foot-about" class="sf-foot-about"></p>
+      </div>
+      <dl id="foot-info" class="sf-foot-info" hidden>
+        <div id="info-address" hidden><dt>Endereço</dt><dd></dd></div>
+        <div id="info-pickup" hidden><dt>Retirada e entrega</dt><dd></dd></div>
+        <div id="info-hours" hidden><dt>Atendimento</dt><dd></dd></div>
+        <div id="info-payment" hidden><dt>Pagamento</dt><dd></dd></div>
+      </dl>
+      <p class="sf-foot-links">
+        <a id="whatsapp" target="_blank" rel="noopener noreferrer" hidden>WhatsApp da loja</a>
+        <a id="instagram" target="_blank" rel="noopener noreferrer" hidden></a>
+      </p>
+      <p class="sf-made">Loja criada com <a href="/cadastro">Crie do Seu Jeito</a></p>
+    </div>
+  </footer>
+
+  <nav class="sf-bottom" aria-label="Atalhos">
+    <a href="#top" id="bn-shop">Loja</a>
+    <button type="button" id="bn-search">Buscar</button>
+    <button type="button" id="bn-orders">Pedidos</button>
+    <a href="/conta" id="bn-account">Conta</a>
+  </nav>
+</div>
+
+<dialog id="edit" class="sf-dialog" aria-labelledby="edit-title">
+  <form id="edit-form" method="dialog" novalidate>
+    <h2 id="edit-title">Editar produto</h2>
+    <p class="sf-hint">Fica em rascunho até você publicar.</p>
+    <div class="sf-edit-photo">
+      <div class="photo sf-edit-preview"><span id="edit-preview-slot"></span></div>
+      <div>
+        <label class="sf-btn" for="edit-file">Escolher foto</label>
+        <input id="edit-file" class="sr" type="file" accept="image/jpeg,image/png,image/webp">
+        <button id="edit-remove" type="button" class="sf-btn">Remover foto</button>
+        <p class="sf-hint">JPEG, PNG ou WebP, até 8 MB.</p>
+      </div>
+    </div>
+    <label>Categoria na loja
+      <input id="edit-category" list="edit-categories" maxlength="40" autocomplete="off">
+      <datalist id="edit-categories"></datalist>
+    </label>
+    <label><input id="edit-featured" type="checkbox"> Destaque na loja</label>
+    <p id="edit-hint" class="sf-hint"></p>
+    <p id="edit-message" class="sf-msg" role="alert"></p>
+    <div class="sf-actions-row">
+      <button id="edit-save" type="submit" class="sf-btn sf-primary">Salvar rascunho</button>
+      <button type="button" class="sf-btn sf-ghost" data-close>Fechar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="filters" class="sf-dialog" aria-labelledby="filters-title">
+  <form id="filters-form" method="dialog" novalidate>
+    <h2 id="filters-title">Filtros</h2>
+    <fieldset id="price-set">
+      <legend>Preço base</legend>
+      <div id="price-presets" class="sf-presets"></div>
+      <p class="sf-hint" id="price-hint"></p>
+      <div class="sf-two">
+        <label>De <input id="price-min" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+        <label>Até <input id="price-max" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+      </div>
+    </fieldset>
+    <p id="filters-message" class="sf-msg" role="alert"></p>
+    <div class="sf-actions-row">
+      <button type="submit" class="sf-btn sf-primary">Aplicar</button>
+      <button type="button" id="filters-clear" class="sf-btn">Limpar filtros</button>
+      <button type="button" class="sf-btn sf-ghost" data-close>Fechar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="verify" class="sf-dialog" aria-labelledby="verify-title">
+  <form id="phone-form" method="dialog" novalidate>
+    <h2 id="verify-title">Para pedir, confirme o seu WhatsApp</h2>
+    <p class="sf-hint">Enviamos um código de 6 números para o seu WhatsApp, em nome da loja. Assim só você acessa os seus pedidos.</p>
+    <label>Seu WhatsApp com DDD
+      <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(81) 91234-5678" maxlength="20" required>
+    </label>
+    <label>Seu nome (opcional)
+      <input id="who" autocomplete="name" maxlength="80">
+    </label>
+    <p id="phone-message" class="sf-msg" role="alert"></p>
+    <p id="wa-help" hidden><a id="wa-fallback" class="sf-btn" target="_blank" rel="noopener noreferrer">Chamar a loja no WhatsApp</a></p>
+    <div class="sf-actions-row">
+      <button id="send-code" type="submit" class="sf-btn sf-primary">Enviar código</button>
+      <button type="button" class="sf-btn sf-ghost" data-close>Cancelar</button>
+    </div>
+  </form>
+  <form id="code-form" method="dialog" novalidate hidden>
+    <h2 id="code-title">Digite o código</h2>
+    <p id="code-help" class="sf-hint"></p>
+    <label>Código de 6 números
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required>
+    </label>
+    <p id="code-message" class="sf-msg" role="alert"></p>
+    <div class="sf-actions-row">
+      <button id="confirm-code" type="submit" class="sf-btn sf-primary">Entrar e pedir</button>
+      <button id="resend" type="button" class="sf-btn sf-ghost">Enviar de novo</button>
+      <button id="change-number" type="button" class="sf-btn sf-ghost">Trocar número</button>
+    </div>
+  </form>
+</dialog>
+<script src="/assets/vitrine.js"></script>
+</body>
+</html>

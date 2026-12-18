@@ -242,10 +242,48 @@ func TestHistoryIsKeptAndRestoringCreatesANewVersion(t *testing.T) {
 	if reset.Current.DisplayName != "Primeira" {
 		t.Errorf("reset reached customers: %+v", reset.Current)
 	}
-	// A published revision cannot be rewritten, whatever the application does.
-	if _, err := e.admin.Exec(t.Context(), `UPDATE brand_revision SET config = '{}'`); err == nil {
+	// A published revision cannot be rewritten: the application's role may only add them.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE brand_revision SET config = '{}'`); err == nil {
 		t.Errorf("a published revision was changed")
 	}
 }
 
 func jsonInt(n int) string { b, _ := json.Marshal(n); return string(b) }
+
+func TestLogoFrameAndNameReachTheCustomer(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	customer := e.customerOf("a", ana)
+	logo := e.upload(a, "logo", pngOf(900, 300, color.RGBA{113, 52, 83, 255}), 201)
+
+	read := func() (shape string, hide bool, name string) {
+		w := e.do("GET", "/api/v1/public/branding", "", customer)
+		var v struct {
+			LogoShape    string
+			LogoHideName bool
+			DisplayName  string
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &v)
+		return v.LogoShape, v.LogoHideName, v.DisplayName
+	}
+	// With a logo the name stays beside it by default, in a circle.
+	e.brand("PUT", "/draft", `{"revision":0,"config":`+config("Aurora", logo, aurora, "#513048", "#D7A2B5", "#FFF8FA")+`}`, a, 200)
+	e.brand("POST", "/publish", `{"revision":1}`, a, 200)
+	if s, h, n := read(); s != "circle" || h || n != "Aurora" {
+		t.Fatalf("default: %q hide=%v name=%q", s, h, n)
+	}
+	// The owner picks a rectangle and hides the name; an invented shape falls back to the circle.
+	with := func(shape string, hide string) string {
+		return strings.Replace(config("Aurora", logo, aurora, "#513048", "#D7A2B5", "#FFF8FA"), `"iconAssetId":null`, `"iconAssetId":null,"logoShape":"`+shape+`","logoHideName":`+hide, 1)
+	}
+	e.brand("PUT", "/draft", `{"revision":1,"config":`+with("wide", "true")+`}`, a, 200)
+	e.brand("POST", "/publish", `{"revision":2}`, a, 200)
+	if s, h, n := read(); s != "wide" || !h || n != "Aurora" {
+		t.Fatalf("chosen: %q hide=%v name=%q", s, h, n)
+	}
+	e.brand("PUT", "/draft", `{"revision":2,"config":`+with("javascript:x", "false")+`}`, a, 200)
+	e.brand("POST", "/publish", `{"revision":3}`, a, 200)
+	if s, h, _ := read(); s != "circle" || h {
+		t.Fatalf("invented shape: %q hide=%v", s, h)
+	}
+}

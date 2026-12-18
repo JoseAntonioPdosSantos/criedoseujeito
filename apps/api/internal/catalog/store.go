@@ -57,7 +57,8 @@ func Draft(ctx context.Context, tx pgx.Tx) (Version, error) {
 		return v, err
 	}
 	if !found {
-		return Version{Version: 1, Document: Template()}, nil
+		d, err := StartingDocument(ctx, tx)
+		return Version{Version: 1, Document: d}, err
 	}
 	return Version{Version: v.Version + 1, Document: v.Document}, nil
 }
@@ -83,6 +84,12 @@ func load(ctx context.Context, tx pgx.Tx, where string) (Version, bool, error) {
 // SaveDraft stores the document and returns the new revision. revision is the
 // one the caller read; 0 when there was no saved draft.
 func SaveDraft(ctx context.Context, tx pgx.Tx, revision int, d Document) (int, error) {
+	for i := range d.ProductTypes {
+		// What the customer's view computes is never stored.
+		for j := range d.ProductTypes[i].Presets {
+			d.ProductTypes[i].Presets[j] = d.ProductTypes[i].Presets[j].Normalize()
+		}
+	}
 	d.Normalize()
 	if err := d.Valid(); err != nil {
 		return 0, err
@@ -96,7 +103,7 @@ func SaveDraft(ctx context.Context, tx pgx.Tx, revision int, d Document) (int, e
 		// A draft created meanwhile by someone else makes this insert nothing.
 		err = tx.QueryRow(ctx, `
 			INSERT INTO catalog (tenant_id, version, status, document)
-			SELECT current_tenant_id(), coalesce(max(version), 0) + 1, 'DRAFT', $1 FROM catalog
+			SELECT nullif(current_setting('app.tenant_id', true), '')::uuid, coalesce(max(version), 0) + 1, 'DRAFT', $1 FROM catalog
 			ON CONFLICT DO NOTHING
 			RETURNING revision`, raw).Scan(&next)
 	} else {

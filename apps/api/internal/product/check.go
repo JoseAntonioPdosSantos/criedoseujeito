@@ -5,10 +5,31 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 var idPattern = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
+
+// NameKey is what makes two names the same name: it ignores case, accents,
+// spaces and punctuation, so "Bolo de Óreo!" and "bolo  de oreo" are one.
+func NameKey(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(s)) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// plainName is a name a person can read: it has letters or numbers and no
+// control characters (a line break or a NUL would break lists and the database).
+func plainName(s string) bool {
+	return NameKey(s) != "" && !strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r == 0x7f })
+}
 
 // Vocab is what the platform fixes and the engine does not own: the drawings
 // each visual role has and the controlled list of allergens. The catalogue
@@ -19,19 +40,18 @@ type Vocab struct {
 }
 
 // ValidationError lists everything wrong, so it can be fixed in one pass.
-type ValidationError struct{ Problems []string }
+type ValidationError struct {
+	Problems []string // the sentences, as they always were
+	Issues   []Issue  // the same, structured: what and where
+}
 
 func (e *ValidationError) Error() string { return "product: " + strings.Join(e.Problems, "; ") }
-
-type problems []string
-
-func (p *problems) add(format string, args ...any) { *p = append(*p, fmt.Sprintf(format, args...)) }
 
 // Check validates a type. A draft (publish false) may lack prices and options;
 // a published one must be ready to sell: every offered option priced, sizes
 // with a weight, and somewhere for the price to come from.
 func Check(t Type, publish bool, v Vocab) error {
-	var p problems
+	p := problems{product: t.ID}
 	label := t.Name
 	if label == "" {
 		label = t.ID
@@ -41,9 +61,15 @@ func Check(t Type, publish bool, v Vocab) error {
 	}
 	if n := utf8.RuneCountInString(strings.TrimSpace(t.Name)); n < 1 || n > 80 {
 		p.add("produto %q: nome de 1 a 80 caracteres", label)
+	} else if !plainName(t.Name) {
+		p.add("produto %q: o nome precisa ter letras ou números, sem quebras de linha", label)
 	}
+	checkPresets(t, &p)
 	if t.Drawing != "" && !slices.Contains(Drawings, t.Drawing) {
 		p.add("produto %q: desenho 3D desconhecido", label)
+	}
+	if c := strings.TrimSpace(t.Category); utf8.RuneCountInString(c) > 40 || strings.ContainsFunc(c, func(r rune) bool { return r < ' ' || r == 0x7f }) {
+		p.add("produto %q: categoria com até 40 caracteres, sem quebras de linha", label)
 	}
 	if utf8.RuneCountInString(t.Summary) > 300 {
 		p.add("produto %q: descrição com até 300 caracteres", label)
@@ -96,14 +122,21 @@ func Check(t Type, publish bool, v Vocab) error {
 	}
 
 	groups := map[string]bool{}
+	names := map[string]bool{} // the names a customer or the shop would tell apart
 	for _, g := range t.Groups {
+		if k := NameKey(g.Name); k != "" {
+			if names["g:"+k] {
+				p.add("%s: grupo %q repetido (mesmo nome)", label, g.Name)
+			}
+			names["g:"+k] = true
+		}
 		switch {
 		case !idPattern.MatchString(g.ID):
 			p.add("%s: grupo com identificador inválido", label)
 		case groups[g.ID]:
 			p.add("%s: grupo %q repetido", label, g.ID)
-		case strings.TrimSpace(g.Name) == "":
-			p.add("%s: grupo %q sem nome", label, g.ID)
+		case strings.TrimSpace(g.Name) == "" || !plainName(g.Name):
+			p.add("%s: grupo %q sem nome legível (use letras ou números)", label, g.ID)
 		}
 		groups[g.ID] = true
 	}
@@ -131,12 +164,19 @@ func Check(t Type, publish bool, v Vocab) error {
 		attrs[a.ID] = a
 	}
 	for _, a := range t.Attributes {
+		p.attr, p.opt = a.ID, ""
 		where := fmt.Sprintf("%s › %s", label, a.Name)
+		if k := NameKey(a.Name); k != "" {
+			if names["a:"+a.GroupID+":"+k] {
+				p.add("%s: etapa %q repetida (mesmo nome no mesmo grupo)", label, a.Name)
+			}
+			names["a:"+a.GroupID+":"+k] = true
+		}
 		switch {
 		case !idPattern.MatchString(a.ID):
 			p.add("%s: identificador inválido", where)
-		case strings.TrimSpace(a.Name) == "" || utf8.RuneCountInString(a.Name) > 60:
-			p.add("%s: nome de 1 a 60 caracteres", a.ID)
+		case strings.TrimSpace(a.Name) == "" || utf8.RuneCountInString(a.Name) > 60 || !plainName(a.Name):
+			p.add("%s: nome de 1 a 60 caracteres, com letras ou números e sem quebras de linha", a.ID)
 		}
 		if !groups[a.GroupID] {
 			p.add("%s: grupo inexistente", where)
@@ -196,7 +236,7 @@ func Check(t Type, publish bool, v Vocab) error {
 			p.add("%s: o mínimo é maior que as opções ativas", where)
 		}
 		if a.Active && a.Required && publish && a.Interaction != Text && len(a.ActiveOptions()) == 0 {
-			p.add("%s: é obrigatório e não tem opções ativas", where)
+			p.issue("attribute.no_options", CatAttributes, ResNavigate, false, "É obrigatória e não tem opções ativas", "%s: é obrigatório e não tem opções ativas", where)
 		}
 		for _, c := range a.VisibleWhen {
 			ref, ok := attrs[c.Attr]
@@ -216,15 +256,23 @@ func Check(t Type, publish bool, v Vocab) error {
 			}
 		}
 		seen := map[string]bool{}
+		seenName := map[string]bool{}
 		for _, o := range a.Options {
+			p.opt = o.ID
 			ow := fmt.Sprintf("%s › %s", where, o.Name)
+			if k := NameKey(o.Name); k != "" {
+				if seenName[k] {
+					p.add("%s: opção %q repetida (mesmo nome)", where, o.Name)
+				}
+				seenName[k] = true
+			}
 			switch {
 			case !idPattern.MatchString(o.ID):
 				p.add("%s: identificador de opção inválido", where)
 			case seen[o.ID]:
 				p.add("%s: opção %q repetida", where, o.ID)
-			case strings.TrimSpace(o.Name) == "" || utf8.RuneCountInString(o.Name) > 60:
-				p.add("%s: nome de 1 a 60 caracteres", where)
+			case strings.TrimSpace(o.Name) == "" || utf8.RuneCountInString(o.Name) > 60 || !plainName(o.Name):
+				p.add("%s: nome de 1 a 60 caracteres, com letras ou números e sem quebras de linha", where)
 			}
 			seen[o.ID] = true
 			if o.Look != "" && v.Looks != nil && a.Visual != "" && !slices.Contains(v.Looks[a.Visual], o.Look) {
@@ -279,26 +327,31 @@ func Check(t Type, publish bool, v Vocab) error {
 			}
 			if o.Active && a.Active && publish {
 				if o.Charge != OnRequest && o.Charge != BySize && o.PriceCents == nil && a.Interaction != Split {
-					p.add("%s: falta o preço", ow)
+					p.issue("price.missing", CatPricing, ResPrice, true, "Preço não definido", "%s: falta o preço", ow)
 				}
 				if o.Charge == BySize {
 					if checkTable(t, a, o, columns, ow, &p) {
 						priced = true
 					}
 				}
-				if o.PriceCents != nil && *o.PriceCents > 0 {
+				// R$ 0,00 is a price: it is where every option starts, and the shop raises it.
+				if o.PriceCents != nil {
 					priced = true
 				}
 			}
 		}
 	}
+	p.attr, p.opt = "", ""
 	checkRules(t, attrs, label, &p)
+	if t.PriceOnRequest && (t.BaseCents != nil || t.BasePerKgCents != nil) {
+		p.add("%s: valor a combinar não vale junto com preço base", label)
+	}
 	if publish && t.Active {
-		if t.BaseCents == nil && t.BasePerKgCents == nil && !priced {
-			p.add("%s: defina de onde vem o preço (preço base ou preço nas opções)", label)
+		if t.BaseCents == nil && t.BasePerKgCents == nil && !priced && !t.PriceOnRequest {
+			p.issue("price.source_missing", CatPricing, ResNavigate, false, "Defina de onde vem o preço (preço base ou preço nas opções)", "%s: defina de onde vem o preço (preço base ou preço nas opções)", label)
 		}
 		if t.BasePerKgCents != nil && !hasOfferableSize(t) {
-			p.add("%s: preço por kg precisa de um atributo de tamanho com opções ativas", label)
+			p.issue("price.per_kg_needs_size", CatPricing, ResNavigate, false, "Preço por kg precisa de uma etapa de tamanho com opções ativas", "%s: preço por kg precisa de um atributo de tamanho com opções ativas", label)
 		}
 		for _, a := range t.Attributes {
 			if !a.Active {
@@ -311,10 +364,10 @@ func Check(t Type, publish bool, v Vocab) error {
 			}
 		}
 	}
-	if len(p) == 0 {
+	if len(p.list) == 0 {
 		return nil
 	}
-	return &ValidationError{p}
+	return &ValidationError{Problems: p.texts(), Issues: p.list}
 }
 
 // checkTable is what a price table needs to be sold: a value, "on request" or
@@ -339,7 +392,7 @@ func checkTable(t Type, a Attribute, o Option, columns []string, where string, p
 		}
 	}
 	if missing > 0 {
-		p.add("%s: falta o preço em %d tamanho(s)", where, missing)
+		p.issue("price.table_incomplete", CatPricing, ResNavigate, false, fmt.Sprintf("Sem preço em %d tamanho(s)", missing), "%s: falta o preço em %d tamanho(s)", where, missing)
 	} else if !made {
 		p.add("%s: marcada como não feita em todos os tamanhos; desative a opção", where)
 	}
@@ -366,16 +419,19 @@ func checkRules(t Type, attrs map[string]Attribute, label string, p *problems) {
 		_, ok = a.option(r.Option)
 		return ok
 	}
-	for _, r := range t.Rules {
+	for i, r := range t.Rules {
+		i := i
+		p.rule = &i
 		switch {
 		case r.Kind != Requires && r.Kind != Excludes:
-			p.add("%s: regra de tipo desconhecido (%s)", label, r.Kind)
+			p.issue("rule.invalid", CatRules, ResRule, false, "Regra de tipo desconhecido", "%s: regra de tipo desconhecido (%s)", label, r.Kind)
 		case !ref(r.If) || len(r.Then) == 0 || slices.ContainsFunc(r.Then, func(x Ref) bool { return !ref(x) }):
-			p.add("%s: regra aponta para atributo ou opção que não existe", label)
+			p.issue("rule.broken", CatRules, ResRule, false, "Regra aponta para etapa ou opção que não existe", "%s: regra aponta para atributo ou opção que não existe", label)
 		case slices.Contains(r.Then, r.If):
-			p.add("%s: regra aponta para si mesma", label)
+			p.issue("rule.self", CatRules, ResRule, false, "Regra aponta para si mesma", "%s: regra aponta para si mesma", label)
 		}
 	}
+	p.rule = nil
 }
 
 func validSplit(parts []int, tiers int) bool {

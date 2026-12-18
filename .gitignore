@@ -3,3 +3,6 @@
 bin/
 .idea/
 data/
+
+# rascunhos e documentos de trabalho locais
+temp/

@@ -11,6 +11,8 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+
+	_ "golang.org/x/image/webp" // the decoder for WebP; the picture is still written again as JPEG or PNG
 )
 
 const (
@@ -23,13 +25,13 @@ const (
 	quality   = 85
 )
 
-// ErrImage means the file is not a usable JPEG or PNG picture.
+// ErrImage means the file is not a usable JPEG, PNG or WebP picture.
 var ErrImage = errors.New("photos: not a usable picture")
 
 // Process returns the picture as a clean JPEG no larger than MaxEdge.
 func Process(data []byte) (out []byte, width, height int, err error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "jpeg" && format != "png") {
+	if err != nil || (format != "jpeg" && format != "png" && format != "webp") {
 		return nil, 0, 0, ErrImage
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels {
@@ -52,7 +54,7 @@ func Process(data []byte) (out []byte, width, height int, err error) {
 // is at most edge. Only the picture's content is kept; transparency becomes white.
 func Mark(data []byte, edge int) (out []byte, width, height int, err error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "jpeg" && format != "png") {
+	if err != nil || (format != "jpeg" && format != "png" && format != "webp") {
 		return nil, 0, 0, ErrImage
 	}
 	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels || cfg.Width > 4096 || cfg.Height > 4096 {
@@ -100,4 +102,63 @@ func shrink(src image.Image, edge int) *image.RGBA {
 		}
 	}
 	return dst
+}
+
+// AvatarEdge is the side of a profile picture.
+const AvatarEdge = 256
+
+// Avatar returns the picture cropped to a square from its centre, shrunk to
+// AvatarEdge and written again as a clean JPEG.
+func Avatar(data []byte) ([]byte, error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (format != "jpeg" && format != "png" && format != "webp") {
+		return nil, ErrImage
+	}
+	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels {
+		return nil, ErrImage
+	}
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, ErrImage
+	}
+	b := src.Bounds()
+	side := min(b.Dx(), b.Dy())
+	square := image.Rect(b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2, 0, 0)
+	square.Max = image.Pt(square.Min.X+side, square.Min.Y+side)
+	if cropped, ok := src.(interface {
+		SubImage(image.Rectangle) image.Image
+	}); ok {
+		src = cropped.SubImage(square)
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, shrink(src, AvatarEdge), &jpeg.Options{Quality: quality}); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// CardEdge is the longest side of the photo of a product.
+const CardEdge = 1000
+
+// Card returns the picture of a product shrunk to CardEdge and written again as
+// a clean JPEG. It is not cropped: the page decides how to frame it.
+func Card(data []byte) (out []byte, width, height int, err error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (format != "jpeg" && format != "png" && format != "webp") {
+		return nil, 0, 0, ErrImage
+	}
+	if cfg.Width < 1 || cfg.Height < 1 || cfg.Width*cfg.Height > maxPixels {
+		return nil, 0, 0, ErrImage
+	}
+	src, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, 0, ErrImage
+	}
+	dst := shrink(src, CardEdge)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: quality}); err != nil {
+		return nil, 0, 0, err
+	}
+	b := dst.Bounds()
+	return buf.Bytes(), b.Dx(), b.Dy(), nil
 }

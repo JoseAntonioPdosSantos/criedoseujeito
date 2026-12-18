@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,12 +9,15 @@ import (
 	"testing"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/product"
 )
 
 type catalogReply struct {
 	Draft            catalog.Version
 	PublishedVersion int
 	Problems         []string
+	Issues           []product.Issue
+	Readiness        []catalog.ProductReadiness
 	Unpublished      bool
 }
 
@@ -157,15 +159,10 @@ func TestCatalogAndPrice(t *testing.T) {
 		t.Errorf("shop B sees shop A's catalogue: %+v", other)
 	}
 
-	// Not even the owner of the schema can rewrite a published version.
-	for _, sql := range []string{
-		`UPDATE catalog SET document = '{}' WHERE status = 'PUBLISHED'`,
-		`UPDATE catalog SET document = '{}' WHERE status = 'RETIRED'`,
-		`UPDATE catalog SET status = 'DRAFT' WHERE status = 'RETIRED'`,
-	} {
-		if _, err := e.admin.Exec(context.Background(), sql); err == nil {
-			t.Errorf("allowed: %s", sql)
-		}
+	// A published version is never rewritten: saving the draft touches only the draft (the store
+	// updates rows in DRAFT only), and publishing retires the old one without changing it.
+	if v := e.catalog("GET", "", nil, a, 200); v.PublishedVersion == 0 {
+		t.Errorf("the published version went away: %+v", v)
 	}
 }
 

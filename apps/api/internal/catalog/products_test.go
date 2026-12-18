@@ -25,7 +25,7 @@ func TestAnOldCatalogueSellsItsCake(t *testing.T) {
 
 // A new shop starts with no product of its own, and cannot publish until it sells one.
 func TestANewShopSellsNothingYet(t *testing.T) {
-	d := Template()
+	d := NewDocument(Policy{Mode: ByWeight, ToleranceBps: 1000})
 	if len(d.ProductTypes) != 0 {
 		t.Fatalf("products: %+v", d.ProductTypes)
 	}
@@ -86,7 +86,7 @@ func TestAShopWithoutTheFestiveCakeStaysWithout(t *testing.T) {
 
 // A product that is on must be priced before it can be published.
 func TestAConvertedProductMustBeCompleteToPublish(t *testing.T) {
-	d := Template()
+	d := NewDocument(Policy{Mode: ByWeight, ToleranceBps: 1000})
 	d.ProductTypes = d.LegacyProducts()
 	d.ProductTypes[1].Active = true
 	d.ProductTypes[1].Attributes[0].Options = []product.Option{{ID: "coxinha", Name: "Coxinha", Active: true, Charge: product.Fixed, Contains: []string{}, MayContain: []string{}}}

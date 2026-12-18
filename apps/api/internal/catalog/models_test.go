@@ -24,7 +24,7 @@ func modelsOfTheLibrary(t *testing.T) []catalog.Model {
 }
 
 func TestCopiedModelsStartOffAndNeverBlockPublishing(t *testing.T) {
-	d := catalog.Template()
+	d := catalog.NewDocument(catalog.Policy{Mode: catalog.ByWeight, ToleranceBps: 1000})
 	base := d
 	for _, m := range modelsOfTheLibrary(t) {
 		if !d.AddModel(m) {
@@ -51,11 +51,12 @@ func TestCopiedModelsStartOffAndNeverBlockPublishing(t *testing.T) {
 	if pubBefore != pubAfter {
 		t.Errorf("copies changed whether the shop can publish: %v then %v (%v)", pubBefore, pubAfter, d.Publishable())
 	}
-	// Turned on without prices, it does.
+	// Turned on, a copy starts every option at R$ 0,00 (nothing is left unpriced), but it is still
+	// not sold until the shop has said what is in each food.
 	d.ProductTypes[0].Active = true
 	err := d.Publishable()
-	if err == nil || !strings.Contains(err.Error(), "falta o preço") {
-		t.Errorf("an unpriced product that is on was publishable: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "revise os alergênicos") || strings.Contains(err.Error(), "falta o preço") {
+		t.Errorf("a copy that is on starts priced at zero and waits for the allergen review: %v", err)
 	}
 	// The document keeps them across a save and a load.
 	raw, _ := json.Marshal(d)
@@ -95,7 +96,7 @@ func TestCopiedModelsStartOffAndNeverBlockPublishing(t *testing.T) {
 }
 
 func TestOnSaleListsTheProductsSwitchedOnAndWhatStillMissesSomething(t *testing.T) {
-	d := catalog.Template()
+	d := catalog.NewDocument(catalog.Policy{Mode: catalog.ByWeight, ToleranceBps: 1000})
 	for _, m := range modelsOfTheLibrary(t) {
 		d.AddModel(m)
 	}
@@ -106,5 +107,53 @@ func TestOnSaleListsTheProductsSwitchedOnAndWhatStillMissesSomething(t *testing.
 	list := d.OnSale()
 	if len(list) != 2 || list[0].ID != d.ProductTypes[1].ID || list[1].ID != d.ProductTypes[2].ID || !list[0].Pending {
 		t.Errorf("on sale: %+v", list)
+	}
+}
+
+// The database cannot hold a NUL, and a heading spelled two ways would split the
+// shop window in two: the first is refused, the second is made one.
+func TestTextTheDatabaseCannotHoldAndHeadingsSpelledTwoWays(t *testing.T) {
+	d := catalog.NewDocument(catalog.Policy{Mode: catalog.ByWeight, ToleranceBps: 1000})
+	for _, m := range modelsOfTheLibrary(t)[:3] {
+		d.AddModel(m)
+	}
+	d.ProductTypes[0].Category, d.ProductTypes[1].Category, d.ProductTypes[2].Category = "Bolos e tortas", "  BOLOS   e TORTAS ", "Docinhos"
+	if err := d.Valid(); err != nil {
+		t.Fatal(err)
+	}
+	if got := []string{d.ProductTypes[0].Category, d.ProductTypes[1].Category, d.ProductTypes[2].Category}; got[0] != "Bolos e tortas" || got[1] != "Bolos e tortas" || got[2] != "Docinhos" {
+		t.Errorf("headings after saving: %q", got)
+	}
+	d.AllergenNote = "contém\u0000nozes"
+	if err := d.Valid(); err == nil {
+		t.Error("a NUL in the text was accepted")
+	}
+	d.AllergenNote = ""
+	d.ProductTypes[0].Summary = "linha 1\nlinha 2"
+	if err := d.Valid(); err != nil {
+		t.Errorf("a description may have line breaks: %v", err)
+	}
+}
+
+// Two products with the same name are one product twice, whatever the case,
+// the accents or the spaces: the draft is refused, active or not.
+func TestTheSameProductTwiceIsRefusedInTheDraft(t *testing.T) {
+	d := catalog.NewDocument(catalog.Policy{Mode: catalog.ByWeight, ToleranceBps: 1000})
+	for _, m := range modelsOfTheLibrary(t)[:2] {
+		d.AddModel(m)
+	}
+	if err := d.Valid(); err != nil {
+		t.Fatalf("two different products: %v", err)
+	}
+	for _, name := range []string{d.ProductTypes[0].Name, strings.ToUpper(d.ProductTypes[0].Name), "  " + strings.ToLower(d.ProductTypes[0].Name) + " ", strings.ReplaceAll(d.ProductTypes[0].Name, "o", "ó")} {
+		twin := d
+		twin.ProductTypes = slices.Clone(d.ProductTypes)
+		second := twin.ProductTypes[1]
+		second.Name = name
+		twin.ProductTypes[1] = second
+		err := twin.Valid()
+		if err == nil || !strings.Contains(err.Error(), "produto repetido") {
+			t.Errorf("%q: the repeated product was accepted (%v)", name, err)
+		}
 	}
 }

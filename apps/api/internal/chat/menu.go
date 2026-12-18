@@ -16,13 +16,41 @@ import (
 type Menu struct {
 	// Triggers are the words that open the main menu.
 	Triggers []string `json:"triggers"`
-	// AnswerAnyMessage also greets, at most once in a while, someone who
-	// writes anything else.
-	AnswerAnyMessage bool `json:"answerAnyMessage"`
 	// PauseHours is how long the bot stays quiet once a person takes over.
-	PauseHours int    `json:"pauseHours"`
-	Footer     string `json:"footer"`
-	Nodes      []Node `json:"nodes"`
+	PauseHours int      `json:"pauseHours"`
+	Footer     string   `json:"footer"`
+	Messages   Messages `json:"messages"`
+	Nodes      []Node   `json:"nodes"`
+}
+
+// Messages are the texts the system sends in the shop's name, outside the menu
+// screens. Their starting wording is the platform's default (see package defaults).
+type Messages struct {
+	// OrderLinkNote follows the personal link.
+	OrderLinkNote string `json:"orderLinkNote"`
+	// NoInstagram answers the Instagram option when the shop shows no profile.
+	NoInstagram string `json:"noInstagram"`
+	// OrderCode is the verification code sent for ordering from the shop page;
+	// {loja}, {codigo} and {minutos} are replaced.
+	OrderCode string `json:"orderCode"`
+}
+
+// Fill gives the messages the shop has not set the default's wording.
+func (m *Messages) Fill(d Messages) {
+	if strings.TrimSpace(m.OrderLinkNote) == "" {
+		m.OrderLinkNote = d.OrderLinkNote
+	}
+	if strings.TrimSpace(m.NoInstagram) == "" {
+		m.NoInstagram = d.NoInstagram
+	}
+	if strings.TrimSpace(m.OrderCode) == "" {
+		m.OrderCode = d.OrderCode
+	}
+}
+
+// OrderCodeText writes the code message of a shop.
+func (m Messages) OrderCodeText(shop, code string, minutes int) string {
+	return strings.NewReplacer("{loja}", shop, "{codigo}", code, "{minutos}", strconv.Itoa(minutes)).Replace(m.OrderCode)
 }
 
 type Node struct {
@@ -50,27 +78,6 @@ const (
 	ActionHuman     Action = "human"
 )
 
-// Template is the menu a shop starts with.
-func Template() Menu {
-	return Menu{
-		Triggers:         []string{"menu", "oi", "olá", "ola", "pedido", "bom dia", "boa tarde", "boa noite"},
-		AnswerAnyMessage: true,
-		PauseHours:       4,
-		Footer:           "Digite *menu* a qualquer momento para ver as opções.",
-		Nodes: []Node{{
-			ID:   "inicio",
-			Text: "Olá! 🎂 Que bom ter você aqui. Como podemos ajudar?",
-			Options: []Option{
-				{Label: "Montar meu bolo", Action: ActionOrderLink},
-				{Label: "Como funcionam os preços", Action: ActionText,
-					Text: "O valor depende do tamanho, dos sabores e da decoração. Escolha *Montar meu bolo* para ver a estimativa."},
-				{Label: "Ver nosso Instagram", Action: ActionInstagram},
-				{Label: "Falar com a confeiteira", Action: ActionHuman},
-			},
-		}},
-	}
-}
-
 var nodeID = regexp.MustCompile(`^[a-z0-9-]{1,30}$`)
 
 // Validate rejects a menu the bot could not run.
@@ -85,8 +92,16 @@ func (m Menu) Validate() error {
 	if len(m.Triggers) > 20 || slices.ContainsFunc(m.Triggers, func(t string) bool { return tooLong(t, 30) }) {
 		return errors.New("use até 20 palavras-chave de até 30 letras")
 	}
-	if !m.AnswerAnyMessage && !slices.ContainsFunc(m.Triggers, func(t string) bool { return normalize(t) != "" }) {
-		return errors.New("defina uma palavra-chave ou responda a qualquer mensagem")
+	if !slices.ContainsFunc(m.Triggers, func(t string) bool { return normalize(t) != "" }) {
+		return errors.New("defina ao menos uma palavra-chave")
+	}
+	for _, text := range []string{m.Messages.OrderLinkNote, m.Messages.NoInstagram, m.Messages.OrderCode} {
+		if tooLong(text, 500) {
+			return errors.New("mensagem longa demais (até 500 letras)")
+		}
+	}
+	if m.Messages.OrderCode != "" && !strings.Contains(m.Messages.OrderCode, "{codigo}") {
+		return errors.New("a mensagem do código precisa ter {codigo}")
 	}
 	if tooLong(m.Footer, 200) {
 		return errors.New("rodapé longo demais")
@@ -130,8 +145,6 @@ func (m Menu) Validate() error {
 const (
 	// menuTTL is how long a number still answers the last menu shown.
 	menuTTL = 30 * time.Minute
-	// greetAgain keeps the bot from greeting in the middle of a conversation.
-	greetAgain = 12 * time.Hour
 )
 
 // State is where one conversation stands.
@@ -170,6 +183,9 @@ func (m Menu) Handle(s State, text string, now time.Time) ([]Reply, State) {
 
 	if node, ok := m.node(s.Node); ok && now.Sub(s.MenuAt) < menuTTL {
 		n, err := strconv.Atoi(word)
+		if err == nil && strconv.Itoa(n) != word { // "+1" or "01" are not the digit
+			err = strconv.ErrSyntax
+		}
 		switch {
 		case err != nil:
 			return nil, s // ordinary talk: leave it to the shop
@@ -181,9 +197,7 @@ func (m Menu) Handle(s State, text string, now time.Time) ([]Reply, State) {
 		return m.choose(s, node.Options[n-1], now)
 	}
 
-	if m.AnswerAnyMessage && now.Sub(s.GreetedAt) >= greetAgain {
-		return m.show(s, m.Nodes[0], "", now)
-	}
+	// Anything else is not for the bot: only a trigger, written exactly, opens the menu.
 	return nil, s
 }
 
@@ -246,6 +260,9 @@ func (m Menu) choose(s State, o Option, now time.Time) ([]Reply, State) {
 	return nil, s
 }
 
+// normalize is what "exactly" means for a message: the whole message, ignoring
+// only capital letters and spaces at its ends. A word inside a longer text, or
+// with other signs around it, is not a trigger.
 func normalize(s string) string {
-	return strings.Trim(strings.ToLower(strings.TrimSpace(s)), " !?.,/")
+	return strings.ToLower(strings.TrimSpace(s))
 }

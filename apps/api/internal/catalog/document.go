@@ -3,12 +3,17 @@
 package catalog
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/defaults"
 	"criedoseujeito/api/internal/product"
 )
 
@@ -180,19 +185,38 @@ const (
 var idPattern = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 
 // ValidationError lists everything wrong, so it can be fixed in one pass.
-type ValidationError struct{ Problems []string }
+type ValidationError struct {
+	Problems []string        // the sentences, as they always were
+	Issues   []product.Issue // the same, structured
+}
 
 func (e *ValidationError) Error() string { return "catalog: " + strings.Join(e.Problems, "; ") }
 
-type problems []string
+type problems struct {
+	texts  []string
+	issues []product.Issue
+}
 
-func (p *problems) add(format string, args ...any) { *p = append(*p, fmt.Sprintf(format, args...)) }
+// add is a problem of the shop's catalogue as a whole (policy, zones, limits).
+func (p *problems) add(format string, args ...any) {
+	text := fmt.Sprintf(format, args...)
+	i := product.Issue{Code: "catalog.invalid", Severity: product.Blocking, Category: product.CatShop, Resolution: product.ResNavigate, Message: text, Legacy: text}
+	i.ID = "catalog.invalid|||" + text
+	p.texts, p.issues = append(p.texts, text), append(p.issues, i)
+}
+
+// addIssues carries over what the product checks found, structured.
+func (p *problems) addIssues(list []product.Issue) {
+	for _, i := range list {
+		p.texts, p.issues = append(p.texts, i.Legacy), append(p.issues, i)
+	}
+}
 
 func (p problems) err() error {
-	if len(p) == 0 {
+	if len(p.texts) == 0 {
 		return nil
 	}
-	return &ValidationError{p}
+	return &ValidationError{Problems: p.texts, Issues: p.issues}
 }
 
 func (p *problems) money(what string, v *int64) {
@@ -234,8 +258,16 @@ func (d *Document) Normalize() {
 	if d.ProductTypes == nil {
 		d.ProductTypes = []product.Type{}
 	}
+	heading := map[string]string{} // the first spelling of a heading is the one every product uses
 	for i := range d.ProductTypes {
 		d.ProductTypes[i].Normalize()
+		if c := strings.Join(strings.Fields(d.ProductTypes[i].Category), " "); c != "" {
+			k := product.NameKey(c)
+			if _, ok := heading[k]; !ok {
+				heading[k] = c
+			}
+			d.ProductTypes[i].Category = heading[k]
+		}
 	}
 	d.Simple.normalize()
 	d.Savory.normalize()
@@ -260,6 +292,9 @@ func (d *Document) Valid() error {
 	}
 
 	d.Normalize()
+	if raw, err := json.Marshal(d); err == nil && strings.Contains(string(raw), `\u0000`) {
+		p.add("o texto não pode ter o caractere nulo (NUL)")
+	}
 	d.Products.check(p.add)
 	d.checkProductTypes(&p, false)
 	pt := d.Portion
@@ -302,6 +337,9 @@ func (d *Document) Offered() Document {
 	out := Document{Policy: d.Policy, AllergenNote: d.AllergenNote, Portion: d.Portion, ProductTypes: []product.Type{}}
 	for _, t := range d.ProductTypes {
 		if offered, ok := product.Offer(t); ok {
+			// The presets are judged and estimated against the product with its prices,
+			// before the prices are taken off; the customer gets the estimates, never the prices.
+			offered.Presets = t.OfferPresets()
 			out.ProductTypes = append(out.ProductTypes, withoutPrices(offered))
 		}
 	}
@@ -315,12 +353,25 @@ func (d *Document) Offered() Document {
 	return out
 }
 
-// Template is the starting point of a new shop: the price model, and no product.
-// Products are copies of the library's models or made by the shop.
-func Template() Document {
-	d := Document{Policy: Policy{Mode: ByWeight, ToleranceBps: 1000}, Products: Products{Enabled: []string{}}}
+// NewDocument is an empty catalogue with the given price model: no product.
+// Products are copies of the library's models or made by the shop. The model a
+// new shop starts with is the platform's default (see package defaults).
+func NewDocument(p Policy) Document {
+	d := Document{Policy: p, Products: Products{Enabled: []string{}}}
 	d.Normalize()
 	return d
+}
+
+// StartingDocument is the empty catalogue of a new shop, as the platform's
+// defaults say.
+func StartingDocument(ctx context.Context, tx pgx.Tx) (Document, error) {
+	var start struct {
+		Policy Policy `json:"policy"`
+	}
+	if err := defaults.Get(ctx, tx, defaults.Catalog, &start); err != nil {
+		return Document{}, err
+	}
+	return NewDocument(start.Policy), nil
 }
 
 // withoutPrices is what customers may see of a product: choices, limits and

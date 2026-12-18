@@ -53,5 +53,26 @@ func (t Template) Clone() Type {
 	_ = json.Unmarshal(raw, &c)
 	c.ID = t.Key
 	c.Origin = &Origin{TemplateKey: t.Key, Version: t.Version}
+	c.startAtZero()
 	return c
+}
+
+// startAtZero is how a copy of a model begins: every option that is charged as
+// a plain amount is R$ 0,00 (the shop raises what it charges, nothing is left
+// empty to be discovered at publishing), and a size is not a food: what a
+// customer may be allergic to is declared by the steps that are eaten.
+func (t *Type) startAtZero() {
+	for i := range t.Attributes {
+		a := &t.Attributes[i]
+		for j := range a.Options {
+			o := &a.Options[j]
+			if o.PriceCents == nil && o.Charge != OnRequest && o.Charge != BySize && a.Interaction != Split && a.Interaction != Text {
+				var zero int64
+				o.PriceCents = &zero
+			}
+			if a.Interaction == Size {
+				o.Edible = false
+			}
+		}
+	}
 }

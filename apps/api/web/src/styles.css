@@ -390,6 +390,12 @@ button.primary:disabled{box-shadow:none}
 @media (prefers-reduced-motion:reduce){.meter span{transition:none}}
 
 .shop-logo{mix-blend-mode:multiply;display:block;max-height:56px;max-width:min(60vw,220px);width:auto;height:auto;object-fit:contain;border-radius:6px;margin-right:12px}
+.shop-logo[data-forma]{mix-blend-mode:normal;height:48px;width:48px;max-height:none;max-width:none;object-fit:contain;background:var(--card,#fff);border:1px solid var(--line)}
+.shop-logo[data-forma=circle]{border-radius:50%}
+.shop-logo[data-forma=rounded]{border-radius:12px}
+.shop-logo[data-forma=wide]{width:auto;max-width:132px;border-radius:8px;padding:0 8px}
+.shop-logo[data-forma=free]{width:auto;max-width:132px;border:0;border-radius:0;background:transparent}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .top{flex-wrap:wrap}
 .assinatura{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--muted);padding:16px 16px 96px}
 .assinatura img{height:26px;width:auto;mix-blend-mode:multiply}
@@ -483,6 +489,9 @@ button.primary:disabled{box-shadow:none}
 .simulated-message figcaption{font-size:13px;opacity:.75;margin-bottom:6px}
 .simulated-message blockquote{margin:0;padding:12px 14px;background:var(--surface);border-radius:4px 16px 16px 16px;box-shadow:var(--shadow);white-space:pre-line;overflow-wrap:anywhere;text-align:left}
 
+/* The way into the customer's own account. */
+.account-link{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;font-size:14px;color:var(--ink);margin-left:auto}
+
 /* Earlier orders, each with the way to order it again. */
 .past{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:12px}
 .past-order{border:1px solid var(--line,#e4d9d0);border-radius:12px;padding:12px;display:grid;gap:8px;background:var(--surface,#fff)}
@@ -495,3 +504,22 @@ button.primary:disabled{box-shadow:none}
 .past-foot .again{min-height:44px;padding:0 18px}
 .again-note{margin:0 0 12px}
 .again-note ul{margin:8px 0 0;padding-left:18px}
+
+.clear-choice{min-height:44px;padding:0 6px}
+
+.product-photo{position:absolute;top:12px;right:12px;width:80px;height:80px;object-fit:cover;border-radius:var(--radius-md,12px)}
+
+/* Modelos predefinidos: como começar o produto (do zero ou por uma sugestão da loja) */
+.scratch{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:64px;padding:14px 16px;margin:4px 0 8px;text-align:left;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--shadow);color:var(--ink);cursor:pointer}
+.scratch span{font-size:14px;color:var(--muted)}
+.presets{list-style:none;margin:8px 0;padding:0;display:grid;gap:10px}
+.preset{display:grid;grid-template-columns:96px 1fr;grid-template-areas:"photo body" "go go";gap:6px 12px;width:100%;padding:10px;text-align:left;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--shadow);color:var(--ink);cursor:pointer;min-height:112px}
+.preset:focus-visible,.scratch:focus-visible{outline:3px solid var(--focus,currentColor);outline-offset:2px}
+.preset-photo{grid-area:photo;width:96px;height:96px;object-fit:cover;border-radius:12px;background:var(--chosen)}
+.preset-photo.none{display:block}
+.preset-body{grid-area:body;display:flex;flex-direction:column;gap:3px;min-width:0}
+.preset-name{font-weight:700;overflow-wrap:anywhere}
+.preset-about{font-size:14px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.preset-price{font-size:14px;font-weight:600}
+.preset .product-go{grid-area:go;justify-self:end;font-weight:600}
+@media (min-width:720px){.presets{grid-template-columns:repeat(2,1fr)}}

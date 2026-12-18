@@ -127,6 +127,8 @@ export async function readyMade(customer: string): Promise<Ready> {
         ? `Você reserva aqui e busca na confeitaria até ${sales!.closes}. Sem pagamento agora.`
         : 'Acabou por hoje.'}),
       el('ul', {className: 'kind-rows'}, ...rows),
+      ...(chosen().length ? [el('button', {type: 'button', className: 'link clear-choice', id: 'ready-clear', textContent: 'Limpar seleção',
+        onclick: () => { picked.clear(); accepted = false; message = ''; paint(); }})] : []),
     ];
     if (chosen().length) {
       const allergens = {contains: [...new Set(chosen().flatMap(i => i.contains))],

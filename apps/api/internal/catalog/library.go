@@ -15,7 +15,9 @@ import (
 // Vocab is what the product engine needs from the platform's fixed lists.
 var Vocab = product.Vocab{Looks: Looks, Allergens: Allergens}
 
-const maxProductTypes = 30
+// maxProductTypes is only a guard for the size of the document; how many products a shop
+// may have is a limit of its plan (decision 0027).
+const maxProductTypes = 1000
 
 // checkProductTypes validates the shop's configured products. A draft only has
 // to be well formed; for publication every product that is on must be ready to
@@ -24,12 +26,19 @@ func (d *Document) checkProductTypes(p *problems, publish bool) {
 	if len(d.ProductTypes) > maxProductTypes {
 		p.add("no máximo %d produtos configuráveis", maxProductTypes)
 	}
-	seen := map[string]bool{}
+	seen, names := map[string]bool{}, map[string]bool{}
 	for _, t := range d.ProductTypes {
 		if seen[t.ID] {
 			p.add("produto configurável repetido: %q", t.ID)
 		}
 		seen[t.ID] = true
+		// The same name twice is the same product twice (case, accents and spaces do not tell them apart).
+		if k := product.NameKey(t.Name); k != "" {
+			if names[k] {
+				p.add("produto repetido: já existe um produto chamado %q", t.Name)
+			}
+			names[k] = true
+		}
 		if publish && !t.Active {
 			continue
 		}
@@ -41,19 +50,11 @@ func (d *Document) checkProductTypes(p *problems, publish bool) {
 func typeProblems(p *problems, t product.Type, publish bool) {
 	var ve *product.ValidationError
 	if err := product.Check(t, publish, Vocab); errors.As(err, &ve) {
-		for _, problem := range ve.Problems {
-			p.add("%s", problem)
-		}
+		p.addIssues(ve.Issues)
 	}
 	if publish {
 		// What a customer may eat is only sold once the shop has said what is in it.
-		for _, a := range t.Attributes {
-			for _, o := range a.ActiveOptions() {
-				if a.Active && o.Edible && !o.Reviewed {
-					p.add("%s › %s › %s: revise os alergênicos", t.Name, a.Name, o.Name)
-				}
-			}
-		}
+		p.addIssues(product.AllergenIssues(t))
 	}
 }
 
@@ -168,7 +169,10 @@ func SeedDraft(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	d := Template()
+	d, err := StartingDocument(ctx, tx)
+	if err != nil {
+		return err
+	}
 	for _, m := range models {
 		d.AddModel(m)
 	}

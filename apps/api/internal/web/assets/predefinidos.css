@@ -1,0 +1,28 @@
+.pre-list{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px}
+.pre-card{display:grid;grid-template-columns:72px 1fr;gap:6px 12px;padding:12px;border:1px solid var(--border,#ddd);border-radius:var(--radius-md,12px);background:var(--surface,#fff)}
+.pre-card img,.pre-card .nopic{width:72px;height:72px;object-fit:cover;border-radius:10px;background:var(--surface-soft,#f3ece6)}
+.pre-card h3{margin:0;font-size:17px}
+.pre-card p{margin:2px 0;font-size:14px;color:var(--text-secondary,#555)}
+.pre-chip{display:inline-block;padding:2px 8px;margin:2px 4px 2px 0;border-radius:999px;border:1px solid var(--border,#ccc);font-size:13px}
+.pre-chip.warn{border-color:#8a3b00;color:#6b2d00;background:#fff3e8}
+.pre-chip.off{color:var(--text-secondary,#555)}
+.pre-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.pre-actions button{min-height:44px}
+.pre-form{margin:16px 0;padding:16px;border:1px solid var(--border,#ddd);border-radius:var(--radius-lg,16px);background:var(--surface,#fff)}
+.pre-grid{display:grid;gap:16px}
+@media (min-width:900px){.pre-grid{grid-template-columns:1fr 1fr}}
+.pre-form label{display:block;margin-top:10px}
+.pre-form label.check{display:flex;gap:8px;align-items:center}
+.pre-form input[type=text],.pre-form input:not([type]),.pre-form textarea,.pre-form select{width:100%}
+.pre-q{margin:10px 0;padding:8px 10px;border:1px solid var(--border,#ddd);border-radius:10px}
+.pre-q legend{font-weight:600;padding:0 4px}
+.pre-q label{margin:0;min-height:44px;display:flex;gap:8px;align-items:center}
+.pre-photos{display:flex;flex-wrap:wrap;gap:8px}
+.pre-photos figure{margin:0;width:150px;display:flex;flex-direction:column;gap:6px}
+.pre-photos img,.pre-photos .nopic{display:block;width:104px;height:104px;object-fit:cover;border-radius:10px;border:1px solid var(--border,#ddd)}
+.pre-photos .nopic{border-style:dashed;background:var(--surface-soft,#f6efe9)}
+.pre-photos figcaption{font-size:13px;font-weight:600}
+.pre-photos input[type=file]{width:100%;font-size:12px}
+.pre-photos input[type=file]::file-selector-button{min-height:36px;margin-right:6px;padding:0 10px;border:1px solid var(--control-border,#888);border-radius:999px;background:var(--surface,#fff);color:inherit;font:inherit;cursor:pointer}
+.pre-photos button{min-height:36px;white-space:nowrap}
+.pre-estimate{margin-top:12px;padding:10px;border-radius:10px;background:var(--surface-soft,#f6efe9)}

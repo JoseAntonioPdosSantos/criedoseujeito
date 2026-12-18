@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 
 	"criedoseujeito/api/internal/product"
@@ -23,6 +24,8 @@ var contentTypes = map[string]string{
 }
 
 // Register adds the pages to the mux.
+var slugShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
 func Register(mux *http.ServeMux) {
 	// Everything is compressed once, at start.
 	page := func(file, cache string) http.HandlerFunc {
@@ -66,14 +69,24 @@ func Register(mux *http.ServeMux) {
 		}
 	}
 	mux.HandleFunc("GET /cadastro", page("cadastro.html", ""))
+	// The customer's own account, above the shops.
+	mux.HandleFunc("GET /conta", page("conta.html", ""))
+	mux.HandleFunc("GET /assets/conta.js", page("conta.js", ""))
+	mux.HandleFunc("GET /assets/conta.css", page("conta.css", ""))
 	mux.HandleFunc("GET /admin", page("admin.html", ""))
 	mux.HandleFunc("GET /painel/comecar", page("comecar.html", ""))
 	mux.HandleFunc("GET /painel/modelos", page("modelos.html", ""))
 	mux.HandleFunc("GET /assets/modelos.js", page("modelos.js", ""))
 	mux.HandleFunc("GET /painel/modelos/editar", page("editar.html", ""))
+	mux.HandleFunc("GET /painel/modelos-predefinidos", page("predefinidos.html", ""))
+	mux.HandleFunc("GET /assets/predefinidos.js", page("predefinidos.js", ""))
+	mux.HandleFunc("GET /assets/predefinidos.css", page("predefinidos.css", ""))
 	mux.HandleFunc("GET /assets/editar.js", page("editar.js", ""))
 	mux.HandleFunc("GET /assets/dinheiro.js", page("dinheiro.js", ""))
 	mux.HandleFunc("GET /assets/tipoeditor.js", page("tipoeditor.js", ""))
+	mux.HandleFunc("GET /assets/pendencias.js", page("pendencias.js", ""))
+	mux.HandleFunc("GET /assets/prontidao.js", page("prontidao.js", ""))
+	mux.HandleFunc("GET /assets/prontidao.css", page("prontidao.css", ""))
 	mux.HandleFunc("GET /assets/cadastro.js", page("cadastro.js", ""))
 	mux.HandleFunc("GET /assets/comecar.js", page("comecar.js", ""))
 	mux.HandleFunc("GET /assets/admin.js", page("admin.js", ""))
@@ -98,6 +111,9 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /assets/marca.css", page("marca.css", ""))
 	mux.HandleFunc("GET /assets/tema.js", page("tema.js", ""))
 	mux.HandleFunc("GET /painel/aparencia", page("aparencia.html", ""))
+	mux.HandleFunc("GET /painel/empresa", page("empresa.html", ""))
+	mux.HandleFunc("GET /assets/empresa.js", page("empresa.js", ""))
+	mux.HandleFunc("GET /assets/sair.js", page("sair.js", ""))
 	mux.HandleFunc("GET /assets/aparencia.js", page("aparencia.js", ""))
 	// One picture of each 3D drawing, taken by web/drawings.mjs.
 	mux.HandleFunc("GET /assets/desenhos.js", page("desenhos.js", ""))
@@ -111,6 +127,18 @@ func Register(mux *http.ServeMux) {
 		mux.HandleFunc("GET /assets/"+f, page(f, "public, max-age=86400"))
 	}
 	mux.HandleFunc("GET /{slug}/a", page("app/index.html", ""))
+	// The shop's public page at its own address. Only a shape that can be a
+	// shop's address gets it; anything else (a robot's file, a typo) is a plain 404.
+	storefront := page("vitrine.html", "")
+	mux.HandleFunc("GET /{slug}", func(w http.ResponseWriter, r *http.Request) {
+		if !slugShape.MatchString(r.PathValue("slug")) {
+			http.NotFound(w, r)
+			return
+		}
+		storefront(w, r)
+	})
+	mux.HandleFunc("GET /assets/vitrine.js", page("vitrine.js", ""))
+	mux.HandleFunc("GET /assets/vitrine.css", page("vitrine.css", ""))
 
 	// Built files carry a hash in their names. Each gets its own route: a
 	// wildcard under /assets would clash with /{slug}/a.

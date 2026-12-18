@@ -19,7 +19,7 @@ const (
 	argonThreads = 1
 	argonKeyLen  = 32
 
-	MinPasswordLen = 6
+	MinPasswordLen = 10
 	MaxPasswordLen = 200
 )
 
@@ -35,8 +35,8 @@ func derive(password string, salt []byte, time, memory uint32, threads uint8, le
 
 // HashPassword returns the password in the PHC string format.
 func HashPassword(password string) (string, error) {
-	if len(password) < MinPasswordLen || len(password) > MaxPasswordLen {
-		return "", fmt.Errorf("the password needs %d to %d characters", MinPasswordLen, MaxPasswordLen)
+	if err := CheckStrength(password); err != nil {
+		return "", err
 	}
 	salt := make([]byte, 16)
 	rand.Read(salt)
@@ -68,4 +68,12 @@ func verifyPassword(encoded, password string) (bool, error) {
 	}
 	got := derive(password, salt, time, memory, threads, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
+}
+
+// CheckPassword tells whether password matches a hash made by HashPassword.
+func CheckPassword(encoded, password string) (bool, error) {
+	if len(password) > MaxPasswordLen {
+		return false, nil
+	}
+	return verifyPassword(encoded, password)
 }

@@ -8,6 +8,8 @@ export interface Branding {
   revision: number;
   displayName: string;
   logoUrl: string | null;
+  logoShape?: string;
+  logoHideName?: boolean;
   tokens: Record<string, string>;
 }
 
@@ -55,6 +57,9 @@ export async function applyBrand(fallbackName: string): Promise<string> {
     if (logo && url) {
       logo.src = url;
       logo.hidden = false;
+      logo.dataset.forma = ['circle', 'rounded', 'wide', 'free'].includes(view.logoShape ?? '') ? (view.logoShape as string) : 'circle';
+      // The name stays beside the logo unless the shop took it away (still read by screen readers).
+      document.getElementById('shop')?.classList.toggle('sr-only', view.logoHideName === true);
     }
     const sign = document.getElementById('assinatura');
     if (sign) sign.hidden = false;

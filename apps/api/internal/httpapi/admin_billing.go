@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -8,7 +9,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"criedoseujeito/api/internal/billing"
+	"criedoseujeito/api/internal/clock"
+	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/plans"
 )
 
 // Gestão comercial: a plataforma lê assinatura, pagamentos e totais diários.
@@ -37,7 +42,7 @@ func (s *server) adminSummary(w http.ResponseWriter, r *http.Request, _ identity
 	}{Billing: map[string]int{}, Days: []dayTotal{}}
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT b.billing, count(*), coalesce(sum(b.price_cents) FILTER (WHERE b.billing IN ('EM_DIA', 'EM_ATRASO')), 0)
-		FROM shop_billing b JOIN tenant t ON t.id = b.tenant_id WHERE t.status <> 'ENCERRADA' GROUP BY 1`)
+		FROM `+billing.Source("$1")+` b JOIN tenant t ON t.id = b.tenant_id WHERE t.status <> 'ENCERRADA' GROUP BY 1`, clock.Today())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -93,9 +98,9 @@ func (s *server) dailySeries(r *http.Request, shop string) ([]dayTotal, error) {
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT to_char(g, 'YYYY-MM-DD'), coalesce(sum(d.orders), 0)::int, coalesce(sum(d.confirmed), 0)::int,
 		       coalesce(sum(d.confirmed_cents), 0)::bigint
-		FROM generate_series(sp_today() - 29, sp_today(), interval '1 day') g
+		FROM generate_series($2::date - 29, $2::date, interval '1 day') g
 		LEFT JOIN shop_daily d ON d.day = g::date AND ($1 = '' OR d.tenant_id = $1::uuid)
-		GROUP BY g ORDER BY g`, shop)
+		GROUP BY g ORDER BY g`, shop, clock.Today())
 	if err != nil {
 		return nil, err
 	}
@@ -115,20 +120,31 @@ func (s *server) dailySeries(r *http.Request, shop string) ([]dayTotal, error) {
 func (s *server) adminShopDetail(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
 	id := r.PathValue("id")
 	var out struct {
-		Billing    string       `json:"billing"`
-		Plan       string       `json:"plan"`
-		PriceCents int          `json:"priceCents"`
-		State      string       `json:"state"`
-		PeriodEnd  string       `json:"periodEnd"`
-		GraceDays  int          `json:"graceDays"`
-		Payments   []paymentRow `json:"payments"`
-		Days       []dayTotal   `json:"days"`
+		Billing     string       `json:"billing"`
+		Plan        string       `json:"plan"`
+		PlanCode    string       `json:"planCode"`
+		PlanVersion int          `json:"planVersion"`
+		PlanLatest  int          `json:"planLatestVersion"`
+		Limits      plans.Limits `json:"limits"`
+		PriceCents  int          `json:"priceCents"`
+		State       string       `json:"state"`
+		PeriodEnd   string       `json:"periodEnd"`
+		GraceDays   int          `json:"graceDays"`
+		Payments    []paymentRow `json:"payments"`
+		Days        []dayTotal   `json:"days"`
 	}
 	out.Payments = []paymentRow{}
+	var rawLimits []byte
 	err := s.pool.QueryRow(r.Context(), `
-		SELECT billing, plan, price_cents, state, to_char(period_end, 'YYYY-MM-DD'), grace_days
-		FROM shop_billing WHERE tenant_id = $1::uuid`, id).
-		Scan(&out.Billing, &out.Plan, &out.PriceCents, &out.State, &out.PeriodEnd, &out.GraceDays)
+		SELECT b.billing, b.plan, b.price_cents, b.state, to_char(b.period_end, 'YYYY-MM-DD'), b.grace_days,
+		       p.code, v.version, v.limits, (SELECT max(version) FROM plan_version WHERE plan_id = p.id)
+		FROM `+billing.Source("$2")+` b JOIN subscription s ON s.tenant_id = b.tenant_id
+		JOIN plan_version v ON v.id = s.plan_version_id JOIN plan p ON p.id = v.plan_id
+		WHERE b.tenant_id = $1::uuid`, id, clock.Today()).
+		Scan(&out.Billing, &out.Plan, &out.PriceCents, &out.State, &out.PeriodEnd, &out.GraceDays, &out.PlanCode, &out.PlanVersion, &rawLimits, &out.PlanLatest)
+	if err == nil {
+		err = json.Unmarshal(rawLimits, &out.Limits)
+	}
 	if err != nil {
 		if s.uuidProblem(w, r, err) {
 			return
@@ -189,39 +205,42 @@ func (s *server) adminPayment(w http.ResponseWriter, r *http.Request, a identity
 		s.fieldProblem(w, r, "note", "Use até 200 caracteres.")
 		return
 	}
-	var until *time.Time
-	if err := s.pool.QueryRow(r.Context(), `SELECT admin_record_payment($1::uuid, $2, $3, $4, $5::uuid)`,
-		r.PathValue("id"), in.AmountCents, in.Months, in.Note, a.UserID).Scan(&until); err != nil {
-		if s.uuidProblem(w, r, err) {
-			return
-		}
-		s.fail(w, r, err)
-		return
-	}
-	if until == nil {
+	var until string
+	err := db.PlatformTx(r.Context(), s.pool, func(tx pgx.Tx) (err error) {
+		until, err = billing.RecordPayment(r.Context(), tx, r.PathValue("id"), in.AmountCents, in.Months, in.Note, a.UserID)
+		return err
+	})
+	switch {
+	case errors.Is(err, billing.ErrNoShop):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Loja não encontrada")
 		return
+	case err != nil:
+		if !s.uuidProblem(w, r, err) {
+			s.fail(w, r, err)
+		}
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"periodEnd": until.Format(dateLayout)})
+	writeJSON(w, http.StatusOK, map[string]string{"periodEnd": until})
 }
 
 // adminSubscription sets plan, price, state and due date by hand.
 func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
 	var in struct {
-		Plan       string
-		PriceCents int
-		State      string
-		PeriodEnd  string
-		GraceDays  int
+		PlanCode     string
+		MoveToLatest bool
+		PriceCents   int
+		State        string
+		PeriodEnd    string
+		GraceDays    int
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	in.Plan = strings.TrimSpace(in.Plan)
+	in.PlanCode = strings.TrimSpace(in.PlanCode)
 	end, endErr := time.Parse(dateLayout, in.PeriodEnd)
 	switch {
-	case in.Plan == "" || len([]rune(in.Plan)) > 40:
-		s.fieldProblem(w, r, "plan", "Informe o plano (até 40 caracteres).")
+	case in.PlanCode == "" || len(in.PlanCode) > 40:
+		s.fieldProblem(w, r, "planCode", "Escolha o plano.")
 		return
 	case in.PriceCents < 0 || in.PriceCents > 100_000_000:
 		s.fieldProblem(w, r, "priceCents", "Valor inválido.")
@@ -236,18 +255,20 @@ func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, _ ide
 		s.fieldProblem(w, r, "graceDays", "Carência de 0 a 90 dias.")
 		return
 	}
-	var done bool
-	if err := s.pool.QueryRow(r.Context(), `SELECT admin_set_subscription($1::uuid, $2, $3, $4, $5::date, $6)`,
-		r.PathValue("id"), in.Plan, in.PriceCents, in.State, end.Format(dateLayout), in.GraceDays).Scan(&done); err != nil {
-		if s.uuidProblem(w, r, err) {
-			return
-		}
-		s.fail(w, r, err)
-		return
-	}
-	if !done {
+	err := db.PlatformTx(r.Context(), s.pool, func(tx pgx.Tx) error {
+		return plans.Assign(r.Context(), tx, r.PathValue("id"), plans.Subscription{PlanCode: in.PlanCode, MoveToLatest: in.MoveToLatest,
+			PriceCents: in.PriceCents, State: in.State, PeriodEnd: end.Format(dateLayout), GraceDays: in.GraceDays})
+	})
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, plans.ErrNoShop):
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Loja não encontrada")
-		return
+	case errors.Is(err, plans.ErrUnknown):
+		s.fieldProblem(w, r, "planCode", "Plano não encontrado.")
+	case s.planProblem(w, r, err):
+	case s.uuidProblem(w, r, err):
+	default:
+		s.fail(w, r, err)
 	}
-	w.WriteHeader(http.StatusNoContent)
 }

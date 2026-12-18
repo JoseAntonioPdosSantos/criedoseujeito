@@ -14,18 +14,20 @@ import {againNote, pastOrders, type Again} from './again';
 import type {Availability} from './ready';
 import {pricer, type Pricing} from './pricing';
 import {createQuestions, stepper} from './questions';
-import type {Catalog, ProductType, Quote} from './types';
+import {presetsOf, startOf, startScreen} from './presets';
+import type {Catalog, Preset, ProductType, Quote} from './types';
 
 export interface ShopOptions {
   version: number; doc: Catalog; name: string; orders: SentOrder[];
   // A product with a drawing is a page of its own.
-  openCake(id: string): void;
+  openCake(id: string, from?: ConfiguredLine): void;
   begun(): {id: string; text: string}[]; // what is known of one being built
   repeat(order: SentOrder): void; // order an earlier order again
   ready?: (order: SentOrder) => Availability; // what a ready-made reservation can be today
   stale(): void; gone(): void;
+  photos?: Record<string, string>; // the shop's photo of each product that has one
 }
-type Screen = 'menu' | 'configured' | 'cart' | 'sent';
+type Screen = 'menu' | 'start' | 'configured' | 'cart' | 'sent';
 
 export function createShop(o: ShopOptions) {
   const {doc, version} = o;
@@ -33,6 +35,7 @@ export function createShop(o: ShopOptions) {
   let screen: Screen = 'menu';
   let editing = -1; // index in the cart of the line being changed, or -1 for a new one
   let draft: ExtraLine | undefined; // the line being configured
+  let starting: ProductType | undefined; // the product whose way of beginning is being chosen
   let orders = o.orders;
   let sent: SentOrder | undefined;
   let trouble = '';
@@ -99,17 +102,33 @@ export function createShop(o: ShopOptions) {
   // ---- screens ----
   const back = (to: Screen, text: string) => el('button', {type: 'button', className: 'link back-link', textContent: `← ${text}`, onclick: () => go(to)});
 
+  // Open one product: a drawn one is a page of its own, the others a screen here.
+  function pick(t: ProductType, presetId?: string) {
+    // A product with presets asks first how to begin: from scratch or from a suggestion.
+    const preset = presetId ? presetsOf(t).find(p => p.id === presetId) : undefined;
+    if (!preset && presetsOf(t).length) { starting = t; return go('start'); }
+    begin(t, preset);
+  }
+  // The same builder either way; a preset only fills in the answers, as a copy.
+  function begin(t: ProductType, preset?: Preset) {
+    const from = preset ? startOf(doc, t, preset) : undefined;
+    if (isDrawn(t)) return o.openCake(t.id, from);
+    draft = from ?? blank(t); mode = ''; editing = -1; pricing = {status: 'idle', next: ''}; go('configured'); ask();
+  }
+  function startPage(): HTMLElement[] {
+    const t = starting!;
+    return startScreen(t, {photos: o.photos, scratch: () => begin(t), pick: p => begin(t, p), back: () => go('menu')});
+  }
+
   function menu(): HTMLElement[] {
     const count = lines().length;
     const own = productsOf(doc).map(t => {
       const inCart = lines().filter(l => l.productId === t.id).length;
       const note = isDrawn(t) ? o.begun().find(b => b.id === t.id)?.text : inCart ? `${inCart} no seu pedido` : '';
-      return el('li', {}, el('button', {type: 'button', className: 'product', id: `product-${t.id}`,
-        onclick: () => {
-          if (isDrawn(t)) return o.openCake(t.id);
-          draft = blank(t); mode = ''; editing = -1; pricing = {status: 'idle', next: ''}; go('configured'); ask();
-        }},
-        el('img', {className: 'product-picture', src: `/assets/desenhos/${family(t)}.png`, alt: '', width: 72, height: 72}),
+      const photo = o.photos?.[t.id];
+      return el('li', {}, el('button', {type: 'button', className: 'product', id: `product-${t.id}`, onclick: () => pick(t)},
+        photo ? el('img', {className: 'product-photo', src: photo, alt: '', width: 80, height: 80, loading: 'lazy'})
+          : el('img', {className: 'product-picture', src: `/assets/desenhos/${family(t)}.png`, alt: '', width: 72, height: 72}),
         el('span', {className: 'product-name', textContent: t.name}),
         ...(t.summary ? [el('span', {className: 'product-about', textContent: t.summary})] : []),
         ...(note ? [el('span', {className: 'product-note', textContent: note})] : []),
@@ -234,6 +253,8 @@ export function createShop(o: ShopOptions) {
       if (day && !agenda.days.includes(day)) parts.push(el('p', {className: 'warning', textContent: `${longDay(day)} não está disponível para este pedido. Escolha outro dia.`}));
       parts.push(calendar(agenda.days, day, month, d => { day = d; trouble = ''; paint(); }, to => { month = to; paint(); }),
         el('fieldset', {}, el('legend', {textContent: 'Horário'}), radio('window', agenda.windows.map(w => ({value: w, name: timeRange(w)})), window_, v => { window_ = v; paint(); })),
+        ...(day || window_ ? [el('button', {type: 'button', className: 'link clear-choice', id: 'clear-date', textContent: 'Limpar data e horário',
+          onclick: () => { day = window_ = ''; trouble = ''; paint(); }})] : []),
         el('p', {className: 'hint', textContent: 'A data só fica reservada quando você envia o pedido.'}));
     }
     const field = (id: 'name' | 'address' | 'notes', label: string, max: number, props: Record<string, unknown> = {}) => {
@@ -313,15 +334,17 @@ export function createShop(o: ShopOptions) {
     ];
   }
 
-  const TITLES: Record<Screen, string> = {menu: 'Faça seu pedido', configured: 'Seu produto', cart: 'Revise e envie o pedido', sent: 'Pedido enviado com sucesso!'};
+  const TITLES: Record<Screen, string> = {menu: 'Faça seu pedido', start: 'Como começar', configured: 'Seu produto', cart: 'Revise e envie o pedido', sent: 'Pedido enviado com sucesso!'};
   function paint() {
-    const content = {menu, configured, cart, sent: () => done(sent!)}[screen]();
-    const title = screen === 'configured' && draft?.kind === 'configured' ? typeOf(doc, draft.productId)?.name ?? TITLES.configured : TITLES[screen];
+    const content = {menu, start: startPage, configured, cart, sent: () => done(sent!)}[screen]();
+    const title = screen === 'start' ? starting?.name ?? TITLES.start
+      : screen === 'configured' && draft?.kind === 'configured' ? typeOf(doc, draft.productId)?.name ?? TITLES.configured : TITLES[screen];
     root.replaceChildren(el('h2', {id: 'home-title', tabIndex: -1, textContent: title}), ...content);
     if (screen === 'configured') paintPrice();
   }
 
   return {
+    pick(id: string, presetId?: string) { const t = typeOf(doc, id); if (t) pick(t, presetId); },
     show() { $('home').hidden = false; screen = sent ? 'sent' : 'menu'; paint(); },
     hide() { $('home').hidden = true; },
     // Something changed outside (the cake page): read the cart again.
