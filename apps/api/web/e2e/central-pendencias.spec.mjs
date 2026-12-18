@@ -40,7 +40,7 @@ test('status card, tabs and the list by group replace the red box', async ({page
   await expect(page.locator('#problems')).toHaveCount(0); // the red box is gone
   // The form starts right below the card and the tabs.
   const tabs = page.getByRole('tablist');
-  await expect(tabs.getByRole('tab')).toHaveText(['Produto', 'Etapas e opções', 'Preços', 'Regras']);
+  await expect(tabs.getByRole('tab')).toHaveText(['Produto', 'Etapas e opções', 'Preços', 'Regras', 'Modelos prontos']);
   await expect(page.getByRole('tab', {name: 'Etapas e opções'})).toHaveAttribute('aria-selected', 'true');
   // By group: Precificação first, then the steps in the customer's order, with the real counts.
   const rows = page.locator('.gl-row');
@@ -202,10 +202,12 @@ test('every field is in a tab; ?aba= opens the right one; arrows move between ta
   await page.getByRole('tab', {name: 'Preços'}).press('ArrowRight');
   await expect(page.getByRole('tab', {name: 'Regras'})).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', {name: 'Regras entre opções'})).toBeVisible();
-  await page.getByRole('tab', {name: 'Regras'}).press('ArrowRight'); // wraps around
+  await page.getByRole('tab', {name: 'Regras'}).press('ArrowRight');
+  await expect(page.getByRole('tab', {name: 'Modelos prontos'})).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', {name: 'Modelos prontos'}).press('ArrowRight'); // wraps around
   await expect(page.getByRole('tab', {name: 'Produto'})).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tab', {name: 'Produto'}).press('End');
-  await expect(page.getByRole('tab', {name: 'Regras'})).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', {name: 'Modelos prontos'})).toHaveAttribute('aria-selected', 'true');
   // The old red box and the old "resolver em lote" are gone.
   await expect(page.getByRole('heading', {name: 'Resolver em lote'})).toHaveCount(0);
 });

@@ -47,7 +47,7 @@ test('a new shop signs up alone and is guided to its first steps', async ({page}
   // The first step leads to the catalogue, already open for this new shop.
   await page.getByRole('link', {name: 'Escolher produtos'}).click();
   await expect(page).toHaveURL(/\/painel\/catalogo/);
-  await expect(page.getByRole('heading', {name: 'Seus produtos'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Meus produtos'})).toBeVisible();
   // The guide stays one tap away.
   await page.getByRole('link', {name: 'Primeiros passos'}).click();
   await expect(page.locator('#progress-text')).toBeVisible();
