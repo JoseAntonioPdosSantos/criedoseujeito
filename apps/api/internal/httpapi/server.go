@@ -120,6 +120,8 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("POST /api/v1/shop/links/{id}/erase", s.staff(s.eraseCustomer, owner))
 	mux.Handle("POST /api/v1/shop/links/{id}/revoke", s.staff(s.revokeLink, owner, desk))
 	mux.Handle("GET /api/v1/shop/catalog", s.staff(s.getCatalog, owner, desk))
+	mux.Handle("GET /api/v1/shop/catalog/presets-review", s.staff(s.presetsReview, owner, desk))
+	mux.Handle("POST /api/v1/shop/catalog/preset-estimate", s.staff(s.presetEstimate, owner))
 	mux.Handle("PUT /api/v1/shop/catalog", s.staff(s.putCatalog, owner))
 	mux.Handle("POST /api/v1/shop/catalog/publish", s.staff(s.publishCatalog, owner))
 	mux.Handle("GET /api/v1/shop/library", s.staff(s.shopLibrary, owner, desk))

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -94,6 +95,99 @@ func (s *server) getCatalog(w http.ResponseWriter, r *http.Request, p identity.P
 	writeJSON(w, http.StatusOK, out)
 }
 
+// presetsReview tells, product by product, which presets of the draft cannot be
+// offered today and why (an option turned off or removed, a rule, a limit). The
+// customer does not see those presets; the panel shows them so the shop fixes them.
+func (s *server) presetsReview(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	out := struct {
+		Review map[string]map[string]string `json:"review"`
+	}{Review: map[string]map[string]string{}}
+	err := s.shopTx(r, p, "", func(tx pgx.Tx) error {
+		draft, err := catalog.Draft(r.Context(), tx)
+		if errors.Is(err, catalog.ErrNotPublished) || errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		for _, t := range draft.Document.ProductTypes {
+			if why := t.Review(); len(why) > 0 {
+				out.Review[t.ID] = why
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		s.catalogError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// presetEstimate is what the panel shows while the shop sets a preset: the price,
+// what is missing and the allergens of the configuration, from the product in the
+// draft and the same engine the customer's price comes from. Nothing is saved.
+func (s *server) presetEstimate(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		ProductID string            `json:"productId"`
+		Selection product.Selection `json:"selection"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	var out struct {
+		Problem   string            `json:"problem,omitempty"`
+		UnitCents *int64            `json:"unitCents"`
+		Complete  bool              `json:"complete"`
+		Partial   bool              `json:"partial"`
+		Missing   []string          `json:"missing"`
+		Allergens product.Allergens `json:"allergens"`
+		WeightG   int               `json:"weightG"`
+	}
+	out.Missing = []string{}
+	notFound := false
+	err := s.shopTx(r, p, "", func(tx pgx.Tx) error {
+		draft, err := catalog.Draft(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(draft.Document.ProductTypes, func(t product.Type) bool { return t.ID == in.ProductID })
+		if i < 0 {
+			notFound = true
+			return nil
+		}
+		t := draft.Document.ProductTypes[i]
+		// The shop sees the product as the customer would be offered it.
+		offered, ok := product.Offer(t)
+		if !ok {
+			out.Problem = "o produto não está pronto para a venda (confira opções, preços e se está ligado)"
+			return nil
+		}
+		res, err := product.Compute(offered, offered.Start(in.Selection), catalog.Allergens)
+		var choice *product.ChoiceError
+		switch {
+		case errors.As(err, &choice):
+			out.Problem = choice.Message
+			return nil
+		case err != nil:
+			return err
+		}
+		out.Complete, out.Partial, out.Missing, out.Allergens, out.WeightG = res.Complete, res.Partial, res.Missing, res.Allergens, res.WeightG
+		if res.Complete && !res.Partial {
+			out.UnitCents = &res.UnitCents
+		}
+		return nil
+	})
+	switch {
+	case err != nil:
+		s.catalogError(w, r, err)
+	case notFound:
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Produto não encontrado")
+	default:
+		writeJSON(w, http.StatusOK, out)
+	}
+}
+
 func (s *server) putCatalog(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var in struct {
 		Revision int              `json:"revision"`
@@ -127,6 +221,10 @@ func (s *server) putCatalog(w http.ResponseWriter, r *http.Request, p identity.P
 		}
 		catalog.StampReviews(&in.Document, p.Email, time.Now(), stored...)
 		if _, err := catalog.SaveDraft(r.Context(), tx, in.Revision, in.Document); err != nil {
+			return err
+		}
+		// The photos of a preset or product taken out of the draft go with it.
+		if err := prunePhotos(r, tx, in.Document, "draft"); err != nil {
 			return err
 		}
 		out, err = viewCatalog(r, tx)
@@ -164,6 +262,13 @@ func (s *server) publishCatalog(w http.ResponseWriter, r *http.Request, p identi
 			return err
 		}
 		if err := promotePhotos(r, tx); err != nil {
+			return err
+		}
+		live, err := catalog.Published(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		if err := prunePhotos(r, tx, live.Document, "published"); err != nil {
 			return err
 		}
 		out, err = viewCatalog(r, tx)

@@ -27,6 +27,14 @@ export interface ProductType {
   id: string; name: string; summary: string; drawing?: string; origin?: {templateKey: string}; quantity: {min: number; max: number; step: number};
   tiers?: {min: number; max: number}; tierFees?: TierRule[]; lot?: {size: number}; groups: {id: string; name: string; position: number}[];
   attributes: PQuestion[]; rules: PRule[];
+  presets?: Preset[]; // ready-made starting points, only the ones the shop offers today
+}
+// A starting point of a product: the same questions, already answered. The estimate is the
+// server's price for that configuration, when it is complete; the customer may change anything.
+export interface Preset {
+  id: string; name: string; summary?: string; featured?: boolean;
+  selection: {quantity: number; tiers?: number; answers: {attr: string; tier?: number; options?: {id: string; quantity?: number}[]; text?: string}[]};
+  estimateCents?: number; complete?: boolean;
 }
 export interface Customer { preview?: boolean; shopName: string; name?: string; instagramUrl?: string; instagramLabel?: string; }
 export interface CartLine { label: string; amountCents: number | null; }

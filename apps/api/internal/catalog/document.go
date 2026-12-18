@@ -337,6 +337,9 @@ func (d *Document) Offered() Document {
 	out := Document{Policy: d.Policy, AllergenNote: d.AllergenNote, Portion: d.Portion, ProductTypes: []product.Type{}}
 	for _, t := range d.ProductTypes {
 		if offered, ok := product.Offer(t); ok {
+			// The presets are judged and estimated against the product with its prices,
+			// before the prices are taken off; the customer gets the estimates, never the prices.
+			offered.Presets = t.OfferPresets()
 			out.ProductTypes = append(out.ProductTypes, withoutPrices(offered))
 		}
 	}

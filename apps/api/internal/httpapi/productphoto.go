@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -67,7 +69,7 @@ func (s *server) putProductPhoto(w http.ResponseWriter, r *http.Request, p ident
 		if err != nil {
 			return err
 		}
-		if !hasProduct(draft.Document.ProductTypes, id) {
+		if !hasPhotoTarget(draft.Document.ProductTypes, id) {
 			missing = true
 			return nil
 		}
@@ -101,7 +103,7 @@ func (s *server) putProductPhoto(w http.ResponseWriter, r *http.Request, p ident
 	case missing:
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Produto não encontrado")
 	case full:
-		problem(w, r, http.StatusUnprocessableEntity, "PLAN_LIMIT", fmt.Sprintf("O seu plano permite fotos em até %d produtos. Troque a foto de um produto que já tem ou fale com a plataforma.", limit))
+		problem(w, r, http.StatusUnprocessableEntity, "PLAN_LIMIT", fmt.Sprintf("O seu plano permite até %d fotos de produtos e modelos. Troque uma foto que já existe, remova outra ou fale com a plataforma.", limit))
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -215,7 +217,7 @@ func (s *server) storefrontPhoto(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if !hasProduct(v.Document.Offered().ProductTypes, r.PathValue("id")) {
+		if !photoOnOffer(v.Document.Offered().ProductTypes, r.PathValue("id")) {
 			return errNoPhoto
 		}
 		content, err = readProductPhoto(r, tx, r.PathValue("id"), false)
@@ -262,6 +264,89 @@ func hasProduct(types []product.Type, id string) bool {
 		}
 	}
 	return false
+}
+
+// photoKey splits the key of a photo (decision 0031): "product", "product.preset"
+// or "product.preset.N" with N from 2 to 5 (the extras of a preset).
+func photoKey(key string) (productID, presetID string, extra bool, ok bool) {
+	parts := strings.Split(key, ".")
+	switch len(parts) {
+	case 1:
+		return parts[0], "", false, true
+	case 2:
+		return parts[0], parts[1], false, true
+	case 3:
+		n, err := strconv.Atoi(parts[2])
+		return parts[0], parts[1], true, err == nil && n >= 2 && n <= product.MaxPresetPhotos
+	}
+	return "", "", false, false
+}
+
+// hasPhotoTarget says whether a photo key points at something the shop has: the
+// product, or a preset of it.
+func hasPhotoTarget(types []product.Type, key string) bool {
+	productID, presetID, _, ok := photoKey(key)
+	if !ok {
+		return false
+	}
+	for _, t := range types {
+		if t.ID != productID {
+			continue
+		}
+		if presetID == "" {
+			return true
+		}
+		_, found := t.Preset(presetID)
+		return found
+	}
+	return false
+}
+
+// photoOnOffer says whether the public shop may show a photo: the product is on
+// offer and, for a preset, the preset is one the customer is offered today.
+func photoOnOffer(types []product.Type, key string) bool {
+	productID, presetID, _, ok := photoKey(key)
+	if !ok {
+		return false
+	}
+	for _, t := range types {
+		if t.ID != productID {
+			continue
+		}
+		if presetID == "" {
+			return true
+		}
+		return slices.ContainsFunc(t.Presets, func(p product.Preset) bool { return p.ID == presetID })
+	}
+	return false
+}
+
+// prunePhotos removes the photos of presets (and products) that are not in the
+// document any more, so they do not keep taking the plan's photos. state is the
+// kind of rows to look at: the draft ones when the draft is saved, all of them
+// when a catalogue is published.
+func prunePhotos(r *http.Request, tx pgx.Tx, d catalog.Document, states ...string) error {
+	rows, err := tx.Query(r.Context(), `SELECT DISTINCT product_id FROM product_image WHERE state = ANY($1)`, states)
+	if err != nil {
+		return err
+	}
+	var gone []string
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			rows.Close()
+			return err
+		}
+		if !hasPhotoTarget(d.ProductTypes, key) {
+			gone = append(gone, key)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(gone) == 0 {
+		return err
+	}
+	_, err = tx.Exec(r.Context(), `DELETE FROM product_image WHERE product_id = ANY($1) AND state = ANY($2)`, gone, states)
+	return err
 }
 
 // fillPhotos gives the customer's menu the shop's product photos, at the

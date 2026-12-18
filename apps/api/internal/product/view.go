@@ -18,6 +18,7 @@ func Offer(t Type) (Type, bool) {
 	out.Attributes = []Attribute{}
 	out.Groups = []Group{}
 	out.Rules = []Rule{}
+	out.Presets = nil // the customer gets only the ones OfferPresets lets through
 	kept := map[string]Attribute{}
 	for _, a := range t.Ordered() {
 		if !a.Offerable() {

@@ -64,6 +64,7 @@ func Check(t Type, publish bool, v Vocab) error {
 	} else if !plainName(t.Name) {
 		p.add("produto %q: o nome precisa ter letras ou números, sem quebras de linha", label)
 	}
+	checkPresets(t, &p)
 	if t.Drawing != "" && !slices.Contains(Drawings, t.Drawing) {
 		p.add("produto %q: desenho 3D desconhecido", label)
 	}

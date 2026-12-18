@@ -573,3 +573,18 @@ button.primary:disabled{box-shadow:none}
 .clear-choice{min-height:44px;padding:0 6px}
 
 .product-photo{position:absolute;top:12px;right:12px;width:80px;height:80px;object-fit:cover;border-radius:var(--radius-md,12px)}
+
+/* Modelos predefinidos: como começar o produto (do zero ou por uma sugestão da loja) */
+.scratch{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:64px;padding:14px 16px;margin:4px 0 8px;text-align:left;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--shadow);color:var(--ink);cursor:pointer}
+.scratch span{font-size:14px;color:var(--muted)}
+.presets{list-style:none;margin:8px 0;padding:0;display:grid;gap:10px}
+.preset{display:grid;grid-template-columns:96px 1fr;grid-template-areas:"photo body" "go go";gap:6px 12px;width:100%;padding:10px;text-align:left;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:var(--shadow);color:var(--ink);cursor:pointer;min-height:112px}
+.preset:focus-visible,.scratch:focus-visible{outline:3px solid var(--focus,currentColor);outline-offset:2px}
+.preset-photo{grid-area:photo;width:96px;height:96px;object-fit:cover;border-radius:12px;background:var(--chosen)}
+.preset-photo.none{display:block}
+.preset-body{grid-area:body;display:flex;flex-direction:column;gap:3px;min-width:0}
+.preset-name{font-weight:700;overflow-wrap:anywhere}
+.preset-about{font-size:14px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.preset-price{font-size:14px;font-weight:600}
+.preset .product-go{grid-area:go;justify-self:end;font-weight:600}
+@media (min-width:720px){.presets{grid-template-columns:repeat(2,1fr)}}

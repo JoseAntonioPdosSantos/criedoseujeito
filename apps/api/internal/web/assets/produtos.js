@@ -136,6 +136,8 @@ function productsPane() {
             ? [plural(steps, 'etapa', 'etapas'), issues ? `${issues} a resolver antes de publicar` : ''].filter(Boolean).join(' · ') : 'Desligado: não aparece para o cliente.'}),
           el('div', {className: 'kind-actions'},
             el('a', {className: 'button', href: `/painel/modelos/editar?id=${encodeURIComponent(t.id)}`, ariaLabel: `Configurar ${t.name}`, textContent: 'Configurar', onclick: saveThenGo}),
+            ...(owner ? [el('a', {className: 'button', href: `/painel/modelos-predefinidos?produto=${encodeURIComponent(t.id)}`, ariaLabel: `Modelos predefinidos de ${t.name}`,
+              textContent: (t.presets || []).length ? `Modelos (${t.presets.length})` : 'Modelos', onclick: saveThenGo})] : []),
             ...(owner && allergens ? [el('button', {type: 'button', ariaLabel: `Conferir alergênicos de ${t.name}`, textContent: `Conferir alergênicos (${allergens})`,
               onclick: () => reviewDialog(t, () => keepSwitch(cards, draw, () => {}, () => {}))})] : []),
             ...(owner && (!plan || (doc.productTypes || []).length < plan.plan.limits.maxProducts) ? [el('button', {type: 'button', ariaLabel: `Duplicar ${t.name}`, textContent: 'Duplicar',

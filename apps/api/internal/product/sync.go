@@ -338,4 +338,9 @@ func (t *Type) Normalize() {
 			t.Rules[i].Then = []Ref{}
 		}
 	}
+	for i := range t.Presets {
+		if t.Presets[i].Selection.Answers == nil {
+			t.Presets[i].Selection.Answers = []Answer{}
+		}
+	}
 }

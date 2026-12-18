@@ -84,6 +84,12 @@ func load(ctx context.Context, tx pgx.Tx, where string) (Version, bool, error) {
 // SaveDraft stores the document and returns the new revision. revision is the
 // one the caller read; 0 when there was no saved draft.
 func SaveDraft(ctx context.Context, tx pgx.Tx, revision int, d Document) (int, error) {
+	for i := range d.ProductTypes {
+		// What the customer's view computes is never stored.
+		for j := range d.ProductTypes[i].Presets {
+			d.ProductTypes[i].Presets[j] = d.ProductTypes[i].Presets[j].Normalize()
+		}
+	}
 	d.Normalize()
 	if err := d.Valid(); err != nil {
 		return 0, err
