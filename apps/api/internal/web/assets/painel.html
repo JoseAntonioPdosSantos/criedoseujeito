@@ -88,14 +88,22 @@
     </div>
 
     <section>
-      <h2>Enviar um link à mão</h2>
+      <h2>Enviar link de pedido ao cliente</h2>
+      <p class="hint">Gere um link exclusivo e seguro para o cliente montar o pedido. Ele fica vinculado ao WhatsApp informado e pode ser enviado por qualquer canal.</p>
       <form id="link-form">
         <label>WhatsApp do cliente<input name="phone" type="tel" placeholder="(11) 91234-5678" required></label>
-        <label>Nome<input name="name" maxlength="80"></label>
-        <button>Gerar link</button>
+        <label>Nome do cliente (opcional)<input name="name" maxlength="80"></label>
+        <button class="primary">Gerar link de pedido</button>
       </form>
-      <p id="link-url"></p>
-      <a id="link-send" class="button" target="_blank" rel="noopener noreferrer" hidden>Enviar pelo WhatsApp</a>
+      <div id="link-result" class="link-result" role="status" aria-live="polite" hidden>
+        <p class="link-title">Link de pedido pronto</p>
+        <p id="link-url" class="link-url"></p>
+        <div class="link-actions">
+          <button id="link-copy" type="button" class="primary">Copiar link</button>
+          <a id="link-send" class="button" target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp</a>
+        </div>
+        <p id="link-note" class="hint"></p>
+      </div>
     </section>
   </div>
 </main>
