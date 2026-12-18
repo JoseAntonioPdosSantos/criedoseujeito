@@ -107,6 +107,8 @@ type Type struct {
 	Groups     []Group     `json:"groups"`
 	Attributes []Attribute `json:"attributes"`
 	Rules      []Rule      `json:"rules"`
+	// Presets are ready-made starting points of this product (decision 0031).
+	Presets []Preset `json:"presets,omitempty"`
 }
 
 // Origin says which library model and version a type was copied from.

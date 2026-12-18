@@ -4,7 +4,7 @@ import {createBuilder, begun} from './builder';
 import {applyBrand} from './brand';
 import {isDrawn} from './cake';
 import {icon} from './icons';
-import {productsOf, typeOf} from './configured';
+import {productsOf, typeOf, type ConfiguredLine} from './configured';
 import {$, el} from './dom';
 import {again as restoreOrder} from './again';
 import {lines, loadLines, setLines} from './extras';
@@ -107,7 +107,9 @@ async function open() {
       }
       return made;
     };
-    const openBuilder = (id: string) => {
+    const openBuilder = (id: string, from?: ConfiguredLine) => {
+      // Starting from a preset always begins with its answers, as a copy; starting from scratch resumes what was begun.
+      if (from) return builderOf(id).from(from);
       const found = builders.get(id);
       if (found) return found.refresh();
       builderOf(id).start();
@@ -145,7 +147,7 @@ async function open() {
     }
     // A shop with a single product, with a drawing, opens straight on it.
     const [first, ...others] = productsOf(menu.document);
-    if (first && !others.length && isDrawn(first) && !lines().length) {
+    if (first && !others.length && isDrawn(first) && !first.presets?.length && !lines().length) {
       greet(customer.name || '', 'Monte o bolo do seu jeito.');
       openBuilder(first.id);
       return;
@@ -154,11 +156,11 @@ async function open() {
     greet(customer.name || '', '');
     shop = createShop({
       version: menu.version, doc: menu.document, name: customer.name || '', orders, photos: menu.photos,
-      openCake(id) {
+      openCake(id, from) {
         shop!.hide();
         $('menu-bar').hidden = false;
         greet(customer.name || '', 'Monte o bolo do seu jeito.');
-        openBuilder(id);
+        openBuilder(id, from);
         scrollTo({top: 0, behavior: 'auto'});
       },
       begun: () => begun(slug, menu.document),
@@ -170,9 +172,12 @@ async function open() {
     shop.show();
     // Coming from the shop's public page with a product already chosen.
     const wanted = new URLSearchParams(location.search).get('produto');
+    const model = new URLSearchParams(location.search).get('modelo');
     if (wanted) {
       history.replaceState(null, '', location.pathname);
-      if (/^[a-z0-9-]{1,40}$/.test(wanted)) shop.pick(wanted);
+      if (/^[a-z0-9-]{1,40}$/.test(wanted)) shop.pick(wanted, model && /^[a-z0-9-]{1,40}$/.test(model) ? model : undefined);
+    } else if (first && !others.length && first.presets?.length) {
+      shop.pick(first.id); // a shop of one product with suggestions starts on the choice
     }
   } catch (e) {
     stop((e as Error).message);

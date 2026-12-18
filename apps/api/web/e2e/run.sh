@@ -42,6 +42,8 @@ for n in 1 2; do
   "$work/criedoseujeito" create-shop -slug conta$n -name "Doceria $n" -email conta$n@exemplo.test >/dev/null
   "$work/criedoseujeito" load-catalog -slug conta$n -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 done
+"$work/criedoseujeito" create-shop -slug modelos -name "Casa dos Modelos" -email modelos@exemplo.test >/dev/null
+"$work/criedoseujeito" load-catalog -slug modelos -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/criedoseujeito" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null
 "$work/criedoseujeito" load-catalog -slug mosaico -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/criedoseujeito" create-admin -email chefe@exemplo.test >/dev/null
@@ -53,6 +55,7 @@ timeout 30 sh -c 'until curl -sf http://127.0.0.1:8099/readyz; do sleep 0.2; don
 cd apps/api/web
 node e2e/seed.mjs > "$work/link.txt"
 node e2e/seed-padaria.mjs > "$work/link-padaria.txt"
+node e2e/seed-modelos.mjs > "$work/link-modelos.txt"
 # The robot has no WhatsApp: it stands in for the shop's bot, which sends a link to
 # the number that wrote and so makes it a verified one, with the person's account.
 node e2e/seed-conta.mjs > "$work/links-conta.json"

@@ -60,6 +60,7 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
     load(view);
     if (!type) { say('Produto não encontrado. Volte à lista de modelos.', true); return; }
     $('title').textContent = type.name;
+    $('presets-link').href = `/painel/modelos-predefinidos?produto=${encodeURIComponent(type.id)}`;
     const photoPath = `/api/v1/shop/products/${encodeURIComponent(type.id)}/photo`;
     const photo = {
       url: () => `${photoPath}?t=${Date.now()}`,
