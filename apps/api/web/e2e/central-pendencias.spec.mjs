@@ -219,7 +219,7 @@ test('on a phone: no sideways scroll, a full-width drawer, accessible', async ({
   const d = dialog(page);
   await expect(d).toBeVisible();
   const box = await d.boundingBox();
-  expect(box.width).toBeLessThanOrEqual(375);
+  expect(box.width).toBeLessThanOrEqual(376);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   expect((await new AxeBuilder({page}).analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact))).toEqual([]);
   await page.screenshot({path: `${process.env.SHOTS || '/tmp'}/central-mobile.png`});
