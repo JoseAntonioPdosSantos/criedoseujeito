@@ -1,4 +1,4 @@
-// Package whatsapp keeps one linked device per shop, through the unofficial
+// Package whatsapp keeps the linked devices of the shops (none, one or several each), through the unofficial
 // whatsmeow library (see docs/decisions/0003). Adapted from Vorgan.
 package whatsapp
 
@@ -9,9 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // database/sql driver for whatsmeow
 	"go.mau.fi/whatsmeow"
@@ -37,12 +41,31 @@ const (
 	StateConnected    = "connected"
 )
 
+// MaxConnections is how many WhatsApp numbers one shop can link: every one is a
+// connection kept open by this server.
+const MaxConnections = 10
+
+var (
+	// ErrUnknownConnection: no such connection in this shop.
+	ErrUnknownConnection = errors.New("whatsapp: unknown connection")
+	// ErrTooManyConnections: the shop reached MaxConnections.
+	ErrTooManyConnections = errors.New("whatsapp: too many connections")
+)
+
 type Status struct {
 	State string `json:"state"`
 	// QR is a PNG data URL to scan while pairing.
 	QR    string `json:"qr,omitempty"`
 	Phone string `json:"phone,omitempty"`
 	Error string `json:"error,omitempty"`
+}
+
+// Connection is one WhatsApp number of a shop, with what the panel shows about it.
+type Connection struct {
+	ID        string    `json:"id"`
+	Label     string    `json:"label"`
+	CreatedAt time.Time `json:"createdAt"`
+	Status
 }
 
 const (
@@ -60,11 +83,14 @@ type Manager struct {
 	log       *slog.Logger
 
 	mu       sync.Mutex
-	sessions map[string]*session // by tenant
+	sessions map[string]*session // by connection id
 }
 
 type session struct {
+	id       string
 	tenantID string
+	label    string
+	created  time.Time
 	client   *whatsmeow.Client
 	status   Status
 	cancelQR context.CancelFunc
@@ -99,41 +125,45 @@ func New(ctx context.Context, chatURL string, pool *pgxpool.Pool, handle Handler
 	return &Manager{container: container, pool: pool, handle: handle, log: log, sessions: map[string]*session{}}, nil
 }
 
-// Start reconnects every shop that was already paired.
+// Start reconnects every connection that was already paired.
 func (m *Manager) Start(ctx context.Context) error {
-	rows, err := m.pool.Query(ctx, `SELECT tenant_id, jid FROM chat_device`)
+	rows, err := m.pool.Query(ctx, `SELECT id, tenant_id, jid, label, created_at FROM chat_device ORDER BY created_at`)
 	if err != nil {
 		return err
 	}
-	devices := map[string]string{}
-	var tenantID, jid string
+	type saved struct {
+		id, tenantID, jid, label string
+		created                  time.Time
+	}
+	var devices []saved
 	for rows.Next() {
-		if err := rows.Scan(&tenantID, &jid); err != nil {
+		var d saved
+		if err := rows.Scan(&d.id, &d.tenantID, &d.jid, &d.label, &d.created); err != nil {
 			return err
 		}
-		devices[tenantID] = jid
+		devices = append(devices, d)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	// One shop failing to connect must not keep the others offline.
-	for tenantID, raw := range devices {
-		jid, err := types.ParseJID(raw)
+	// One connection failing must not keep the others offline.
+	for _, d := range devices {
+		jid, err := types.ParseJID(d.jid)
 		if err != nil {
-			m.log.Error("whatsapp: invalid device", "tenantId", tenantID)
+			m.log.Error("whatsapp: invalid device", "tenantId", d.tenantID, "connection", d.id)
 			continue
 		}
 		device, err := m.container.GetDevice(ctx, jid)
 		if err != nil || device == nil {
-			m.log.Error("whatsapp: session not found", "tenantId", tenantID, "error", err)
+			m.log.Error("whatsapp: session not found", "tenantId", d.tenantID, "connection", d.id, "error", err)
 			continue
 		}
 		m.mu.Lock()
-		s := m.newSession(tenantID, device)
+		s := m.newSession(d.id, d.tenantID, d.label, d.created, device)
 		s.status = Status{State: StateConnecting}
 		m.mu.Unlock()
 		if err := s.client.Connect(); err != nil {
-			m.log.Error("whatsapp: connect", "tenantId", tenantID, "error", err)
+			m.log.Error("whatsapp: connect", "tenantId", d.tenantID, "connection", d.id, "error", err)
 		}
 	}
 	return nil
@@ -142,42 +172,72 @@ func (m *Manager) Start(ctx context.Context) error {
 func (m *Manager) Close() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for tenantID := range m.sessions {
-		m.remove(tenantID)
+	for id := range m.sessions {
+		m.remove(id)
 	}
 }
 
-func (m *Manager) Status(tenantID string) Status {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	s := m.sessions[tenantID]
-	if s == nil {
-		return Status{State: StateDisconnected}
+// ofShop is the shop's sessions, oldest first. It requires m.mu.
+func (m *Manager) ofShop(tenantID string) []*session {
+	var out []*session
+	for _, s := range m.sessions {
+		if s.tenantID == tenantID {
+			out = append(out, s)
+		}
 	}
+	slices.SortFunc(out, func(a, b *session) int { return a.created.Compare(b.created) })
+	return out
+}
+
+// shown is what the panel is told about a session. It requires m.mu.
+func (s *session) shown() Connection {
 	st := s.status
 	if st.State == StateConnected && s.client.Store.ID != nil {
 		st.Phone = "+" + s.client.Store.ID.User
 	}
-	return st
+	return Connection{ID: s.id, Label: s.label, CreatedAt: s.created, Status: st}
 }
 
-// Pair starts linking the shop's phone; the QR code shows up in Status.
-func (m *Manager) Pair(tenantID string) error {
+// List is the shop's connections, oldest first; an empty list means none.
+func (m *Manager) List(tenantID string) []Connection {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if s := m.sessions[tenantID]; s != nil {
-		switch {
-		case s.status.State == StatePairing:
-			return nil
-		case s.client.Store.ID != nil:
-			if s.client.IsConnected() {
-				return nil
-			}
-			return s.client.Connect()
-		}
-		m.remove(tenantID)
+	out := []Connection{}
+	for _, s := range m.ofShop(tenantID) {
+		out = append(out, s.shown())
 	}
-	s := m.newSession(tenantID, m.container.NewDevice())
+	return out
+}
+
+// Status is the shop as a whole: connected as soon as one connection is, which is
+// what the customer's side needs to know.
+func (m *Manager) Status(tenantID string) Status {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	best := Status{State: StateDisconnected}
+	rank := map[string]int{StateDisconnected: 0, StatePairing: 1, StateConnecting: 2, StateConnected: 3}
+	for _, s := range m.ofShop(tenantID) {
+		if st := s.shown().Status; rank[st.State] > rank[best.State] {
+			best = st
+		}
+	}
+	return best
+}
+
+// Pair links one more phone to the shop, with the name the shop gave it; the QR
+// code shows up in the connection's status. The shop never has more than
+// MaxConnections.
+func (m *Manager) Pair(tenantID, label string) (Connection, error) {
+	label = strings.TrimSpace(label)
+	if len([]rune(label)) > 40 {
+		label = string([]rune(label)[:40])
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.ofShop(tenantID)) >= MaxConnections {
+		return Connection{}, ErrTooManyConnections
+	}
+	s := m.newSession(uuid.NewString(), tenantID, label, time.Now(), m.container.NewDevice())
 	ctx, cancel := context.WithCancel(context.Background())
 	codes, err := s.client.GetQRChannel(ctx)
 	if err == nil {
@@ -185,8 +245,8 @@ func (m *Manager) Pair(tenantID string) error {
 	}
 	if err != nil {
 		cancel()
-		m.remove(tenantID)
-		return fmt.Errorf("connect to WhatsApp: %w", err)
+		m.remove(s.id)
+		return Connection{}, fmt.Errorf("connect to WhatsApp: %w", err)
 	}
 	s.cancelQR = cancel
 	s.status = Status{State: StatePairing}
@@ -195,7 +255,7 @@ func (m *Manager) Pair(tenantID string) error {
 		for item := range codes {
 			m.mu.Lock()
 			// Ignore a pairing that was already replaced.
-			if m.sessions[tenantID] == s && s.status.State == StatePairing {
+			if m.sessions[s.id] == s && s.status.State == StatePairing {
 				switch item.Event {
 				case "code":
 					code, err := qr.Encode(item.Code, qr.M)
@@ -208,58 +268,102 @@ func (m *Manager) Pair(tenantID string) error {
 					s.status = Status{State: StateConnecting}
 				default:
 					s.client.Disconnect()
-					s.status = Status{State: StateDisconnected, Error: "O código expirou. Gere outro."}
+					s.status = Status{State: StateDisconnected, Error: "O código expirou. Remova esta conexão e adicione de novo."}
 				}
 			}
 			m.mu.Unlock()
 		}
 	}()
-	return nil
+	return s.shown(), nil
 }
 
-// Logout unlinks the shop's phone.
-func (m *Manager) Logout(ctx context.Context, tenantID string) error {
+// Get is one connection of the shop.
+func (m *Manager) Get(tenantID, id string) (Connection, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if s := m.sessions[tenantID]; s != nil && s.client.Store.ID != nil {
+	s := m.sessions[id]
+	if s == nil || s.tenantID != tenantID {
+		return Connection{}, ErrUnknownConnection
+	}
+	return s.shown(), nil
+}
+
+// Rename gives the connection another name (up to 40 letters).
+func (m *Manager) Rename(ctx context.Context, tenantID, id, label string) (Connection, error) {
+	label = strings.TrimSpace(label)
+	if len([]rune(label)) > 40 {
+		return Connection{}, errors.New("whatsapp: label too long")
+	}
+	m.mu.Lock()
+	s := m.sessions[id]
+	if s == nil || s.tenantID != tenantID {
+		m.mu.Unlock()
+		return Connection{}, ErrUnknownConnection
+	}
+	s.label = label
+	paired := s.client.Store.ID != nil
+	out := s.shown()
+	m.mu.Unlock()
+	if paired {
+		if _, err := m.pool.Exec(ctx, `UPDATE chat_device SET label = $1 WHERE id = $2 AND tenant_id = $3`, label, id, tenantID); err != nil {
+			return Connection{}, err
+		}
+	}
+	return out, nil
+}
+
+// Logout unlinks one phone of the shop and forgets the connection.
+func (m *Manager) Logout(ctx context.Context, tenantID, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.sessions[id]
+	if s == nil || s.tenantID != tenantID {
+		return ErrUnknownConnection
+	}
+	return m.unlink(ctx, s)
+}
+
+// unlink requires m.mu.
+func (m *Manager) unlink(ctx context.Context, s *session) error {
+	if s.client.Store.ID != nil {
 		if err := s.client.Logout(ctx); err != nil {
 			// Unlink locally even if the server could not be told.
-			m.log.Warn("whatsapp: logout", "tenantId", tenantID, "error", err)
+			m.log.Warn("whatsapp: logout", "tenantId", s.tenantID, "connection", s.id, "error", err)
 			if err := s.client.Store.Delete(ctx); err != nil {
 				return err
 			}
 		}
 	}
-	m.remove(tenantID)
-	_, err := m.pool.Exec(ctx, `DELETE FROM chat_device WHERE tenant_id = $1`, tenantID)
+	m.remove(s.id)
+	_, err := m.pool.Exec(ctx, `DELETE FROM chat_device WHERE id = $1`, s.id)
 	return err
 }
 
 // newSession and remove require m.mu.
-func (m *Manager) newSession(tenantID string, device *store.Device) *session {
+func (m *Manager) newSession(id, tenantID, label string, created time.Time, device *store.Device) *session {
 	client := whatsmeow.NewClient(device, waLog.Noop)
 	client.InitialAutoReconnect = device.ID != nil
 	client.AutoReconnectHook = func(err error) bool {
-		m.log.Warn("whatsapp: reconnecting", "tenantId", tenantID, "error", err)
+		m.log.Warn("whatsapp: reconnecting", "tenantId", tenantID, "connection", id, "error", err)
 		client.AutoReconnectErrors = min(client.AutoReconnectErrors, maxReconnectErrors)
 		return true
 	}
 	s := &session{
-		tenantID: tenantID, client: client, status: Status{State: StateDisconnected},
+		id: id, tenantID: tenantID, label: label, created: created, client: client, status: Status{State: StateDisconnected},
 		queue: make(chan job, queueSize), done: make(chan struct{}), sent: map[types.MessageID]time.Time{}, seen: map[types.MessageID]time.Time{},
 	}
 	client.AddEventHandler(func(evt any) { m.event(s, evt) })
-	m.sessions[tenantID] = s
+	m.sessions[id] = s
 	go m.work(s)
 	return s
 }
 
-func (m *Manager) remove(tenantID string) {
-	s := m.sessions[tenantID]
+func (m *Manager) remove(id string) {
+	s := m.sessions[id]
 	if s == nil {
 		return
 	}
-	delete(m.sessions, tenantID)
+	delete(m.sessions, id)
 	if s.cancelQR != nil {
 		s.cancelQR()
 	}
@@ -277,8 +381,8 @@ func (m *Manager) event(s *session, evt any) {
 		m.setState(s, StateConnecting) // whatsmeow reconnects by itself
 	case *events.LoggedOut:
 		go func() {
-			if err := m.Logout(context.Background(), s.tenantID); err != nil {
-				m.log.Error("whatsapp: logged out", "tenantId", s.tenantID, "error", err)
+			if err := m.Logout(context.Background(), s.tenantID, s.id); err != nil && !errors.Is(err, ErrUnknownConnection) {
+				m.log.Error("whatsapp: logged out", "tenantId", s.tenantID, "connection", s.id, "error", err)
 			}
 		}()
 	case *events.Message:
@@ -286,28 +390,44 @@ func (m *Manager) event(s *session, evt any) {
 	}
 }
 
-// paired records which device is the shop's. A number already answering for
-// another shop is refused, or two menus would reply to the same chat.
+// paired records which device is this connection. A number already answering (for
+// another shop, or for this one) is refused, or two menus would reply to the same
+// chat; the connection stays in the list, with the reason, until the shop removes it.
 func (m *Manager) paired(s *session, jid types.JID) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	m.mu.Lock()
+	label := s.label
+	m.mu.Unlock()
 	_, err := m.pool.Exec(ctx, `
-		INSERT INTO chat_device (tenant_id, jid, phone) VALUES ($1, $2, $3)
-		ON CONFLICT (tenant_id) DO UPDATE SET jid = excluded.jid, phone = excluded.phone`,
-		s.tenantID, jid.String(), "+"+jid.User)
+		INSERT INTO chat_device (id, tenant_id, jid, phone, label, created_at) VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (id) DO UPDATE SET jid = excluded.jid, phone = excluded.phone`,
+		s.id, s.tenantID, jid.String(), "+"+jid.User, label, s.created)
 	if err == nil {
 		return
 	}
-	m.log.Error("whatsapp: pairing refused", "tenantId", s.tenantID, "error", err)
-	if err := m.Logout(ctx, s.tenantID); err != nil {
-		m.log.Error("whatsapp: logout", "tenantId", s.tenantID, "error", err)
+	m.log.Error("whatsapp: pairing refused", "tenantId", s.tenantID, "connection", s.id, "error", err)
+	why := "Não foi possível salvar esta conexão. Remova e tente de novo."
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" {
+		why = "Este número já está conectado. Cada número só pode atender uma vez."
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.sessions[s.id] != s {
+		return
+	}
+	if err := s.client.Logout(ctx); err != nil {
+		m.log.Warn("whatsapp: logout", "connection", s.id, "error", err)
+	}
+	s.client.Disconnect()
+	s.status = Status{State: StateDisconnected, Error: why}
 }
 
 func (m *Manager) setState(s *session, state string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.sessions[s.tenantID] == s {
+	if m.sessions[s.id] == s && s.status.Error == "" {
 		s.status = Status{State: state}
 	}
 }
@@ -356,7 +476,7 @@ func (m *Manager) message(s *session, e *events.Message) {
 	select {
 	case s.queue <- job{chat: info.Chat, in: chat.Incoming{Phone: "+" + number, Name: name, Text: text, FromShop: info.IsFromMe}}:
 	default:
-		m.log.Warn("whatsapp: queue full, message ignored", "tenantId", s.tenantID)
+		m.log.Warn("whatsapp: queue full, message ignored", "tenantId", s.tenantID, "connection", s.id)
 	}
 }
 
@@ -368,7 +488,7 @@ func (m *Manager) work(s *session) {
 		case j := <-s.queue:
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			if err := m.answer(ctx, s, j); err != nil {
-				m.log.Error("whatsapp: answer", "tenantId", s.tenantID, "error", err)
+				m.log.Error("whatsapp: answer", "tenantId", s.tenantID, "connection", s.id, "error", err)
 			}
 			cancel()
 		}
@@ -407,17 +527,21 @@ func (m *Manager) send(ctx context.Context, s *session, to types.JID, text strin
 	return nil
 }
 
-// ErrNotConnected means the shop's WhatsApp cannot send right now.
+// ErrNotConnected means the shop has no WhatsApp that can send right now.
 var ErrNotConnected = errors.New("whatsapp: not connected")
 
-// Send delivers a message about a customer's own order. phone is in E.164; the
-// number is looked up so that Brazil's optional ninth digit does not matter.
+// Send delivers a message about a customer's own order, by the shop's oldest
+// connection that is connected. phone is in E.164; the number is looked up so that
+// Brazil's optional ninth digit does not matter.
 func (m *Manager) Send(ctx context.Context, tenantID, phone, text string) error {
-	if m.Status(tenantID).State != StateConnected {
-		return ErrNotConnected
-	}
 	m.mu.Lock()
-	s := m.sessions[tenantID]
+	var s *session
+	for _, c := range m.ofShop(tenantID) {
+		if c.status.State == StateConnected {
+			s = c
+			break
+		}
+	}
 	m.mu.Unlock()
 	if s == nil {
 		return ErrNotConnected

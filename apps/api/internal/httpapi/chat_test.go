@@ -177,12 +177,12 @@ func TestChatEndpoints(t *testing.T) {
 	}
 
 	// WhatsApp control is the owner's, always for the shop of the session.
-	for _, path := range []string{"/api/v1/shop/whatsapp/pair", "/api/v1/shop/whatsapp/logout"} {
-		if w := e.do("POST", path, "", desk); w.Code != http.StatusForbidden {
-			t.Errorf("attendant %s: %d", path, w.Code)
+	for _, call := range [][2]string{{"POST", "/api/v1/shop/whatsapp/connections"}, {"PATCH", "/api/v1/shop/whatsapp/connections/c1"}, {"DELETE", "/api/v1/shop/whatsapp/connections/c1"}, {"GET", "/api/v1/shop/whatsapp"}} {
+		if w := e.do(call[0], call[1], "{}", desk); w.Code != http.StatusForbidden {
+			t.Errorf("attendant %s %s: %d", call[0], call[1], w.Code)
 		}
 	}
-	e.do("POST", "/api/v1/shop/whatsapp/pair?tenant_id="+e.ids["b"], "", owner)
+	e.do("POST", "/api/v1/shop/whatsapp/connections?tenant_id="+e.ids["b"], `{"label":"Balcão"}`, owner)
 	if !slices.Contains(e.wa.calls, "pair "+e.ids["a"]) || slices.Contains(e.wa.calls, "pair "+e.ids["b"]) {
 		t.Errorf("calls = %v", e.wa.calls)
 	}

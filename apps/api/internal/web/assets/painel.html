@@ -61,11 +61,15 @@
       </form>
     </section>
     <section id="whatsapp">
-      <h2>WhatsApp</h2>
-      <p id="wa-status"></p>
-      <img id="wa-qr" class="qr" alt="Código QR para conectar o WhatsApp" hidden>
-      <button id="wa-pair" class="primary">Conectar</button>
-      <button id="wa-logout">Desconectar</button>
+      <h2>Conexões de WhatsApp</h2>
+      <p class="hint">Sua empresa pode ter nenhuma, uma ou várias conexões. Cada uma é um número de WhatsApp; todas respondem com o mesmo menu e os pedidos saem pela primeira que estiver conectada.</p>
+      <p id="wa-empty" class="hint" hidden>Nenhuma conexão ainda. Adicione a primeira abaixo.</p>
+      <ul id="wa-list" class="wa-list"></ul>
+      <form id="wa-form" class="wa-form">
+        <label>Nome da nova conexão<input id="wa-label" maxlength="40" autocomplete="off" placeholder="Ex.: Balcão, Entregas"></label>
+        <button id="wa-add" class="primary">Adicionar conexão</button>
+        <span id="wa-note" class="hint" role="status"></span>
+      </form>
       <p class="message">Conexão não oficial: o WhatsApp pode bloquear o número. Para testar, use um número de teste.</p>
     </section>
 

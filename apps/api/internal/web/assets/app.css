@@ -376,3 +376,15 @@ dialog.review::backdrop{background:rgba(20,10,25,.5)}
 .kind-command small{color:var(--muted)}
 @media (min-width:900px){.kinds{grid-template-columns:repeat(2,1fr)}.kind-commands{grid-template-columns:repeat(2,1fr)}}
 .page-crumb{margin:0 0 4px;color:var(--muted);font-size:14px}
+
+/* Conexões de WhatsApp da empresa */
+.wa-list{list-style:none;margin:12px 0;padding:0;display:grid;gap:10px}
+.wa-item{display:grid;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface)}
+.wa-name{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.wa-name input{max-width:260px}
+.wa-state{font-size:14px;font-weight:600;color:var(--muted)}
+.wa-state[data-state=connected]{color:#2c6b4d}
+.wa-state[data-state=pairing],.wa-state[data-state=connecting]{color:var(--warning-ink)}
+.wa-actions{display:flex;flex-wrap:wrap;gap:8px}
+.wa-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:12px}
+.wa-form label{margin:0;flex:1 1 220px}

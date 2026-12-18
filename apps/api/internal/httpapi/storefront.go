@@ -131,7 +131,7 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 		if digits == "" {
 			// Not typed in the settings: the number the shop's WhatsApp is connected with.
 			var device string
-			if err := tx.QueryRow(r.Context(), `SELECT phone FROM chat_device WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&device); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			if err := tx.QueryRow(r.Context(), `SELECT phone FROM chat_device WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid ORDER BY created_at LIMIT 1`).Scan(&device); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
 			digits = onlyDigits(device)
