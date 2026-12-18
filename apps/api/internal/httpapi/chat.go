@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/tenant"
+	"criedoseujeito/api/internal/whatsapp"
 )
 
 const customerCookie = "__Host-mc_customer"
@@ -74,25 +76,73 @@ func (s *server) putMenu(w http.ResponseWriter, r *http.Request, p identity.Prin
 	writeJSON(w, http.StatusOK, in)
 }
 
-func (s *server) whatsappStatus(w http.ResponseWriter, _ *http.Request, p identity.Principal) {
-	writeJSON(w, http.StatusOK, s.whatsapp.Status(p.TenantID))
+// whatsappList is the shop's WhatsApp connections: none, one or several.
+func (s *server) whatsappList(w http.ResponseWriter, _ *http.Request, p identity.Principal) {
+	writeJSON(w, http.StatusOK, map[string]any{"items": s.whatsapp.List(p.TenantID), "max": whatsapp.MaxConnections})
 }
 
+// whatsappPair adds a connection; the QR code to scan is in the one it returns.
 func (s *server) whatsappPair(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Label string `json:"label"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if len([]rune(strings.TrimSpace(in.Label))) > 40 {
+		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "O nome da conexão tem até 40 letras")
+		return
+	}
 	if err := s.shopTx(r, p, "WHATSAPP_PAIR", func(pgx.Tx) error { return nil }); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.whatsapp.Pair(p.TenantID); err != nil {
+	c, err := s.whatsapp.Pair(p.TenantID, in.Label)
+	switch {
+	case errors.Is(err, whatsapp.ErrTooManyConnections):
+		problem(w, r, http.StatusConflict, "TOO_MANY_CONNECTIONS", fmt.Sprintf("Cada loja pode ter até %d conexões de WhatsApp", whatsapp.MaxConnections))
+	case err != nil:
 		s.log.Warn("pair", "requestId", info(r).id, "error", err)
 		problem(w, r, http.StatusBadGateway, "UNAVAILABLE", "Não foi possível falar com o WhatsApp")
+	default:
+		writeJSON(w, http.StatusCreated, c)
+	}
+}
+
+func (s *server) whatsappRename(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Label string `json:"label"`
+	}
+	if !decode(w, r, &in) {
 		return
 	}
-	writeJSON(w, http.StatusOK, s.whatsapp.Status(p.TenantID))
+	if len([]rune(strings.TrimSpace(in.Label))) > 40 {
+		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "O nome da conexão tem até 40 letras")
+		return
+	}
+	c, err := s.whatsapp.Rename(r.Context(), p.TenantID, r.PathValue("id"), in.Label)
+	if errors.Is(err, whatsapp.ErrUnknownConnection) {
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Conexão não encontrada")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.shopTx(r, p, "WHATSAPP_RENAME", func(pgx.Tx) error { return nil }); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
 }
 
 func (s *server) whatsappLogout(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	if err := s.whatsapp.Logout(r.Context(), p.TenantID); err != nil {
+	err := s.whatsapp.Logout(r.Context(), p.TenantID, r.PathValue("id"))
+	if errors.Is(err, whatsapp.ErrUnknownConnection) {
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Conexão não encontrada")
+		return
+	}
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}

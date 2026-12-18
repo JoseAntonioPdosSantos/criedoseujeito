@@ -107,15 +107,49 @@ async function loadMenu() {
   renderNodes();
 }
 
-async function refreshWhatsapp() {
-  const s = await api('GET', '/whatsapp');
-  $('wa-status').textContent = {disconnected: 'Desconectado.', connecting: 'Conectando…',
-    pairing: 'No celular: WhatsApp → Aparelhos conectados → Conectar um aparelho.',
-    connected: `Conectado: ${s.phone}`}[s.state] + (s.error ? ' ' + s.error : '');
-  $('wa-qr').hidden = !s.qr;
-  if (s.qr) $('wa-qr').src = s.qr;
-  $('wa-pair').hidden = s.state !== 'disconnected';
-  $('wa-logout').hidden = s.state === 'disconnected';
+// The shop's WhatsApp connections: none, one or several, each with its name, number and state.
+const WA_STATE = {disconnected: 'Desconectada', connecting: 'Conectando…', pairing: 'Aguardando o QR code', connected: 'Conectada'};
+let waMax = 10, waArmed = '';
+function waRow(c) {
+  const state = el('span', {className: 'wa-state', textContent: WA_STATE[c.state] || c.state});
+  state.dataset.state = c.state;
+  const name = c.label || c.phone || 'Nova conexão';
+  const rename = el('button', {type: 'button', textContent: 'Renomear', ariaLabel: `Renomear ${name}`, onclick: () => {
+    const input = el('input', {value: c.label, maxLength: 40, ariaLabel: `Novo nome de ${name}`});
+    const save = el('button', {type: 'button', className: 'primary', textContent: 'Salvar nome', onclick: guard(async () => {
+      await api('PATCH', `/whatsapp/connections/${c.id}`, {label: input.value});
+      await refreshWhatsapp(true);
+    })});
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save.click(); } if (e.key === 'Escape') refreshWhatsapp(true); };
+    row.querySelector('.wa-name').replaceChildren(input, save);
+    input.focus();
+  }});
+  const armed = waArmed === c.id;
+  const remove = el('button', {type: 'button', ariaLabel: `${armed ? 'Confirmar: remover' : 'Remover'} ${name}`, textContent: armed ? 'Confirmar: remover' : 'Remover', onclick: guard(async () => {
+    if (!armed) { waArmed = c.id; setTimeout(() => { if (waArmed === c.id) { waArmed = ''; refreshWhatsapp(true); } }, 5000); return refreshWhatsapp(true); }
+    waArmed = '';
+    await api('DELETE', `/whatsapp/connections/${c.id}`);
+    await refreshWhatsapp(true);
+  })});
+  const row = el('li', {className: 'wa-item', id: `wa-${c.id}`},
+    el('div', {className: 'wa-name'}, el('strong', {textContent: name}), c.label && c.phone ? el('span', {className: 'hint', textContent: ` ${c.phone}`}) : ''),
+    state,
+    ...(c.state === 'pairing' ? [el('p', {className: 'hint', textContent: 'No celular: WhatsApp → Aparelhos conectados → Conectar um aparelho.'})] : []),
+    ...(c.qr ? [el('img', {className: 'qr', src: c.qr, alt: `Código QR para conectar ${name}`})] : []),
+    ...(c.error ? [el('p', {className: 'message error', role: 'alert', textContent: c.error})] : []),
+    el('div', {className: 'wa-actions'}, rename, remove));
+  return row;
+}
+async function refreshWhatsapp(force) {
+  // Typing a name must not be wiped by the next refresh.
+  if (!force && $('wa-list').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  const r = await api('GET', '/whatsapp');
+  waMax = r.max || waMax;
+  $('wa-empty').hidden = r.items.length > 0;
+  $('wa-list').replaceChildren(...r.items.map(waRow));
+  $('wa-add').disabled = r.items.length >= waMax;
+  if (r.items.length >= waMax) $('wa-note').textContent = `Limite de ${waMax} conexões por empresa.`;
+  else if ($('wa-note').textContent.startsWith('Limite')) $('wa-note').textContent = '';
 }
 
 let settings;
@@ -164,8 +198,13 @@ $('login-form').onsubmit = guard(async e => {
   await start();
   window.Tema?.load();
 });
-$('wa-pair').onclick = guard(async () => { await api('POST', '/whatsapp/pair'); await refreshWhatsapp(); });
-$('wa-logout').onclick = guard(async () => { await api('POST', '/whatsapp/logout'); await refreshWhatsapp(); });
+$('wa-form').onsubmit = guard(async e => {
+  e.preventDefault();
+  await api('POST', '/whatsapp/connections', {label: $('wa-label').value});
+  $('wa-label').value = '';
+  $('wa-note').textContent = 'Conexão adicionada: escaneie o QR code com o celular.';
+  await refreshWhatsapp(true);
+});
 $('add-node').onclick = () => {
   let n = menu.nodes.length + 1;
   while (menu.nodes.some(x => x.id === 'tela-' + n)) n++;

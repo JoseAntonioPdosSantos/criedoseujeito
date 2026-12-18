@@ -37,8 +37,10 @@ const (
 // WhatsApp is the part of the session manager the API drives.
 type WhatsApp interface {
 	Status(tenantID string) whatsapp.Status
-	Pair(tenantID string) error
-	Logout(ctx context.Context, tenantID string) error
+	List(tenantID string) []whatsapp.Connection
+	Pair(tenantID, label string) (whatsapp.Connection, error)
+	Rename(ctx context.Context, tenantID, id, label string) (whatsapp.Connection, error)
+	Logout(ctx context.Context, tenantID, id string) error
 	Send(ctx context.Context, tenantID, phone, text string) error
 }
 
@@ -111,9 +113,10 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	owner, desk := identity.RoleOwner, identity.RoleAttendant
 	mux.Handle("GET /api/v1/shop/menu", s.staff(s.getMenu, owner, desk))
 	mux.Handle("PUT /api/v1/shop/menu", s.staff(s.putMenu, owner))
-	mux.Handle("GET /api/v1/shop/whatsapp", s.staff(s.whatsappStatus, owner))
-	mux.Handle("POST /api/v1/shop/whatsapp/pair", s.staff(s.whatsappPair, owner))
-	mux.Handle("POST /api/v1/shop/whatsapp/logout", s.staff(s.whatsappLogout, owner))
+	mux.Handle("GET /api/v1/shop/whatsapp", s.staff(s.whatsappList, owner))
+	mux.Handle("POST /api/v1/shop/whatsapp/connections", s.staff(s.whatsappPair, owner))
+	mux.Handle("PATCH /api/v1/shop/whatsapp/connections/{id}", s.staff(s.whatsappRename, owner))
+	mux.Handle("DELETE /api/v1/shop/whatsapp/connections/{id}", s.staff(s.whatsappLogout, owner))
 	mux.Handle("GET /api/v1/shop/links", s.staff(s.listLinks, owner, desk))
 	mux.Handle("POST /api/v1/shop/links", s.staff(s.createLink, owner, desk))
 	mux.Handle("PUT /api/v1/shop/links/{id}/limit", s.staff(s.setLimit, owner))

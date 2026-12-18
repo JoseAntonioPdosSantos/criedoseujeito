@@ -49,12 +49,20 @@ func (f *fakeWhatsApp) Status(id string) whatsapp.Status {
 	}
 	return whatsapp.Status{State: whatsapp.StateDisconnected}
 }
-func (f *fakeWhatsApp) Pair(id string) error {
-	f.calls = append(f.calls, "pair "+id)
-	return nil
+func (f *fakeWhatsApp) List(id string) []whatsapp.Connection {
+	f.calls = append(f.calls, "list "+id)
+	return []whatsapp.Connection{}
 }
-func (f *fakeWhatsApp) Logout(_ context.Context, id string) error {
-	f.calls = append(f.calls, "logout "+id)
+func (f *fakeWhatsApp) Pair(id, label string) (whatsapp.Connection, error) {
+	f.calls = append(f.calls, "pair "+id)
+	return whatsapp.Connection{ID: "c1", Label: label, Status: whatsapp.Status{State: whatsapp.StatePairing}}, nil
+}
+func (f *fakeWhatsApp) Rename(_ context.Context, id, conn, label string) (whatsapp.Connection, error) {
+	f.calls = append(f.calls, "rename "+id+" "+conn)
+	return whatsapp.Connection{ID: conn, Label: label}, nil
+}
+func (f *fakeWhatsApp) Logout(_ context.Context, id, conn string) error {
+	f.calls = append(f.calls, "logout "+id+" "+conn)
 	return nil
 }
 
