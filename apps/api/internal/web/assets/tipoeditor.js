@@ -663,6 +663,27 @@ const ProductEditor = (() => {
       render();
       if (focus) root.querySelector(`#tab-${k}`)?.focus();
     }
+    // The product's ready-made models (presets): what the customer may start from. Managed on their own page,
+    // which keeps the full editing; here they are seen where the product is managed.
+    function presetsPanel() {
+      const list = [...(type.presets || [])].sort((a, b) => a.position - b.position);
+      const review = tabs.presetReview || {};
+      return el('section', {id: 'presets-panel'}, el('h2', {textContent: 'Modelos prontos'}),
+        el('p', {className: 'hint', textContent: 'Combinações já montadas deste produto: o cliente pode começar por uma delas ou do zero, e muda o que quiser. Opções, preços e alergênicos vêm sempre do produto. Não são os "modelos de produto" da biblioteca, que servem para criar produtos.'}),
+        el('a', {className: 'button primary', id: 'presets-manage', href: tabs.presetsHref, textContent: 'Gerenciar modelos prontos'}),
+        list.length ? el('ul', {className: 'pre-list'}, ...list.map(p => {
+          const why = review[p.id];
+          const pic = el('span', {className: 'nopic', ariaHidden: 'true'});
+          const img = el('img', {src: `/api/v1/shop/products/${encodeURIComponent(`${type.id}.${p.id}`)}/photo`, alt: '', width: 72, height: 72, loading: 'lazy'});
+          img.onerror = () => img.replaceWith(pic);
+          return el('li', {className: 'pre-card', id: `pre-${p.id}`}, img,
+            el('div', {}, el('h3', {textContent: p.name}), p.summary ? el('p', {textContent: p.summary}) : null,
+              el('p', {}, el('span', {className: 'pre-chip' + (p.active ? '' : ' off'), textContent: p.active ? 'Ligado' : 'Desligado'}),
+                p.featured ? el('span', {className: 'pre-chip', textContent: '★ Destaque'}) : null,
+                why ? el('span', {className: 'pre-chip warn', textContent: `Precisa de revisão: ${why}. O cliente não vê este modelo.`}) : null)),
+            el('div', {className: 'pre-actions'}, el('a', {className: 'button', href: `${tabs.presetsHref}#pre-${encodeURIComponent(p.id)}`, ariaLabel: `Editar o modelo ${p.name}`, textContent: 'Editar'})));
+        })) : el('p', {className: 'hint', id: 'presets-empty', textContent: 'Este produto ainda não tem modelos prontos. O cliente continua podendo montar do zero.'}));
+    }
     function render() {
       const keep = root.scrollTop;
       previewNode = previewCard();
@@ -674,9 +695,7 @@ const ProductEditor = (() => {
           etapas: [readiness?.groupList?.(), groupsCard(), stepsCard(), previewNode],
           precos: [productCard('pricing'), weightCard('weight')],
           regras: [weightCard('rules'), rulesCard()],
-          modelos: [el('section', {}, el('h2', {textContent: 'Modelos prontos'}),
-            el('p', {className: 'hint', textContent: 'Combinações já montadas que o cliente pode escolher em vez de começar do zero.'}),
-            el('a', {className: 'button primary', href: tabs.presetsHref, textContent: 'Gerenciar modelos prontos'}))],
+          modelos: [presetsPanel()],
         };
         const bar = tabBar();
         bar.querySelectorAll('[role=tab]').forEach(t => t.setAttribute('aria-controls', 'tabpanel'));

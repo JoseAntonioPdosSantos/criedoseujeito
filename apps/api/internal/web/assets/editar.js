@@ -59,6 +59,7 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
     if (!type) { say('Produto não encontrado. Volte à lista de modelos.', true); return; }
     $('title').textContent = type.name;
     $('presets-link').href = `/painel/modelos-predefinidos?produto=${encodeURIComponent(type.id)}`;
+    $('crumb-name').textContent = type.name;
     const photoPath = `/api/v1/shop/products/${encodeURIComponent(type.id)}/photo`;
     const photo = {
       url: () => `${photoPath}?t=${Date.now()}`,
@@ -74,7 +75,9 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
     const categories = (doc.productTypes || []).filter(t => t.id !== type.id).map(t => t.category).filter(Boolean);
     readiness = Prontidao.center({productId: id, host: $('readiness'), getType: () => type, editor: () => editorApi, persist, publishHref: '/painel/catalogo', allergens: ProductEditor.allergens});
     const params = new URLSearchParams(location.search);
-    const tabs = {current: params.get('aba'), onTab: k => { params.set('aba', k); history.replaceState(null, '', `${location.pathname}?${params}`); }};
+    const presetsHref = `/painel/modelos-predefinidos?produto=${encodeURIComponent(type.id)}`;
+    const review = (await api('GET', '/catalog/presets-review').catch(() => ({review: {}}))).review[type.id] || {};
+    const tabs = {presetsHref, presetReview: review, current: params.get('aba'), onTab: k => { params.set('aba', k); history.replaceState(null, '', `${location.pathname}?${params}`); }};
     editorApi = ProductEditor.mount($('editor'), type, {vocab: lib.vocab, notify: say, photo, categories, readiness, tabs, onChange: () => { setDirty(true); say(''); }});
     $('publish-top').onclick = async e => { const from = e.currentTarget; if (dirty) await save(); readiness.publish(from); };
     setDirty(false);

@@ -93,7 +93,7 @@ for (const width of [320, 390]) {
     await page.getByRole('button', {name: 'Entrar'}).click();
     await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
     await page.goto('/painel/catalogo');
-    await expect(page.getByRole('heading', {name: 'Seus produtos'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Meus produtos'})).toBeVisible();
     const findings = [];
     findings.push(...await audit(page, 'painel produtos', width));
     const entries = ['Configurar entrega'];

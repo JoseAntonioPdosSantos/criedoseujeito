@@ -22,3 +22,12 @@ Passam a existir três conceitos: **tipo de produto** (a estrutura, da bibliotec
 - Produto duplicado leva os modelos junto; as fotos não são copiadas.
 - A prévia 3D no painel não existe: o painel mostra estimativa, alergênicos e o que falta; o desenho está no app do cliente e em "Ver como cliente".
 - O estimado no cartão usa 1 unidade com a quantidade mínima; o preço final é o do carrinho.
+
+## Atualização: administração agrupada por produto (issue #15)
+
+Só o painel da empresa mudou; o aplicativo do cliente, a vitrine, os contratos e o motor de preço não.
+
+- **Catálogo > Meus produtos:** um cartão por produto (foto, nome, descrição, grupos/etapas, modelos prontos, Rascunho/Publicado/Desligado e pendências). Ação principal "Gerenciar"; "Modelos prontos", "Conferir alergênicos" e "Duplicar" ficam em "Mais ações". "Biblioteca de modelos de produto" e "Entrega e regras gerais" saíram da grade e são comandos à parte.
+- **Central do produto:** o editor ganhou a aba "Modelos prontos" (`tabs.presetsHref` não era enviado, por isso a aba nunca aparecia). Ela lista os modelos do próprio produto (foto, resumo, ligado, destaque, revisão) e leva à página própria, que continua sendo o CRUD completo. Migalhas "Catálogo e preços / produto / Modelos prontos" e retorno à aba `&aba=modelos`.
+- **Vocabulário:** "modelo de produto" é o da biblioteca (serve para criar produtos); "modelo pronto" é o preset de um produto.
+- Nenhuma tabela, entidade ou contrato novo: tudo continua em `Type.Presets` do documento do catálogo.

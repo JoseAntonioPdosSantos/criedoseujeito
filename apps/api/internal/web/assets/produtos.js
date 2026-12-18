@@ -114,6 +114,7 @@ function saveThenGo(event) {
 // The page the catalogue opens on: one card per product, with what it holds, what is missing and the way in.
 function productsPane() {
   const cards = el('div', {className: 'kinds'});
+  const commands = el('div', {className: 'kind-commands', ariaLabel: 'Outros comandos do catálogo', role: 'group'});
   let photos = {}, filter = '', onlyPending = false, plan = null;
   const search = el('input', {type: 'search', id: 'kind-search', placeholder: 'Buscar produto pelo nome', ariaLabel: 'Buscar produto pelo nome', oninput: e => { filter = fold(e.target.value.trim()); draw(); }});
   const pendingBox = el('input', {type: 'checkbox', id: 'kind-pending', onchange: e => { onlyPending = e.target.checked; draw(); }});
@@ -126,31 +127,42 @@ function productsPane() {
         const issues = t.active ? typeIssues(t) : 0;
         const allergens = t.active ? pendingAllergens(t).length : 0;
         const steps = t.attributes.filter(a => a.active).length;
+        const presets = (t.presets || []).length;
+        const report = (last?.readiness || []).find(r => r.productId === t.id);
+        const published = report?.state === 'published';
+        const canDuplicate = owner && (!plan || (doc.productTypes || []).length < plan.plan.limits.maxProducts);
+        const more = [
+          ...(owner ? [el('a', {className: 'button', href: `/painel/modelos-predefinidos?produto=${encodeURIComponent(t.id)}`, ariaLabel: `Modelos prontos de ${t.name}`,
+            textContent: presets ? `Modelos prontos (${presets})` : 'Modelos prontos', onclick: saveThenGo})] : []),
+          ...(owner && allergens ? [el('button', {type: 'button', ariaLabel: `Conferir alergênicos de ${t.name}`, textContent: `Conferir alergênicos (${allergens})`,
+            onclick: () => reviewDialog(t, () => keepSwitch(cards, draw, () => {}, () => {}))})] : []),
+          ...(canDuplicate ? [el('button', {type: 'button', ariaLabel: `Duplicar ${t.name}`, textContent: 'Duplicar',
+            onclick: () => duplicateDialog(t, copy => keepSwitch(cards, draw, () => { doc.productTypes.push(copy); }, () => { doc.productTypes.pop(); }))})] : [])];
         return el('div', {className: 'kind' + (t.active ? ' on' : ''), id: 'kind-' + t.id},
           el('label', {className: 'kind-switch'}, el('input', {type: 'checkbox', checked: t.active, onchange: e => {
             if (!e.target.checked && typesOn() === 1) { e.target.checked = true; say('Mantenha pelo menos um produto ligado.', true); return; }
             const on = e.target.checked;
             keepSwitch(cards, draw, () => { t.active = on; }, () => { t.active = !on; });
-          }}), cardPicture(t, photos), el('span', {}, el('strong', {textContent: t.name}), el('small', {textContent: t.summary || ''}))),
-          el('p', {className: 'kind-state' + (issues ? ' warn' : ''), textContent: t.active
-            ? [plural(steps, 'etapa', 'etapas'), issues ? `${issues} a resolver antes de publicar` : ''].filter(Boolean).join(' · ') : 'Desligado: não aparece para o cliente.'}),
+          }}), cardPicture(t, photos), el('span', {}, el('strong', {textContent: t.name}), el('small', {className: 'kind-about', textContent: t.summary || ''}))),
+          el('ul', {className: 'kind-meta', ariaLabel: `Resumo de ${t.name}`},
+            el('li', {textContent: plural(steps, 'grupo/etapa', 'grupos/etapas')}),
+            el('li', {textContent: presets ? plural(presets, 'modelo pronto', 'modelos prontos') : 'Sem modelos prontos'}),
+            el('li', {className: 'kind-chip' + (t.active ? (published ? ' ok' : '') : ' off'), textContent: !t.active ? 'Desligado' : published ? 'Publicado' : 'Rascunho'}),
+            ...(issues ? [el('li', {className: 'kind-chip warn', textContent: plural(issues, 'pendência', 'pendências')})] : [])),
+          el('p', {className: 'kind-state' + (issues ? ' warn' : ''), textContent: !t.active ? 'Desligado: não aparece para o cliente.' : issues ? `${issues} a resolver antes de publicar` : ''}),
           el('div', {className: 'kind-actions'},
-            el('a', {className: 'button', href: `/painel/modelos/editar?id=${encodeURIComponent(t.id)}`, ariaLabel: `Configurar ${t.name}`, textContent: 'Configurar', onclick: saveThenGo}),
-            ...(owner ? [el('a', {className: 'button', href: `/painel/modelos-predefinidos?produto=${encodeURIComponent(t.id)}`, ariaLabel: `Modelos predefinidos de ${t.name}`,
-              textContent: (t.presets || []).length ? `Modelos (${t.presets.length})` : 'Modelos', onclick: saveThenGo})] : []),
-            ...(owner && allergens ? [el('button', {type: 'button', ariaLabel: `Conferir alergênicos de ${t.name}`, textContent: `Conferir alergênicos (${allergens})`,
-              onclick: () => reviewDialog(t, () => keepSwitch(cards, draw, () => {}, () => {}))})] : []),
-            ...(owner && (!plan || (doc.productTypes || []).length < plan.plan.limits.maxProducts) ? [el('button', {type: 'button', ariaLabel: `Duplicar ${t.name}`, textContent: 'Duplicar',
-              onclick: () => duplicateDialog(t, copy => keepSwitch(cards, draw, () => { doc.productTypes.push(copy); }, () => { doc.productTypes.pop(); }))})] : [])));
-      }),
-      el('div', {className: 'kind on', id: 'kind-modelos'},
-        el('div', {className: 'kind-switch'}, el('span', {}, el('strong', {textContent: 'Mais produtos'}),
-          el('small', {textContent: 'Escolha modelos prontos (bolo caseiro, bolo no pote, salgados…) ou crie um produto do zero.'}))),
+            el('a', {className: 'button primary', href: `/painel/modelos/editar?id=${encodeURIComponent(t.id)}`, ariaLabel: `Gerenciar ${t.name}`, textContent: 'Gerenciar', onclick: saveThenGo}),
+            ...(more.length ? [el('details', {className: 'kind-more'}, el('summary', {ariaLabel: `Mais ações de ${t.name}`, textContent: 'Mais ações'}), el('div', {className: 'kind-more-list'}, ...more))] : [])));
+      }));
+    // Not products: where a new one comes from and what is shared by all. Apart from the grid, so that the grid is only products.
+    commands.replaceChildren(
+      el('div', {className: 'kind-command', id: 'kind-modelos'},
+        el('div', {}, el('strong', {textContent: 'Biblioteca de modelos de produto'}),
+          el('small', {textContent: 'Para começar um produto novo: bolo caseiro, bolo no pote, salgados… ou criar do zero. Não é o mesmo que os "modelos prontos" de cada produto.'})),
         el('a', {className: 'button', href: '/painel/modelos', textContent: 'Modelos de produto', onclick: saveThenGo})),
-      el('div', {className: 'kind on', id: 'kind-general'},
-        el('div', {className: 'kind-switch'}, el('span', {}, el('strong', {textContent: 'Entrega e regras gerais'}),
-          el('small', {textContent: 'Onde você entrega e quanto cobra. Vale para todos os produtos.'}))),
-        el('p', {className: 'kind-state', textContent: plural(live(doc.zones), 'região de entrega', 'regiões de entrega')}),
+      el('div', {className: 'kind-command', id: 'kind-general'},
+        el('div', {}, el('strong', {textContent: 'Entrega e regras gerais'}),
+          el('small', {textContent: `Onde você entrega e quanto cobra. Vale para todos os produtos · ${plural(live(doc.zones), 'região de entrega', 'regiões de entrega')}.`})),
         el('button', {type: 'button', ariaLabel: 'Configurar entrega', textContent: 'Configurar', onclick: () => { location.hash = 'entrega'; }})));
   };
   draw();
@@ -164,9 +176,9 @@ function productsPane() {
   };
   if (owner) api('GET', '/plan').then(r => { plan = r; showUsage(); draw(); }).catch(() => {});
   const node = el('div', {className: 'pane-list'}, el('div', {className: 'group-head'}, el('div', {},
-    el('h2', {}, 'Seus produtos'),
+    el('h2', {}, 'Meus produtos'),
     el('p', {className: 'blurb', textContent: 'Escolha com o que sua loja trabalha. Cada produto ligado tem suas próprias configurações e aparece no cardápio do cliente depois de publicar.'}))),
-    usage, el('div', {className: 'kind-tools'}, search, el('label', {className: 'kind-only'}, pendingBox, ' Só com pendências')), cards);
+    usage, el('div', {className: 'kind-tools'}, search, el('label', {className: 'kind-only'}, pendingBox, ' Só com pendências')), cards, commands);
   node.refresh = () => { showUsage(); draw(); };
   return node;
 }

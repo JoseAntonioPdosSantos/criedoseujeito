@@ -352,3 +352,27 @@ dialog.review::backdrop{background:rgba(20,10,25,.5)}
 #company-form label.check input{width:auto;margin-top:3px}
 #company-form [aria-invalid=true]{border-color:var(--danger,#a33)}
 @media (max-width:420px){#company-form .two{grid-template-columns:1fr}}
+
+/* Catálogo: um cartão compacto por produto e os comandos que não são produtos, à parte. */
+.kind-about{overflow-wrap:anywhere}
+.kind-meta{display:flex;flex-wrap:wrap;gap:6px 8px;margin:0;padding:0;list-style:none;font-size:14px;color:var(--muted)}
+.kind-meta li+li::before{content:"·";margin-right:8px}
+.kind-meta li.kind-chip::before{content:none;margin:0}
+.kind-chip{padding:2px 10px;border-radius:999px;border:1px solid var(--line);color:var(--ink);font-weight:600}
+.kind-chip.ok{border-color:var(--action);color:var(--action)}
+.kind-chip.off{color:var(--muted);font-weight:400}
+.kind-chip.warn{border-color:var(--warning-ink);color:var(--warning-ink)}
+.kind-actions{align-items:flex-start}
+.kind-more{position:relative}
+.kind-more summary{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:var(--radius-md);cursor:pointer;list-style:none;background:var(--surface)}
+.kind-more summary::-webkit-details-marker{display:none}
+.kind-more summary:focus-visible{outline:3px solid var(--focus,currentColor);outline-offset:2px}
+.kind-more[open] summary{border-color:var(--action)}
+.kind-more-list{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);min-width:220px}
+.kind-more-list .button,.kind-more-list button{width:100%;justify-content:flex-start;text-align:left}
+.kind-commands{display:grid;gap:12px;margin-top:24px;padding-top:16px;border-top:1px dashed var(--line)}
+.kind-command{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface)}
+.kind-command>div{display:grid;gap:2px;flex:1 1 240px}
+.kind-command small{color:var(--muted)}
+@media (min-width:900px){.kinds{grid-template-columns:repeat(2,1fr)}.kind-commands{grid-template-columns:repeat(2,1fr)}}
+.page-crumb{margin:0 0 4px;color:var(--muted);font-size:14px}

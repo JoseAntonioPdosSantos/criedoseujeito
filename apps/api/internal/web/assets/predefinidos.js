@@ -30,7 +30,9 @@ async function load() {
   type.presets = type.presets || [];
   review = (await api('GET', '/catalog/presets-review')).review[type.id] || {};
   $('title').textContent = `Modelos de ${type.name}`;
-  $('back').href = `/painel/modelos/editar?id=${encodeURIComponent(type.id)}`;
+  $('back').href = `/painel/modelos/editar?id=${encodeURIComponent(type.id)}&aba=modelos`;
+  $('crumb-product').href = `/painel/modelos/editar?id=${encodeURIComponent(type.id)}`;
+  $('crumb-product').textContent = type.name;
   return true;
 }
 
@@ -224,5 +226,9 @@ $('f-ok').onclick = async () => {
   try {
     if (!productId || !(await load())) return;
     draw(); setDirty(false);
+    // Coming from the product's tab "Modelos prontos" with one chosen: open it for editing.
+    const wanted = decodeURIComponent(location.hash.replace(/^#pre-/, ''));
+    const target = location.hash.startsWith('#pre-') && type.presets.find(p => p.id === wanted);
+    if (target) open(target, false);
   } catch (e) { say(e.message, true); }
 })();

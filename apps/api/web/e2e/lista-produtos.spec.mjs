@@ -36,6 +36,7 @@ test('the product list is searchable, duplicates a product, and allergens are co
   await expect(cards).toHaveCount(total);
 
   // Duplicate: the same name is refused, a new one makes a copy that starts off.
+  await page.locator('summary[aria-label="Mais ações de Bolo Baby"]').click();
   await page.getByRole('button', {name: 'Duplicar Bolo Baby'}).click();
   await page.getByLabel('Nome da cópia').fill('  BOLO   baby ');
   await page.getByRole('button', {name: 'Duplicar', exact: true}).click();
@@ -54,6 +55,7 @@ test('the product list is searchable, duplicates a product, and allergens are co
   await baby.getByRole('checkbox').check();
   await expect(page.locator('#message')).toContainText('Salvo no rascunho');
   const review = page.getByRole('button', {name: /^Conferir alergênicos de Bolo Baby de Menina/});
+  await page.locator('summary[aria-label="Mais ações de Bolo Baby de Menina"]').click();
   await expect(review).toBeVisible();
   await review.click();
   const dialog = page.getByRole('dialog', {name: /Conferir alergênicos/});

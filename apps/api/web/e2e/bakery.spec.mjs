@@ -192,7 +192,7 @@ test('the catalogue opens on the shop\'s products and keeps at least one on', as
   await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
   // The catalogue opens on the products, before any product's own sections.
   await page.goto('/painel/catalogo');
-  await expect(page.getByRole('heading', {name: 'Seus produtos'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Meus produtos'})).toBeVisible();
   await expect(page.locator('#catnav')).toBeHidden();
   await expect(page.locator('#back')).toBeHidden();
   // More products come from the library of models, edited in their own page.
@@ -205,5 +205,5 @@ test('the catalogue opens on the shop\'s products and keeps at least one on', as
   await page.getByRole('checkbox', {name: /Bolo Confeitado/}).click();
   await expect(page.locator('#message')).toContainText('Mantenha pelo menos um produto ligado.');
   await expect(page.getByRole('checkbox', {name: /Bolo Confeitado/})).toBeChecked();
-  await expect(page.getByRole('link', {name: 'Configurar Bolo Confeitado'})).toBeVisible();
+  await expect(page.getByRole('link', {name: 'Gerenciar Bolo Confeitado'})).toBeVisible();
 });
