@@ -313,6 +313,11 @@ button.nav-item[aria-current=page]{background:var(--ink);color:var(--bg)}
 .drawing-field{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .drawing-field>:last-child{flex:1 1 200px}
 
+.link-result{margin-top:16px;padding:16px;border:2px solid var(--action);border-radius:var(--radius-md,12px);background:var(--surface-selected,var(--chosen,#fbf3f6))}
+.link-title{margin:0 0 6px;font-weight:700}
+.link-url{margin:0 0 12px;padding:10px 12px;border-radius:8px;background:var(--surface,#fff);border:1px solid var(--line,#ddd);font-family:ui-monospace,monospace;font-size:14px;overflow-wrap:anywhere;user-select:all}
+.link-actions{display:flex;flex-wrap:wrap;gap:8px}
+.link-actions .button,.link-actions button{min-height:48px}
 #storefront-link{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
 
 .photo-field .photo-preview{width:96px;height:96px;object-fit:cover;border-radius:var(--radius-md,12px);border:1px solid var(--line)}

@@ -184,8 +184,14 @@ $('link-form').onsubmit = guard(async e => {
   const data = await api('POST', '/links', {phone: form.phone.value, name: form.name.value});
   $('link-url').textContent = data.url;
   $('link-send').href = data.whatsappUrl;
-  $('link-send').hidden = false;
-  say('Link gerado.');
+  $('link-note').textContent = '';
+  $('link-result').hidden = false;
+  $('link-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(data.url); $('link-note').textContent = 'Link copiado. É só colar na conversa com o cliente.'; }
+    catch { $('link-note').textContent = 'Não foi possível copiar automaticamente. Selecione o link acima e copie.'; }
+  };
+  $('link-copy').focus();
+  say('Link de pedido gerado com sucesso.');
 });
 
 start().catch(() => show(false));
