@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/assets/app.css">
 <script src="/assets/tema.js"></script>
 <link rel="stylesheet" href="/assets/entrada.css">
+<link rel="stylesheet" href="/assets/prontidao.css">
 </head>
 <body>
 <div class="shell">
@@ -22,13 +23,19 @@
     <li><a class="nav" href="/painel/simulador">Ver como cliente</a></li>
     <li><a class="nav" href="/painel/modelos" aria-current="page">Modelos de produto</a></li>
     <li><a class="nav" href="/painel/aparencia">Aparência e marca</a></li>
+    <li><a class="nav" href="/painel/empresa">Minha empresa</a></li>
     <li><a class="nav" href="/painel">WhatsApp</a></li>
+    <li class="nav-exit"><button id="nav-logout" type="button" class="nav-logout">Sair</button></li>
   </ul>
 </nav>
 <main>
-  <header class="page-head"><div><h1 id="title">Editar produto</h1><p class="sub" id="sub">Mude etapas, opções, preços e regras. Nada vai para o cliente até você publicar o catálogo.</p></div></header>
+  <header class="page-head"><div>
+    <p class="page-crumb"><a href="/painel/modelos">Modelos de produto</a> / Editar</p>
+    <div class="page-title"><h1 id="title">Editar produto</h1><button id="publish-top" class="primary" type="button">Publicar</button></div>
+    <p class="sub" id="sub">Configure as opções disponíveis para seus clientes. Nada vai para o cliente até você publicar o catálogo.</p>
+  </div></header>
   <p id="message" class="message" role="status"></p>
-  <div id="problems" class="problems" hidden></div>
+  <div id="readiness"></div>
   <div class="savebar">
     <button id="save" class="primary" type="button" disabled>Salvar rascunho</button>
     <a class="button" href="/painel/modelos">Voltar</a>
@@ -40,8 +47,11 @@
 </div>
 <script src="/assets/desenhos.js"></script>
 <script src="/assets/dinheiro.js"></script>
+<script src="/assets/pendencias.js"></script>
+<script src="/assets/prontidao.js"></script>
 <script src="/assets/tipoeditor.js"></script>
 <script src="/assets/editar.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
 </body>
 </html>

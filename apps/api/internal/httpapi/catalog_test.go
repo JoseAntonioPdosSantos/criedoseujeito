@@ -9,12 +9,15 @@ import (
 	"testing"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/product"
 )
 
 type catalogReply struct {
 	Draft            catalog.Version
 	PublishedVersion int
 	Problems         []string
+	Issues           []product.Issue
+	Readiness        []catalog.ProductReadiness
 	Unpublished      bool
 }
 

@@ -115,11 +115,14 @@ function theme() {
   document.title = `${name} · Encomendas`;
   $('name').textContent = name;
   $('initials').textContent = initialsOf(name);
+  // The frame the shop chose for the logo, and whether its own name stays beside it.
+  const shape = ['circle', 'rounded', 'wide', 'free'].includes(b.logoShape) ? b.logoShape : 'circle';
+  document.querySelector('.sf-logo').dataset.forma = shape;
   const base = `/api/v1/public/shops/${slug}/branding/assets/`;
   if (typeof b.logoUrl === 'string' && b.logoUrl.startsWith(base) && !/[\s"'<>\\]|\.\./.test(b.logoUrl)) {
     const logo = $('logo');
-    logo.onload = () => { logo.hidden = false; $('initials').hidden = true; };
-    logo.onerror = () => { logo.hidden = true; $('initials').hidden = false; };
+    logo.onload = () => { logo.hidden = false; $('initials').hidden = true; $('name').classList.toggle('so-leitor', !!b.logoHideName); };
+    logo.onerror = () => { logo.hidden = true; $('initials').hidden = false; $('name').classList.remove('so-leitor'); };
     logo.src = b.logoUrl;
   }
 }
@@ -189,11 +192,11 @@ function intro() {
   if (shop.whatsappUrl) { $('intro-whatsapp').href = shop.whatsappUrl; $('intro-whatsapp').hidden = false; }
   if (shop.instagramUrl?.startsWith('https://www.instagram.com/')) { $('intro-instagram').href = shop.instagramUrl; $('intro-instagram').textContent = shop.instagramLabel || 'Instagram'; $('intro-instagram').hidden = false; }
   $('intro').hidden = !about && !shop.city && !shop.whatsappUrl && !shop.instagramUrl;
-  for (const [key, text] of [['pickup', shop.pickup], ['hours', shop.hours], ['payment', shop.payment]]) {
+  for (const [key, text] of [['address', shop.address], ['pickup', shop.pickup], ['hours', shop.hours], ['payment', shop.payment]]) {
     $('info-' + key).hidden = !text;
     $('info-' + key).querySelector('dd').textContent = text || '';
   }
-  $('foot-info').hidden = !(shop.pickup || shop.hours || shop.payment);
+  $('foot-info').hidden = !(shop.address || shop.pickup || shop.hours || shop.payment);
   $('foot-name').textContent = $('name').textContent;
   $('foot-about').textContent = about && about.length <= 160 ? about : '';
 }

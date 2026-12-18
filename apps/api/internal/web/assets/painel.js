@@ -164,7 +164,6 @@ $('login-form').onsubmit = guard(async e => {
   await start();
   window.Tema?.load();
 });
-$('logout').onclick = guard(async () => { await api('POST', '/auth/logout'); show(false); say('Você saiu.'); });
 $('wa-pair').onclick = guard(async () => { await api('POST', '/whatsapp/pair'); await refreshWhatsapp(); });
 $('wa-logout').onclick = guard(async () => { await api('POST', '/whatsapp/logout'); await refreshWhatsapp(); });
 $('add-node').onclick = () => {

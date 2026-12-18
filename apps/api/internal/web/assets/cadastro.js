@@ -11,7 +11,7 @@ $('form').onsubmit = async event => {
     password: $('password').value, acceptTerms: $('terms').checked};
   if (!body.shopName.trim()) { say('Informe o nome da sua loja.', true); $('shopName').focus(); return; }
   if (!body.email.trim()) { say('Informe o seu e-mail.', true); $('email').focus(); return; }
-  if (body.password.length < 6) { say('Use uma senha de pelo menos 6 caracteres.', true); $('password').focus(); return; }
+  if (body.password.length < 10) { say('Use uma senha de pelo menos 10 caracteres.', true); $('password').focus(); return; }
   if (!body.acceptTerms) { say('Para criar a loja, aceite os termos de uso.', true); $('terms').focus(); return; }
   $('submit').disabled = true;
   say('Criando a sua loja…');

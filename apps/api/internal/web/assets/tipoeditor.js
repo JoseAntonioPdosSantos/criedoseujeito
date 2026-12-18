@@ -56,8 +56,9 @@ const ProductEditor = (() => {
     return pick ? pick() : 'generic';
   }
 
-  function mount(root, type, {onChange = () => {}, vocab = {}, notify = () => {}, photo = null, categories = []} = {}) {
+  function mount(root, type, {onChange = () => {}, vocab = {}, notify = () => {}, photo = null, categories = [], readiness = null, tabs = null} = {}) {
     const open = new Set(); // attribute ids whose card is open
+    const openAllergens = new Set(); // options whose allergen block is open: it must survive a redraw
     const allergens = vocab.allergens?.length ? vocab.allergens : Object.keys(ALLERGENS);
     type.groups ||= []; type.attributes ||= []; type.rules ||= [];
     let previewNode = null;
@@ -68,6 +69,24 @@ const ProductEditor = (() => {
       oninput: e => { set(e.target.value); changed(); }, ...props.extra});
     const num = (value, set, {min = 0, max = 100000, step = 1} = {}) => el('input', {type: 'number', min, max, step, value: value ?? '',
       oninput: e => { set(e.target.value === '' ? 0 : Number(e.target.value)); changed(); }});
+    // A number with decimals as a person writes it in Brazil: comma, never a dot. The browser's own
+    // number field follows the browser's language and would show "1.5"; this one always shows "1,5".
+    const shown = n => (n === '' || n == null ? '' : String(n).replace('.', ','));
+    const tidy = (text, places) => {
+      const [whole, ...rest] = text.replace(/[^\d.,]/g, '').replace(/\./g, ',').split(',');
+      return rest.length ? `${whole},${rest.join('').replace(/\D/g, '').slice(0, places)}` : whole;
+    };
+    const decimal = (value, set, {min = 0, max = 100000, places = 2, touch = true} = {}) => el('input', {
+      type: 'text', inputMode: 'decimal', autocomplete: 'off', maxLength: 8, value: shown(value),
+      oninput: e => {
+        const input = e.target, at = input.selectionStart ?? input.value.length, clean = tidy(input.value, places);
+        if (clean !== input.value) { const caret = tidy(input.value.slice(0, at), places).length; input.value = clean; input.setSelectionRange(caret, caret); }
+        const n = clean === '' ? 0 : Number(clean.replace(',', '.'));
+        const bad = Number.isNaN(n) || n < min || n > max;
+        input.setCustomValidity(bad ? `Digite um valor de ${shown(min)} a ${shown(max)}, como 1,5` : '');
+        if (!bad) { set(n); if (touch) changed(); }
+      },
+      onblur: e => { if (e.target.validity.valid && e.target.value !== '') e.target.value = shown(Number(e.target.value.replace(',', '.'))); }});
     const money = (value, set) => Dinheiro.input(value, v => { set(v); changed(); }, {placeholder: 'sem preço'});
     const check = (label, value, set, structural) => el('label', {className: 'check'},
       el('input', {type: 'checkbox', checked: !!value, onchange: e => { set(e.target.checked); structural ? redo() : changed(); }}), label);
@@ -128,9 +147,11 @@ const ProductEditor = (() => {
     }
 
     // ---- product
-    function productCard() {
+    // The product card is two groups of fields: who it is (shown in the tab Produto) and how it is
+    // priced, counted and scheduled (tab Preços). Without tabs (the platform's library) both show together.
+    function productParts() {
       const tiered = !!type.tiers;
-      return el('section', {}, el('h2', {textContent: 'O produto'}),
+      const identity = [
         field('Nome', text(type.name, v => { type.name = v; })),
         field('Descrição curta', text(type.summary, v => { type.summary = v; }, {max: 300})),
         drawingField(),
@@ -140,7 +161,8 @@ const ProductEditor = (() => {
           field('Categoria na loja', categoryInput(), 'Agrupa os produtos na loja. Vazio: aparece só em "Todos".'),
           el('div', {}, check('Destaque na loja', type.featured, v => { type.featured = v; }),
             el('small', {className: 'hint', textContent: 'Até 3 destaques aparecem no topo da loja, na ordem dos produtos.'})))] : []),
-        check('À venda (ligado)', type.active, v => { type.active = v; }, true),
+        check('À venda (ligado)', type.active, v => { type.active = v; }, true)];
+      const pricing = [
         check('Valor combinado com cada cliente (sem preço fixo)', type.priceOnRequest, v => { type.priceOnRequest = v; if (v) { type.baseCents = null; type.basePerKgCents = null; } }),
         el('small', {className: 'hint', textContent: 'Para quando o preço depende da conversa. A loja mostra "valor combinado no pedido" e a estimativa avisa que o valor será combinado. Não vale junto com preço base.'}),
         el('div', {className: 'grid2'},
@@ -159,7 +181,14 @@ const ProductEditor = (() => {
           'Quanto cada unidade pesa na capacidade do dia (de cada lote, se vender por lote).'),
         check('Vendido por lote (ex.: cento de salgados)', !!type.lot, v => { type.lot = v ? {size: 100} : null; if (!v) type.attributes.forEach(a => { if (a.interaction === 'split') { a.interaction = 'multi'; delete a.split; } }); }, true),
         type.lot ? field('Unidades que o preço base paga', num(type.lot.size, v => { type.lot.size = v; }, {min: 1, max: 100000}),
-          'A quantidade pedida vira unidades e o preço base segue em proporção.') : null);
+          'A quantidade pedida vira unidades e o preço base segue em proporção.') : null];
+      return {identity, pricing};
+    }
+    function productCard(part) {
+      const {identity, pricing} = productParts();
+      if (part === 'identity') return el('section', {}, el('h2', {textContent: 'O produto'}), ...identity);
+      if (part === 'pricing') return el('section', {}, el('h2', {textContent: 'Preço, quantidade e prazo'}), ...pricing);
+      return el('section', {}, el('h2', {textContent: 'O produto'}), ...identity, ...pricing);
     }
 
     // ---- bulk helpers: what usually blocks publishing a whole product
@@ -178,20 +207,22 @@ const ProductEditor = (() => {
     }
 
     // ---- assembly, weight and weighing (products with weight or tiers)
-    function weightCard() {
+    // part: 'rules' is only the rules by number of tiers; 'weight' the rest; none, both together.
+    function weightCard(part) {
       const tiered = !!type.tiers;
       const fees = type.tierFees ||= [];
       const bands = type.weightBands ||= [];
-      const kids = [el('h2', {textContent: 'Montagem, prazo por peso e pesagem'}),
-        el('p', {className: 'hint', textContent: 'Opcional. Serve para produtos vendidos por peso, como bolos de festa.'})];
+      const kids = [el('h2', {textContent: part === 'rules' ? 'Regras por quantidade de andares' : 'Montagem, prazo por peso e pesagem'}),
+        part === 'rules' ? null : el('p', {className: 'hint', textContent: 'Opcional. Serve para produtos vendidos por peso, como bolos de festa.'})];
+      const tierKids = [];
       if (tiered) {
-        const parts = f => (f.splitBps || []).map(b => b / 100).join(' + ');
-        kids.push(el('h3', {textContent: 'Regras por quantidade de andares'}),
+        const parts = f => (f.splitBps || []).map(b => shown(b / 100)).join(' + ');
+        tierKids.push(part === 'rules' ? null : el('h3', {textContent: 'Regras por quantidade de andares'}),
           el('p', {className: 'hint', textContent: 'Opcional. Só o que estiver preenchido vale.'}),
           ...fees.map((f, i) => el('div', {className: 'row'},
             field('Andares', num(f.tiers, v => { f.tiers = v; }, {min: 1, max: 10})),
             check('Oferecido', !f.off, v => { f.off = !v; }),
-            field('Peso mínimo (kg)', num(f.minG ? f.minG / 1000 : '', v => { f.minG = Math.round(v * 1000); }, {min: 0, max: 100, step: 0.1})),
+            field('Peso mínimo (kg)', decimal(f.minG ? f.minG / 1000 : '', v => { f.minG = Math.round(v * 1000); }, {min: 0, max: 100, places: 3})),
             field('Divisão do peso em %, de baixo para cima', text(parts(f), v => {
               f.splitBps = v.trim() ? v.split('+').map(x => Math.round(Number(x.trim().replace(',', '.')) * 100) || 0) : [];
             }, {max: 60}), 'Ex.: 60 + 40'),
@@ -201,6 +232,8 @@ const ProductEditor = (() => {
             button('Remover', () => { fees.splice(i, 1); redo(); }, {ariaLabel: `Remover regra de ${f.tiers} andares`}))),
           button('Adicionar regra por andares', () => { fees.push({tiers: Math.max(1, ...fees.map(f => f.tiers + 1)), cents: null, extraLeadDays: 0, extraPoints: 0}); redo(); }));
       }
+      if (part === 'rules') return tierKids.length ? el('section', {}, kids[0], ...tierKids) : null;
+      if (!part) kids.push(...tierKids);
       kids.push(el('h3', {textContent: 'Prazo e pontos da agenda por peso'}),
         ...bands.map((b, i) => el('div', {className: 'row'},
           field('Até (gramas)', num(b.upToG, v => { b.upToG = v; }, {min: 1, max: 100000})),
@@ -209,7 +242,7 @@ const ProductEditor = (() => {
           button('Remover', () => { bands.splice(i, 1); redo(); }, {ariaLabel: `Remover faixa até ${b.upToG} g`}))),
         button('Adicionar faixa de peso', () => { bands.push({upToG: (bands.at(-1)?.upToG || 0) + 1000, leadDays: 0, points: 0}); redo(); }),
         check('O valor final segue o peso do produto pronto', !!type.weighing, v => { type.weighing = v ? {toleranceBps: 1000} : null; }, true),
-        type.weighing ? field('Variação aceita no peso (%)', num(type.weighing.toleranceBps / 100, v => { type.weighing.toleranceBps = Math.round(v * 100); }, {min: 0, max: 50}),
+        type.weighing ? field('Variação aceita no peso (%)', decimal(type.weighing.toleranceBps / 100, v => { type.weighing.toleranceBps = Math.round(v * 100); }, {min: 0, max: 50}),
           'O cliente vê o valor estimado e a faixa entre o mínimo e o máximo da pesagem.') : null);
       return el('section', {}, ...kids);
     }
@@ -284,7 +317,7 @@ const ProductEditor = (() => {
       const weighed = o => (kilo ? !!o.byWeight : !!o.weightG);
       const weights = a.options.filter(weighed).map(o => o.weightG).filter(Boolean).sort((x, y) => x - y);
       const range = {from: (weights[0] || 1000) / 1000, to: (weights.at(-1) || 6000) / 1000, step: ((weights[1] - weights[0]) || 500) / 1000};
-      const input = key => el('input', {type: 'number', min: 0.1, max: 100, step: 0.1, value: range[key], oninput: e => { range[key] = Number(e.target.value); }});
+      const input = key => decimal(range[key], v => { range[key] = v; }, {min: 0.1, max: 100, places: 3, touch: false});
       return el('details', {}, el('summary', {textContent: 'Gerar pesos de quanto em quanto'}),
         el('div', {className: 'grid3'}, field('Menor (kg)', input('from')), field('Maior (kg)', input('to')), field('De quanto em quanto (kg)', input('step'))),
         button('Gerar tamanhos', () => {
@@ -362,7 +395,7 @@ const ProductEditor = (() => {
       for (const o of a.options) {
         if (o.charge !== 'by_size') continue;
         o.charge = 'fixed';
-        o.priceCents = null;
+        o.priceCents = 0; // a price starts at R$ 0,00, never empty
         delete o.prices;
       }
       redo();
@@ -415,7 +448,9 @@ const ProductEditor = (() => {
         const priced = o.charge !== 'on_request' && a.interaction !== 'split';
         const gaps = table ? missingCells(o, columns()) : 0;
         const charges = Object.entries(CHARGES).filter(([k]) => k !== 'by_size' || tableAllowed(a));
-        return el('div', {className: 'opt' + (o.active ? '' : ' off')},
+        const here = readiness && o.active ? readiness.issuesFor(a.id, o.id) : [];
+        return el('div', {className: 'opt' + (o.active ? '' : ' off'), id: `opt-${a.id}-${o.id}`},
+          here.length ? el('div', {}, ...here.map(i => Prontidao.ContextualIssueIndicator([i], {label: i.message, onClick: () => readiness.open(i.id)}))) : null,
           el('div', {className: 'row'},
             field('Opção', text(o.name, v => { o.name = v; }, {max: 60})),
             check('Ativa', o.active, v => { o.active = v; }, true),
@@ -443,9 +478,13 @@ const ProductEditor = (() => {
             field('Categoria (opcional)', text(o.category, v => { o.category = v; }, {max: 40}), 'Agrupa as opções para o cliente filtrar.'),
             field('Observação (opcional)', text(o.note, v => { o.note = v; }, {max: 60}))),
           a.visual ? field('Aparência no desenho', select(o.look || 'generic', (vocab.looks?.[a.visual] || ['generic']).map(k => [k, LOOKS[k] || k]), v => { o.look = v; }, false)) : null,
-          el('details', {}, el('summary', {textContent: 'Alergênicos'}),
-            check('É um alimento (precisa declarar alergênicos)', o.edible, v => { o.edible = v; }, true),
-            o.edible ? [check('Já conferi os alergênicos desta opção', o.allergensReviewed, v => { o.allergensReviewed = v; }),
+          a.interaction === 'size' ? null : el('details', {open: openAllergens.has(`${a.id}.${o.id}`),
+            ontoggle: e => { const key = `${a.id}.${o.id}`; e.target.open ? openAllergens.add(key) : openAllergens.delete(key); }},
+            el('summary', {textContent: o.edible ? (o.allergensReviewed ? 'Alergênicos · conferidos' : 'Alergênicos · por conferir') : 'Alergênicos'}),
+            check('É um alimento (precisa declarar alergênicos)', o.edible, v => { o.edible = v; openAllergens.add(`${a.id}.${o.id}`); }, true),
+            o.edible && !o.allergensReviewed ? button('Não contém nenhum alergênico', () => { o.contains = []; o.mayContain = []; o.allergensReviewed = true; redo(); },
+              {ariaLabel: `Confirmar que ${o.name} não contém nenhum alergênico`}) : null,
+            o.edible ? [check('Já conferi os alergênicos desta opção', o.allergensReviewed, v => { o.allergensReviewed = v; }, true),
               el('div', {className: 'allergens'}, ...allergens.map(al => el('fieldset', {},
                 el('legend', {textContent: ALLERGENS[al] || al}),
                 check('Contém', o.contains?.includes(al), v => toggle(o, 'contains', al, v)),
@@ -487,9 +526,10 @@ const ProductEditor = (() => {
       const active = a.options.filter(o => o.active).length;
       const hidden = !a.active ? 'desligada' : a.interaction !== 'text' && !active ? 'sem opções ativas: o cliente não vê' : '';
       const isOpen = open.has(a.id);
-      const card = el('div', {className: 'pstep' + (hidden ? ' off' : '')},
+      const card = el('div', {className: 'pstep' + (hidden ? ' off' : ''), id: `step-${a.id}`},
         el('div', {className: 'row'},
           el('div', {className: 'pstep-title'}, el('strong', {textContent: a.name || '(sem nome)'}),
+            readiness ? Prontidao.ContextualIssueIndicator(readiness.issuesFor(a.id), {onClick: () => readiness.open(readiness.issuesFor(a.id)[0]?.id)}) : null,
             el('small', {textContent: [INTERACTIONS[a.interaction], a.required ? 'obrigatória' : 'opcional', a.interaction === 'text' ? '' : `${active} de ${a.options.length} opções ativas`, hidden && `⚠ ${hidden}`].filter(Boolean).join(' · ')})),
           button('↑', () => { const k = siblings[index - 1]; if (k) { [a.position, k.position] = [k.position, a.position]; } redo(); }, {ariaLabel: `Subir ${a.name}`, disabled: index === 0}),
           button('↓', () => { const k = siblings[index + 1]; if (k) { [a.position, k.position] = [k.position, a.position]; } redo(); }, {ariaLabel: `Descer ${a.name}`, disabled: index === siblings.length - 1}),
@@ -530,7 +570,7 @@ const ProductEditor = (() => {
           ...optionRows(a),
           button('Adicionar opção', () => {
             const name = `Opção ${a.options.length + 1}`;
-            a.options.push({id: unique(slug(name), a.options.map(o => o.id)), name, active: true, position: a.options.length, charge: 'fixed', priceCents: null,
+            a.options.push({id: unique(slug(name), a.options.map(o => o.id)), name, active: true, position: a.options.length, charge: 'fixed', priceCents: 0,
               edible: false, allergensReviewed: false, contains: [], mayContain: []});
             redo();
           }));
@@ -600,14 +640,87 @@ const ProductEditor = (() => {
         rows.length ? el('ol', {className: 'preview'}, ...rows) : el('p', {className: 'hint', textContent: 'Nenhuma etapa ainda: o cliente escolheria só a quantidade.'}));
     }
 
+    // Tabs (the shop's panel): each field of the editor is in exactly one of them.
+    const TABS = [['produto', 'Produto'], ['etapas', 'Etapas e opções'], ['precos', 'Preços'], ['regras', 'Regras']];
+    let current = tabs?.current && [...TABS.map(t => t[0]), 'modelos'].includes(tabs.current) ? tabs.current : 'etapas';
+    function tabBar() {
+      const list = tabs.presetsHref ? [...TABS, ['modelos', 'Modelos prontos']] : TABS;
+      const bar = el('div', {className: 'pe-tabs', role: 'tablist', ariaLabel: 'Seções do produto'}, ...list.map(([k, label]) => el('button', {
+        type: 'button', role: 'tab', id: `tab-${k}`, textContent: label, ariaSelected: String(k === current), tabIndex: k === current ? 0 : -1,
+        onclick: () => setTab(k, true),
+        onkeydown: e => {
+          const at = list.findIndex(t => t[0] === k), to = {ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: list.length - 1}[e.key];
+          if (to === undefined) return;
+          e.preventDefault();
+          setTab(list[(to + list.length) % list.length][0], true);
+        }})));
+      return bar;
+    }
+    function setTab(k, focus) {
+      if (k === current) return;
+      current = k;
+      tabs?.onTab?.(k);
+      render();
+      if (focus) root.querySelector(`#tab-${k}`)?.focus();
+    }
     function render() {
       const keep = root.scrollTop;
       previewNode = previewCard();
-      root.replaceChildren(...[productCard(), bulkCard(), weightCard(), groupsCard(), stepsCard(), rulesCard(), previewNode].filter(Boolean));
+      if (!tabs) {
+        root.replaceChildren(...[productCard(), bulkCard(), weightCard(), groupsCard(), stepsCard(), rulesCard(), previewNode].filter(Boolean));
+      } else {
+        const panels = {
+          produto: [productCard('identity')],
+          etapas: [readiness?.groupList?.(), groupsCard(), stepsCard(), previewNode],
+          precos: [productCard('pricing'), weightCard('weight')],
+          regras: [weightCard('rules'), rulesCard()],
+          modelos: [el('section', {}, el('h2', {textContent: 'Modelos prontos'}),
+            el('p', {className: 'hint', textContent: 'Combinações já montadas que o cliente pode escolher em vez de começar do zero.'}),
+            el('a', {className: 'button primary', href: tabs.presetsHref, textContent: 'Gerenciar modelos prontos'}))],
+        };
+        const bar = tabBar();
+        bar.querySelectorAll('[role=tab]').forEach(t => t.setAttribute('aria-controls', 'tabpanel'));
+        root.replaceChildren(bar, (() => { const panel = el('div', {role: 'tabpanel', id: 'tabpanel', tabIndex: -1}, ...(panels[current] || []).filter(Boolean)); panel.setAttribute('aria-labelledby', `tab-${current}`); return panel; })());
+      }
       root.scrollTop = keep;
     }
+    // Every option charged as a plain amount starts at R$ 0,00: an empty price is never left for
+    // publishing to find. This also settles products copied before that rule.
+    let zeroed = 0;
+    for (const a of type.attributes) {
+      if (a.interaction === 'split' || a.interaction === 'text') continue;
+      for (const o of a.options) if (o.priceCents == null && o.charge !== 'on_request' && o.charge !== 'by_size') { o.priceCents = 0; zeroed++; }
+    }
+    if (zeroed) { changed(); notify(`${zeroed} ${zeroed === 1 ? 'opção sem valor começou' : 'opções sem valor começaram'} em R$ 0,00. Salve o rascunho para guardar.`); }
     render();
-    return {render};
+
+    // Takes the shop to what a pending item is about: opens the step, scrolls to the option (or the
+    // section of the product) and puts the cursor in the field that is missing. Returns false when it
+    // cannot tell where it is, so the caller can say so.
+    function reveal({tab = '', attrId = '', optionId = '', step = '', option = '', section = '', price = false, allergens = false}) {
+      let target = null;
+      if (tabs && tab && tab !== current) setTab(tab);
+      const a = attrId ? type.attributes.find(x => x.id === attrId) : step ? type.attributes.find(x => plain(x.name) === plain(step)) : null;
+      if (a) {
+        open.add(a.id);
+        render();
+        const o = optionId ? a.options.find(x => x.id === optionId) : option ? a.options.find(x => plain(x.name) === plain(option)) : null;
+        if (o && allergens) { openAllergens.add(`${a.id}.${o.id}`); render(); }
+        target = document.getElementById(o ? `opt-${a.id}-${o.id}` : `step-${a.id}`);
+      } else if (section) {
+        target = [...root.querySelectorAll('section')].find(s => plain(s.querySelector('h2')?.textContent || '').includes(plain(section)));
+      }
+      if (!target) return false;
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({block: 'center', behavior: calm ? 'auto' : 'smooth'});
+      target.classList.remove('flash');
+      void target.offsetWidth;
+      target.classList.add('flash');
+      const field = (allergens && target.querySelector('details[open] input[type=checkbox]')) || (price && target.querySelector('input[inputmode=decimal]')) || target.querySelector('input:not([type=checkbox]),select,button');
+      field?.focus({preventScroll: true});
+      return true;
+    }
+    return {render, reveal, zeroed, setTab, tab: () => current};
   }
-  return {mount};
+  return {mount, allergens: ALLERGENS};
 })();

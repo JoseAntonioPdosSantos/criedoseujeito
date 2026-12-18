@@ -12,6 +12,7 @@
   const HEX = /^#[0-9A-Fa-f]{6}$/;
   const LOGO = '/assets/brand/logo-institucional-pequeno.png';
   const ASSETS = '/api/v1/shop/branding/assets/';
+  const SHAPES = new Set(['circle', 'rounded', 'wide', 'free']);
   const RADIUS = new Set(['discreet', 'standard', 'soft']);
   const RADIUS_NAME = {discreet: 'discreto', standard: 'padrao', soft: 'suave'};
   const set = new Set();
@@ -55,7 +56,13 @@
     if (b) {
       const name = (view.displayName || '').slice(0, 60);
       if (view.logoUrl && view.logoUrl.startsWith(ASSETS)) {
-        b.replaceChildren(img(view.logoUrl, name || 'Logo da loja'));
+        // The logo goes in the frame the shop chose, and the name stays beside it (unless the shop took it away).
+        const shape = SHAPES.has(view.logoShape) ? view.logoShape : 'circle';
+        const frame = Object.assign(document.createElement('span'), {className: 'logo-marca'});
+        frame.dataset.forma = shape;
+        frame.append(img(view.logoUrl, name && view.logoHideName ? name : ''));
+        const label = Object.assign(document.createElement('span'), {className: 'nome' + (view.logoHideName ? ' so-leitor' : ''), textContent: name});
+        b.replaceChildren(frame, label);
       } else if (name) {
         const mark = Object.assign(document.createElement('span'), {className: 'iniciais', textContent: initials(name)});
         mark.setAttribute('aria-hidden', 'true');

@@ -53,6 +53,17 @@ html[data-raio=suave]{--radius-sm:12px;--radius-md:18px;--radius-lg:24px}
 .assinatura img{height:26px;width:auto;display:block}
 html.tema-pendente .marca{visibility:hidden}
 
+/* O logo dentro de uma moldura escolhida pela loja (circle, rounded, wide, free), sempre ao lado do nome */
+.logo-marca{flex:none;display:inline-grid;place-items:center;overflow:hidden;height:44px;background:var(--surface);border:1px solid var(--border)}
+.logo-marca img{display:block;height:100%;width:auto;max-width:100%;object-fit:contain;max-height:none;mix-blend-mode:normal;border-radius:0}
+.logo-marca[data-forma=circle]{width:44px;border-radius:50%}
+.logo-marca[data-forma=rounded]{width:44px;border-radius:12px}
+.logo-marca[data-forma=wide]{width:auto;max-width:132px;border-radius:8px;padding:0 8px}
+.logo-marca[data-forma=free]{width:auto;max-width:132px;border:0;background:transparent;border-radius:0}
+.logo-marca .iniciais{width:100%;height:100%;border-radius:0}
+.marca .nome{min-width:0;overflow-wrap:anywhere}
+.marca .nome.so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
 :root{
   --ease:cubic-bezier(.2,.8,.2,1);
   --studio:radial-gradient(ellipse 80% 75% at 50% 35%,var(--surface),var(--chosen));
@@ -444,6 +455,12 @@ button.primary:disabled{box-shadow:none}
 @media (prefers-reduced-motion:reduce){.meter span{transition:none}}
 
 .shop-logo{mix-blend-mode:multiply;display:block;max-height:56px;max-width:min(60vw,220px);width:auto;height:auto;object-fit:contain;border-radius:6px;margin-right:12px}
+.shop-logo[data-forma]{mix-blend-mode:normal;height:48px;width:48px;max-height:none;max-width:none;object-fit:contain;background:var(--card,#fff);border:1px solid var(--line)}
+.shop-logo[data-forma=circle]{border-radius:50%}
+.shop-logo[data-forma=rounded]{border-radius:12px}
+.shop-logo[data-forma=wide]{width:auto;max-width:132px;border-radius:8px;padding:0 8px}
+.shop-logo[data-forma=free]{width:auto;max-width:132px;border:0;border-radius:0;background:transparent}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .top{flex-wrap:wrap}
 .assinatura{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--muted);padding:16px 16px 96px}
 .assinatura img{height:26px;width:auto;mix-blend-mode:multiply}

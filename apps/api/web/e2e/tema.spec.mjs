@@ -94,6 +94,14 @@ test('a shop publishes its identity in the panel; the login never inherits it, n
   await page.locator('#logo-file').setInputFiles({name: 'logo.png', mimeType: 'image/png', buffer: png(600, 200, [113, 52, 83])});
   await expect(page.locator('#logo-img')).toBeVisible();
   await page.locator('input[name=radius][value=soft]').check();
+  // The logo goes in a frame the shop chooses, and the name stays beside it: the preview shows both.
+  await expect(page.locator('input[name=shape][value=circle]')).toBeChecked();
+  await expect(page.locator('#pv .pv-bar .logo-marca[data-forma=circle]')).toBeVisible();
+  await expect(page.locator('#pv .pv-bar .nome')).toHaveText('Aurora Confeitaria');
+  await page.locator('input[name=shape][value=wide]').check();
+  await expect(page.locator('#pv .pv-bar .logo-marca[data-forma=wide]')).toBeVisible();
+  await page.locator('input[name=shape][value=rounded]').check();
+  await expect(page.locator('#pv .pv-bar .logo-marca[data-forma=rounded]')).toBeVisible();
 
   // The preview follows the draft, in the panel and in the customer's app, and the app ignores the panel's corners.
   await expect(page.locator('#pv .pv-bar img')).toBeVisible();
@@ -121,7 +129,9 @@ test('a shop publishes its identity in the panel; the login never inherits it, n
   await expect(page.locator('#state')).toContainText('Publicado (versão 1)');
 
   // The panel now wears the shop's identity, with the platform's discreet signature.
-  await expect(page.locator('#brand img[alt="Aurora Confeitaria"]')).toBeVisible();
+  await expect(page.locator('#brand .logo-marca[data-forma=rounded] img')).toBeVisible();
+  await expect(page.locator('#brand .nome')).toBeVisible();
+  await expect(page.locator('#brand .nome')).toHaveText('Aurora Confeitaria');
   expect(await css(page, '--primary-action')).toBe('#713453');
   expect(await page.evaluate(() => document.documentElement.dataset.raio)).toBe('suave');
   await expect(page.locator('#assinatura img[alt="Crie do Seu Jeito"]')).toBeVisible();
@@ -132,6 +142,8 @@ test('a shop publishes its identity in the panel; the login never inherits it, n
   await reopen(shop);
   await expect(shop.locator('#shop')).toHaveText('Aurora Confeitaria');
   await expect(shop.locator('#shop-logo')).toBeVisible();
+  await expect(shop.locator('#shop-logo')).toHaveAttribute('data-forma', 'rounded');
+  await expect(shop.locator('#shop')).toBeVisible(); // the name stays beside the logo
   expect(await shop.evaluate(() => document.getElementById('shop-logo').naturalWidth)).toBeGreaterThan(0);
   expect(await css(shop, '--primary-action')).toBe('#713453');
   expect(await shop.evaluate(() => document.documentElement.dataset.raio || '')).toBe(''); // the panel's corners do not travel
@@ -184,7 +196,7 @@ test('a shop publishes its identity in the panel; the login never inherits it, n
 
   // Logging out, or opening the login again, never keeps the shop's identity.
   await page.goto('/painel');
-  await page.locator('#logout').click();
+  await page.locator('#nav-logout').click();
   await expect(page.locator('#login')).toBeVisible();
   expect(await nonInstitutional(page)).toBe('0||');
   await expect(page.locator('#brand img[alt="Crie do Seu Jeito"]')).toBeVisible();

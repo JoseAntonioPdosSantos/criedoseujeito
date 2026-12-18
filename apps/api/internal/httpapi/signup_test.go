@@ -246,3 +246,13 @@ func TestTheAppRoleCannotCreateShopsByItself(t *testing.T) {
 		t.Errorf("the platform role could not write: %v", err)
 	}
 }
+
+func TestSignupRefusesWeakPasswords(t *testing.T) {
+	e := setup(t)
+	for _, weak := range []string{"123456", "senha123", "1234567890", "aaaaaaaaaaaa"} {
+		body := `{"shopName":"Doces Fracos","ownerName":"Ana","email":"fraca@exemplo.test","password":"` + weak + `","acceptTerms":true}`
+		if w := e.do("POST", "/api/v1/public/signup", body, nil); w.Code != http.StatusBadRequest {
+			t.Errorf("signup with %q: %d %s", weak, w.Code, w.Body)
+		}
+	}
+}

@@ -21,7 +21,9 @@
     <li><a class="nav" href="/painel/simulador">Ver como cliente</a></li>
     <li><a class="nav" href="/painel/modelos">Modelos de produto</a></li>
     <li><a class="nav" href="/painel/aparencia">Aparência e marca</a></li>
+    <li><a class="nav" href="/painel/empresa">Minha empresa</a></li>
     <li><a class="nav" href="/painel" aria-current="page">WhatsApp</a></li>
+    <li class="nav-exit"><button id="nav-logout" type="button" class="nav-logout">Sair</button></li>
   </ul>
 </nav>
 <main>
@@ -72,7 +74,7 @@
       <h2>Menu de atendimento</h2>
       <label><input id="enabled" type="checkbox">Robô ligado</label>
       <label>Palavras que abrem o menu (separadas por vírgula)<input id="triggers"></label>
-      <p class="hint">O robô só responde quando a mensagem inteira for uma dessas palavras (maiúsculas não importam). Mensagens com outras palavras junto, como “oi, tudo bem?”, ficam para você responder.</p>
+      <p class="hint">O atendimento automático responde apenas quando a mensagem do cliente corresponde exatamente a uma dessas palavras, sem distinção entre maiúsculas e minúsculas.</p>
       <label>Horas em silêncio quando você responde<input id="pause" type="number" min="1" max="72"></label>
       <label>Rodapé<input id="footer" maxlength="200"></label>
       <div id="nodes"></div>
@@ -103,11 +105,11 @@
         <p id="link-note" class="hint"></p>
       </div>
     </section>
-    <button id="logout">Sair</button>
   </div>
 </main>
 </div>
 <script src="/assets/painel.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
 </body>
 </html>
