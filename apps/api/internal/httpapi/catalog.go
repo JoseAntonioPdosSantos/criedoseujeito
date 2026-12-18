@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -11,6 +12,7 @@ import (
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/pricing"
+	"criedoseujeito/api/internal/product"
 )
 
 type catalogView struct {
@@ -18,6 +20,11 @@ type catalogView struct {
 	PublishedVersion int             `json:"publishedVersion"` // 0: none yet
 	// Problems are what still blocks publication.
 	Problems []string `json:"problems"`
+	// Issues are the same blockers, structured: the panel acts on codes and ids,
+	// never on the sentences.
+	Issues []product.Issue `json:"issues"`
+	// Readiness is how ready each product is, on or off.
+	Readiness []catalog.ProductReadiness `json:"readiness"`
 	// Changes are what the saved draft has that customers do not see yet.
 	Changes []catalog.Change `json:"changes"`
 	// Unpublished is false when publishing the draft would change nothing.
@@ -25,7 +32,7 @@ type catalogView struct {
 }
 
 func viewCatalog(r *http.Request, tx pgx.Tx) (catalogView, error) {
-	v := catalogView{Problems: []string{}, Changes: []catalog.Change{}}
+	v := catalogView{Problems: []string{}, Issues: []product.Issue{}, Readiness: []catalog.ProductReadiness{}, Changes: []catalog.Change{}}
 	var err error
 	if v.Draft, err = catalog.Draft(r.Context(), tx); err != nil {
 		return v, err
@@ -45,7 +52,31 @@ func viewCatalog(r *http.Request, tx pgx.Tx) (catalogView, error) {
 	v.Unpublished = live == nil || catalog.Differs(*live, v.Draft.Document)
 	var invalid *catalog.ValidationError
 	if errors.As(v.Draft.Document.Publishable(), &invalid) {
-		v.Problems = invalid.Problems
+		v.Problems, v.Issues = invalid.Problems, invalid.Issues
+	}
+	v.Readiness = v.Draft.Document.Readiness(live)
+	// A photo is a suggestion, never a requirement: the products that have none say so.
+	rows, err := tx.Query(r.Context(), `SELECT DISTINCT split_part(product_id, '.', 1) FROM product_image WHERE octet_length(content) > 0`)
+	if err != nil {
+		return v, err
+	}
+	withPhoto := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return v, err
+		}
+		withPhoto[id] = true
+	}
+	rows.Close()
+	for i := range v.Readiness {
+		if r := &v.Readiness[i]; !withPhoto[r.ProductID] {
+			issue := product.Issue{Code: "photo.missing", Severity: product.Suggestion, Category: product.CatProduct, Resolution: product.ResNavigate,
+				ProductID: r.ProductID, Message: "Uma foto ajuda o cliente a escolher"}
+			issue.ID = "photo.missing|" + r.ProductID + "||"
+			r.Issues = append(r.Issues, issue)
+		}
 	}
 	return v, nil
 }
@@ -86,6 +117,15 @@ func (s *server) putCatalog(w http.ResponseWriter, r *http.Request, p identity.P
 		if err := productsLimit(cur.Limits.MaxProducts, have, len(in.Document.ProductTypes)); err != nil {
 			return err
 		}
+		// Who reviewed the allergens of what, and when, is recorded here, never taken from the browser.
+		var stored []*catalog.Document
+		if live, perr := catalog.Published(r.Context(), tx); perr == nil && live.Version > 0 {
+			stored = append(stored, &live.Document)
+		}
+		if prev, perr := catalog.Draft(r.Context(), tx); perr == nil {
+			stored = append(stored, &prev.Document)
+		}
+		catalog.StampReviews(&in.Document, p.Email, time.Now(), stored...)
 		if _, err := catalog.SaveDraft(r.Context(), tx, in.Revision, in.Document); err != nil {
 			return err
 		}

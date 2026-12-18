@@ -25,5 +25,6 @@ test('the second step opens each product on sale, never the list again', async (
   await expect(second.getByRole('link')).toHaveText(['Completar Bolo Tradicional', 'Completar Bolo Mini']);
   await second.getByRole('link', {name: 'Completar Bolo Mini'}).click();
   await expect(page).toHaveURL(/\/painel\/modelos\/editar\?id=bolo-mini$/);
+  await page.getByRole('tab', {name: 'Produto'}).click();
   await expect(page.getByLabel('À venda (ligado)')).toBeChecked();
 });

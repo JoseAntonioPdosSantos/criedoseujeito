@@ -33,6 +33,7 @@ test('the drawings and the phone simulator', async ({page}) => {
   expect(await page.locator('#kind-bolo-casamento img.drawing').evaluate(i => i.naturalWidth)).toBeGreaterThan(0);
   if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/catalogo-desenhos.png`});
   await page.goto('/painel/modelos/editar?id=bolo-caseiro');
+  await page.getByRole('tab', {name: 'Produto'}).click();
   await page.getByLabel('Desenho 3D que o cliente vê').selectOption('sweets');
   await expect(page.locator('.drawing-field img')).toHaveAttribute('src', /sweets\.png$/);
 

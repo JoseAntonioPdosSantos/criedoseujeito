@@ -21,6 +21,7 @@ test('clicking the empty end of the line does not tick the box', async ({page}) 
 
   // The same in the panel, in the product editor.
   await page.goto('/painel/modelos/editar?id=bolo-tradicional');
+  await page.getByRole('tab', {name: 'Produto'}).click();
   const on = page.getByLabel('À venda (ligado)');
   const words = page.locator('label', {has: on});
   const area = await words.boundingBox(), row = await words.evaluate(e => e.parentElement.getBoundingClientRect().width);

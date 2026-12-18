@@ -229,8 +229,12 @@ type Option struct {
 	ExtraPoints int              `json:"extraPoints,omitempty"`
 	Edible      bool             `json:"edible"`
 	Reviewed    bool             `json:"allergensReviewed"`
-	Contains    []string         `json:"contains"`
-	MayContain  []string         `json:"mayContain"`
+	// ReviewedAt and ReviewedBy say when and by whom the allergens were reviewed. The server
+	// writes them (a browser cannot), and clears them when the review is taken back.
+	ReviewedAt string   `json:"allergensReviewedAt,omitempty"`
+	ReviewedBy string   `json:"allergensReviewedBy,omitempty"`
+	Contains   []string `json:"contains"`
+	MayContain []string `json:"mayContain"`
 }
 
 // Price is one cell of a price table. Off means the shop does not make the
