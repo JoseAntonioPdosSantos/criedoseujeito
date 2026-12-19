@@ -118,7 +118,14 @@ func (s *server) decideOrder(w http.ResponseWriter, r *http.Request, p identity.
 			return err
 		}
 		out.Order, err = ordering.Decide(r.Context(), tx, r.PathValue("id"), p.UserID, in, time.Now())
-		return err
+		if err != nil {
+			return err
+		}
+		// What the order cost is kept now, in the same transaction, so a confirmed order always has its record.
+		if out.Order.Status == ordering.Confirmed && in.Action == "confirm" {
+			return recordOrderCost(r.Context(), tx, out.Order)
+		}
+		return nil
 	})
 	if err != nil {
 		s.orderError(w, r, err)

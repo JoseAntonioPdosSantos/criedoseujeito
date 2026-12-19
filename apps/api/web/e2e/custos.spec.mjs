@@ -42,13 +42,13 @@ const row = (page, name) => page.locator('.cost-row', {hasText: name});
 test('cadastro de insumos: custo certo, busca, edição com histórico, inativar e reativar', async ({page}) => {
   await page.setViewportSize({width: 1280, height: 800});
   await shop(page);
-  await page.goto('/painel/custos');
+  await page.goto('/painel/custos#insumos');
   await expect(page.getByRole('heading', {name: 'Custos e rentabilidade', level: 1})).toBeVisible();
   await expect(page.locator('#menu [aria-current=page]')).toHaveText('Custos e rentabilidade');
 
-  // As abas: só Insumos funciona nesta entrega; as outras avisam e não levam a lugar nenhum.
+  // As abas: só CMV real ainda não existe; ela avisa e não leva a lugar nenhum.
   await expect(page.getByRole('tab', {name: 'Insumos'})).toHaveAttribute('aria-selected', 'true');
-  for (const name of ['Visão geral', 'CMV real']) {
+  for (const name of ['CMV real']) {
     const tab = page.getByRole('tab', {name});
     await expect(tab).toHaveAttribute('aria-disabled', 'true');
     await tab.click({force: true}); // aria-disabled: o Playwright o trata como desligado
@@ -154,7 +154,7 @@ test('cadastro de insumos: custo certo, busca, edição com histórico, inativar
 test('outra pessoa alterou o insumo: o conflito é explicado e a versão atual pode ser vista', async ({page}) => {
   await page.setViewportSize({width: 1280, height: 800});
   await shop(page);
-  await page.goto('/painel/custos');
+  await page.goto('/painel/custos#insumos');
   await add(page, {name: 'Chocolate', kind: 'mass', qty: '1', price: '40,00'});
   await row(page, 'Chocolate').getByRole('button', {name: /Editar/}).click();
   const sheet = page.getByRole('dialog');
@@ -177,7 +177,7 @@ test('muitos insumos: páginas de 25, anterior e próxima', async ({page}) => {
     const r = await page.request.post('/api/v1/shop/costs/ingredients', {data: {name: `Insumo ${String(n).padStart(2, '0')}`, kind: 'unit', purchaseUnit: 'un', packQty: '10', priceCents: 100 + n}});
     expect(r.status()).toBe(201);
   }
-  await page.goto('/painel/custos');
+  await page.goto('/painel/custos#insumos');
   await expect(page.locator('.cost-row')).toHaveCount(25);
   await expect(page.locator('#range')).toHaveText('1–25 de 30');
   await expect(page.getByRole('button', {name: 'Anterior'})).toBeDisabled();
@@ -193,7 +193,7 @@ test('erro ao carregar: aviso e nova tentativa', async ({page}) => {
   await shop(page);
   let fail = true;
   await page.route('**/api/v1/shop/costs/ingredients?*', route => fail ? route.fulfill({status: 500, json: {title: 'Erro interno', code: 'INTERNAL'}}) : route.continue());
-  await page.goto('/painel/custos');
+  await page.goto('/painel/custos#insumos');
   await expect(page.getByRole('alert')).toContainText('Não foi possível carregar os insumos');
   fail = false;
   await page.getByRole('button', {name: 'Tentar de novo'}).click();
@@ -205,7 +205,7 @@ test('celular: cartões, formulário em tela cheia, sem rolagem lateral', async 
   await shop(page);
   const r = await page.request.post('/api/v1/shop/costs/ingredients', {data: {name: 'Chocolate em barra meio amargo com um nome bem comprido para testar', kind: 'mass', purchaseUnit: 'kg', packQty: '2,5', priceCents: 12345, yieldPercent: '92,5', source: 'Fornecedor com nome longo de teste'}});
   expect(r.status()).toBe(201);
-  await page.goto('/painel/custos');
+  await page.goto('/painel/custos#insumos');
   await expect(page.locator('.cost-row')).toHaveCount(1);
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   await expect(page.locator('.cost-row .fact dt').first()).toBeVisible(); // no celular cada dado tem seu rótulo
@@ -401,7 +401,7 @@ test('insumo em uso: inativar pede confirmação e mostra as fichas afetadas', a
   const f = await (await page.request.post('/api/v1/shop/costs/ingredients', {data: flourBody})).json();
   const r = await page.request.post('/api/v1/shop/costs/sheets', {data: {kind: 'recipe', name: 'Massa base', outputQty: '1', outputUnit: 'kg', lines: [{ref: 'ingredient', refId: f.id, qty: '500', unit: 'g'}]}});
   expect(r.status()).toBe(201);
-  await page.goto('/painel/custos');
+  await page.goto('/painel/custos#insumos');
   await row(page, 'Farinha de trigo').getByRole('button', {name: 'Editar Farinha de trigo'}).click();
   const dlg = page.getByRole('dialog');
   await dlg.getByRole('button', {name: 'Inativar'}).click();
@@ -470,6 +470,7 @@ test('precificação: sem custo completo não há margem; com custo, CMV, result
   // Preço abaixo do custo: prejuízo dito em palavras. Usar o preço sugerido o põe na simulação.
   await page.getByLabel('Preço simulado').fill('15,00');
   await expect(result.locator('.sim-alerts')).toContainText('prejuízo');
+  expect(await serious(page)).toEqual([]);
   await result.getByRole('button', {name: 'Simular com este preço'}).first().click();
   await expect(page.getByLabel('Preço simulado')).toHaveValue('69,34');
   await expect(result.locator('.sim-stats')).toContainText('30,00%');
@@ -500,4 +501,57 @@ test('precificação no celular: sem rolagem lateral', async ({page}) => {
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/preco-celular.png`, fullPage: true});
   expect(await serious(page)).toEqual([]);
+});
+
+// Entrega 5: visão geral. O cálculo é conferido nos testes do servidor (com pedidos de verdade); aqui se confere a tela.
+const OVERVIEW = {from: '2026-12-01', to: '2026-12-30',
+  policy: {saved: true, variableBps: 500, fixedCents: 1500, targetCmvBps: 3000, targetMarginBps: 2000, revision: 1},
+  orders: {confirmed: 4, complete: 2, partial: 1, unavailable: 0, withoutRecord: 1}, revenueCents: 41400,
+  totals: {orders: 2, priceCents: 24000, costCents: 6240, cmvBps: 2600, variableCents: 1200, contributionCents: 16560, contributionBps: 6900, fixedCents: 3000, resultCents: 13560, resultBps: 5650},
+  products: [
+    {productId: 'bolo', name: 'Bolo de aniversário', units: 3, lines: 3, linesKnown: 2, priceCents: 24000, costCents: 6240, cmvBps: 2600, contributionCents: 16560, contributionBps: 6900},
+    {productId: 'doce', name: 'Docinhos', units: 2, lines: 1, linesKnown: 0, priceCents: 0, costCents: 0, cmvBps: 0, contributionCents: 0, contributionBps: 0}],
+  alerts: ['O CMV do período está acima da meta da loja.'], truncated: false};
+
+test('visão geral: é a primeira aba, vazia diz isso, e o período pede o intervalo certo ao servidor', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  await shop(page);
+  const asked = [];
+  page.on('request', r => { if (r.url().includes('/costs/overview')) asked.push(new URL(r.url()).searchParams); });
+  await page.goto('/painel/custos');
+  await expect(page.getByRole('tab', {name: 'Visão geral'})).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#ov-result')).toContainText('Nenhum pedido confirmado neste período');
+  await expect(page.locator('#ov-range')).toContainText('Pedidos confirmados com entrega de');
+  await page.getByLabel('Período').selectOption('7');
+  await expect.poll(() => asked.length).toBeGreaterThan(1);
+  const [a, b] = [asked.at(-2), asked.at(-1)];
+  expect(a.get('to')).toBe(b.get('to'));
+  expect((new Date(b.get('to')) - new Date(b.get('from'))) / 86400000).toBe(6);
+  expect((new Date(a.get('to')) - new Date(a.get('from'))) / 86400000).toBe(29);
+  expect(await serious(page)).toEqual([]);
+});
+
+test('visão geral com pedidos: resultado, cobertura, alertas e produtos; celular sem rolagem lateral', async ({page}) => {
+  await shop(page);
+  await page.route('**/api/v1/shop/costs/overview*', route => route.fulfill({json: OVERVIEW}));
+  for (const [w, h] of [[1280, 900], [360, 740]]) {
+    await page.setViewportSize({width: w, height: h});
+    await page.goto('/painel/custos');
+    const r = page.locator('#ov-result');
+    await expect(r).toContainText('R$ 240,00');                      // vendido com custo completo
+    await expect(r.locator('.sim-stats')).toContainText('26,00%');   // CMV
+    await expect(r.locator('.sim-stats')).toContainText('R$ 135,60'); // resultado
+    await expect(r).toContainText('2 de 4');
+    await expect(r).toContainText('1 confirmado antes de o custo ser registrado');
+    await expect(r).toContainText('custo desconhecido nunca vira zero');
+    await expect(r.locator('.sim-alerts')).toContainText('acima da meta');
+    await expect(r).toContainText('CMV até 30,00% · margem de 20,00% ou mais');
+    await expect(r.locator('tbody tr').first()).toContainText('Bolo de aniversário');
+    await expect(r.locator('tbody tr').nth(1)).toContainText('Custo desconhecido em todas as vendas');
+    expect(await sideways(page), `${w}px`).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/visao-geral-${w}.png`, fullPage: true});
+    expect(await serious(page)).toEqual([]);
+  }
+  await page.getByRole('button', {name: 'Ver pendências nas fichas técnicas'}).click();
+  await expect(page.getByRole('tab', {name: 'Fichas técnicas'})).toHaveAttribute('aria-selected', 'true');
 });

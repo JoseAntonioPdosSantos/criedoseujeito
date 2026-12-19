@@ -94,7 +94,7 @@ function drawSim(sim) {
       : el('p', {}, el('strong', {textContent: brl(sim.price.usedCents)}), sim.price.source === 'informed' ? ' (o que você digitou)' : ' (preço do cardápio)'),
     sim.price.source === 'informed' && sim.price.engineCents !== null ? el('p', {className: 'hint', textContent: `No cardápio, esta configuração custa ${brl(sim.price.engineCents)}.`}) : null));
   if (sim.metrics) parts.push(el('div', {className: 'sim-card wide'}, el('h3', {textContent: 'Resultado da venda'}), metricsList(sim.metrics)));
-  if (sim.alerts.length) parts.push(el('ul', {className: 'sim-alerts', role: 'status'}, ...sim.alerts.map(t => el('li', {textContent: t}))));
+  if (sim.alerts.length) parts.push(el('div', {role: 'status', className: 'sim-wide'}, el('ul', {className: 'sim-alerts'}, ...sim.alerts.map(t => el('li', {textContent: t})))));
   if (sim.byCmv || sim.byMargin) parts.push(el('div', {className: 'sim-card wide'}, el('h3', {textContent: 'Preços sugeridos'}),
     el('div', {className: 'sim-sugs'}, suggestion(sim.policy.targetCmvBps ? `Para CMV de ${pctBps(sim.policy.targetCmvBps)}` : 'Para a meta de CMV', sim.byCmv),
       suggestion(sim.policy.targetMarginBps !== null ? `Para margem de ${pctBps(sim.policy.targetMarginBps)}` : 'Para a meta de margem', sim.byMargin)),
