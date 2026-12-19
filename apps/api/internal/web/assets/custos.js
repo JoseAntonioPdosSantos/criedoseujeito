@@ -85,7 +85,7 @@ for (const t of TABS) {
     if (e.key === 'End') { e.preventDefault(); pick(live[live.length - 1], true); }
   };
 }
-pick(TABS.find(t => '#' + t.id.replace('tab-', '') === location.hash && t.getAttribute('aria-disabled') !== 'true') || $('tab-insumos'));
+pick(TABS.find(t => '#' + t.id.replace('tab-', '') === location.hash && t.getAttribute('aria-disabled') !== 'true') || $('tab-geral'));
 
 // ---- lista ----
 const query = () => `?${new URLSearchParams({q: $('q').value.trim(), kind: $('kind').value, status: $('status').value, limit: PAGE, offset})}`;

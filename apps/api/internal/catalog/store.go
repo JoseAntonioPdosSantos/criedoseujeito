@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -34,6 +35,12 @@ func Published(ctx context.Context, tx pgx.Tx) (Version, error) {
 		err = ErrNotPublished
 	}
 	return v, err
+}
+
+// AtVersion returns a catalogue as it was at a version, published or since retired: what an order priced
+// against. found is false when the shop has no such version (an order made on a preview, for instance).
+func AtVersion(ctx context.Context, tx pgx.Tx, version int) (Version, bool, error) {
+	return load(ctx, tx, `version = `+strconv.Itoa(version)+` AND status IN ('PUBLISHED', 'RETIRED')`)
 }
 
 // Shown is the menu a link shows: what is published, or, to the shop's own

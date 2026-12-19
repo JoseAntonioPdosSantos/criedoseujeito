@@ -126,6 +126,7 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("GET /api/v1/shop/costs/policy", s.staff(s.getPolicy, owner))
 	mux.Handle("PUT /api/v1/shop/costs/policy", s.staff(s.savePolicy, owner))
 	mux.Handle("POST /api/v1/shop/costs/simulate", s.staff(s.simulate, owner))
+	mux.Handle("GET /api/v1/shop/costs/overview", s.staff(s.costOverview, owner))
 	mux.Handle("GET /api/v1/shop/costs/targets", s.staff(s.targets, owner))
 	mux.Handle("GET /api/v1/shop/costs/sheets", s.staff(s.listSheets, owner))
 	mux.Handle("POST /api/v1/shop/costs/sheets", s.staff(s.createSheet, owner))
