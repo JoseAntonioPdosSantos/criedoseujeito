@@ -127,7 +127,7 @@ test('celular: gaveta abre e fecha por botão, toque fora e Escape, com foco e s
 
 test('larguras: nada passa para o lado; 1024 já tem barra lateral e 1023 ainda tem gaveta', async ({page}) => {
   await shop(page);
-  for (const width of [320, 360, 390, 414, 768, 1023, 1024, 1280, 1440]) {
+  for (const width of [320, 360, 390, 414, 768, 1023, 1024, 1280, 1440, 1920]) {
     await page.setViewportSize({width, height: 800});
     for (const path of ['/painel/comecar', '/painel/catalogo', '/painel/empresa']) {
       await page.goto(path);
@@ -155,4 +155,63 @@ test('a tela de entrada não mostra menu', async ({page}) => {
   await expect(page.locator('#menu')).toBeHidden();
   await page.setViewportSize({width: 1280, height: 800});
   await expect(page.locator('#menu')).toBeHidden();
+});
+
+// Ícones do menu: acompanham a cor do texto, com transição curta, e seguem qualquer cor de marca da loja.
+const PALETTES = [
+  ['padrão da plataforma', null],
+  ['terrosa e clara', ['#624026', '#855A38', '#D6A455', '#FFF9EE']],
+  ['verde', ['#285B45', '#396852', '#D6A455', '#F6FAF7']],
+  ['violeta', ['#4B2A7B', '#6B3FA0', '#C9A8F0', '#F7F2FC']],
+];
+const brand = (name, [primary, secondary, accent, background]) => ({
+  schemaVersion: 1, identity: {displayName: name, logoAssetId: null, iconAssetId: null},
+  shared: {colors: {primary, secondary, accent, background}}, managementAppearance: {radiusPreset: 'standard', density: 'comfortable'},
+});
+// WCAG contrast of two computed colours (rgb or rgba), the background found by going up to the first opaque one.
+const contrastOf = (page, selector, backing) => page.evaluate(([sel, back]) => {
+  const rgb = t => t.match(/[\d.]+/g).map(Number);
+  const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
+  const node = document.querySelector(sel);
+  const opaque = n => { for (let e = n; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length === 3 || c[3] > .99) return c; } return [255, 255, 255]; };
+  const fg = rgb(getComputedStyle(node).color), bg = opaque(back ? document.querySelector(back) : node);
+  const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+  return {ratio: (a + .05) / (b + .05), icon: getComputedStyle(node.querySelector('svg')).color === getComputedStyle(node).color, stroke: node.querySelector('svg').getAttribute('stroke')};
+}, [selector, backing]);
+
+test('ícones do menu: mesma cor do texto, contraste em várias cores de marca, hover e foco', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 800});
+  await shop(page);
+  for (const [name, colors] of PALETTES) {
+    if (colors) {
+      const put = await page.request.put('/api/v1/shop/branding/draft', {data: {revision: name === 'terrosa e clara' ? 0 : (await (await page.request.get('/api/v1/shop/branding')).json()).draft?.revision ?? 0, config: brand('Menu', colors)}});
+      expect(put.status(), name + ' ' + await put.text()).toBe(200);
+      const rev = (await put.json()).revision ?? (await (await page.request.get('/api/v1/shop/branding')).json()).draft.revision;
+      expect((await page.request.post('/api/v1/shop/branding/publish', {data: {revision: rev}})).status(), name).toBe(200);
+    }
+    await page.goto('/painel/pedidos');
+    await expect(page.locator('.mn-item[aria-current=page]')).toBeVisible();
+    // A cor da marca chegou à página: sem isto o teste não provaria nada sobre a paleta.
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--primary-action').toUpperCase())).toBe(colors ? colors[0] : '');
+    const active = await contrastOf(page, '.mn-item[aria-current=page]');
+    const idle = await contrastOf(page, '.mn-item:not([aria-current])', 'nav.side');
+    expect(active.ratio, `${name}: item ativo`).toBeGreaterThanOrEqual(4.5);
+    expect(idle.ratio, `${name}: item inativo`).toBeGreaterThanOrEqual(4.5);
+    expect(active.icon && idle.icon, `${name}: o ícone usa a cor do texto`).toBe(true);
+    expect(active.stroke).toBe('currentColor'); // nenhuma cor fixa nos SVGs
+    expect(await serious(page), name).toEqual([]);
+  }
+  // Nenhum ícone traz cor própria, e todos têm o mesmo tamanho e a mesma coluna.
+  const boxes = await page.locator('.mn-item svg').evaluateAll(n => n.map(s => [s.getAttribute('stroke'), s.getAttribute('fill'), s.getAttribute('width'), s.getAttribute('aria-hidden'), Math.round(s.getBoundingClientRect().left), Math.round(s.getBoundingClientRect().width)]));
+  expect(new Set(boxes.map(b => b.join('|'))).size).toBe(1);
+  expect(boxes[0].slice(0, 4)).toEqual(['currentColor', 'none', '20', 'true']);
+  // Transição curta (180 ms) nos itens; sem ela quando a pessoa pede menos movimento.
+  const item = page.locator('.mn-item:not([aria-current])').first();
+  expect(await item.evaluate(n => getComputedStyle(n).transitionDuration)).toContain('0.18s');
+  await item.hover();
+  await expect.poll(() => item.evaluate(n => getComputedStyle(n).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+  await item.focus();
+  expect(await item.evaluate(n => getComputedStyle(n).outlineStyle)).not.toBe('none');
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  expect(await item.evaluate(n => getComputedStyle(n).transitionDuration)).toBe('0s');
 });
