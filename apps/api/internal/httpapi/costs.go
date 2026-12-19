@@ -39,6 +39,8 @@ func (s *server) costFail(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Item não encontrado")
 	case errors.Is(err, costing.ErrChanged):
 		problem(w, r, http.StatusConflict, "INGREDIENT_CHANGED", "Este insumo foi alterado por outra pessoa. Recarregue para ver a versão atual.")
+	case errors.Is(err, costing.ErrClosingChanged):
+		problem(w, r, http.StatusConflict, "CLOSING_CHANGED", "Este fechamento foi alterado por outra pessoa. Recarregue para ver a versão atual.")
 	case errors.Is(err, costing.ErrInactive):
 		problem(w, r, http.StatusConflict, "INGREDIENT_INACTIVE", "Reative o insumo para poder editá-lo.")
 	default:

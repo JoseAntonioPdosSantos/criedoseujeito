@@ -46,15 +46,10 @@ test('cadastro de insumos: custo certo, busca, edição com histórico, inativar
   await expect(page.getByRole('heading', {name: 'Custos e rentabilidade', level: 1})).toBeVisible();
   await expect(page.locator('#menu [aria-current=page]')).toHaveText('Custos e rentabilidade');
 
-  // As abas: só CMV real ainda não existe; ela avisa e não leva a lugar nenhum.
+  // As seis abas existem, e nenhuma está desligada.
+  await expect(page.getByRole('tab')).toHaveCount(5);
   await expect(page.getByRole('tab', {name: 'Insumos'})).toHaveAttribute('aria-selected', 'true');
-  for (const name of ['CMV real']) {
-    const tab = page.getByRole('tab', {name});
-    await expect(tab).toHaveAttribute('aria-disabled', 'true');
-    await tab.click({force: true}); // aria-disabled: o Playwright o trata como desligado
-    await expect(page.getByRole('tab', {name: 'Insumos'})).toHaveAttribute('aria-selected', 'true');
-  }
-  await expect(page.locator('#message')).toContainText('próximas entregas');
+  await expect(page.locator('[role=tab][aria-disabled=true]')).toHaveCount(0);
 
   // Vazio.
   await expect(page.locator('.cost-empty')).toContainText('Nenhum insumo cadastrado ainda');
@@ -554,4 +549,94 @@ test('visão geral com pedidos: resultado, cobertura, alertas e produtos; celula
   }
   await page.getByRole('button', {name: 'Ver pendências nas fichas técnicas'}).click();
   await expect(page.getByRole('tab', {name: 'Fichas técnicas'})).toHaveAttribute('aria-selected', 'true');
+});
+
+// Entrega 6: CMV real por fechamento manual.
+const FECHO = {id: '', from: '2026-12-01', to: '2026-12-19', openingCents: 680000, purchasesCents: 540000, closingCents: 596000, note: '', revision: 0,
+  period: {confirmed: 40, complete: 40, withoutRecord: 0, revenueCents: 1621200, completeRevenueCents: 1621200},
+  result: {realCostCents: 624000, revenueCents: 1621200, realBps: 3849, theoreticalCostCents: 597200, theoreticalBps: 3684, diffCents: 26800, diffBps: 165, comparable: true},
+  targetCmvBps: 3000, aboveTarget: true};
+
+test('cmv real: fechamento é digitado, calculado pelo servidor, salvo, editado e protegido contra sobreposição', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  await shop(page);
+  await page.goto('/painel/custos#cmv');
+  await expect(page.getByRole('tab', {name: 'CMV real'})).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#cl-list')).toContainText('Nenhum fechamento salvo ainda');
+  const day = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const today = new Date(), first = new Date(today.getFullYear(), today.getMonth(), 1);
+  await expect(page.getByLabel('Fim do período')).toHaveValue(day(today));
+  await expect(page.getByLabel('Início do período')).toHaveValue(day(first));
+
+  // Sem pedidos confirmados: o custo real aparece, o teórico não é inventado e a comparação diz por quê.
+  await page.getByLabel('Estoque no início (R$)').fill('6800');
+  await page.getByLabel('Compras no período (R$)').fill('5400');
+  await page.getByLabel('Estoque no fim (R$)').fill('5960');
+  const r = page.locator('#cl-result');
+  await expect(r).toContainText('R$ 6.240,00');
+  await expect(r).toContainText('Sem vendas');
+  await expect(r).toContainText('Desconhecido');
+  await expect(r).toContainText('Não há pedidos confirmados neste período');
+  expect(await serious(page)).toEqual([]);
+
+  // Estoque final maior que o disponível: dito em palavras, nada é salvo.
+  await page.getByLabel('Estoque no fim (R$)').fill('20000');
+  await expect(r).toContainText('O estoque final não pode ser maior');
+  await page.getByLabel('Estoque no fim (R$)').fill('5960');
+  await expect(r).toContainText('R$ 6.240,00');
+
+  await page.getByLabel('Observação (opcional)').fill('mês de dezembro');
+  await page.getByRole('button', {name: 'Salvar fechamento'}).click();
+  await expect(page.locator('#message')).toContainText('Fechamento salvo');
+  const item = page.locator('#cl-list li').first();
+  await expect(item).toContainText('mês de dezembro');
+  await expect(item).toContainText('custo real R$ 6.240,00');
+  // O próximo fechamento começa no dia seguinte, com o estoque final do anterior como inicial.
+  await expect(page.getByLabel('Estoque no início (R$)')).toHaveValue('5.960,00');
+
+  // Editar: corrige as compras e a revisão sobe.
+  await page.getByRole('button', {name: /Editar o fechamento de/}).click();
+  await expect(page.getByRole('heading', {name: /Editar fechamento de/})).toBeVisible();
+  await page.getByLabel('Compras no período (R$)').fill('5500');
+  await expect(r).toContainText('R$ 6.340,00');
+  await page.getByRole('button', {name: 'Salvar alterações'}).click();
+  await expect(page.locator('#message')).toContainText('Fechamento atualizado');
+  await expect(page.locator('#cl-list li').first()).toContainText('custo real R$ 6.340,00');
+
+  // Sobreposição: um período que cruza o salvo é recusado com a explicação.
+  await page.getByLabel('Início do período').fill(day(first));
+  await page.getByLabel('Fim do período').fill(day(today));
+  await page.getByLabel('Estoque no fim (R$)').fill('0');
+  await page.getByRole('button', {name: 'Salvar fechamento'}).click();
+  await expect(page.locator('#message')).toContainText('se sobrepõe ao fechamento');
+  await expect(page.locator('#cl-list li')).toHaveCount(1);
+  expect(await serious(page)).toEqual([]);
+});
+
+test('cmv real: comparação com o custo teórico, no computador e no celular', async ({page}) => {
+  await shop(page);
+  await page.route('**/api/v1/shop/costs/closings/preview', route => route.fulfill({json: FECHO}));
+  for (const [w, h] of [[1280, 900], [360, 740]]) {
+    await page.setViewportSize({width: w, height: h});
+    await page.goto('/painel/custos#cmv');
+    const r = page.locator('#cl-result');
+    await expect(r).toContainText('R$ 6.240,00');   // 6.800 + 5.400 - 5.960
+    await expect(r).toContainText('R$ 16.212,00');  // vendido
+    await expect(r).toContainText('38,49%');        // CMV real
+    await expect(r).toContainText('R$ 5.972,00');   // custo teórico
+    await expect(r).toContainText('36,84%');        // CMV teórico
+    await expect(r).toContainText('R$ 268,00');     // diferença
+    await expect(r).toContainText('+1,65 p.p.');
+    await expect(r).toContainText('O custo real passou do teórico');
+    await expect(r.locator('.sim-alerts')).toContainText('acima da meta');
+    expect(await sideways(page), `${w}px`).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/cmv-${w}.png`, fullPage: true});
+    expect(await serious(page)).toEqual([]);
+  }
+  // Pedidos sem custo completo: sem diferença inventada.
+  await page.route('**/api/v1/shop/costs/closings/preview', route => route.fulfill({json: {...FECHO, period: {...FECHO.period, complete: 30},
+    result: {...FECHO.result, comparable: false, diffCents: null, diffBps: null, notComparableReason: 'Nem todos os pedidos do período têm custo completo; o CMV teórico seria de outras vendas.'}, aboveTarget: false}}));
+  await page.reload();
+  await expect(page.locator('#cl-result')).toContainText('Sem comparação');
+  await expect(page.locator('#cl-result')).toContainText('Nem todos os pedidos do período têm custo completo');
 });

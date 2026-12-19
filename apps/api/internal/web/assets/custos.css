@@ -166,3 +166,12 @@ button.danger{border-color:var(--err);color:var(--err);margin-top:4px}
   .ov-table td[colspan]{display:block}
 }
 .sim-wide{grid-column:1/-1}
+.span3{grid-column:1/-1}
+@media (min-width:640px){.span3{grid-column:span 3}}
+.cl-actions{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.cl-h{margin:22px 0 8px;font:600 16px var(--sans)}
+.cl-items{list-style:none;margin:0;padding:0;display:grid;gap:10px;grid-template-columns:1fr}
+@media (min-width:760px){.cl-items{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cl-items h4{margin:0 0 4px;font:600 15px var(--sans)}
+.cl-items p{margin:3px 0}
+.cl-items button{margin-top:6px}
