@@ -23,7 +23,7 @@
     <button type="button" role="tab" id="tab-geral" aria-controls="panel-geral" aria-disabled="true" tabindex="-1">Visão geral <small>em breve</small></button>
     <button type="button" role="tab" id="tab-fichas" aria-controls="panel-fichas" aria-selected="false" tabindex="-1">Fichas técnicas</button>
     <button type="button" role="tab" id="tab-insumos" aria-controls="panel-insumos" aria-selected="true">Insumos</button>
-    <button type="button" role="tab" id="tab-preco" aria-controls="panel-preco" aria-disabled="true" tabindex="-1">Precificação <small>em breve</small></button>
+    <button type="button" role="tab" id="tab-preco" aria-controls="panel-preco" aria-selected="false" tabindex="-1">Precificação</button>
     <button type="button" role="tab" id="tab-cmv" aria-controls="panel-cmv" aria-disabled="true" tabindex="-1">CMV real <small>em breve</small></button>
   </div>
 
@@ -57,7 +57,33 @@
     </div>
     <div id="fichas-area" aria-live="polite"></div>
   </section>
-  <section id="panel-preco" role="tabpanel" aria-labelledby="tab-preco" hidden></section>
+  <section id="panel-preco" role="tabpanel" aria-labelledby="tab-preco" class="cost-panel" hidden>
+    <div class="cost-intro">
+      <div>
+        <h2>Precificação</h2>
+        <p class="hint">Veja quanto sobra de uma venda e que preço atinge a meta da sua loja. É uma simulação: <strong>não muda o preço do cardápio</strong>. A margem só aparece quando o custo está completo.</p>
+      </div>
+    </div>
+    <form id="sim-form" class="sim-form" novalidate aria-label="Simulador de preço">
+      <div class="sim-grid">
+        <label>Produto<select id="sim-product"></select></label>
+        <label>Configuração<select id="sim-preset"></select></label>
+        <label>Preço simulado<input id="sim-price" autocomplete="off" inputmode="decimal" placeholder="Preço do cardápio" aria-describedby="sim-price-hint"></label>
+      </div>
+      <p id="sim-price-hint" class="hint">Deixe vazio para usar o preço do cardápio para esta configuração.</p>
+      <fieldset class="sim-policy"><legend>Política da loja</legend>
+        <div class="sim-grid four">
+          <label>Taxas e perdas (%)<input id="pol-var" inputmode="decimal" autocomplete="off" placeholder="Ex.: 5"></label>
+          <label>Rateio de custos fixos por venda<input id="pol-fixed" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+          <label>Meta de CMV (%)<input id="pol-cmv" inputmode="decimal" autocomplete="off" placeholder="Ex.: 30"></label>
+          <label>Meta de margem (%)<input id="pol-margin" inputmode="decimal" autocomplete="off" placeholder="Ex.: 20"></label>
+        </div>
+        <p class="hint">Taxas e perdas: o que sai de cada venda (cartão, comissão, quebra). Rateio: a parte dos custos fixos que cabe a uma venda. Os valores acima valem só para esta simulação até você salvar.</p>
+        <button type="button" id="pol-save">Salvar como política da loja</button>
+      </fieldset>
+    </form>
+    <div id="sim-result" aria-live="polite"></div>
+  </section>
   <section id="panel-cmv" role="tabpanel" aria-labelledby="tab-cmv" hidden></section>
 </main>
 </div>
@@ -189,6 +215,7 @@
 <script src="/assets/dinheiro.js"></script>
 <script src="/assets/custos.js"></script>
 <script src="/assets/custos-fichas.js"></script>
+<script src="/assets/custos-preco.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
 <script src="/assets/sair.js" defer></script>
 </body>
