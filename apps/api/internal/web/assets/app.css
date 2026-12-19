@@ -31,7 +31,8 @@ h2{font-size:24px}
 .mn-item:focus-visible,.mn-toggle:focus-visible,.mn-close:focus-visible,.side button.nav-logout:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .mn-exit{margin-top:auto}
 html.mn-travado{overflow:hidden}
-@media (prefers-reduced-motion:reduce){.mn-panel,.mn-panel.aberto{transition:none}}
+.mn-item,.mn-toggle,.mn-close,.side button.nav-logout{transition:background-color .18s ease,color .18s ease,border-color .18s ease}
+@media (prefers-reduced-motion:reduce){.mn-panel,.mn-panel.aberto,.mn-item,.mn-toggle,.mn-close,.side button.nav-logout{transition:none}}
 main{max-width:760px;margin:0 auto;padding:16px}
 @media (min-width:1024px){
   .shell{display:grid;grid-template-columns:240px minmax(0,1fr);align-items:start}
