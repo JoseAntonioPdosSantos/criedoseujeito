@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Custos e rentabilidade</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/custos.css">
+<script src="/assets/tema.js"></script>
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div><h1>Custos e rentabilidade</h1><p class="sub">Controle seus custos e saiba quanto sobra de cada venda.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+
+  <div class="cost-tabs" role="tablist" aria-label="Seções de custos e rentabilidade" id="tabs">
+    <button type="button" role="tab" id="tab-geral" aria-controls="panel-geral" aria-disabled="true" tabindex="-1">Visão geral <small>em breve</small></button>
+    <button type="button" role="tab" id="tab-fichas" aria-controls="panel-fichas" aria-disabled="true" tabindex="-1">Fichas técnicas <small>em breve</small></button>
+    <button type="button" role="tab" id="tab-insumos" aria-controls="panel-insumos" aria-selected="true">Insumos</button>
+    <button type="button" role="tab" id="tab-preco" aria-controls="panel-preco" aria-disabled="true" tabindex="-1">Precificação <small>em breve</small></button>
+    <button type="button" role="tab" id="tab-cmv" aria-controls="panel-cmv" aria-disabled="true" tabindex="-1">CMV real <small>em breve</small></button>
+  </div>
+
+  <section id="panel-insumos" role="tabpanel" aria-labelledby="tab-insumos" class="cost-panel">
+    <div class="cost-intro">
+      <div>
+        <h2>Insumos</h2>
+        <p class="hint">Tudo o que você compra para produzir: ingredientes e embalagens. O custo de cada um é a base das fichas técnicas e do preço.</p>
+      </div>
+      <button type="button" id="new" class="primary"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Novo insumo</button>
+    </div>
+    <form id="filters" class="cost-filters" role="search" aria-label="Filtros da lista de insumos">
+      <label class="grow">Buscar insumo<input id="q" type="search" placeholder="Nome do insumo" autocomplete="off" maxlength="80"></label>
+      <label>Tipo<select id="kind"><option value="">Todos</option><option value="mass">Peso</option><option value="volume">Volume</option><option value="unit">Unidade</option></select></label>
+      <label>Situação<select id="status"><option value="active">Ativos</option><option value="inactive">Inativos</option><option value="all">Todos</option></select></label>
+    </form>
+    <div id="list-area" aria-live="polite"></div>
+    <nav id="pager" class="cost-pager" aria-label="Páginas de insumos" hidden>
+      <button type="button" id="prev">Anterior</button>
+      <span id="range"></span>
+      <button type="button" id="next">Próxima</button>
+    </nav>
+  </section>
+  <section id="panel-geral" role="tabpanel" aria-labelledby="tab-geral" hidden></section>
+  <section id="panel-fichas" role="tabpanel" aria-labelledby="tab-fichas" hidden></section>
+  <section id="panel-preco" role="tabpanel" aria-labelledby="tab-preco" hidden></section>
+  <section id="panel-cmv" role="tabpanel" aria-labelledby="tab-cmv" hidden></section>
+</main>
+</div>
+
+<dialog id="sheet" class="cost-sheet" aria-labelledby="sheet-title">
+  <form id="form" novalidate>
+    <header class="sheet-head">
+      <h2 id="sheet-title">Novo insumo</h2>
+      <button type="button" id="sheet-close" class="sheet-x" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="sheet-body">
+      <p id="sheet-note" class="message error" role="alert" hidden></p>
+      <label>Nome<input id="f-name" maxlength="80" autocomplete="off" required placeholder="Ex.: Farinha de trigo"></label>
+      <div class="two">
+        <label>O que mede<select id="f-kind"><option value="mass">Peso</option><option value="volume">Volume</option><option value="unit">Unidade</option></select></label>
+        <label>Unidade de compra<select id="f-unit"></select></label>
+      </div>
+      <div class="two">
+        <label>Quanto vem na embalagem<input id="f-qty" inputmode="decimal" autocomplete="off" placeholder="Ex.: 1 ou 0,5"></label>
+        <label>Preço da embalagem<input id="f-price" autocomplete="off" placeholder="0,00"></label>
+      </div>
+      <label>Rendimento (%)<input id="f-yield" inputmode="decimal" autocomplete="off" value="100" aria-describedby="yield-hint"></label>
+      <p id="yield-hint" class="hint">Quanto do que você compra é aproveitado. Se perde 20% na limpeza, use 80.</p>
+      <div id="preview" class="cost-preview" aria-live="polite"></div>
+      <div class="two">
+        <label>Origem do custo (opcional)<input id="f-source" maxlength="80" autocomplete="off" placeholder="Ex.: Atacadão, nota 123"></label>
+        <label>Custo válido desde<input id="f-from" type="date"></label>
+      </div>
+      <section id="history-box" class="cost-history" hidden>
+        <h3>Histórico</h3>
+        <ol id="history"></ol>
+      </section>
+    </div>
+    <footer class="sheet-foot">
+      <button type="submit" id="save" class="primary">Salvar</button>
+      <button type="button" id="cancel">Cancelar</button>
+      <button type="button" id="toggle-active" hidden>Inativar</button>
+    </footer>
+  </form>
+</dialog>
+
+<script src="/assets/dinheiro.js"></script>
+<script src="/assets/custos.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

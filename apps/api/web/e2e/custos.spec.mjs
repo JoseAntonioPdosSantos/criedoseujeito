@@ -1,0 +1,235 @@
+import {test, expect} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+// Custos e rentabilidade, entrega 2: o cadastro de insumos. Os valores abaixo são fixtures de teste.
+const serious = async page => (await new AxeBuilder({page}).analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
+const sideways = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+let problems;
+test.beforeEach(async ({page}) => {
+  problems = [];
+  page.on('pageerror', e => problems.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) problems.push(m.text()); });
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+async function shop(page) {
+  const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  await page.goto('/cadastro');
+  await page.getByLabel('Nome da sua loja').fill(`Custos ${stamp}`);
+  await page.getByLabel('E-mail').fill(`custos-${stamp}@exemplo.test`);
+  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await expect(page).toHaveURL(/\/painel\/comecar$/);
+}
+
+async function add(page, {name, kind, unit, qty, price, yieldPct, source}) {
+  await page.getByRole('button', {name: 'Novo insumo'}).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Nome').fill(name);
+  if (kind) await sheet.getByLabel('O que mede').selectOption(kind);
+  if (unit) await sheet.getByLabel('Unidade de compra').selectOption(unit);
+  await sheet.getByLabel('Quanto vem na embalagem').fill(qty);
+  await sheet.getByLabel('Preço da embalagem').fill(price);
+  if (yieldPct) await sheet.getByLabel('Rendimento (%)').fill(yieldPct);
+  if (source) await sheet.getByLabel('Origem do custo (opcional)').fill(source);
+  await sheet.getByRole('button', {name: 'Salvar'}).click();
+  await expect(sheet).toBeHidden();
+}
+const row = (page, name) => page.locator('.cost-row', {hasText: name});
+
+test('cadastro de insumos: custo certo, busca, edição com histórico, inativar e reativar', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 800});
+  await shop(page);
+  await page.goto('/painel/custos');
+  await expect(page.getByRole('heading', {name: 'Custos e rentabilidade', level: 1})).toBeVisible();
+  await expect(page.locator('#menu [aria-current=page]')).toHaveText('Custos e rentabilidade');
+
+  // As abas: só Insumos funciona nesta entrega; as outras avisam e não levam a lugar nenhum.
+  await expect(page.getByRole('tab', {name: 'Insumos'})).toHaveAttribute('aria-selected', 'true');
+  for (const name of ['Visão geral', 'Fichas técnicas', 'Precificação', 'CMV real']) {
+    const tab = page.getByRole('tab', {name});
+    await expect(tab).toHaveAttribute('aria-disabled', 'true');
+    await tab.click({force: true}); // aria-disabled: o Playwright o trata como desligado
+    await expect(page.getByRole('tab', {name: 'Insumos'})).toHaveAttribute('aria-selected', 'true');
+  }
+  await expect(page.locator('#message')).toContainText('próximas entregas');
+
+  // Vazio.
+  await expect(page.locator('.cost-empty')).toContainText('Nenhum insumo cadastrado ainda');
+  expect(await serious(page)).toEqual([]);
+
+  // Novo insumo: a prévia usa a mesma conta do servidor.
+  await page.getByRole('button', {name: 'Novo insumo'}).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', {name: 'Novo insumo'})).toBeVisible();
+  await expect(sheet.getByLabel('Nome')).toBeFocused();
+  await expect(sheet.getByLabel('Unidade de compra')).toHaveValue('kg');
+  await sheet.getByLabel('Nome').fill('Farinha de trigo');
+  await sheet.getByLabel('Quanto vem na embalagem').fill('1');
+  await sheet.getByLabel('Preço da embalagem').fill('6,50');
+  await expect(page.locator('#preview')).toContainText('R$ 6,50 / kg');
+  await expect(page.locator('#preview')).toContainText('R$ 0,0065 por g');
+  await sheet.getByLabel('Rendimento (%)').fill('80');
+  await expect(page.locator('#preview')).toContainText('R$ 8,13 / kg'); // 8,125 arredonda para cima
+  expect(await serious(page)).toEqual([]);
+  // Tipos e unidades: litro só para volume; peso nunca vira volume.
+  await sheet.getByLabel('O que mede').selectOption('volume');
+  await expect(sheet.getByLabel('Unidade de compra').locator('option')).toHaveText(['L (litro)', 'ml (mililitro)']);
+  await sheet.getByLabel('O que mede').selectOption('mass');
+  await sheet.getByRole('button', {name: 'Salvar'}).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.locator('#message')).toContainText('Insumo cadastrado');
+  const flour = row(page, 'Farinha de trigo');
+  await expect(flour).toContainText('1 kg por R$ 6,50');
+  await expect(flour).toContainText('R$ 8,13 / kg');
+  await expect(flour).toContainText('R$ 0,0081 por g');
+  await expect(flour).toContainText('80%');
+  await expect(page.getByRole('button', {name: 'Novo insumo'})).toBeFocused(); // o foco volta a quem abriu
+
+  await add(page, {name: 'Leite integral', kind: 'volume', unit: 'L', qty: '1', price: '5,00'});
+  await add(page, {name: 'Ovos', kind: 'unit', qty: '30', price: '18,00', source: 'Feira'});
+  await expect(row(page, 'Leite integral')).toContainText('R$ 5,00 / L');
+  await expect(row(page, 'Ovos')).toContainText('R$ 0,60 / un');
+  await expect(row(page, 'Ovos')).toContainText('Feira');
+
+  // Busca (sem diferenciar maiúsculas) e filtro de tipo.
+  await page.getByLabel('Buscar insumo').fill('LEI');
+  await expect(page.locator('.cost-row')).toHaveCount(1);
+  await page.getByLabel('Buscar insumo').fill('');
+  await page.getByLabel('Tipo').selectOption('unit');
+  await expect(page.locator('.cost-row')).toHaveCount(1);
+  await page.getByLabel('Buscar insumo').fill('zzz');
+  await expect(page.locator('.cost-empty')).toContainText('Nenhum insumo encontrado');
+  await page.getByLabel('Buscar insumo').fill('');
+  await page.getByLabel('Tipo').selectOption('');
+  await expect(page.locator('.cost-row')).toHaveCount(3);
+
+  // Validação do servidor aparece no formulário, no campo certo.
+  await page.getByRole('button', {name: 'Novo insumo'}).click();
+  await sheet.getByLabel('Nome').fill('farinha DE trigo');
+  await sheet.getByLabel('Quanto vem na embalagem').fill('2');
+  await sheet.getByLabel('Preço da embalagem').fill('3,00');
+  await sheet.getByRole('button', {name: 'Salvar'}).click();
+  await expect(sheet.getByRole('alert')).toContainText('Já existe um insumo ativo');
+  await expect(sheet.getByLabel('Nome')).toHaveAttribute('aria-invalid', 'true');
+  await sheet.getByLabel('Nome').fill('Farinha integral');
+  await sheet.getByLabel('Quanto vem na embalagem').fill('0');
+  await sheet.getByRole('button', {name: 'Salvar'}).click();
+  await expect(sheet.getByRole('alert')).toContainText('maior que zero');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+
+  // Editar o preço: o histórico guarda o antes e o depois.
+  await flour.getByRole('button', {name: 'Editar Farinha de trigo'}).click();
+  await expect(sheet.getByLabel('Preço da embalagem')).toHaveValue('6,50');
+  await sheet.getByLabel('Preço da embalagem').fill('8,00');
+  await sheet.getByRole('button', {name: 'Salvar'}).click();
+  await expect(sheet).toBeHidden();
+  await expect(flour).toContainText('R$ 10,00 / kg');
+  await flour.getByRole('button', {name: 'Editar Farinha de trigo'}).click();
+  const history = page.locator('#history li');
+  await expect(history).toHaveCount(2);
+  await expect(history.first()).toContainText('Custo alterado');
+  await expect(history.first()).toContainText('R$ 6,50 → R$ 8,00');
+  await expect(history.last()).toContainText('Cadastrado');
+  await page.getByRole('button', {name: 'Cancelar'}).click();
+
+  // Inativar tira da lista padrão sem apagar; reativar volta.
+  await flour.getByRole('button', {name: 'Editar Farinha de trigo'}).click();
+  await page.getByRole('button', {name: 'Inativar'}).click();
+  await expect(page.locator('#message')).toContainText('Insumo inativado');
+  await expect(row(page, 'Farinha de trigo')).toHaveCount(0);
+  await page.getByLabel('Situação').selectOption('inactive');
+  await expect(row(page, 'Farinha de trigo')).toContainText('Inativo');
+  await row(page, 'Farinha de trigo').getByRole('button', {name: /Editar/}).click();
+  await expect(sheet.getByLabel('Nome')).toBeDisabled(); // inativo não se edita, só se reativa
+  await page.getByRole('button', {name: 'Reativar'}).click();
+  await expect(page.locator('#message')).toContainText('Insumo reativado');
+  await page.getByLabel('Situação').selectOption('active');
+  await expect(row(page, 'Farinha de trigo')).toBeVisible();
+});
+
+test('outra pessoa alterou o insumo: o conflito é explicado e a versão atual pode ser vista', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 800});
+  await shop(page);
+  await page.goto('/painel/custos');
+  await add(page, {name: 'Chocolate', kind: 'mass', qty: '1', price: '40,00'});
+  await row(page, 'Chocolate').getByRole('button', {name: /Editar/}).click();
+  const sheet = page.getByRole('dialog');
+  // Enquanto o formulário está aberto, o preço é mudado por outra aba.
+  const list = await (await page.request.get('/api/v1/shop/costs/ingredients')).json();
+  const i = list.items[0];
+  const res = await page.request.put(`/api/v1/shop/costs/ingredients/${i.id}`, {data: {name: i.name, kind: i.kind, purchaseUnit: i.purchaseUnit, packQty: i.packQty, priceCents: 4500, yieldPercent: i.yieldPercent, revision: i.revision}});
+  expect(res.status()).toBe(200);
+  await sheet.getByLabel('Preço da embalagem').fill('42,00');
+  await sheet.getByRole('button', {name: 'Salvar'}).click();
+  await expect(sheet.getByRole('alert')).toContainText('alterado por outra pessoa');
+  await sheet.getByRole('button', {name: 'Ver a versão atual'}).click();
+  await expect(page.getByRole('dialog').getByLabel('Preço da embalagem')).toHaveValue('45,00');
+});
+
+test('muitos insumos: páginas de 25, anterior e próxima', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 800});
+  await shop(page);
+  for (let n = 1; n <= 30; n++) {
+    const r = await page.request.post('/api/v1/shop/costs/ingredients', {data: {name: `Insumo ${String(n).padStart(2, '0')}`, kind: 'unit', purchaseUnit: 'un', packQty: '10', priceCents: 100 + n}});
+    expect(r.status()).toBe(201);
+  }
+  await page.goto('/painel/custos');
+  await expect(page.locator('.cost-row')).toHaveCount(25);
+  await expect(page.locator('#range')).toHaveText('1–25 de 30');
+  await expect(page.getByRole('button', {name: 'Anterior'})).toBeDisabled();
+  await page.getByRole('button', {name: 'Próxima'}).click();
+  await expect(page.locator('.cost-row')).toHaveCount(5);
+  await expect(page.locator('#range')).toHaveText('26–30 de 30');
+  await expect(page.getByRole('button', {name: 'Próxima'})).toBeDisabled();
+  await page.getByRole('button', {name: 'Anterior'}).click();
+  await expect(page.locator('.cost-row')).toHaveCount(25);
+});
+
+test('erro ao carregar: aviso e nova tentativa', async ({page}) => {
+  await shop(page);
+  let fail = true;
+  await page.route('**/api/v1/shop/costs/ingredients?*', route => fail ? route.fulfill({status: 500, json: {title: 'Erro interno', code: 'INTERNAL'}}) : route.continue());
+  await page.goto('/painel/custos');
+  await expect(page.getByRole('alert')).toContainText('Não foi possível carregar os insumos');
+  fail = false;
+  await page.getByRole('button', {name: 'Tentar de novo'}).click();
+  await expect(page.locator('.cost-empty')).toBeVisible();
+});
+
+test('celular: cartões, formulário em tela cheia, sem rolagem lateral', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 780});
+  await shop(page);
+  const r = await page.request.post('/api/v1/shop/costs/ingredients', {data: {name: 'Chocolate em barra meio amargo com um nome bem comprido para testar', kind: 'mass', purchaseUnit: 'kg', packQty: '2,5', priceCents: 12345, yieldPercent: '92,5', source: 'Fornecedor com nome longo de teste'}});
+  expect(r.status()).toBe(201);
+  await page.goto('/painel/custos');
+  await expect(page.locator('.cost-row')).toHaveCount(1);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await expect(page.locator('.cost-row .fact dt').first()).toBeVisible(); // no celular cada dado tem seu rótulo
+  const edit = await page.getByRole('button', {name: /^Editar/}).boundingBox();
+  expect(edit.height).toBeGreaterThanOrEqual(44);
+  // As abas rolam na horizontal sem alargar a página, e a ativa está visível.
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await expect(page.getByRole('tab', {name: 'Insumos'})).toBeInViewport();
+  expect(await serious(page)).toEqual([]);
+
+  await page.getByRole('button', {name: /^Editar/}).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toBeVisible();
+  const box = await sheet.boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(359);
+  expect(box.height).toBeGreaterThanOrEqual(779);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  // O botão Salvar fica à vista, sem rolar o formulário inteiro.
+  await expect(sheet.getByRole('button', {name: 'Salvar'})).toBeInViewport();
+  expect(await serious(page)).toEqual([]);
+  await sheet.getByRole('button', {name: 'Fechar'}).click();
+
+  for (const width of [320, 390, 414, 768, 1024, 1440]) {
+    await page.setViewportSize({width, height: 800});
+    expect(await sideways(page), `${width}px`).toBeLessThanOrEqual(0);
+  }
+});

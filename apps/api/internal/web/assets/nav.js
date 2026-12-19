@@ -18,6 +18,7 @@
     'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
     'menu': '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
     'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    'chart-no-axes-combined': '<path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/>',
   };
 
   // The one list of the menu. `also`: other paths that belong to the same item (sub-pages are found by prefix).
@@ -31,6 +32,7 @@
     {title: 'Produtos & gestão', items: [
       {label: 'Catálogo e preços', href: '/painel/catalogo', icon: 'store', also: ['/painel/modelos-predefinidos']},
       {label: 'Modelos de produto', href: '/painel/modelos', icon: 'layers'},
+      {label: 'Custos e rentabilidade', href: '/painel/custos', icon: 'chart-no-axes-combined'},
       {label: 'Ver como cliente', href: '/painel/simulador', icon: 'eye'},
     ]},
     {title: 'Configurações', items: [

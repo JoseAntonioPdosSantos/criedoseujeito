@@ -8,13 +8,13 @@ const sideways = page => page.evaluate(() => document.documentElement.scrollWidt
 
 const GROUPS = [
   ['Operação', ['Primeiros passos', 'Pedidos', 'Pronta entrega', 'Agenda']],
-  ['Produtos & gestão', ['Catálogo e preços', 'Modelos de produto', 'Ver como cliente']],
+  ['Produtos & gestão', ['Catálogo e preços', 'Modelos de produto', 'Custos e rentabilidade', 'Ver como cliente']],
   ['Configurações', ['Aparência e marca', 'Minha empresa', 'WhatsApp']],
 ];
 const PAGES = [
   ['/painel/comecar', 'Primeiros passos'], ['/painel/pedidos', 'Pedidos'], ['/painel/hoje', 'Pronta entrega'],
   ['/painel/agenda', 'Agenda'], ['/painel/catalogo', 'Catálogo e preços'], ['/painel/modelos-predefinidos', 'Catálogo e preços'],
-  ['/painel/modelos', 'Modelos de produto'], ['/painel/simulador', 'Ver como cliente'],
+  ['/painel/modelos', 'Modelos de produto'], ['/painel/custos', 'Custos e rentabilidade'], ['/painel/simulador', 'Ver como cliente'],
   ['/painel/aparencia', 'Aparência e marca'], ['/painel/empresa', 'Minha empresa'], ['/painel', 'WhatsApp'],
 ];
 
