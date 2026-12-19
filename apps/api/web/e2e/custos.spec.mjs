@@ -517,7 +517,7 @@ test('visão geral: é a primeira aba, vazia diz isso, e o período pede o inter
   await expect(page.getByRole('tab', {name: 'Visão geral'})).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#ov-result')).toContainText('Nenhum pedido confirmado neste período');
   await expect(page.locator('#ov-range')).toContainText('Pedidos confirmados com entrega de');
-  await page.getByLabel('Período').selectOption('7');
+  await page.locator('#ov-period').selectOption('7');
   await expect.poll(() => asked.length).toBeGreaterThan(1);
   const [a, b] = [asked.at(-2), asked.at(-1)];
   expect(a.get('to')).toBe(b.get('to'));
