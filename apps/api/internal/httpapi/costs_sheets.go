@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/costconfig"
 	"criedoseujeito/api/internal/costing"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
@@ -152,7 +153,13 @@ func (s *server) setSheetActive(active bool) func(http.ResponseWriter, *http.Req
 	action := map[bool]string{true: "COST_SHEET_REACTIVATED", false: "COST_SHEET_DEACTIVATED"}[active]
 	return func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 		var out costing.Sheet
+		confirmed := confirmBody(r)
 		err := s.shopTx(r, p, action, func(tx pgx.Tx) (err error) {
+			if !active && !confirmed {
+				if err := s.checkNotInUse(r.Context(), tx, costing.RefSheet, r.PathValue("id"), "receita"); err != nil {
+					return err
+				}
+			}
 			out, err = costing.SetSheetActive(r.Context(), tx, p.UserID, r.PathValue("id"), active)
 			return err
 		})
@@ -194,6 +201,10 @@ type attributeView struct {
 	Interaction string       `json:"interaction"`
 	Active      bool         `json:"active"`
 	Options     []optionView `json:"options"`
+	// Consumption is how much of each option's sheet goes into a product; nil means the whole sheet.
+	Consumption *costing.Consumption `json:"consumption"`
+	// SoldByWeight: an option is charged per kg, so a consumption is needed to cost it.
+	SoldByWeight bool `json:"soldByWeight"`
 }
 type productView struct {
 	ID         string          `json:"id"`
@@ -202,6 +213,9 @@ type productView struct {
 	Base       *sheetSummary   `json:"base"`
 	Attributes []attributeView `json:"attributes"`
 	Counts     map[string]int  `json:"counts"` // components of the active attributes: total, complete, partial, none
+	Pendings   []product.Issue `json:"pendings"`
+	Presets    []presetView    `json:"presets"`
+	Reference  *referenceView  `json:"reference"`
 }
 
 func summarize(sh costing.Sheet) *sheetSummary {
@@ -227,9 +241,25 @@ func (s *server) targets(w http.ResponseWriter, r *http.Request, p identity.Prin
 		for _, sh := range sheets {
 			byKey[*sh.Target] = sh
 		}
+		book := costing.NewBook(sheets)
+		rules, err := costing.Consumptions(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		chosen, err := costing.References(r.Context(), tx)
+		if err != nil {
+			return err
+		}
 		seen := map[costing.TargetRef]bool{}
 		for _, pt := range v.Document.ProductTypes {
-			pv := productView{ID: pt.ID, Name: pt.Name, Active: pt.Active, Attributes: []attributeView{}, Counts: map[string]int{"total": 0, "complete": 0, "partial": 0, "none": 0}}
+			pv := productView{ID: pt.ID, Name: pt.Name, Active: pt.Active, Attributes: []attributeView{}, Counts: map[string]int{"total": 0, "complete": 0, "partial": 0, "none": 0}, Pendings: []product.Issue{}, Presets: []presetView{}}
+			for _, pr := range pt.Presets {
+				pv.Presets = append(pv.Presets, presetView{ID: pr.ID, Name: pr.Name, Active: pr.Active})
+			}
+			if pt.Active {
+				pv.Pendings = costconfig.Pendings(pt, book, rules[pt.ID])
+				pv.Reference = reference(pt, chosen[pt.ID], book, rules[pt.ID])
+			}
 			base := costing.TargetRef{ProductID: pt.ID}
 			if sh, ok := byKey[base]; ok {
 				pv.Base, seen[base] = summarize(sh), true
@@ -245,7 +275,11 @@ func (s *server) targets(w http.ResponseWriter, r *http.Request, p identity.Prin
 			columns := pt.SizeColumns()
 			for _, a := range pt.Ordered() {
 				av := attributeView{ID: a.ID, Name: a.Name, Interaction: a.Interaction, Active: a.Active, Options: []optionView{}}
+				if c, ok := rules[pt.ID][a.ID]; ok {
+					av.Consumption = &c
+				}
 				for _, o := range a.Options {
+					av.SoldByWeight = av.SoldByWeight || (o.Active && o.Charge == product.PerKg)
 					ov := optionView{ID: o.ID, Name: o.Name, Active: o.Active, Charge: o.Charge, Columns: []columnView{}}
 					keys := []string{""}
 					if o.Charge == product.BySize {
@@ -258,7 +292,7 @@ func (s *server) targets(w http.ResponseWriter, r *http.Request, p identity.Prin
 							cv.Sheet, seen[ref] = summarize(sh), true
 						}
 						ov.Columns = append(ov.Columns, cv)
-						if a.Active && o.Active && pt.Active {
+						if a.Active && o.Active && pt.Active && a.Interaction != product.Size { // a size has no cost of its own to ask for
 							pv.Counts["total"]++
 							switch {
 							case cv.Sheet == nil || cv.Sheet.State == costing.Unavailable:

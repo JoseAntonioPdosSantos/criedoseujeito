@@ -1,7 +1,7 @@
 'use strict';
 // Fichas técnicas e receitas. Reaproveita o que custos.js já definiu (api, el, say, reais, decimal…).
 // Toda conta mostrada aqui é uma prévia: o servidor refaz e devolve o custo que vale.
-const F = {refs: {ingredients: [], recipes: []}, targets: null, recipes: [], editing: null, opener: null, lines: [], loaded: false, only: false};
+const F = {refs: {ingredients: [], recipes: []}, targets: null, recipes: [], editing: null, opener: null, lines: [], loaded: false, only: false, openIds: new Set()};
 const fsheet = $('fsheet');
 const STATE = {complete: 'Completa', partial: 'Parcial', unavailable: 'Sem custo'};
 const CHARGE_UNIT = {per_kg: ['1', 'kg'], per_unit: ['1', 'un'], by_size: ['1', 'un']};
@@ -41,8 +41,29 @@ function targetLine(label, product, attr, option, column, sheetSummary, unitHint
     el('span', {className: 'f-cost', textContent: sheetSummary ? `${money(sheetSummary.totalMicro)} · rende ${qty(sheetSummary.outputQty)} ${sheetSummary.outputUnit}` : ''}),
     b);
 }
+const BASIS = {sheet: 'ficha inteira', product: 'por produto', kg: 'por kg do produto', option_qty: 'por unidade escolhida'};
+const STRAT = {equal: 'dividido por igual', proportional: 'por cotas', fixed: 'quantidade fixa por opção', integral: 'integral'};
+function consumptionText(c) {
+  if (!c || c.basis === 'sheet') return 'Ficha inteira';
+  return `${c.strategy === 'fixed' ? '' : qty(c.amount) + ' ' + c.unit + ' '}${BASIS[c.basis]} · ${STRAT[c.strategy]}`;
+}
+function referenceBlock(p) {
+  const r = p.reference;
+  if (!r) return el('p', {className: 'hint', textContent: 'Sem modelo predefinido para usar de referência. Crie um modelo no produto para ver o custo de uma configuração típica.'});
+  const pick = el('select', {id: `ref-${p.id}`});
+  pick.setAttribute('aria-label', `Modelo de referência de ${p.name}`);
+  pick.append(...p.presets.filter(x => x.active || x.id === r.presetId).map(x => el('option', {value: x.id, textContent: x.name})));
+  pick.value = r.presetId;
+  pick.onchange = async () => { try { await api('PUT', '/costs/reference', {productId: p.id, presetId: pick.value}); say('Modelo de referência salvo.'); await loadFichas(); } catch (e) { say(e.message, true); } };
+  const ev = r.evaluation;
+  const reasons = ev ? [...ev.lines.filter(l => l.reason).map(l => `${l.label}: ${l.reason}`), ...ev.missing.map(m => `falta responder: ${m}`), ...(ev.error ? [ev.error] : [])] : [];
+  return el('div', {className: 'f-ref'},
+    el('label', {className: 'f-ref-pick'}, el('span', {textContent: 'Custo de um modelo de referência'}), pick),
+    ev ? el('p', {className: 'f-ref-cost'}, chip(ev.state), ' ', ev.unitMicro === null ? 'Custo indisponível' : el('strong', {textContent: `${ev.state === 'complete' ? '' : 'Conhecido até agora: '}${money(ev.unitMicro)}`}), ev.unitMicro === null ? null : ' por produto') : null,
+    reasons.length ? el('ul', {className: 'f-reasons'}, ...reasons.map(t => el('li', {textContent: t}))) : null);
+}
 function productBlock(p) {
-  const c = p.counts, pending = c.partial + c.none;
+  const c = p.counts, pending = p.pendings.length;
   const items = [];
   items.push(targetLine('Base do produto', p, null, null, null, p.base, 'un'));
   for (const a of p.attributes) {
@@ -55,13 +76,27 @@ function productBlock(p) {
         rows.push(targetLine(name, p, a, o, col, col.sheet, def[1]));
       }
     }
-    if (rows.length) items.push(el('li', {className: 'f-attr', textContent: a.name + (a.active ? '' : ' (desligado)')}), ...rows);
+    if (rows.length) {
+      const head = el('li', {className: 'f-attr'}, el('span', {textContent: a.name + (a.active ? '' : ' (desligado)')}));
+      if (a.interaction !== 'size' && a.interaction !== 'text') {
+        const warn = a.soldByWeight && !a.consumption;
+        const b = el('button', {type: 'button', className: 'cost-edit', textContent: 'Consumo'});
+        b.setAttribute('aria-label', `Consumo de ${a.name}`);
+        b.onclick = () => openConsumption(p, a, b);
+        head.append(el('span', {className: 'f-cons' + (warn ? ' warn' : ''), textContent: warn ? 'Defina o consumo' : consumptionText(a.consumption)}), b);
+      }
+      items.push(head, ...rows);
+    }
   }
   const d = el('details', {className: 'f-product'}, el('summary', {},
     el('strong', {textContent: p.name}),
-    el('span', {className: 'f-count' + (pending ? ' warn' : ''), textContent: c.total === 0 ? 'Sem opções' : pending ? `${pending} de ${c.total} sem ficha completa` : `${c.total} de ${c.total} completas`})),
+    el('span', {className: 'f-count' + (pending ? ' warn' : ''), textContent: c.total === 0 && !pending ? 'Sem opções' : pending ? `${pending} ${pending === 1 ? 'pendência' : 'pendências'} de custo` : 'Custo completo'})),
+    referenceBlock(p),
+    p.pendings.length ? el('details', {className: 'f-pend'}, el('summary', {textContent: `${p.pendings.length} ${p.pendings.length === 1 ? 'pendência de custo' : 'pendências de custo'}`}),
+      el('ul', {className: 'f-reasons'}, ...p.pendings.map(i => el('li', {textContent: i.message})))) : null,
     el('ul', {className: 'f-targets'}, ...items));
-  if (pending) d.open = false;
+  d.open = F.openIds.has(p.id); // a tela é refeita a cada salvamento: o produto aberto continua aberto
+  d.addEventListener('toggle', () => d.open ? F.openIds.add(p.id) : F.openIds.delete(p.id));
   return d;
 }
 function recipeRow(r) {
@@ -78,11 +113,11 @@ function drawFichas() {
   const only = el('label', {className: 'f-only'}, el('input', {type: 'checkbox', id: 'only-pending', checked: F.only}), ' Mostrar só o que está pendente');
   only.querySelector('input').onchange = e => { F.only = e.target.checked; drawFichas(); };
   const all = F.targets.products, products = all.filter(p => p.active), off = all.length - products.length;
-  const pendingTotal = products.reduce((n, p) => n + p.counts.partial + p.counts.none, 0);
-  const shown = F.only ? products.filter(p => !p.base || p.counts.partial + p.counts.none > 0) : products;
+  const pendingTotal = products.reduce((n, p) => n + p.pendings.length, 0);
+  const shown = F.only ? products.filter(p => p.pendings.length > 0) : products;
   $('fichas-area').replaceChildren(...[
     el('div', {className: 'f-summary'},
-      el('p', {}, el('strong', {textContent: !products.length ? 'Você ainda não tem produtos ligados no cardápio.' : pendingTotal ? `${pendingTotal} ${pendingTotal === 1 ? 'componente ainda sem ficha completa' : 'componentes ainda sem ficha completa'}.` : 'Todos os componentes têm ficha completa.'}),
+      el('p', {}, el('strong', {textContent: !products.length ? 'Você ainda não tem produtos ligados no cardápio.' : pendingTotal ? `${pendingTotal} ${pendingTotal === 1 ? 'pendência de custo' : 'pendências de custo'}, entre fichas e consumos que faltam.` : 'Nenhuma pendência de custo.'}),
         ' Sem a ficha, o custo e a margem do produto aparecem como incompletos, nunca como zero.'), only),
     el('h3', {textContent: 'Produtos'}),
     products.length ? el('div', {className: 'f-products'}, ...shown.map(productBlock)) : el('p', {className: 'hint', textContent: 'Você ainda não tem produtos ligados no cardápio.'}),
@@ -259,6 +294,87 @@ $('fform').onsubmit = async e => {
 };
 $('fs-toggle').onclick = async () => {
   const {sheet} = F.editing, on = !sheet.active;
-  try { await api('POST', `/costs/sheets/${sheet.id}/${on ? 'reactivate' : 'deactivate'}`); closeFicha(); say(on ? 'Ficha reativada.' : 'Ficha inativada. Ela continua no histórico e pode ser reativada.'); await loadFichas(); }
-  catch (err) { fnote(err.message); }
+  const go = async confirm => { await api('POST', `/costs/sheets/${sheet.id}/${on ? 'reactivate' : 'deactivate'}`, confirm ? {confirm: true} : undefined); closeFicha(); say(on ? 'Ficha reativada.' : 'Ficha inativada. Ela continua no histórico e pode ser reativada.'); await loadFichas(); };
+  try { await go(false); }
+  catch (err) {
+    fnote(err.message);
+    if (err.code === 'IN_USE') showUses($('fsheet-note'), err.data.usedBy, () => go(true).catch(e => fnote(e.message)));
+  }
+};
+
+// ---- consumo de um atributo ----
+const csheet = $('csheet');
+let CS = null;
+const strategy = () => document.querySelector('input[name=cs-strategy]:checked').value;
+const EXPLAIN = {
+  equal: 'Com duas opções escolhidas e 600 g, cada uma usa 300 g.',
+  proportional: 'Cada opção tem uma cota. Com 60% e 40% e 600 g, elas usam 360 g e 240 g. As cotas contam só entre as opções escolhidas.',
+  fixed: 'Cada opção tem a sua própria quantidade, que não depende das outras. A quantidade do atributo não é usada.',
+  integral: 'Cada opção escolhida usa a quantidade inteira, como numa cobertura que leva a calda toda, qualquer que seja a opção.',
+};
+function csUpdate() {
+  const basis = $('cs-basis').value, st = strategy(), whole = basis === 'sheet';
+  $('cs-amount-box').hidden = whole || st === 'fixed';
+  $('cs-strategy-box').hidden = whole;
+  $('cs-explain').hidden = whole;
+  $('cs-explain').textContent = EXPLAIN[st];
+  $('cs-options-box').hidden = whole || !(st === 'proportional' || st === 'fixed');
+  for (const n of $('cs-options').querySelectorAll('.cs-share')) n.hidden = st !== 'proportional';
+  for (const n of $('cs-options').querySelectorAll('.cs-fixed')) n.hidden = st !== 'fixed';
+  const text = {sheet: 'A ficha de cada opção escolhida entra inteira no custo do produto.', product: 'A quantidade vale para um produto (para um andar, se o atributo se repete por andar).', kg: 'A quantidade é por kg do produto: um produto de 2 kg usa o dobro.', option_qty: 'A quantidade é por unidade escolhida, como cada vela ou cada docinho.'}[basis];
+  $('cs-preview').textContent = text;
+}
+function openConsumption(p, a, from) {
+  F.opener = from; CS = {p, a};
+  const c = a.consumption;
+  $('csheet-note').hidden = true;
+  $('csheet-title').textContent = `Consumo: ${a.name}`;
+  $('cs-basis').value = c?.basis || (a.soldByWeight ? 'product' : 'sheet');
+  $('cs-amount').value = c?.amount ? qty(c.amount) : '';
+  $('cs-unit').value = c?.unit || 'g';
+  document.querySelector(`input[name=cs-strategy][value=${c?.strategy || 'equal'}]`).checked = true;
+  const part = id => (c?.options || []).find(o => o.optionId === id) || {};
+  $('cs-options').replaceChildren(...a.options.filter(o => o.active).map(o => {
+    const pr = part(o.id);
+    const share = el('input', {id: `cs-share-${o.id}`, inputmode: 'decimal', autocomplete: 'off', value: pr.share ? qty(pr.share) : ''});
+    share.setAttribute('aria-label', `Cota de ${o.name}, em porcentagem`);
+    const fq = el('input', {id: `cs-fq-${o.id}`, inputmode: 'decimal', autocomplete: 'off', value: pr.qty ? qty(pr.qty) : ''});
+    fq.setAttribute('aria-label', `Quantidade fixa de ${o.name}`);
+    const fu = el('select', {id: `cs-fu-${o.id}`}, ...['g', 'kg', 'ml', 'L', 'un'].map(u => el('option', {value: u, textContent: u})));
+    fu.setAttribute('aria-label', `Medida de ${o.name} (quantidade fixa)`);
+    fu.value = pr.unit || 'g';
+    const li = el('li', {className: 'f-line cs-line'}, el('strong', {className: 'fl-item', textContent: o.name}),
+      el('label', {className: 'fl-f cs-share'}, el('span', {textContent: 'Cota %'}), share),
+      el('label', {className: 'fl-f cs-fixed'}, el('span', {textContent: 'Quantidade'}), fq),
+      el('label', {className: 'fl-f cs-fixed'}, el('span', {textContent: 'Unidade'}), fu));
+    li.dataset.option = o.id;
+    return li;
+  }));
+  csUpdate();
+  csheet.showModal();
+  $('cs-basis').focus();
+}
+$('cs-basis').onchange = csUpdate;
+for (const r of document.querySelectorAll('input[name=cs-strategy]')) r.onchange = csUpdate;
+const closeCons = () => csheet.close();
+csheet.addEventListener('close', () => { CS = null; (F.opener?.isConnected ? F.opener : $('tab-fichas')).focus(); });
+csheet.addEventListener('click', e => { if (e.target === csheet) closeCons(); });
+$('csheet-close').onclick = $('cs-cancel').onclick = closeCons;
+$('cform').onsubmit = async e => {
+  e.preventDefault();
+  $('csheet-note').hidden = true;
+  const basis = $('cs-basis').value, st = strategy();
+  const options = [...$('cs-options').querySelectorAll('.cs-line')].map(li => {
+    const id = li.dataset.option;
+    return {optionId: id, share: $(`cs-share-${id}`).value, qty: $(`cs-fq-${id}`).value, unit: $(`cs-fu-${id}`).value};
+  }).filter(o => st === 'proportional' ? o.share.trim() : st === 'fixed' ? o.qty.trim() : false);
+  $('cs-save').disabled = true;
+  try {
+    await api('PUT', '/costs/consumption', {productId: CS.p.id, attrId: CS.a.id, basis, strategy: basis === 'sheet' ? 'equal' : st,
+      amount: $('cs-amount').value, unit: $('cs-unit').value, options, revision: CS.a.consumption?.revision || 0});
+    closeCons(); say('Consumo salvo.'); await loadFichas();
+  } catch (err) {
+    $('csheet-note').textContent = err.message; $('csheet-note').hidden = false;
+    if (err.status === 409) $('csheet-note').append(' ', el('button', {type: 'button', textContent: 'Ver a versão atual', onclick: async () => { const {p, a} = CS; closeCons(); await loadFichas(); const np = F.targets.products.find(x => x.id === p.id), na = np?.attributes.find(x => x.id === a.id); if (na) openConsumption(np, na, F.opener); }}));
+  } finally { $('cs-save').disabled = false; }
 };

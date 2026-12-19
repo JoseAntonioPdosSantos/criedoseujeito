@@ -252,7 +252,7 @@ test('fichas técnicas: receita com fator de correção, ficha de um componente 
   await page.goto('/painel/custos#fichas');
   await expect(page.getByRole('tab', {name: 'Fichas técnicas'})).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', {name: 'Fichas técnicas', level: 2})).toBeVisible();
-  await expect(page.locator('.f-summary')).toContainText('sem ficha completa');
+  await expect(page.locator('.f-summary')).toContainText('pendências de custo');
   await expect(page.locator('.f-summary')).toContainText('nunca como zero');
   await expect(page.locator('#fichas-area')).not.toContainText('null');
   expect(await serious(page)).toEqual([]);
@@ -283,8 +283,7 @@ test('fichas técnicas: receita com fator de correção, ficha de um componente 
 
   // A receita aparece como opção em outra ficha; e o custo manual não soma com a composição.
   const firstProduct = page.locator('.f-product').first();
-  await firstProduct.locator('summary').click();
-  const before = await page.locator('.f-summary strong').first().textContent();
+  await firstProduct.locator('> summary').click();
   await firstProduct.getByRole('button', {name: /^Criar ficha de .+: /}).first().click();
   await expect(dlg.getByRole('heading', {name: /^Ficha:/})).toBeVisible();
   await expect(dlg.getByLabel('Item da linha 1').locator('option', {hasText: 'Massa de teste'})).toHaveCount(1);
@@ -294,7 +293,6 @@ test('fichas técnicas: receita com fator de correção, ficha de um componente 
   await expect(dlg.locator('#fs-preview')).toContainText('R$ 4,50');
   await dlg.getByRole('button', {name: 'Salvar ficha'}).click();
   await expect(dlg).toBeHidden();
-  await expect(page.locator('.f-summary strong').first()).not.toHaveText(before);
   await expect(firstProduct.locator('.f-target', {hasText: 'Completa'}).first()).toContainText('R$ 4,50');
 
   // Editar mostra o histórico; inativar tira a receita das opções.
@@ -314,7 +312,7 @@ test('fichas técnicas: celular, sem rolagem lateral, editor em tela cheia', asy
   await withProduct(page);
   await page.goto('/painel/custos#fichas');
   await expect(page.locator('.f-product').first()).toBeVisible();
-  await page.locator('.f-product').first().locator('summary').click();
+  await page.locator('.f-product').first().locator('> summary').click();
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   await page.getByRole('button', {name: 'Nova receita'}).click();
   const dlg = page.getByRole('dialog');
@@ -325,5 +323,110 @@ test('fichas técnicas: celular, sem rolagem lateral, editor em tela cheia', asy
   const box = await dlg.boundingBox();
   expect(box.width).toBeLessThanOrEqual(360);
   if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/fichas-celular.png`});
+  expect(await serious(page)).toEqual([]);
+});
+
+// Entrega 3B: consumo por atributo, custo do modelo de referência e trava de insumo em uso.
+const DOCE = {"id":"doce","name":"Doce","summary":"","active":true,"position":0,"baseCents":null,"basePerKgCents":null,"quantity":{"min":1,"max":5,"step":1},"groups":[{"id":"g","name":"G","position":0}],"attributes":[{"id":"tam","groupId":"g","name":"Tamanho","active":true,"position":0,"interaction":"size","required":true,"min":0,"max":0,"options":[{"id":"p","name":"1 kg","active":true,"position":0,"charge":"fixed","priceCents":0,"weightG":1000,"byWeight":true,"edible":false,"allergensReviewed":true,"contains":[],"mayContain":[]}]},{"id":"massa","groupId":"g","name":"Massa","active":true,"position":1,"interaction":"single","required":true,"min":0,"max":0,"options":[{"id":"m1","name":"Baunilha","active":true,"position":0,"charge":"per_kg","priceCents":100,"edible":false,"allergensReviewed":true,"contains":[],"mayContain":[]}]},{"id":"recheio","groupId":"g","name":"Recheio","active":true,"position":2,"interaction":"multi","required":false,"min":0,"max":2,"options":[{"id":"r1","name":"Doce","active":true,"position":0,"charge":"per_kg","priceCents":100,"edible":false,"allergensReviewed":true,"contains":[],"mayContain":[]},{"id":"r2","name":"Fruta","active":true,"position":0,"charge":"per_kg","priceCents":100,"edible":false,"allergensReviewed":true,"contains":[],"mayContain":[]}]}],"rules":[],"presets":[{"id":"classico","name":"Clássico","active":true,"position":0,"selection":{"quantity":1,"tiers":0,"answers":[{"attr":"tam","options":[{"id":"p"}]},{"attr":"massa","options":[{"id":"m1"}]},{"attr":"recheio","options":[{"id":"r1"},{"id":"r2"}]}]}}]};
+
+async function withDoce(page) {
+  const v = await (await page.request.get('/api/v1/shop/catalog')).json();
+  v.draft.document.productTypes.push(DOCE);
+  const put = await page.request.put('/api/v1/shop/catalog', {data: {revision: v.draft.revision, document: v.draft.document}});
+  expect(put.ok(), await put.text()).toBeTruthy();
+}
+const manual = (page, attr, option, cents) => page.request.post('/api/v1/shop/costs/sheets', {data: {kind: 'target', target: {productId: 'doce', attrId: attr, optionId: option}, outputQty: '1', outputUnit: 'kg', manualCostCents: cents}});
+
+test('consumo por atributo: pendências, divisão por cotas e custo do modelo de referência', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  await shop(page);
+  await withDoce(page);
+  for (const [a, o, c] of [['massa', 'm1', 1000], ['recheio', 'r1', 2000], ['recheio', 'r2', 4000]]) expect((await manual(page, a, o, c)).status()).toBe(201);
+  await page.goto('/painel/custos#fichas');
+  const product = page.locator('.f-product', {hasText: 'Doce'});
+  await product.locator('> summary').click();
+
+  // Vendido por peso e sem consumo: nada de custo inventado, e o que falta aparece.
+  await expect(product.locator('.f-ref-cost')).toContainText('Custo indisponível');
+  await expect(product.locator('.f-pend summary')).toHaveText('2 pendências de custo');
+  await expect(product.locator('.f-attr', {hasText: 'Massa'})).toContainText('Defina o consumo');
+  await expect(product.locator('.f-attr', {hasText: 'Tamanho'}).getByRole('button')).toHaveCount(0); // o tamanho não tem consumo
+
+  await product.getByRole('button', {name: 'Consumo de Massa'}).click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg.getByRole('heading', {name: 'Consumo: Massa'})).toBeVisible();
+  await dlg.getByLabel('Quanto da ficha entra no produto').selectOption('kg');
+  await dlg.getByLabel('Quantidade', {exact: true}).fill('400');
+  await dlg.locator('#cs-unit').selectOption('g');
+  expect(await serious(page)).toEqual([]);
+  await dlg.getByRole('button', {name: 'Salvar consumo'}).click();
+  await expect(dlg).toBeHidden();
+  await expect(product.locator('.f-attr', {hasText: 'Massa'})).toContainText('400 g por kg do produto');
+
+  // Recheio: 600 g por produto, em cotas de 60% e 40%.
+  await product.getByRole('button', {name: 'Consumo de Recheio'}).click();
+  await dlg.getByLabel('Quanto da ficha entra no produto').selectOption('product');
+  await dlg.getByLabel('Quantidade', {exact: true}).fill('600');
+  await dlg.getByLabel('Dividir por cotas').check();
+  await expect(dlg.getByLabel('Cota de Doce, em porcentagem')).toBeVisible();
+  await dlg.getByLabel('Cota de Doce, em porcentagem').fill('60');
+  await dlg.getByLabel('Cota de Fruta, em porcentagem').fill('40');
+  if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/consumo-editor.png`});
+  await dlg.getByRole('button', {name: 'Salvar consumo'}).click();
+  await expect(dlg).toBeHidden();
+
+  // 400 g de massa a R$ 10/kg + 360 g a R$ 20/kg + 240 g a R$ 40/kg = R$ 20,80, completo, sem pendências.
+  await expect(product.locator('.f-ref-cost')).toContainText('Completa');
+  await expect(product.locator('.f-ref-cost')).toContainText('R$ 20,80');
+  await expect(product.locator('.f-pend')).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/consumo-lista.png`, fullPage: true});
+
+  // Quantidade fixa por opção: cada uma tem a sua, e o servidor recusa quantidade ilegível.
+  await product.getByRole('button', {name: 'Consumo de Recheio'}).click();
+  await dlg.getByLabel('Quantidade fixa para cada opção').check();
+  await dlg.getByLabel('Quantidade fixa de Doce', {exact: true}).fill('abc');
+  await dlg.getByLabel('Quantidade fixa de Fruta', {exact: true}).fill('100');
+  await dlg.getByRole('button', {name: 'Salvar consumo'}).click();
+  await expect(dlg.locator('#csheet-note')).toBeVisible();
+  await dlg.getByLabel('Quantidade fixa de Doce', {exact: true}).fill('50');
+  await dlg.getByRole('button', {name: 'Salvar consumo'}).click();
+  await expect(dlg).toBeHidden();
+  // 4,00 + 50 g a R$ 20/kg + 100 g a R$ 40/kg = R$ 9,00
+  await expect(product.locator('.f-ref-cost')).toContainText('R$ 9,00');
+});
+
+test('insumo em uso: inativar pede confirmação e mostra as fichas afetadas', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  await shop(page);
+  const f = await (await page.request.post('/api/v1/shop/costs/ingredients', {data: flourBody})).json();
+  const r = await page.request.post('/api/v1/shop/costs/sheets', {data: {kind: 'recipe', name: 'Massa base', outputQty: '1', outputUnit: 'kg', lines: [{ref: 'ingredient', refId: f.id, qty: '500', unit: 'g'}]}});
+  expect(r.status()).toBe(201);
+  await page.goto('/painel/custos');
+  await row(page, 'Farinha de trigo').getByRole('button', {name: 'Editar Farinha de trigo'}).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByRole('button', {name: 'Inativar'}).click();
+  await expect(dlg.locator('#sheet-note')).toContainText('é usado em fichas ativas');
+  await expect(dlg.locator('#sheet-note .uses li')).toHaveText(['Massa base']);
+  expect(await serious(page)).toEqual([]);
+  await dlg.getByRole('button', {name: 'Inativar mesmo assim'}).click();
+  await expect(dlg).toBeHidden();
+  await expect(page.locator('#message')).toContainText('inativado');
+});
+
+test('consumo no celular: editor cabe na tela e a lista não rola para o lado', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 740});
+  await shop(page);
+  await withDoce(page);
+  await page.goto('/painel/custos#fichas');
+  const product = page.locator('.f-product', {hasText: 'Doce'});
+  await product.locator('> summary').click();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await product.getByRole('button', {name: 'Consumo de Recheio'}).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Quanto da ficha entra no produto').selectOption('product');
+  await dlg.getByLabel('Dividir por cotas').check();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  expect((await dlg.boundingBox()).width).toBeLessThanOrEqual(360);
+  if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/consumo-celular.png`});
   expect(await serious(page)).toEqual([]);
 });

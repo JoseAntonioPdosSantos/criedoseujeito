@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -25,11 +26,17 @@ func today() time.Time {
 // costFail answers the errors the costing package knows; false means it was something else.
 func (s *server) costFail(w http.ResponseWriter, r *http.Request, err error) {
 	var field *costing.FieldError
+	var use *inUseError
 	switch {
 	case errors.As(err, &field):
 		problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Dados inválidos", map[string]string{"field": field.Field, "message": field.Message})
+	case errors.As(err, &use):
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(map[string]any{"type": "about:blank", "title": use.title(), "status": http.StatusConflict,
+			"code": "IN_USE", "requestId": info(r).id, "usedBy": use.Uses})
 	case errors.Is(err, costing.ErrNotFound):
-		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Insumo não encontrado")
+		problem(w, r, http.StatusNotFound, "NOT_FOUND", "Item não encontrado")
 	case errors.Is(err, costing.ErrChanged):
 		problem(w, r, http.StatusConflict, "INGREDIENT_CHANGED", "Este insumo foi alterado por outra pessoa. Recarregue para ver a versão atual.")
 	case errors.Is(err, costing.ErrInactive):
@@ -119,7 +126,13 @@ func (s *server) setIngredientActive(active bool) func(http.ResponseWriter, *htt
 	action := map[bool]string{true: "COST_INGREDIENT_REACTIVATED", false: "COST_INGREDIENT_DEACTIVATED"}[active]
 	return func(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 		var out costing.Ingredient
+		confirmed := confirmBody(r)
 		err := s.shopTx(r, p, action, func(tx pgx.Tx) (err error) {
+			if !active && !confirmed {
+				if err := s.checkNotInUse(r.Context(), tx, costing.RefIngredient, r.PathValue("id"), "insumo"); err != nil {
+					return err
+				}
+			}
 			out, err = costing.SetActive(r.Context(), tx, p.UserID, r.PathValue("id"), active)
 			return err
 		})
