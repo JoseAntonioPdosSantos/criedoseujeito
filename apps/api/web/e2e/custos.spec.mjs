@@ -48,7 +48,7 @@ test('cadastro de insumos: custo certo, busca, edição com histórico, inativar
 
   // As abas: só Insumos funciona nesta entrega; as outras avisam e não levam a lugar nenhum.
   await expect(page.getByRole('tab', {name: 'Insumos'})).toHaveAttribute('aria-selected', 'true');
-  for (const name of ['Visão geral', 'Fichas técnicas', 'Precificação', 'CMV real']) {
+  for (const name of ['Visão geral', 'Precificação', 'CMV real']) {
     const tab = page.getByRole('tab', {name});
     await expect(tab).toHaveAttribute('aria-disabled', 'true');
     await tab.click({force: true}); // aria-disabled: o Playwright o trata como desligado
@@ -232,4 +232,98 @@ test('celular: cartões, formulário em tela cheia, sem rolagem lateral', async 
     await page.setViewportSize({width, height: 800});
     expect(await sideways(page), `${width}px`).toBeLessThanOrEqual(0);
   }
+});
+
+// Entrega 3A: fichas técnicas e receitas.
+// Loja nova já traz os modelos da biblioteca, desligados: liga o bolo confeitado para ter o que ficar em ficha.
+async function withProduct(page) {
+  const v = await (await page.request.get('/api/v1/shop/catalog')).json();
+  v.draft.document.productTypes.find(t => t.id === 'bolo-confeitado').active = true;
+  const put = await page.request.put('/api/v1/shop/catalog', {data: {revision: v.draft.revision, document: v.draft.document}});
+  expect(put.ok(), await put.text()).toBeTruthy();
+}
+const flourBody = {name: 'Farinha de trigo', kind: 'mass', purchaseUnit: 'kg', packQty: '1', priceCents: 650, yieldPercent: '100'};
+
+test('fichas técnicas: receita com fator de correção, ficha de um componente e pendências', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  await shop(page);
+  expect((await page.request.post('/api/v1/shop/costs/ingredients', {data: flourBody})).status()).toBe(201);
+  await withProduct(page);
+  await page.goto('/painel/custos#fichas');
+  await expect(page.getByRole('tab', {name: 'Fichas técnicas'})).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', {name: 'Fichas técnicas', level: 2})).toBeVisible();
+  await expect(page.locator('.f-summary')).toContainText('sem ficha completa');
+  await expect(page.locator('.f-summary')).toContainText('nunca como zero');
+  await expect(page.locator('#fichas-area')).not.toContainText('null');
+  expect(await serious(page)).toEqual([]);
+
+  // Receita sem nome: o servidor explica.
+  await page.getByRole('button', {name: 'Nova receita'}).click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg.getByRole('heading', {name: 'Nova receita'})).toBeVisible();
+  await dlg.getByRole('button', {name: 'Salvar ficha'}).click();
+  await expect(dlg.locator('#fsheet-note')).toContainText('nome');
+
+  // Composição: 300 g de farinha com correção de 110% rendendo 1 kg: R$ 2,145 → prévia R$ 2,15.
+  await dlg.getByLabel('Nome da receita').fill('Massa de teste');
+  await dlg.getByLabel('Item da linha 1').selectOption({label: 'Farinha de trigo'});
+  await dlg.getByLabel('Quantidade da linha 1').fill('300');
+  await dlg.getByLabel('Unidade da linha 1').selectOption('g');
+  await dlg.getByLabel('Fator de correção da linha 1, em porcentagem').fill('110');
+  await expect(dlg.locator('#fs-preview')).toContainText('R$ 2,15');
+  await expect(dlg.locator('#fl-cost-0')).toHaveText('R$ 2,15');
+  expect(await serious(page)).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/fichas-editor.png`});
+  await dlg.getByRole('button', {name: 'Salvar ficha'}).click();
+  await expect(dlg).toBeHidden();
+  if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/fichas-lista.png`, fullPage: true});
+  const rec = page.locator('.f-target', {hasText: 'Massa de teste'});
+  await expect(rec).toContainText('Completa');
+  await expect(rec).toContainText('R$ 2,15');
+
+  // A receita aparece como opção em outra ficha; e o custo manual não soma com a composição.
+  const firstProduct = page.locator('.f-product').first();
+  await firstProduct.locator('summary').click();
+  const before = await page.locator('.f-summary strong').first().textContent();
+  await firstProduct.getByRole('button', {name: /^Criar ficha de .+: /}).first().click();
+  await expect(dlg.getByRole('heading', {name: /^Ficha:/})).toBeVisible();
+  await expect(dlg.getByLabel('Item da linha 1').locator('option', {hasText: 'Massa de teste'})).toHaveCount(1);
+  await dlg.getByLabel('Informar o custo direto').check();
+  await expect(dlg.getByLabel('Custo total da ficha')).toBeVisible();
+  await dlg.getByLabel('Custo total da ficha').fill('4,50');
+  await expect(dlg.locator('#fs-preview')).toContainText('R$ 4,50');
+  await dlg.getByRole('button', {name: 'Salvar ficha'}).click();
+  await expect(dlg).toBeHidden();
+  await expect(page.locator('.f-summary strong').first()).not.toHaveText(before);
+  await expect(firstProduct.locator('.f-target', {hasText: 'Completa'}).first()).toContainText('R$ 4,50');
+
+  // Editar mostra o histórico; inativar tira a receita das opções.
+  await rec.getByRole('button', {name: 'Editar receita Massa de teste'}).click();
+  await expect(dlg.getByRole('heading', {name: 'Editar receita'})).toBeVisible();
+  await expect(dlg.locator('#fs-history li').first()).toContainText('Criada');
+  await dlg.getByRole('button', {name: 'Inativar'}).click();
+  await expect(dlg).toBeHidden();
+  await expect(page.locator('.f-target', {hasText: 'Massa de teste'})).toHaveCount(0);
+  await expect(page.locator('#message')).toContainText('inativada');
+});
+
+test('fichas técnicas: celular, sem rolagem lateral, editor em tela cheia', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 740});
+  await shop(page);
+  expect((await page.request.post('/api/v1/shop/costs/ingredients', {data: flourBody})).status()).toBe(201);
+  await withProduct(page);
+  await page.goto('/painel/custos#fichas');
+  await expect(page.locator('.f-product').first()).toBeVisible();
+  await page.locator('.f-product').first().locator('summary').click();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await page.getByRole('button', {name: 'Nova receita'}).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Nome da receita').fill('Calda');
+  await dlg.getByRole('button', {name: 'Adicionar insumo ou receita'}).click();
+  await expect(dlg.getByLabel('Item da linha 2')).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  const box = await dlg.boundingBox();
+  expect(box.width).toBeLessThanOrEqual(360);
+  if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/fichas-celular.png`});
+  expect(await serious(page)).toEqual([]);
 });

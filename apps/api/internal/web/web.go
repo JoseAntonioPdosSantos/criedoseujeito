@@ -98,6 +98,7 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /painel/custos", page("custos.html", ""))
 	mux.HandleFunc("GET /assets/custos.js", page("custos.js", ""))
 	mux.HandleFunc("GET /assets/custos.css", page("custos.css", ""))
+	mux.HandleFunc("GET /assets/custos-fichas.js", page("custos-fichas.js", ""))
 	mux.HandleFunc("GET /painel/agenda", page("agenda.html", ""))
 	mux.HandleFunc("GET /painel/hoje", page("hoje.html", ""))
 	mux.HandleFunc("GET /painel/simulador", page("simulador.html", ""))
