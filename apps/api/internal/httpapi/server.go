@@ -113,6 +113,12 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	owner, desk := identity.RoleOwner, identity.RoleAttendant
 	mux.Handle("GET /api/v1/shop/menu", s.staff(s.getMenu, owner, desk))
 	mux.Handle("PUT /api/v1/shop/menu", s.staff(s.putMenu, owner))
+	mux.Handle("GET /api/v1/shop/costs/ingredients", s.staff(s.listIngredients, owner))
+	mux.Handle("POST /api/v1/shop/costs/ingredients", s.staff(s.createIngredient, owner))
+	mux.Handle("GET /api/v1/shop/costs/ingredients/{id}", s.staff(s.getIngredient, owner))
+	mux.Handle("PUT /api/v1/shop/costs/ingredients/{id}", s.staff(s.updateIngredient, owner))
+	mux.Handle("POST /api/v1/shop/costs/ingredients/{id}/deactivate", s.staff(s.setIngredientActive(false), owner))
+	mux.Handle("POST /api/v1/shop/costs/ingredients/{id}/reactivate", s.staff(s.setIngredientActive(true), owner))
 	mux.Handle("GET /api/v1/shop/whatsapp", s.staff(s.whatsappList, owner))
 	mux.Handle("POST /api/v1/shop/whatsapp/connections", s.staff(s.whatsappPair, owner))
 	mux.Handle("PATCH /api/v1/shop/whatsapp/connections/{id}", s.staff(s.whatsappRename, owner))

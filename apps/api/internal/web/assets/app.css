@@ -25,7 +25,7 @@ h2{font-size:24px}
 .mn-group{display:grid;gap:4px}
 .mn-title{margin:0 12px 2px;font:600 11px/1.2 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .mn-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
-.mn-item{display:flex;align-items:center;gap:11px;min-height:44px;padding:0 12px;border-radius:var(--radius-md);color:var(--ink);text-decoration:none;font-weight:500;font-size:15px}
+.mn-item{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:var(--radius-md);color:var(--ink);text-decoration:none;font-weight:500;font-size:14.5px}
 .mn-item:hover:not([aria-current=page]){background:var(--surface-soft)}
 .mn-item[aria-current=page]{background:var(--nav-active);color:var(--on-secondary);font-weight:600}
 .mn-item:focus-visible,.mn-toggle:focus-visible,.mn-close:focus-visible,.side button.nav-logout:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -35,7 +35,7 @@ html.mn-travado{overflow:hidden}
 main{max-width:760px;margin:0 auto;padding:16px}
 @media (min-width:1024px){
   .shell{display:grid;grid-template-columns:240px minmax(0,1fr);align-items:start}
-  .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:22px;padding:24px 14px;border-bottom:0;border-right:1px solid var(--line);overflow-y:auto}
+  .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:22px;padding:24px 12px;border-bottom:0;border-right:1px solid var(--line);overflow-y:auto}
   .brand img{height:auto;max-height:72px}
   .brand.marca img{max-height:64px;max-width:190px}
   .mn-toggle,.mn-close,.mn-scrim{display:none}
