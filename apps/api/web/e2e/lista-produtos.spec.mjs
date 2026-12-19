@@ -25,8 +25,9 @@ test('the product list is searchable, duplicates a product, and allergens are co
 
   await page.goto('/painel/catalogo');
   const cards = page.locator('#pane-produtos .kind[id^="kind-"]:not(#kind-modelos):not(#kind-general)');
+  // The list is drawn after the catalogue loads, and count() does not wait: wait for the cards first.
+  await expect.poll(() => cards.count()).toBeGreaterThan(2);
   const total = await cards.count();
-  expect(total).toBeGreaterThan(2);
 
   // Search by name, with no care for case or accents.
   await page.getByLabel('Buscar produto pelo nome').fill('BOLO BAB');
