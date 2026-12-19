@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {openMenu, closeMenu} from './menu-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -125,7 +126,9 @@ test('a shop that sold the old fixed kinds finds them as products and edits the 
   await page.getByLabel('E-mail').fill('padaria@exemplo.test');
   await page.getByLabel('Senha').fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
+  await openMenu(page);
   await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
+  await closeMenu(page);
   await page.goto('/painel/catalogo');
   for (const name of ['Bolo simples', 'Cento de salgados', 'Outros produtos']) {
     await expect(page.getByRole('link', {name: `Gerenciar ${name}`})).toBeVisible();

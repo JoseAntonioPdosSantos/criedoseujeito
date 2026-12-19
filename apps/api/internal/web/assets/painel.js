@@ -27,7 +27,7 @@ const guard = fn => async event => {
 function show(logged) {
   $('login').hidden = logged;
   $('panel').hidden = !logged;
-  $('menu').hidden = !logged; // the other pages need the session
+  window.PainelNav?.show(logged); // the other pages need the session
   if (!logged) { clearInterval(timer); window.Tema?.institutional(); } // the login never keeps a shop's identity
 }
 

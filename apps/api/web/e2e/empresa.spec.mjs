@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {openMenu, closeMenu} from './menu-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -31,9 +32,12 @@ test('the owner leaves from any page, fills the company data and chooses to show
   // "Sair" is in the menu of every page, not only at the bottom of one.
   for (const path of ['/painel/pedidos', '/painel/catalogo', '/painel/aparencia']) {
     await page.goto(path);
+    await openMenu(page);
     await expect(page.getByRole('button', {name: 'Sair'})).toBeVisible();
+    await closeMenu(page);
   }
 
+  await openMenu(page);
   await page.getByRole('link', {name: 'Minha empresa'}).click();
   await expect(page).toHaveURL(/\/painel\/empresa$/);
   await expect(page.getByRole('heading', {name: 'Minha empresa'})).toBeVisible();
@@ -76,6 +80,7 @@ test('the owner leaves from any page, fills the company data and chooses to show
   expect(await (await page.request.get(`/api/v1/public/shops/${slug}`)).text()).toContain('Rua 14 de Julho, 100 - Centro, Campo Grande/MS');
 
   // Leaving ends the session: the panel asks for the password again, and the data is closed.
+  await openMenu(page);
   await page.getByRole('button', {name: 'Sair'}).click();
   await expect(page).toHaveURL(/\/painel$/);
   await expect(page.getByRole('button', {name: 'Entrar'})).toBeVisible();
@@ -90,5 +95,7 @@ test('the company page fits a phone', async ({page}) => {
   await page.goto('/painel/empresa');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   expect(await serious(page)).toEqual([]);
+  await openMenu(page);
   await expect(page.getByRole('button', {name: 'Sair'})).toBeVisible();
+  await closeMenu(page);
 });

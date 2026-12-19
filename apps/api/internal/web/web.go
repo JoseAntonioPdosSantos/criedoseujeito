@@ -114,6 +114,7 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /painel/empresa", page("empresa.html", ""))
 	mux.HandleFunc("GET /assets/empresa.js", page("empresa.js", ""))
 	mux.HandleFunc("GET /assets/sair.js", page("sair.js", ""))
+	mux.HandleFunc("GET /assets/nav.js", page("nav.js", ""))
 	mux.HandleFunc("GET /assets/aparencia.js", page("aparencia.js", ""))
 	// One picture of each 3D drawing, taken by web/drawings.mjs.
 	mux.HandleFunc("GET /assets/desenhos.js", page("desenhos.js", ""))

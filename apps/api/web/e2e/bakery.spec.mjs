@@ -1,6 +1,7 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {readFileSync} from 'node:fs';
+import {openMenu, closeMenu} from './menu-helper.mjs';
 
 const link = readFileSync(new URL('../.server/link-padaria.txt', import.meta.url), 'utf8').trim();
 let problems;
@@ -157,6 +158,7 @@ test('one order with a pack, a simple cake and shelf items is sent once', async 
   await page.getByLabel('E-mail').fill('padaria@exemplo.test');
   await page.getByLabel('Senha').fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
+  await openMenu(page);
   await page.getByRole('link', {name: 'Pedidos', exact: true}).click();
   const order = page.locator('fieldset.order').first();
   await expect(order).toContainText('Cento de salgados: Salgados');
@@ -189,7 +191,9 @@ test('the catalogue opens on the shop\'s products and keeps at least one on', as
   await page.getByLabel('E-mail').fill('balcao@exemplo.test');
   await page.getByLabel('Senha').fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
+  await openMenu(page);
   await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
+  await closeMenu(page);
   // The catalogue opens on the products, before any product's own sections.
   await page.goto('/painel/catalogo');
   await expect(page.getByRole('heading', {name: 'Meus produtos'})).toBeVisible();

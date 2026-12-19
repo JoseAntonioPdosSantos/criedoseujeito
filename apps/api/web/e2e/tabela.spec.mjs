@@ -1,6 +1,7 @@
 // A shop that prices its traditional cake by flavour and size, on a phone.
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {openMenu} from './menu-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -211,6 +212,7 @@ test('many weights keep the − and + next to a size sold by the unit', async ({
   await page.locator('#next').click();
   await expect(page.getByRole('heading', {name: 'Pedido enviado com sucesso!'})).toBeVisible();
   await page.goto('/painel');
+  await openMenu(page);
   await page.getByRole('link', {name: 'Pedidos', exact: true}).click();
   await expect(page.locator('#panel')).toContainText('Aro 20');
 });

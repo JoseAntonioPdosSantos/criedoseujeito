@@ -8,31 +8,39 @@ h1::after{content:"";position:absolute;left:0;bottom:0;width:44px;height:2px;bac
 h2{font-size:24px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* shell: compact top bar on phones, sidebar on wide screens */
+/* shell: compact top bar with a drawer on phones, grouped sidebar on wide screens (menu built by nav.js) */
 .shell{min-height:100vh}
-.side{background:var(--background);color:var(--ink);padding:10px 12px;border-bottom:1px solid var(--line)}
+.side{background:var(--background);color:var(--ink);padding:8px 12px;border-bottom:1px solid var(--line)}
 .brand{display:block;color:var(--ink);text-decoration:none;padding:2px 4px;font-weight:700}
 .brand img{display:block;height:44px;width:auto;max-width:100%;mix-blend-mode:multiply}
 .brand.marca img{height:auto;max-height:44px;max-width:170px}
-.side ul{list-style:none;margin:6px 0 0;padding:0;display:flex;gap:4px;overflow-x:auto}
-.side a.nav{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;color:var(--ink);text-decoration:none;font-weight:500;font-size:15px;white-space:nowrap}
-.side a.nav[aria-current=page]{background:var(--nav-active);color:var(--on-secondary);font-weight:600}
-.side a.nav:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.side a.nav:hover:not([aria-current=page]){background:var(--surface-soft)}
-/* phones: the entries share the bar (and go to a second line when five do not fit) and wrap their label, so none is hidden off to the side */
-@media (max-width:1023px){
-  .side ul{overflow:visible;gap:4px;flex-wrap:wrap}
-  .side li{flex:1 1 auto;min-width:min-content}
-  .side a.nav{justify-content:center;text-align:center;white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.15;padding:4px 8px;font-size:14px;min-height:46px}
-}
+.mn-bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mn-toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;min-width:44px;padding:0 14px;margin:0;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);font:600 15px var(--sans);cursor:pointer}
+.mn-toggle:hover{background:var(--surface-soft)}
+.mn-ico{flex:none;width:20px;height:20px}
+.mn-scrim{position:fixed;inset:0;z-index:40;background:rgba(20,10,25,.45)}
+.mn-panel{position:fixed;z-index:50;top:0;bottom:0;left:0;width:min(320px,86vw);display:flex;flex-direction:column;gap:18px;padding:16px 12px calc(16px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;background:var(--background);border-right:1px solid var(--line);visibility:hidden;transform:translateX(-100%);transition:transform .2s ease,visibility 0s linear .2s}
+.mn-panel.aberto{visibility:visible;transform:none;transition:transform .2s ease}
+.mn-close{align-self:flex-end;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);cursor:pointer}
+.mn-group{display:grid;gap:4px}
+.mn-title{margin:0 12px 2px;font:600 11px/1.2 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.mn-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.mn-item{display:flex;align-items:center;gap:11px;min-height:44px;padding:0 12px;border-radius:var(--radius-md);color:var(--ink);text-decoration:none;font-weight:500;font-size:15px}
+.mn-item:hover:not([aria-current=page]){background:var(--surface-soft)}
+.mn-item[aria-current=page]{background:var(--nav-active);color:var(--on-secondary);font-weight:600}
+.mn-item:focus-visible,.mn-toggle:focus-visible,.mn-close:focus-visible,.side button.nav-logout:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.mn-exit{margin-top:auto}
+html.mn-travado{overflow:hidden}
+@media (prefers-reduced-motion:reduce){.mn-panel,.mn-panel.aberto{transition:none}}
 main{max-width:760px;margin:0 auto;padding:16px}
 @media (min-width:1024px){
-  .shell{display:grid;grid-template-columns:230px minmax(0,1fr);align-items:start}
-  .side{position:sticky;top:0;height:100vh;padding:28px 16px;border-bottom:0;border-right:1px solid var(--line)}
+  .shell{display:grid;grid-template-columns:240px minmax(0,1fr);align-items:start}
+  .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:22px;padding:24px 14px;border-bottom:0;border-right:1px solid var(--line);overflow-y:auto}
   .brand img{height:auto;max-height:72px}
   .brand.marca img{max-height:64px;max-width:190px}
-  .side ul{flex-direction:column;margin-top:28px;gap:6px;overflow:visible}
-  .side a.nav{border-radius:var(--radius-md)}
+  .mn-toggle,.mn-close,.mn-scrim{display:none}
+  .mn-panel{position:static;z-index:auto;width:auto;flex:1;padding:0;overflow:visible;background:transparent;border:0;visibility:visible;transform:none;transition:none}
+  .mn-group+.mn-group{margin-top:6px}
   main{max-width:1040px;width:100%;padding:32px 40px}
 }
 
@@ -340,11 +348,8 @@ dialog.review::backdrop{background:rgba(20,10,25,.5)}
 .review-confirm input{width:20px;height:20px;flex:none;margin-top:2px}
 
 /* "Sair" at the end of the side menu */
-.side .nav-exit{margin-left:auto}
-.side button.nav-logout{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-weight:500;font-size:15px;cursor:pointer}
+.side button.nav-logout{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:44px;padding:0 14px;margin:0;border-radius:var(--radius-md);border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-weight:500;font-size:15px;cursor:pointer}
 .side button.nav-logout:hover{background:var(--surface-soft)}
-.side button.nav-logout:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-@media (min-width:1024px){.side .nav-exit{margin:18px 0 0}.side button.nav-logout{width:100%;justify-content:center}}
 
 /* Minha empresa */
 #company-form .two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
