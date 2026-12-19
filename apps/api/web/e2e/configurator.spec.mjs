@@ -1,6 +1,7 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {readFileSync} from 'node:fs';
+import {openMenu} from './menu-helper.mjs';
 
 const link = readFileSync(new URL('../.server/link.txt', import.meta.url), 'utf8').trim();
 let problems;
@@ -324,6 +325,7 @@ test('the shop sees the order, confirms it and keeps its agenda', async ({page})
   await page.getByLabel('E-mail').fill('tela@exemplo.test');
   await page.getByLabel('Senha').fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
+  await openMenu(page);
   await page.getByRole('link', {name: 'Pedidos', exact: true}).click();
   const order = page.locator('fieldset.order').first();
   await expect(order).toContainText('Aguardando sua resposta');
@@ -342,6 +344,7 @@ test('the shop sees the order, confirms it and keeps its agenda', async ({page})
   await person.getByRole('button', {name: /Tocar de novo/}).click();
   await expect(page.locator('#message')).toContainText('pedido em andamento');
   await expect(person).toContainText('Cliente Teste');
+  await openMenu(page);
   await page.getByRole('link', {name: 'Agenda', exact: true}).click();
   await page.getByLabel('Data a fechar').fill('2030-12-24');
   await page.getByRole('button', {name: 'Fechar data'}).click();

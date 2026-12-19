@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import {readFileSync, mkdirSync} from 'node:fs';
+import {openMenu, closeMenu} from './menu-helper.mjs';
 
 // The new screens on the narrowest phones: nothing sticks out sideways, nothing
 // is cut off and every control is large enough to touch. Set AUDIT_SHOTS=<dir>
@@ -91,7 +92,9 @@ for (const width of [320, 390]) {
     await page.getByLabel('E-mail').fill('padaria@exemplo.test');
     await page.getByLabel('Senha').fill('senha-de-teste-e2e');
     await page.getByRole('button', {name: 'Entrar'}).click();
+    await openMenu(page);
     await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
+    await closeMenu(page);
     await page.goto('/painel/catalogo');
     await expect(page.getByRole('heading', {name: 'Meus produtos'})).toBeVisible();
     const findings = [];
@@ -130,7 +133,9 @@ for (const width of [320, 390]) {
     await page.getByLabel('E-mail').fill('padaria@exemplo.test');
     await page.getByLabel('Senha').fill('senha-de-teste-e2e');
     await page.getByRole('button', {name: 'Entrar'}).click();
+    await openMenu(page);
     await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
+    await closeMenu(page);
     findings.push(...await audit(page, 'painel com cinco abas', width));
     await page.goto('/painel/comecar');
     await expect(page.locator('#progress-text')).toBeVisible();

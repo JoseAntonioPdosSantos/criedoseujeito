@@ -1,6 +1,7 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {readFileSync} from 'node:fs';
+import {openMenu} from './menu-helper.mjs';
 
 const link = readFileSync(new URL('../.server/link-padaria.txt', import.meta.url), 'utf8').trim();
 let problems;
@@ -76,6 +77,7 @@ test('a product the shop built is asked step by step, priced by the server and s
   await page.getByLabel('E-mail').fill('padaria@exemplo.test');
   await page.getByLabel('Senha').fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
+  await openMenu(page);
   await page.getByRole('link', {name: 'Pedidos', exact: true}).click();
   const order = page.locator('fieldset.order', {hasText: 'Torta de limão'}).first();
   await expect(order).toContainText('Torta de limão: Massa');

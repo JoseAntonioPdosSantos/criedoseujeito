@@ -2,6 +2,7 @@ import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {readFileSync} from 'node:fs';
 import {deflateSync} from 'node:zlib';
+import {openMenu} from './menu-helper.mjs';
 
 // Shop A is "tela" and shop B is "padaria". They run after the other specs: they publish a palette.
 const linkA = readFileSync(new URL('../.server/link.txt', import.meta.url), 'utf8').trim();
@@ -72,6 +73,7 @@ test('a shop publishes its identity in the panel; the login never inherits it, n
   expect(await css(page, '--primary-action')).toBe('');
   await expect(page.locator('#brand')).toContainText('Loja de Teste');
 
+  await openMenu(page);
   await page.getByRole('link', {name: 'Aparência e marca'}).click();
   await expect(page.getByRole('heading', {name: 'Aparência e marca'})).toBeVisible();
   await expect(page.locator('#state')).toContainText('Nada publicado');
@@ -196,6 +198,7 @@ test('a shop publishes its identity in the panel; the login never inherits it, n
 
   // Logging out, or opening the login again, never keeps the shop's identity.
   await page.goto('/painel');
+  await openMenu(page);
   await page.locator('#nav-logout').click();
   await expect(page.locator('#login')).toBeVisible();
   expect(await nonInstitutional(page)).toBe('0||');

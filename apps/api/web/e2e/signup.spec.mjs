@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {openMenu} from './menu-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -49,10 +50,12 @@ test('a new shop signs up alone and is guided to its first steps', async ({page}
   await expect(page).toHaveURL(/\/painel\/catalogo/);
   await expect(page.getByRole('heading', {name: 'Meus produtos'})).toBeVisible();
   // The guide stays one tap away.
+  await openMenu(page);
   await page.getByRole('link', {name: 'Primeiros passos'}).click();
   await expect(page.locator('#progress-text')).toBeVisible();
 
   // The new shop already holds a copy of each library model, switched off.
+  await openMenu(page);
   await page.getByRole('link', {name: 'Modelos de produto'}).click();
   await expect(page.getByRole('heading', {name: 'Modelos de produto'})).toBeVisible();
   await expect(page.locator('.model')).toHaveCount(7);
