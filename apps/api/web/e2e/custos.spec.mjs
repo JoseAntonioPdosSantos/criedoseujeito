@@ -48,7 +48,7 @@ test('cadastro de insumos: custo certo, busca, edição com histórico, inativar
 
   // As abas: só Insumos funciona nesta entrega; as outras avisam e não levam a lugar nenhum.
   await expect(page.getByRole('tab', {name: 'Insumos'})).toHaveAttribute('aria-selected', 'true');
-  for (const name of ['Visão geral', 'Precificação', 'CMV real']) {
+  for (const name of ['Visão geral', 'CMV real']) {
     const tab = page.getByRole('tab', {name});
     await expect(tab).toHaveAttribute('aria-disabled', 'true');
     await tab.click({force: true}); // aria-disabled: o Playwright o trata como desligado
@@ -428,5 +428,76 @@ test('consumo no celular: editor cabe na tela e a lista não rola para o lado', 
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   expect((await dlg.boundingBox()).width).toBeLessThanOrEqual(360);
   if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/consumo-celular.png`});
+  expect(await serious(page)).toEqual([]);
+});
+
+// Entrega 4: precificação (simulador) e política da loja.
+const consume = (page, attr, body) => page.request.put('/api/v1/shop/costs/consumption', {data: {productId: 'doce', attrId: attr, revision: 0, ...body}});
+
+test('precificação: sem custo completo não há margem; com custo, CMV, resultado e preços sugeridos', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  await shop(page);
+  await withDoce(page);
+  for (const [a, o, c] of [['massa', 'm1', 1000], ['recheio', 'r1', 2000], ['recheio', 'r2', 4000]]) expect((await manual(page, a, o, c)).status()).toBe(201);
+  await page.goto('/painel/custos#preco');
+  await expect(page.getByRole('tab', {name: 'Precificação'})).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#panel-preco')).toContainText('não muda o preço do cardápio');
+  const result = page.locator('#sim-result');
+
+  // Sem consumo definido o custo é parcial: nenhuma margem, e o motivo aparece.
+  await expect(result).toContainText('O custo está incompleto');
+  await expect(result.locator('.sim-stats')).toHaveCount(0);
+  await expect(result).toContainText('defina quanto deste atributo vai em cada produto');
+  expect(await serious(page)).toEqual([]);
+
+  // Completa o custo (R$ 20,80) e simula a R$ 80,00 com a política digitada, sem salvar.
+  expect((await consume(page, 'massa', {basis: 'kg', strategy: 'equal', amount: '400', unit: 'g'})).ok()).toBeTruthy();
+  expect((await consume(page, 'recheio', {basis: 'product', strategy: 'proportional', amount: '600', unit: 'g', options: [{optionId: 'r1', share: '60'}, {optionId: 'r2', share: '40'}]})).ok()).toBeTruthy();
+  await page.reload();
+  await page.getByLabel('Taxas e perdas (%)').fill('5');
+  await page.getByLabel('Rateio de custos fixos por venda').fill('15,00');
+  await page.getByLabel('Meta de CMV (%)').fill('30');
+  await page.getByLabel('Meta de margem (%)').fill('20');
+  await page.getByLabel('Preço simulado').fill('80,00');
+  await expect(result.locator('.sim-stats')).toContainText('26,00%');          // CMV 20,80 / 80,00
+  await expect(result.locator('.sim-stats')).toContainText('R$ 55,20');        // 80 - 20,80 - 4,00
+  await expect(result.locator('.sim-stats')).toContainText('R$ 40,20');        // menos o rateio de 15,00
+  await expect(result.locator('.sim-sugs')).toContainText('R$ 69,34');         // 20,80 / 0,30, para cima
+  await expect(result.locator('.sim-sugs')).toContainText('R$ 47,74');         // (20,80 + 15) / 0,75, para cima
+  await expect(result.locator('.sim-alerts')).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/preco.png`, fullPage: true});
+
+  // Preço abaixo do custo: prejuízo dito em palavras. Usar o preço sugerido o põe na simulação.
+  await page.getByLabel('Preço simulado').fill('15,00');
+  await expect(result.locator('.sim-alerts')).toContainText('prejuízo');
+  await result.getByRole('button', {name: 'Simular com este preço'}).first().click();
+  await expect(page.getByLabel('Preço simulado')).toHaveValue('69,34');
+  await expect(result.locator('.sim-stats')).toContainText('30,00%');
+
+  // Simular não grava nada; salvar grava e volta preenchido.
+  const before = await (await page.request.get('/api/v1/shop/costs/policy')).json();
+  expect(before.saved).toBe(false);
+  await page.getByRole('button', {name: 'Salvar como política da loja'}).click();
+  await expect(page.locator('#message')).toContainText('Política da loja salva');
+  await page.reload();
+  await expect(page.getByLabel('Taxas e perdas (%)')).toHaveValue('5');
+  await expect(page.getByLabel('Meta de margem (%)')).toHaveValue('20');
+  await expect(page.getByLabel('Rateio de custos fixos por venda')).toHaveValue('15,00');
+
+  // Valor inválido na política é explicado.
+  await page.getByLabel('Taxas e perdas (%)').fill('95');
+  await expect(result).toContainText('0% a 90%');
+});
+
+test('precificação no celular: sem rolagem lateral', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 740});
+  await shop(page);
+  await withDoce(page);
+  await page.goto('/painel/custos#preco');
+  await expect(page.locator('#sim-product')).toBeVisible();
+  await page.getByLabel('Preço simulado').fill('50,00');
+  await expect(page.locator('#sim-result')).not.toBeEmpty();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/preco-celular.png`, fullPage: true});
   expect(await serious(page)).toEqual([]);
 });
