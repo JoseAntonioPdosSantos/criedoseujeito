@@ -81,5 +81,16 @@ O painel não tem nenhum dado de custo, estoque ou margem. A confeiteira precisa
 - **Visão geral (`GET /api/v1/shop/costs/overview?from&to`, só o dono):** pedidos confirmados com data de entrega no período (até 1 ano; padrão: últimos 30 dias). Resultado (vendido, custo, CMV, taxas e perdas, margem de contribuição, rateio e resultado) **só dos pedidos de custo completo**, usando a política guardada em cada um; cobertura ("2 de 4 com custo completo"); alertas contra as metas da política; e rentabilidade por produto, das linhas de custo conhecido, sem rateio de custos fixos (o rateio é por venda). Limite de 20 mil pedidos por consulta, com aviso. Pedido cancelado depois de confirmado sai da conta; o registro fica.
 - **Tela:** a aba Visão geral passa a ser a primeira e a abertura padrão da página. Cartões em uma coluna no celular; a tabela de produtos vira lista de cartões abaixo de 640 px.
 - **Correção na entrega 4:** o aviso `role="status"` na lista de alertas quebrava a semântica da lista (axe: `listitem`); agora o `role` fica no contêiner e a lista continua lista.
-- **Fora desta entrega:** CMV real por fechamento de período (entrega 6).
+- **Fora desta entrega:** CMV real por fechamento de período (feito na entrega 6).
+
+## Entrega 6 — CMV real por fechamento manual
+
+- **Por que manual:** o sistema não controla estoque. Quem fecha o período informa o valor do estoque no início, as compras do período e o estoque no fim (migração 035, `cost_closing` + histórico só de inclusão; auditoria `COST_CLOSING_SAVED`). **Custo real = estoque inicial + compras − estoque final.** Estoque final maior que o disponível é erro de digitação e é recusado em palavras, nunca um custo negativo.
+- **CMV real** = custo real ÷ vendido no período. **Vendido** = produtos dos pedidos confirmados com data de entrega no período (sem a taxa de entrega; para pedido confirmado antes do registro de custo, o total, e a tela avisa).
+- **CMV teórico** = custo guardado em cada pedido (entrega 5) dos pedidos de custo completo ÷ o vendido por eles. Conferido com a especificação: 6.800 + 5.400 − 5.960 = R$ 6.240 sobre R$ 16.212 dá 38,49%; custo teórico de R$ 5.972 dá 36,84%; diferença de R$ 268, 1,65 p.p.
+- **Só se compara o que é comparável:** a diferença (real − teórico) só é calculada quando **todos** os pedidos do período têm custo completo. Caso contrário cada lado mostra o seu número e a tela diz por que não há diferença: o teórico seria de outras vendas. Sem nenhum pedido completo, o teórico é "desconhecido", nunca zero.
+- **Cálculo na leitura:** o fechamento guarda só os três valores, o período e a observação; vendido e teórico são lidos na hora. Pedido confirmado cancelado depois sai do vendido e do teórico; a tela mostra a cobertura do período.
+- **Regras do período:** até 1 ano, termina hoje ou antes (não se fecha um mês que não acabou), e não se sobrepõe a outro fechamento. Edição com revisão (conflito 409 se outra pessoa mudou) e histórico. Não há exclusão.
+- **API (só o dono):** `GET /api/v1/shop/costs/closings`, `POST` (criar), `PUT /{id}` (editar) e `POST /closings/preview` (calcula com os valores digitados sem gravar). Nada disso chega ao cliente.
+- **Tela:** aba **CMV real**: formulário (o próximo fechamento começa no dia seguinte ao último, com o estoque final dele como inicial), resultado ao vivo do servidor, alerta se o CMV real passa da meta da política, e lista dos fechamentos com "Editar". Fim do plano de 7 entregas.
 

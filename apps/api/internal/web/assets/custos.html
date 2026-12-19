@@ -24,7 +24,7 @@
     <button type="button" role="tab" id="tab-fichas" aria-controls="panel-fichas" aria-selected="false" tabindex="-1">Fichas técnicas</button>
     <button type="button" role="tab" id="tab-insumos" aria-controls="panel-insumos" aria-selected="false" tabindex="-1">Insumos</button>
     <button type="button" role="tab" id="tab-preco" aria-controls="panel-preco" aria-selected="false" tabindex="-1">Precificação</button>
-    <button type="button" role="tab" id="tab-cmv" aria-controls="panel-cmv" aria-disabled="true" tabindex="-1">CMV real <small>em breve</small></button>
+    <button type="button" role="tab" id="tab-cmv" aria-controls="panel-cmv" aria-selected="false" tabindex="-1">CMV real</button>
   </div>
 
   <section id="panel-insumos" role="tabpanel" aria-labelledby="tab-insumos" class="cost-panel" hidden>
@@ -101,7 +101,35 @@
     </form>
     <div id="sim-result" aria-live="polite"></div>
   </section>
-  <section id="panel-cmv" role="tabpanel" aria-labelledby="tab-cmv" hidden></section>
+  <section id="panel-cmv" role="tabpanel" aria-labelledby="tab-cmv" class="cost-panel" hidden>
+    <div class="cost-intro">
+      <div>
+        <h2>CMV real</h2>
+        <p class="hint">O sistema não controla estoque. Ao fechar um período, você informa o valor do estoque no começo, as compras e o estoque no fim: o <strong>custo real</strong> é estoque inicial + compras − estoque final. Ele é comparado com o <strong>custo teórico</strong>, que vem das fichas técnicas dos pedidos confirmados.</p>
+      </div>
+    </div>
+    <form id="cl-form" class="sim-form" novalidate aria-label="Fechamento de período">
+      <h3 id="cl-title">Novo fechamento</h3>
+      <div class="sim-grid four">
+        <label>Início do período<input id="cl-from" type="date"></label>
+        <label>Fim do período<input id="cl-to" type="date"></label>
+        <label>Estoque no início (R$)<input id="cl-open" placeholder="0,00"></label>
+        <label>Compras no período (R$)<input id="cl-buy" placeholder="0,00"></label>
+      </div>
+      <div class="sim-grid four">
+        <label>Estoque no fim (R$)<input id="cl-end" placeholder="0,00"></label>
+        <label class="span3">Observação (opcional)<input id="cl-note" maxlength="300" autocomplete="off"></label>
+      </div>
+      <p class="hint">O período só pode terminar hoje ou antes, e não pode se sobrepor a outro fechamento. Use o valor de compra do que está na prateleira, contado por você.</p>
+      <div class="cl-actions">
+        <button type="submit" id="cl-save" class="primary">Salvar fechamento</button>
+        <button type="button" id="cl-cancel" hidden>Cancelar edição</button>
+      </div>
+    </form>
+    <div id="cl-result" aria-live="polite"></div>
+    <h3 class="cl-h">Fechamentos salvos</h3>
+    <div id="cl-list"></div>
+  </section>
 </main>
 </div>
 
@@ -234,6 +262,7 @@
 <script src="/assets/custos-fichas.js"></script>
 <script src="/assets/custos-preco.js"></script>
 <script src="/assets/custos-visao.js"></script>
+<script src="/assets/custos-cmv.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
 <script src="/assets/sair.js" defer></script>
 </body>
