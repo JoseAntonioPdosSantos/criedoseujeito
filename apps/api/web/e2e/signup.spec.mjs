@@ -116,7 +116,7 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await expect(page.locator('#created')).toContainText('Guarde a senha agora');
   const password = await page.locator('#created .secret').textContent();
   expect(password.length).toBeGreaterThanOrEqual(10);
-  await page.getByRole('searchbox').fill(`bia-${stamp}`);
+  await page.locator('#q').fill(`bia-${stamp}`);
   const row = page.locator('.shop', {hasText: name});
   await expect(row).toContainText('Cadastrada por você');
   await expect(row).toContainText('Ativa');
