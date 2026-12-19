@@ -19,7 +19,7 @@ O painel não tem nenhum dado de custo, estoque ou margem. A confeiteira precisa
 
 1. **Menu agrupado, com ícones e gaveta no celular** (este PR).
 2. Base de custos e aba Insumos.
-3. Fichas técnicas, ligadas aos modelos e opções existentes.
+3. Fichas técnicas, ligadas aos modelos e opções existentes, em duas partes: **3A** receitas, fichas e custo individual (este PR); **3B** motor de custo da configuração, estratégias de consumo e pendências por produto.
 4. Precificação (simulador).
 5. Visão geral, snapshot de custo na confirmação e tabela de rentabilidade.
 6. CMV real e meta de CMV.
@@ -41,3 +41,14 @@ O painel não tem nenhum dado de custo, estoque ou margem. A confeiteira precisa
 - **Histórico e auditoria:** cada mudança grava o histórico do insumo e uma linha em `audit_log` (`COST_INGREDIENT_*`). Mudança de custo registra preço e custo antes e depois.
 - **Tela `/painel/custos`:** cinco abas; só **Insumos** funciona, as outras aparecem como "em breve" e não levam a lugar nenhum. Lista (tabela no computador, cartões no celular), busca, filtros, páginas de 25, gaveta de cadastro/edição com prévia do custo (mesma conta do servidor), histórico e inativar/reativar.
 - **Fora desta entrega:** ficha técnica, simulador, indicadores, custo nos pedidos e CMV real; a "política de rentabilidade" (meta de CMV e taxas) vem com a primeira tela que a usa. A trava "insumo usado em ficha não pode ser inativado sem aviso" entra junto com as fichas (entrega 3), pois ainda não há vínculo a proteger.
+
+## Entrega 3A — receitas, fichas técnicas e custo individual
+
+- **Banco (migração 031):** `cost_sheet` (ficha: `recipe` com nome, reaproveitável, ou `target`, de um componente do cardápio: produto, atributo, opção e, se a opção tem preço por tamanho, a coluna), `cost_sheet_line` (linhas: insumo ou outra receita, quantidade, unidade, fator de correção) e `cost_sheet_history` (só inclusão, com a fotografia da ficha e o custo naquele momento). RLS forçada nas três; nada se apaga (as linhas são trocadas inteiras a cada edição e o histórico guarda a anterior). O componente do cardápio é só texto: o catálogo continua dono dele.
+- **Conta (`internal/costing/sheet.go`):** só inteiros. Linha de insumo = custo por g/ml/un × quantidade × fator de correção; linha de receita = custo total da receita × (quantidade ÷ rendimento) × fator. Fator de correção vai de 100% a 1000% ("110" usa 10% a mais que o líquido). O núcleo não conhece confeitaria: uma ficha é composição de insumos e receitas.
+- **Custo desconhecido nunca é zero.** Cada ficha tem estado `complete`, `partial` (o que se sabe soma, o que falta é listado) ou `unavailable` (sem custo, não zero). Estado parcial passa adiante a quem usa a receita. Custo manual igual a zero é uma escolha da loja e conta como conhecido.
+- **Regras na hora de salvar:** custo manual e composição não se somam (um ou outro); peso, volume e unidade não se convertem; sem repetir o mesmo item na ficha; até 50 linhas; receita não contém a si mesma, direta ou indiretamente (e, se um ciclo chegasse ao banco, o cálculo termina e devolve "indisponível"); receita ou insumo inativo não entra em ficha nova, mas, se já estava, continua contando e aparece sinalizado. Um componente do cardápio tem no máximo uma ficha ativa e ele precisa existir no rascunho do catálogo.
+- **API (só o dono; a loja vem da sessão):** `GET/POST /api/v1/shop/costs/sheets` (lista de receitas), `GET/PUT …/sheets/{id}`, `POST …/{id}/deactivate|reactivate`, `GET …/costs/targets` (produtos ligados → atributos → opções → estado da ficha, mais fichas órfãs de componentes que saíram do cardápio) e `GET …/costs/refs` (insumos e receitas que uma linha pode usar). Auditoria `COST_SHEET_*`. Nenhuma rota pública devolve custo.
+- **Tela:** aba **Fichas técnicas** em `/painel/custos` (`#fichas`): produtos ligados com contagem de componentes pendentes, filtro "só pendentes", receitas, editor em gaveta (composição ou custo direto, prévia com a mesma conta do servidor, histórico), cartões no celular. Pendências ficam só nesta aba; as mensagens seguem o formato de `product.Issue` para uma futura Central de Pendências, mas nada é enviado para lá agora.
+- **O que não muda:** preço, catálogo, publicação e o app do cliente. Faltar ficha não impede publicar nem vender; só deixa o custo e a margem incompletos.
+- **Fora desta entrega (3B):** custo da configuração do cliente, estratégias de consumo por atributo (igual, proporcional, quantidade fixa, integral), configuração de referência, trava de inativação de insumo com lista de fichas afetadas.

@@ -21,7 +21,7 @@
 
   <div class="cost-tabs" role="tablist" aria-label="Seções de custos e rentabilidade" id="tabs">
     <button type="button" role="tab" id="tab-geral" aria-controls="panel-geral" aria-disabled="true" tabindex="-1">Visão geral <small>em breve</small></button>
-    <button type="button" role="tab" id="tab-fichas" aria-controls="panel-fichas" aria-disabled="true" tabindex="-1">Fichas técnicas <small>em breve</small></button>
+    <button type="button" role="tab" id="tab-fichas" aria-controls="panel-fichas" aria-selected="false" tabindex="-1">Fichas técnicas</button>
     <button type="button" role="tab" id="tab-insumos" aria-controls="panel-insumos" aria-selected="true">Insumos</button>
     <button type="button" role="tab" id="tab-preco" aria-controls="panel-preco" aria-disabled="true" tabindex="-1">Precificação <small>em breve</small></button>
     <button type="button" role="tab" id="tab-cmv" aria-controls="panel-cmv" aria-disabled="true" tabindex="-1">CMV real <small>em breve</small></button>
@@ -48,7 +48,15 @@
     </nav>
   </section>
   <section id="panel-geral" role="tabpanel" aria-labelledby="tab-geral" hidden></section>
-  <section id="panel-fichas" role="tabpanel" aria-labelledby="tab-fichas" hidden></section>
+  <section id="panel-fichas" role="tabpanel" aria-labelledby="tab-fichas" class="cost-panel" hidden>
+    <div class="cost-intro">
+      <div>
+        <h2>Fichas técnicas</h2>
+        <p class="hint">Diga do que cada parte do produto é feita. O custo sai da composição e dos custos dos insumos. Uma ficha faltando não impede de vender nem de publicar: só deixa o custo e a margem marcados como incompletos.</p>
+      </div>
+    </div>
+    <div id="fichas-area" aria-live="polite"></div>
+  </section>
   <section id="panel-preco" role="tabpanel" aria-labelledby="tab-preco" hidden></section>
   <section id="panel-cmv" role="tabpanel" aria-labelledby="tab-cmv" hidden></section>
 </main>
@@ -93,8 +101,52 @@
   </form>
 </dialog>
 
+<dialog id="fsheet" class="cost-sheet wide" aria-labelledby="fsheet-title">
+  <form id="fform" novalidate>
+    <header class="sheet-head">
+      <h2 id="fsheet-title">Ficha técnica</h2>
+      <button type="button" id="fsheet-close" class="sheet-x" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="sheet-body">
+      <p id="fsheet-note" class="message error" role="alert" hidden></p>
+      <p id="fsheet-where" class="hint" hidden></p>
+      <label id="fname-label">Nome da receita<input id="fs-name" maxlength="80" autocomplete="off" placeholder="Ex.: Massa básica"></label>
+      <div class="two">
+        <label>Rende<input id="fs-qty" inputmode="decimal" autocomplete="off" value="1"></label>
+        <label>Unidade<select id="fs-unit"><option value="kg">kg (quilo)</option><option value="g">g (grama)</option><option value="L">L (litro)</option><option value="ml">ml (mililitro)</option><option value="un">un (unidade)</option></select></label>
+      </div>
+      <fieldset class="mode"><legend>Como calcular o custo</legend>
+        <label class="radio"><input type="radio" name="fs-mode" value="lines" checked> Pela composição</label>
+        <label class="radio"><input type="radio" name="fs-mode" value="manual"> Informar o custo direto</label>
+      </fieldset>
+      <div id="fs-lines-box">
+        <ol id="fs-lines" class="f-lines" aria-label="Composição"></ol>
+        <button type="button" id="fs-add">Adicionar insumo ou receita</button>
+        <p class="hint">Fator de correção: use 100 se o que você pesa já é o que entra. Se precisa de 10% a mais para compensar a perda, use 110.</p>
+      </div>
+      <div id="fs-manual-box" hidden>
+        <label>Custo total da ficha<input id="fs-manual" autocomplete="off" placeholder="0,00"></label>
+        <p class="hint">Use quando você já sabe o custo e não quer detalhar os insumos. Não soma com a composição.</p>
+      </div>
+      <div id="fs-preview" class="cost-preview" aria-live="polite"></div>
+      <section id="fs-history-box" class="cost-history" hidden>
+        <h3>Histórico</h3>
+        <ol id="fs-history"></ol>
+      </section>
+    </div>
+    <footer class="sheet-foot">
+      <button type="submit" id="fs-save" class="primary">Salvar ficha</button>
+      <button type="button" id="fs-cancel">Cancelar</button>
+      <button type="button" id="fs-toggle" hidden>Inativar</button>
+    </footer>
+  </form>
+</dialog>
+
 <script src="/assets/dinheiro.js"></script>
 <script src="/assets/custos.js"></script>
+<script src="/assets/custos-fichas.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
 <script src="/assets/sair.js" defer></script>
 </body>
