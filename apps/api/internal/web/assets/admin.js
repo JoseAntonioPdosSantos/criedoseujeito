@@ -280,7 +280,7 @@ $('login-form').onsubmit = guard(async e => {
   f.password.value = '';
   say('');
   show(true);
-  await Promise.all([load(true), summary(), plans(), templates()]);
+  await Promise.all([load(true), summary(), plans(), templates(), globalThis.loadThemes?.()]);
 });
 $('logout').onclick = guard(async () => { await api('POST', '/auth/logout'); show(false); });
 $('more').onclick = guard(() => load(false));
@@ -311,6 +311,6 @@ $('create-form').onsubmit = guard(async e => {
   try {
     await api('GET', '/me');
     show(true);
-    await Promise.all([load(true), summary(), plans(), templates()]);
+    await Promise.all([load(true), summary(), plans(), templates(), globalThis.loadThemes?.()]);
   } catch { show(false); }
 })();

@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/entrada.css">
 <link rel="stylesheet" href="/assets/admin.css">
+<link rel="stylesheet" href="/assets/temas.css">
 </head>
 <body class="entry admin">
 <main>
@@ -67,6 +68,45 @@
       </form>
     </section>
 
+    <section id="themes">
+      <h2>Temas de identidade</h2>
+      <p class="hint">Pontos de partida de quatro cores que as empresas podem escolher em Aparência e marca. A empresa recebe uma <strong>cópia</strong> das cores: publicar uma versão nova ou arquivar um tema <strong>não muda a identidade de quem já escolheu</strong>. Nada além de cores #RRGGBB é aceito.</p>
+      <p id="theme-counts" class="hint"></p>
+      <form id="theme-filter" class="filter-row" role="search">
+        <label class="grow">Buscar tema<input id="theme-q" type="search" placeholder="Nome ou identificador"></label>
+        <label>Situação
+          <select id="theme-status"><option value="">Todos</option><option value="PUBLISHED">Publicados</option><option value="DRAFT">Rascunhos</option><option value="ARCHIVED">Arquivados</option></select>
+        </label>
+      </form>
+      <ul id="theme-list" class="theme-list"></ul>
+      <p id="theme-empty" class="hint" hidden>Nenhum tema encontrado.</p>
+      <button id="new-theme" type="button">Novo tema</button>
+      <form id="theme-form" hidden>
+        <h3 id="theme-title"></h3>
+        <p class="hint" id="theme-state"></p>
+        <p class="hint" id="theme-state-edit" role="status"></p>
+        <label>Nome<input id="theme-name" maxlength="60" autocomplete="off" required></label>
+        <label>Identificador (não muda depois de criado; vazio: gerado do nome)<input id="theme-slug" maxlength="40" pattern="[a-z0-9]+(-[a-z0-9]+)*" autocomplete="off"></label>
+        <label>Descrição curta<input id="theme-desc" maxlength="300" autocomplete="off"></label>
+        <div id="theme-colors" class="colors"></div>
+        <div id="theme-preview" class="theme-preview" role="img" aria-label="Prévia aproximada das cores do tema">
+          <strong id="theme-preview-name">Nome da loja</strong>
+          <span class="tp-menu">Item de menu ativo</span>
+          <span class="tp-btn">Botão principal</span>
+          <span class="tp-tag">Destaque</span>
+        </div>
+        <div role="status"><p id="theme-blocked" class="hint"></p></div>
+        <details class="pairs"><summary>Verificação de contraste</summary><ul id="theme-pairs" class="plain"></ul></details>
+        <button id="theme-save" type="button" class="primary">Salvar rascunho</button>
+        <button id="theme-publish" type="button">Publicar</button>
+        <button id="theme-duplicate" type="button">Duplicar</button>
+        <button id="theme-archive" type="button">Arquivar</button>
+        <button id="theme-close" type="button">Fechar</button>
+        <h3>Versões publicadas</h3>
+        <ul id="theme-versions" class="plain"></ul>
+      </form>
+    </section>
+
     <section id="library">
       <h2>Biblioteca de modelos</h2>
       <p class="hint">Os modelos que toda empresa nova recebe de cópia. Alterar um modelo cria uma versão nova e <strong>não muda as empresas que já têm a sua cópia</strong>.</p>
@@ -114,5 +154,6 @@
 <script src="/assets/dinheiro.js"></script>
 <script src="/assets/tipoeditor.js"></script>
 <script src="/assets/admin.js"></script>
+<script src="/assets/admin-temas.js"></script>
 </body>
 </html>

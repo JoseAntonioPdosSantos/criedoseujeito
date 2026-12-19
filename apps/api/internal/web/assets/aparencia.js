@@ -54,6 +54,41 @@ async function load() {
   buildColors();
   fill();
   await check();
+  await loadThemes();
+}
+
+// ---- temas: pontos de partida. Escolher copia só as quatro cores para o rascunho; nada fica vinculado ao tema.
+let themes = [];
+async function loadThemes() {
+  try {
+    const res = await fetch('/api/v1/shop/theme-templates');
+    themes = res.ok ? (await res.json()).templates || [] : [];
+  } catch { themes = []; }
+  renderThemes();
+}
+const KEYS = ['primary', 'secondary', 'accent', 'background'];
+const sameColors = (a, b) => KEYS.every(k => (a[k] || '').toUpperCase() === (b[k] || '').toUpperCase());
+function themeCard(name, desc, colors, onPick, current) {
+  const sw = el('div', {className: 'swatches', ariaHidden: 'true'}, ...swatch(colors));
+  const pick = el('button', {type: 'button', textContent: current ? 'Em uso' : 'Usar este tema', disabled: current, ariaLabel: `${current ? 'Em uso' : 'Usar este tema'}: ${name}`});
+  pick.onclick = onPick;
+  const card = el('div', {className: 'theme-card'}, sw, el('div', {className: 'theme-meta'}, el('strong', {textContent: name}), desc ? el('small', {textContent: desc}) : null), pick);
+  card.dataset.current = String(!!current);
+  return card;
+}
+function renderThemes() {
+  const box = $('theme-pick');
+  const now = cfg.shared.colors;
+  const none = KEYS.every(k => !now[k]);
+  const cards = [themeCard('Padrão da plataforma', 'As cores da Crie do Seu Jeito.', DEFAULTS, () => applyColors(Object.fromEntries(KEYS.map(k => [k, '']))), none)];
+  for (const t of themes) cards.push(themeCard(t.name, t.description, t.colors, () => applyColors(t.colors, t.name), !none && sameColors(now, t.colors)));
+  box.replaceChildren(...cards);
+}
+function applyColors(colors, name) {
+  for (const k of KEYS) cfg.shared.colors[k] = colors[k] || '';
+  for (const k of KEYS) { $(`t-${k}`).value = cfg.shared.colors[k]; syncColor(k); }
+  touch();
+  say(name ? `Cores do tema ${name} aplicadas ao rascunho. Ajuste o que quiser; só vale para os clientes depois de publicar.` : 'Cores da plataforma aplicadas ao rascunho.');
 }
 
 // ---- form
@@ -104,6 +139,7 @@ for (const r of document.querySelectorAll('input[name=density]')) r.onchange = (
 
 function touch() {
   dirty = true;
+  if (themes) renderThemes();
   renderState();
   renderPreview(); // the corners and the name move at once; the derived colours follow the server's answer
   clearTimeout(timer);
