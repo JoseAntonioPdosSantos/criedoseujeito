@@ -19,7 +19,7 @@ async function api(method, path, body) {
   const res = await fetch('/api/v1/shop' + path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body && JSON.stringify(body)});
   const data = res.status === 204 ? null : await res.json();
   if (res.status === 401) location.href = '/painel';
-  if (!res.ok) { const e = new Error(data.errors?.[0]?.message || data.title); e.status = res.status; e.code = data.code; e.field = data.errors?.[0]?.field; throw e; }
+  if (!res.ok) { const e = new Error(data.errors?.[0]?.message || data.title); e.status = res.status; e.code = data.code; e.data = data; e.field = data.errors?.[0]?.field; throw e; }
   return data;
 }
 // el monta um elemento; texto vindo do banco nunca vira HTML.
@@ -242,8 +242,16 @@ $('form').onsubmit = async e => {
 };
 $('toggle-active').onclick = async () => {
   const id = editing.id, on = !editing.active;
-  try { await api('POST', `/costs/ingredients/${id}/${on ? 'reactivate' : 'deactivate'}`); await saved(on ? 'Insumo reativado.' : 'Insumo inativado. Ele continua no histórico e pode ser reativado.'); }
-  catch (err) { note(err.message); if (err.field) mark(err.field); }
+  const go = async confirm => { await api('POST', `/costs/ingredients/${id}/${on ? 'reactivate' : 'deactivate'}`, confirm ? {confirm: true} : undefined); await saved(on ? 'Insumo reativado.' : 'Insumo inativado. Ele continua no histórico e pode ser reativado.'); };
+  try { await go(false); }
+  catch (err) {
+    note(err.message); if (err.field) mark(err.field);
+    if (err.code === 'IN_USE') showUses($('sheet-note'), err.data.usedBy, () => go(true).catch(e => note(e.message)));
+  }
 };
+// Quem usa o que seria inativado: lista, e o botão que confirma.
+function showUses(box, uses, confirm) {
+  box.append(el('ul', {className: 'uses'}, ...uses.map(u => el('li', {textContent: u.label}))), el('button', {type: 'button', className: 'danger', textContent: 'Inativar mesmo assim', onclick: confirm}));
+}
 
 load();
