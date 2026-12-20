@@ -27,7 +27,7 @@ async function shop(page) {
 
 test('sem conexões: a empresa vê o estado vazio e pode adicionar a primeira', async ({page}) => {
   await shop(page);
-  await page.goto('/painel');
+  await page.goto('/painel#whatsapp');
   await expect(page.getByRole('heading', {name: 'Conexões de WhatsApp'})).toBeVisible();
   await expect(page.locator('#wa-empty')).toBeVisible();
   await expect(page.locator('#wa-list li')).toHaveCount(0);
@@ -63,7 +63,7 @@ test('várias conexões: lista, renomeia, remove com confirmação e respeita o 
     items = items.filter(c => c.id !== id);
     return route.fulfill({status: 204});
   });
-  await page.goto('/painel');
+  await page.goto('/painel#whatsapp');
   const rows = page.locator('#wa-list li');
   await expect(rows).toHaveCount(3);
   await expect(page.locator('#wa-empty')).toBeHidden();
@@ -114,7 +114,7 @@ test('no celular a lista cabe e os botões têm tamanho de toque', async ({page}
   await shop(page);
   await page.route('**/api/v1/shop/whatsapp**', route => route.fulfill({json: {max: 10, items: [
     {id: 'a1', label: 'Balcão com um nome bem comprido da loja', createdAt: '2026-12-18T10:00:00Z', state: 'connected', phone: '+5581911110001'}]}}));
-  await page.goto('/painel');
+  await page.goto('/painel#whatsapp');
   await expect(page.locator('#wa-list li')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   const box = await page.getByRole('button', {name: /^Remover/}).boundingBox();

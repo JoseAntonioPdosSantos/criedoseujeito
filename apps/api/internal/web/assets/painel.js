@@ -27,6 +27,7 @@ const guard = fn => async event => {
 function show(logged) {
   $('login').hidden = logged;
   $('panel').hidden = !logged;
+  $('link-cta').hidden = !logged;
   window.PainelNav?.show(logged); // the other pages need the session
   if (!logged) { clearInterval(timer); window.Tema?.institutional(); } // the login never keeps a shop's identity
 }
@@ -100,12 +101,74 @@ async function loadMenu() {
   const data = await api('GET', '/menu');
   menu = data.menu;
   $('enabled').checked = data.enabled;
+  overview.enabled = data.enabled;
+  renderOverview();
   $('triggers').value = menu.triggers.join(', ');
   $('pause').value = menu.pauseHours;
   $('footer').value = menu.footer;
   $('footer').oninput = e => { menu.footer = e.target.value; preview(); };
   renderNodes();
 }
+
+// ---- Abas (Visão geral, Loja virtual, WhatsApp, Atendimento automatizado). Os painéis ficam no DOM, só escondidos:
+// o que se digita numa aba sobrevive à troca. A aba vive no hash (#loja), sem rota nova; a gaveta e o menu não mudam.
+const TABS = [['visao-geral', false], ['loja', true], ['whatsapp', true], ['atendimento', false]]; // [id, só a dona ou o dono]
+const tabIds = () => TABS.filter(([, ownerOnly]) => !ownerOnly || role === 'OWNER').map(([id]) => id);
+function selectTab(wanted, how) {
+  const allowed = tabIds();
+  const known = TABS.some(([id]) => id === wanted);
+  const id = allowed.includes(wanted) ? wanted : allowed[0];
+  for (const [t] of TABS) {
+    const on = t === id, tab = $('tab-' + t);
+    tab.hidden = !allowed.includes(t);
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $('p-' + t).hidden = !on;
+  }
+  if (how) history[how + 'State'](null, '', '#' + id);
+  if (known && id !== wanted) say('Você não tem acesso a esta área.', true);
+  return id;
+}
+for (const [id] of TABS) {
+  $('tab-' + id).onclick = () => { say(''); selectTab(id, 'push'); };
+}
+$('tabs').onkeydown = e => {
+  const ids = tabIds();
+  const at = ids.indexOf(e.target.id.replace('tab-', ''));
+  if (at < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+  const to = {ArrowRight: (at + 1) % ids.length, ArrowLeft: (at + ids.length - 1) % ids.length, Home: 0, End: ids.length - 1}[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  selectTab(ids[to], 'push');
+  $('tab-' + ids[to]).focus();
+};
+// A card of the overview or the back button changes the hash: follow it, and keep the keyboard where it makes sense.
+window.addEventListener('hashchange', () => {
+  if ($('panel').hidden) return;
+  say('');
+  const id = selectTab(location.hash.slice(1));
+  const here = document.activeElement;
+  if (!here || here === document.body || !here.offsetParent) $('tab-' + id).focus();
+});
+
+// The overview shows only what was loaded for real: never a zero made up for a failure.
+const overview = {store: 'loading', wa: 'loading', enabled: null};
+function renderOverview() {
+  const owner = role === 'OWNER';
+  $('rs-loja').hidden = $('rs-wa').hidden = !owner;
+  $('rs-loja-v').textContent = overview.store === 'loading' ? 'Carregando…' : overview.store === 'error' ? 'Não foi possível carregar' : overview.store ? 'Link disponível' : 'Indisponível';
+  const wa = overview.wa;
+  $('rs-wa-v').textContent = wa === 'loading' ? 'Carregando…' : wa === 'error' ? 'Não foi possível carregar'
+    : wa.total === 0 ? 'Nenhuma conexão' : `${wa.connected} de ${wa.total} ${wa.total === 1 ? 'conectada' : 'conectadas'}`;
+  $('rs-at-v').textContent = overview.enabled === null ? 'Carregando…' : overview.enabled ? 'Habilitado' : 'Desabilitado';
+  // "Operacional" needs the connections, which only the owner may read.
+  $('rs-at-s').textContent = !owner || !overview.enabled || typeof wa !== 'object' ? ''
+    : wa.connected > 0 ? 'Operacional' : 'Sem conexão disponível';
+}
+$('link-cta').onclick = () => {
+  $('link-section').scrollIntoView({block: 'start'});
+  $('link-form').phone.focus();
+};
 
 // The shop's WhatsApp connections: none, one or several, each with its name, number and state.
 const WA_STATE = {disconnected: 'Desconectada', connecting: 'Conectando…', pairing: 'Aguardando o QR code', connected: 'Conectada'};
@@ -143,7 +206,10 @@ function waRow(c) {
 async function refreshWhatsapp(force) {
   // Typing a name must not be wiped by the next refresh.
   if (!force && $('wa-list').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
-  const r = await api('GET', '/whatsapp');
+  let r;
+  try { r = await api('GET', '/whatsapp'); } catch (e) { overview.wa = 'error'; renderOverview(); throw e; }
+  overview.wa = {connected: r.items.filter(c => c.state === 'connected').length, total: r.items.length};
+  renderOverview();
   waMax = r.max || waMax;
   $('wa-empty').hidden = r.items.length > 0;
   $('wa-list').replaceChildren(...r.items.map(waRow));
@@ -170,12 +236,18 @@ async function start() {
   const me = await api('GET', '/me');
   role = me.role;
   show(true);
+  overview.store = 'loading'; overview.wa = 'loading'; overview.enabled = null;
+  selectTab(location.hash.slice(1), 'replace');
+  renderOverview();
   await loadMenu();
   const owner = role === 'OWNER';
   $('save').hidden = !owner;
   $('whatsapp').hidden = !owner;
   if (owner) {
-    const url = `${location.origin}/${(await api('GET', '/settings')).slug}`;
+    let slug = '';
+    try { slug = (await api('GET', '/settings')).slug; } catch (e) { overview.store = 'error'; renderOverview(); throw e; }
+    overview.store = !!slug; renderOverview();
+    const url = `${location.origin}/${slug}`;
     $('storefront-link').href = url;
     $('storefront-link').textContent = url;
     $('storefront').hidden = false;
@@ -215,6 +287,8 @@ $('save').onclick = guard(async () => {
   menu.pauseHours = Number($('pause').value);
   menu.triggers = $('triggers').value.split(',').map(t => t.trim()).filter(Boolean);
   await api('PUT', '/menu', {enabled: $('enabled').checked, menu});
+  overview.enabled = $('enabled').checked;
+  renderOverview();
   say('Menu salvo.');
 });
 $('link-form').onsubmit = guard(async e => {

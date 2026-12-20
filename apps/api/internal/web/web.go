@@ -116,6 +116,7 @@ func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /assets/produtos.js", page("produtos.js", ""))
 	mux.HandleFunc("GET /assets/biblioteca.json", page("biblioteca.json", ""))
 	mux.HandleFunc("GET /assets/painel.js", page("painel.js", ""))
+	mux.HandleFunc("GET /assets/canais.css", page("canais.css", ""))
 	mux.HandleFunc("GET /assets/app.css", page("app.css", ""))
 	mux.HandleFunc("GET /assets/marca.css", page("marca.css", ""))
 	mux.HandleFunc("GET /assets/tema.js", page("tema.js", ""))

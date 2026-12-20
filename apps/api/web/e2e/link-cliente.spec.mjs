@@ -26,7 +26,7 @@ test('the shop generates an order link, sees it highlighted and copies it', asyn
   await expect(page.locator('#link-result')).toBeHidden();
   await page.getByLabel('WhatsApp do cliente').fill('(81) 91234-5678');
   await page.getByLabel('Nome do cliente (opcional)').fill('Maria');
-  await page.getByRole('button', {name: 'Gerar link de pedido'}).click();
+  await page.locator('#link-form').getByRole('button', {name: 'Gerar link de pedido'}).click();
 
   // The result stands out: the link, a copy button first, then sending by WhatsApp.
   const result = page.locator('#link-result');
