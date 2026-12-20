@@ -72,7 +72,7 @@
     <div role="tabpanel" id="p-whatsapp" aria-labelledby="tab-whatsapp" tabindex="0" hidden>
     <section id="whatsapp">
       <h2>Conexões de WhatsApp</h2>
-      <p class="hint">Sua empresa pode ter nenhuma, uma ou várias conexões. Cada uma é um número de WhatsApp; todas respondem com o mesmo menu e os pedidos saem pela primeira que estiver conectada.</p>
+      <p class="hint">Sua empresa pode ter nenhuma, uma ou várias conexões. Cada uma é um número de WhatsApp. Escolha o fluxo de atendimento de cada conexão. Por padrão, as conexões usam o fluxo da empresa. Mensagens de pedido saem pela conexão conectada mais antiga.</p>
       <p id="wa-empty" class="hint" hidden>Nenhuma conexão ainda. Adicione a primeira abaixo.</p>
       <ul id="wa-list" class="wa-list"></ul>
       <form id="wa-form" class="wa-form">
@@ -80,7 +80,7 @@
         <button id="wa-add" class="primary">Adicionar conexão</button>
         <span id="wa-note" class="hint" role="status"></span>
       </form>
-      <p class="message">Conexão não oficial: o WhatsApp pode bloquear o número. Para testar, use um número de teste.</p>
+      <p class="message">Integração não oficial do WhatsApp. O número pode estar sujeito a restrições ou bloqueio. Para testes, utilize um número de teste.</p>
     </section>
     </div>
 
@@ -125,6 +125,21 @@
   </div>
 </main>
 </div>
+<dialog id="flow-dialog" class="flow-dialog" aria-labelledby="flow-title">
+  <form id="flow-form">
+    <h2 id="flow-title">Alterar fluxo</h2>
+    <p id="flow-conn" class="hint"></p>
+    <p id="flow-loading" class="hint" role="status">Carregando os fluxos…</p>
+    <fieldset id="flow-choices" class="flow-choices" hidden><legend>Fluxo de atendimento desta conexão</legend></fieldset>
+    <p class="hint">Os fluxos personalizados são criados e editados na aba <a id="flow-manage" href="#atendimento">Atendimento automatizado</a>.</p>
+    <div role="status"><p id="flow-warn" class="hint"></p></div>
+    <p id="flow-error" class="message error" role="alert"></p>
+    <div class="flow-actions">
+      <button type="button" id="flow-cancel">Cancelar</button>
+      <button type="submit" id="flow-apply" class="primary" disabled>Aplicar fluxo</button>
+    </div>
+  </form>
+</dialog>
 <script src="/assets/painel.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
 <script src="/assets/sair.js" defer></script>

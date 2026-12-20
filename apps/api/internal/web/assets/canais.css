@@ -13,3 +13,22 @@ main.canais .canais-resumo strong{font-size:1.15em}
 @media (max-width:640px){main.canais .page-head .head-actions,main.canais .page-head .head-actions button{width:100%}}
 /* No celular as quatro abas quebram em duas linhas: nenhuma fica fora da tela nem exige rolar para ser achada. */
 @media (max-width:640px){main.canais .canais-tabs{flex-wrap:wrap;overflow-x:visible}}
+/* Aba WhatsApp: fluxo de cada conexão e diálogo de escolha */
+main.canais .wa-flowbox{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+main.canais .wa-flowbox p{margin:0}
+.flow-dialog{width:min(92vw,520px);max-height:86vh;overflow:auto;border:0;border-radius:var(--radius-lg);padding:24px;background:var(--surface);color:var(--ink)}
+.flow-dialog::backdrop{background:rgba(20,10,25,.5)}
+.flow-dialog h2{margin-top:0}
+.flow-choices{border:0;margin:12px 0;padding:0;display:grid;gap:8px}
+.flow-choices legend{font-weight:600;margin-bottom:6px;padding:0}
+.flow-dialog label.flow-choice{display:flex;width:100%;box-sizing:border-box;align-items:flex-start;gap:10px;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);cursor:pointer;margin:0}
+.flow-dialog a{color:var(--action)}
+.flow-choice input{width:auto;min-height:0;margin:4px 0 0}
+.flow-choice small{display:block;color:var(--muted)}
+.flow-choice:has(input:checked){border-color:var(--action);background:var(--surface-selected,var(--surface))}
+.flow-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
+.flow-dialog .message:empty{display:none}
+@media (max-width:640px){
+  .flow-dialog{margin:auto 0 0;width:100vw;max-width:100vw;border-radius:var(--radius-lg) var(--radius-lg) 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+  .flow-actions button{flex:1 1 140px}
+}
