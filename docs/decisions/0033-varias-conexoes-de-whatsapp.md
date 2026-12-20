@@ -22,3 +22,5 @@ Cada empresa tinha exatamente uma conexão de WhatsApp (`chat_device` com `tenan
 ## Fora desta etapa
 
 Menu por conexão, escolha de qual número envia o quê, atendentes por conexão, limite por plano e métricas por conexão.
+
+> Atualização (0036): cada conexão pode usar um fluxo próprio; sem escolha, segue o menu da empresa como descrito aqui.

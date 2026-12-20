@@ -76,9 +76,27 @@ func (s *server) putMenu(w http.ResponseWriter, r *http.Request, p identity.Prin
 	writeJSON(w, http.StatusOK, in)
 }
 
-// whatsappList is the shop's WhatsApp connections: none, one or several.
-func (s *server) whatsappList(w http.ResponseWriter, _ *http.Request, p identity.Principal) {
-	writeJSON(w, http.StatusOK, map[string]any{"items": s.whatsapp.List(p.TenantID), "max": whatsapp.MaxConnections})
+// whatsappList is the shop's WhatsApp connections: none, one or several, each with the flow it uses (null: the
+// shop's default flow). A connection still pairing has no flow yet.
+func (s *server) whatsappList(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var flowOf, names map[string]string
+	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
+		flowOf, names, err = chat.FlowNames(r.Context(), tx)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	items := []connectionView{}
+	for _, c := range s.whatsapp.List(p.TenantID) {
+		v := connectionView{Connection: c}
+		if id, ok := flowOf[c.ID]; ok {
+			v.FlowID, v.FlowName = &id, names[id]
+		}
+		items = append(items, v)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "max": whatsapp.MaxConnections})
 }
 
 // whatsappPair adds a connection; the QR code to scan is in the one it returns.

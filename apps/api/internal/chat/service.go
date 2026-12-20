@@ -24,6 +24,9 @@ type Incoming struct {
 	Text  string
 	// FromShop marks a message the shop typed itself.
 	FromShop bool
+	// ConnectionID is the shop's WhatsApp connection that received it, set by the session. Empty means the
+	// shop's default flow, as before connections had flows of their own.
+	ConnectionID string
 }
 
 type Service struct {
@@ -56,12 +59,8 @@ func Config(ctx context.Context, tx pgx.Tx) (enabled bool, m Menu, err error) {
 	if err = json.Unmarshal(raw, &m); err != nil {
 		return false, Menu{}, err
 	}
-	if m.Messages.OrderLinkNote == "" || m.Messages.NoInstagram == "" || m.Messages.OrderCode == "" {
-		var d Menu
-		if err = defaults.Get(ctx, tx, defaults.ChatMenu, &d); err != nil {
-			return false, Menu{}, err
-		}
-		m.Messages.Fill(d.Messages)
+	if err = fillMessages(ctx, tx, &m); err != nil {
+		return false, Menu{}, err
 	}
 	return enabled, m, nil
 }
@@ -79,16 +78,110 @@ func SaveConfig(ctx context.Context, tx pgx.Tx, enabled bool, m Menu) error {
 	return err
 }
 
+// contactStore is where one conversation's state lives: with the shop's default flow it is chat_contact, by phone; with
+// a custom flow it is chat_flow_contact, by connection and phone, so two numbers never share a pause or a screen.
+type contactStore struct {
+	load func() (State, error)
+	save func(State) error
+}
+
+func defaultContact(ctx context.Context, tx pgx.Tx, phone string) contactStore {
+	return contactStore{
+		load: func() (State, error) {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO chat_contact (tenant_id, phone) VALUES (`+thisTenant+`, $1) ON CONFLICT DO NOTHING`, phone); err != nil {
+				return State{}, err
+			}
+			var raw []byte
+			if err := tx.QueryRow(ctx, `SELECT state FROM chat_contact WHERE phone = $1 FOR UPDATE`, phone).Scan(&raw); err != nil {
+				return State{}, err
+			}
+			var st State
+			return st, json.Unmarshal(raw, &st)
+		},
+		save: func(st State) error {
+			raw, err := json.Marshal(st)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `UPDATE chat_contact SET state = $2, updated_at = now() WHERE phone = $1`, phone, raw)
+			return err
+		},
+	}
+}
+
+// flowContact keeps the state under the flow it was made in: after a connection moves to another flow, the old
+// navigation and pause are not read by the new one.
+func flowContact(ctx context.Context, tx pgx.Tx, connectionID, flowID, phone string) contactStore {
+	return contactStore{
+		load: func() (State, error) {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO chat_flow_contact (tenant_id, connection_id, phone, flow_id) VALUES (`+thisTenant+`, $1::uuid, $2, $3::uuid)
+				ON CONFLICT (tenant_id, connection_id, phone) DO UPDATE
+				  SET flow_id = excluded.flow_id, state = CASE WHEN chat_flow_contact.flow_id = excluded.flow_id THEN chat_flow_contact.state ELSE '{}' END`,
+				connectionID, phone, flowID); err != nil {
+				return State{}, err
+			}
+			var raw []byte
+			if err := tx.QueryRow(ctx, `SELECT state FROM chat_flow_contact WHERE connection_id::text = $1 AND phone = $2 FOR UPDATE`, connectionID, phone).Scan(&raw); err != nil {
+				return State{}, err
+			}
+			var st State
+			return st, json.Unmarshal(raw, &st)
+		},
+		save: func(st State) error {
+			raw, err := json.Marshal(st)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `UPDATE chat_flow_contact SET state = $3, updated_at = now() WHERE connection_id::text = $1 AND phone = $2`, connectionID, phone, raw)
+			return err
+		},
+	}
+}
+
+// route finds the flow that answers a connection, always inside the shop of the transaction. A connection without a
+// custom flow follows the shop's default one. A connection or flow that cannot be found, or a custom flow that is off,
+// answers nothing: there is no fallback to the default flow, which would send a menu the shop did not choose.
+func (s *Service) route(ctx context.Context, tx pgx.Tx, in Incoming) (menu Menu, on bool, store contactStore, err error) {
+	var flowID string
+	if in.ConnectionID != "" {
+		switch flowID, err = FlowOf(ctx, tx, in.ConnectionID); {
+		case errors.Is(err, ErrConnectionNotFound):
+			return Menu{}, false, contactStore{}, nil
+		case err != nil:
+			return Menu{}, false, contactStore{}, err
+		}
+	}
+	if flowID == "" {
+		on, menu, err = Config(ctx, tx)
+		return menu, on, defaultContact(ctx, tx, in.Phone), err
+	}
+	f, _, err := GetFlow(ctx, tx, flowID)
+	if errors.Is(err, ErrFlowNotFound) {
+		return Menu{}, false, contactStore{}, nil
+	}
+	if err != nil {
+		return Menu{}, false, contactStore{}, err
+	}
+	if f.Enabled {
+		if err = fillMessages(ctx, tx, &f.Menu); err != nil {
+			return Menu{}, false, contactStore{}, err
+		}
+	}
+	return f.Menu, f.Enabled, flowContact(ctx, tx, in.ConnectionID, f.ID, in.Phone), nil
+}
+
 // Handle processes a message received by a shop's WhatsApp and returns the
 // texts to send back. tenantID comes from the session that received it.
 func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]string, error) {
 	var out []string
 	err := db.WithTenant(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		var status string
-		if err := tx.QueryRow(ctx, `SELECT status FROM tenant WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&status); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT status FROM tenant WHERE id = `+thisTenant).Scan(&status); err != nil {
 			return err
 		}
-		enabled, menu, err := Config(ctx, tx)
+		menu, enabled, contact, err := s.route(ctx, tx, in)
 		if err != nil || !enabled || status != "ATIVA" {
 			return err
 		}
@@ -97,17 +190,11 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 		if _, err := tx.Exec(ctx, `DELETE FROM chat_contact WHERE updated_at < now() - interval '30 days'`); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO chat_contact (tenant_id, phone) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1) ON CONFLICT DO NOTHING`,
-			in.Phone); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM chat_flow_contact WHERE updated_at < now() - interval '30 days'`); err != nil {
 			return err
 		}
-		var raw []byte
-		if err := tx.QueryRow(ctx, `SELECT state FROM chat_contact WHERE phone = $1 FOR UPDATE`, in.Phone).Scan(&raw); err != nil {
-			return err
-		}
-		var state State
-		if err := json.Unmarshal(raw, &state); err != nil {
+		state, err := contact.load()
+		if err != nil {
 			return err
 		}
 
@@ -142,13 +229,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 			}
 			out = append(out, text)
 		}
-
-		raw, err = json.Marshal(state)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `UPDATE chat_contact SET state = $2, updated_at = now() WHERE phone = $1`, in.Phone, raw)
-		return err
+		return contact.save(state)
 	})
 	if err != nil {
 		return nil, err
