@@ -29,7 +29,7 @@ function show(logged) {
   $('panel').hidden = !logged;
   $('link-cta').hidden = !logged;
   window.PainelNav?.show(logged); // the other pages need the session
-  if (!logged) { clearInterval(timer); waGen++; waSig = ''; window.Tema?.institutional(); } // the login never keeps a shop's identity
+  if (!logged) { clearInterval(timer); waGen++; waSig = ''; savedSnap = ''; window.Tema?.institutional(); } // the login never keeps a shop's identity
 }
 
 // el builds an element; text from the shop never becomes HTML.
@@ -95,20 +95,159 @@ function preview() {
   const root = menu.nodes[0];
   $('preview').textContent = [root.text, '', 'Digite o número da opção:',
     ...root.options.map((o, i) => `${i + 1} - ${o.label}`), '', menu.footer].join('\n').trim();
+  markDirty();
 }
 
-async function loadMenu() {
-  const data = await api('GET', '/menu');
+// ---- Fluxos de atendimento. "" é o fluxo padrão da empresa (GET/PUT /menu); os outros são fluxos personalizados
+// (/flows/{id}). O editor é um só: troca o que ele mostra, sem mudar de lugar.
+let editing = {id: '', name: 'Padrão da empresa', connections: []};
+let flowsInfo = {default: {enabled: true, connections: 0}, items: [], max: 20, error: ''};
+let savedSnap = ''; // o que está salvo, para saber se há alteração
+
+function current() {
+  return {enabled: $('enabled').checked, menu: {...menu, pauseHours: Number($('pause').value),
+    triggers: $('triggers').value.split(',').map(t => t.trim()).filter(Boolean)}};
+}
+const dirty = () => savedSnap !== '' && JSON.stringify(current()) !== savedSnap;
+function markDirty() { if ($('flow-dirty')) $('flow-dirty').hidden = !dirty(); }
+$('flow-fields').addEventListener('input', markDirty);
+$('flow-fields').addEventListener('change', markDirty);
+window.addEventListener('beforeunload', e => { if (dirty()) e.preventDefault(); });
+
+const count = n => `${n} ${n === 1 ? 'conexão' : 'conexões'}`;
+async function loadFlows() {
+  try {
+    const d = await api('GET', '/flows');
+    flowsInfo = {default: d.default, items: d.flows, max: d.max, error: ''};
+  } catch (e) { flowsInfo.error = 'Não foi possível carregar os fluxos personalizados.'; }
+  renderFlowBar();
+}
+
+function renderFlowBar() {
+  const owner = role === 'OWNER', custom = editing.id !== '';
+  const options = [['', `Padrão da empresa · ${flowsInfo.default.enabled ? 'habilitado' : 'desabilitado'} · ${count(flowsInfo.default.connections)}`],
+    ...flowsInfo.items.map(f => [f.id, `${f.name} · ${f.enabled ? 'habilitado' : 'desabilitado'} · ${count(f.connections)}`])];
+  $('flow-select').replaceChildren(...options.map(([value, text]) => el('option', {value, textContent: text})));
+  $('flow-select').value = editing.id;
+  $('flow-tools').hidden = !owner;
+  $('flow-ro').hidden = owner;
+  $('flow-rename').hidden = $('flow-del').hidden = !custom;
+  $('flow-dup').hidden = false;
+  const full = flowsInfo.items.length >= flowsInfo.max;
+  $('flow-new').disabled = $('flow-dup').disabled = full;
+  const used = custom ? editing.connections.map(c => c.label || 'Sem nome') : [];
+  $('flow-meta').textContent = flowsInfo.error
+    || (full ? `Limite de ${flowsInfo.max} fluxos personalizados atingido. ` : '')
+    + (custom
+      ? (used.length ? `Usado por: ${used.join(', ')}.` : 'Nenhuma conexão usa este fluxo ainda. Escolha-o na aba WhatsApp.')
+      : `O fluxo padrão vale para as conexões sem fluxo próprio (${count(flowsInfo.default.connections)}). Ele não pode ser renomeado nem removido.`);
+  markDirty();
+}
+
+async function loadEditor(id) {
+  const data = id ? await api('GET', `/flows/${id}`) : await api('GET', '/menu');
   menu = data.menu;
+  editing = {id, name: id ? data.name : 'Padrão da empresa', connections: id ? data.connections : []};
   $('enabled').checked = data.enabled;
-  overview.enabled = data.enabled;
-  renderOverview();
+  if (!id) { overview.enabled = data.enabled; renderOverview(); }
   $('triggers').value = menu.triggers.join(', ');
   $('pause').value = menu.pauseHours;
   $('footer').value = menu.footer;
   $('footer').oninput = e => { menu.footer = e.target.value; preview(); };
+  opened.clear();
   renderNodes();
+  savedSnap = JSON.stringify(current());
+  renderFlowBar();
 }
+async function loadMenu() { await loadFlows(); await loadEditor(''); }
+
+// One dialog for the questions of the editor: name a flow, confirm a removal, discard what is not saved.
+let ask = null;
+function openAsk(cfg) {
+  ask = {...cfg, opener: document.activeElement, done: false};
+  $('fa-title').textContent = cfg.title;
+  $('fa-text').textContent = cfg.text || '';
+  $('fa-namebox').hidden = cfg.name === undefined;
+  $('fa-name').value = cfg.name || '';
+  $('fa-copybox').hidden = !cfg.copy;
+  if (cfg.copy) {
+    $('fa-copy').replaceChildren(el('option', {value: 'default', textContent: 'Padrão da empresa'}),
+      ...flowsInfo.items.map(f => el('option', {value: f.id, textContent: f.name})));
+    $('fa-copy').value = cfg.copy;
+  }
+  $('fa-error').textContent = '';
+  $('fa-ok').textContent = cfg.ok;
+  $('fa-ok').disabled = !!cfg.blocked;
+  $('fa-cancel').textContent = cfg.cancel || 'Cancelar';
+  $('fa-dialog').setAttribute('role', cfg.danger ? 'alertdialog' : 'dialog');
+  $('fa-dialog').showModal();
+  (cfg.name !== undefined ? $('fa-name') : $('fa-cancel')).focus(); // a risky question starts on the safe button
+}
+$('fa-cancel').onclick = () => $('fa-dialog').close();
+$('fa-dialog').addEventListener('close', () => {
+  const cfg = ask; ask = null;
+  if (!cfg) return;
+  if (!cfg.done) cfg.onCancel?.();
+  if (cfg.opener?.isConnected) cfg.opener.focus();
+  if (cfg.done) cfg.after?.();
+});
+$('fa-form').onsubmit = async e => {
+  e.preventDefault();
+  if (!ask || $('fa-ok').disabled) return;
+  $('fa-ok').disabled = true;
+  $('fa-error').textContent = '';
+  try { await ask.run({name: $('fa-name').value, copy: $('fa-copy').value}); }
+  catch (err) { $('fa-error').textContent = err.message; $('fa-ok').disabled = false; return; }
+  ask.done = true;
+  $('fa-dialog').close();
+};
+
+// Leaving a flow with unsaved changes asks first; "continue editing" keeps everything as it is.
+function leave(next, onCancel) {
+  if (!dirty()) return next();
+  openAsk({title: 'Descartar alterações?', text: 'Há alterações não salvas neste fluxo. Se continuar, elas serão perdidas.',
+    ok: 'Descartar alterações', cancel: 'Continuar editando', danger: true, run: async () => {}, after: next, onCancel});
+}
+$('flow-select').onchange = guard(async () => {
+  const id = $('flow-select').value;
+  leave(() => loadEditor(id).catch(err => { say(err.message, true); renderFlowBar(); }), () => { $('flow-select').value = editing.id; });
+});
+
+function createFlow(copy, name) {
+  openAsk({title: copy === 'default' ? 'Novo fluxo' : 'Duplicar fluxo', name, copy, ok: 'Criar fluxo',
+    text: 'O novo fluxo começa como uma cópia do que está salvo e não é usado por nenhuma conexão até você escolhê-lo na aba WhatsApp.',
+    run: async v => {
+      const flow = await api('POST', '/flows', {name: v.name, copyFrom: v.copy});
+      await loadFlows();
+      await loadEditor(flow.id);
+      say(`Fluxo “${flow.name}” criado. Ele ainda não está em uso por nenhuma conexão.`);
+    }});
+}
+$('flow-new').onclick = () => leave(() => createFlow('default', ''));
+$('flow-dup').onclick = () => leave(() => createFlow(editing.id || 'default', `Cópia de ${editing.name}`.slice(0, 60)));
+$('flow-rename').onclick = () => openAsk({title: 'Renomear fluxo', name: editing.name, ok: 'Renomear',
+  text: 'Só o nome muda. As alterações que você ainda não salvou continuam na tela.',
+  run: async v => {
+    const saved = JSON.parse(savedSnap); // the saved content, never the unsaved edits
+    const f = await api('PUT', `/flows/${editing.id}`, {name: v.name, enabled: saved.enabled, menu: saved.menu});
+    editing.name = f.name;
+    await loadFlows();
+    say(`Fluxo renomeado para “${f.name}”.`);
+  }});
+$('flow-del').onclick = () => {
+  const used = editing.connections.map(c => c.label || 'Sem nome');
+  openAsk({title: `Remover o fluxo “${editing.name}”?`, ok: 'Remover fluxo', danger: true, blocked: used.length > 0,
+    text: used.length
+      ? `Este fluxo está em uso por: ${used.join(', ')}. Escolha outro fluxo para essas conexões, na aba WhatsApp, antes de remover.`
+      : 'Esta ação não pode ser desfeita. Nenhuma conexão usa este fluxo.',
+    run: async () => {
+      const gone = editing.name;
+      await api('DELETE', `/flows/${editing.id}`);
+      await loadFlows();
+      await loadEditor('');
+      say(`Fluxo “${gone}” removido.`);
+    }});
+};
 
 // ---- Abas (Visão geral, Loja virtual, WhatsApp, Atendimento automatizado). Os painéis ficam no DOM, só escondidos:
 // o que se digita numa aba sobrevive à troca. A aba vive no hash (#loja), sem rota nova; a gaveta e o menu não mudam.
@@ -335,6 +474,8 @@ async function start() {
   await loadMenu();
   const owner = role === 'OWNER';
   $('save').hidden = !owner;
+  $('flow-fields').disabled = !owner; // the desk reads the flow, only the owner edits
+  renderFlowBar();
   $('whatsapp').hidden = !owner;
   if (owner) {
     let slug = '';
@@ -377,12 +518,19 @@ $('add-node').onclick = () => {
   renderNodes();
 };
 $('save').onclick = guard(async () => {
-  menu.pauseHours = Number($('pause').value);
-  menu.triggers = $('triggers').value.split(',').map(t => t.trim()).filter(Boolean);
-  await api('PUT', '/menu', {enabled: $('enabled').checked, menu});
-  overview.enabled = $('enabled').checked;
-  renderOverview();
-  say('Menu salvo.');
+  const now = current();
+  menu = now.menu;
+  if (editing.id) {
+    await api('PUT', `/flows/${editing.id}`, {name: editing.name, enabled: now.enabled, menu});
+    say(`Fluxo “${editing.name}” salvo.`);
+  } else {
+    await api('PUT', '/menu', {enabled: now.enabled, menu});
+    overview.enabled = now.enabled;
+    renderOverview();
+    say('Menu salvo.');
+  }
+  savedSnap = JSON.stringify(current());
+  await loadFlows();
 });
 $('link-form').onsubmit = guard(async e => {
   const form = e.target;

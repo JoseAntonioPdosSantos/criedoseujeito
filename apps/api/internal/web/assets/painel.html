@@ -88,6 +88,20 @@
     <div class="menu-area">
     <section>
       <h2>Menu de atendimento</h2>
+      <div class="flow-bar">
+        <label>Fluxo em edição<select id="flow-select"></select></label>
+        <div id="flow-tools" class="flow-tools" hidden>
+          <button type="button" id="flow-new">Novo fluxo</button>
+          <button type="button" id="flow-dup">Duplicar fluxo</button>
+          <button type="button" id="flow-rename">Renomear fluxo</button>
+          <button type="button" id="flow-del">Remover fluxo</button>
+        </div>
+        <p id="flow-meta" class="hint"></p>
+        <p id="flow-ro" class="hint" hidden>Somente leitura: apenas a dona ou o dono da empresa altera o atendimento.</p>
+        <p id="flow-dirty" class="message" role="status" hidden>Alterações não salvas.</p>
+      </div>
+      <fieldset id="flow-fields" class="bare">
+      <legend class="visually-hidden">Conteúdo do fluxo</legend>
       <label><input id="enabled" type="checkbox">Robô ligado</label>
       <label>Palavras que abrem o menu (separadas por vírgula)<input id="triggers"></label>
       <p class="hint">O atendimento automático responde apenas quando a mensagem do cliente corresponde exatamente a uma dessas palavras, sem distinção entre maiúsculas e minúsculas.</p>
@@ -95,6 +109,7 @@
       <label>Rodapé<input id="footer" maxlength="200"></label>
       <div id="nodes"></div>
       <button id="add-node">+ Nova tela</button>
+      </fieldset>
       <button id="save" class="primary">Salvar menu</button>
     </section>
     <aside class="phone" aria-labelledby="phone-title">
@@ -137,6 +152,19 @@
     <div class="flow-actions">
       <button type="button" id="flow-cancel">Cancelar</button>
       <button type="submit" id="flow-apply" class="primary" disabled>Aplicar fluxo</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="fa-dialog" class="flow-dialog" aria-labelledby="fa-title">
+  <form id="fa-form">
+    <h2 id="fa-title"></h2>
+    <p id="fa-text" class="hint"></p>
+    <label id="fa-namebox">Nome do fluxo<input id="fa-name" maxlength="60" autocomplete="off"></label>
+    <label id="fa-copybox">Começar com uma cópia de<select id="fa-copy"></select></label>
+    <p id="fa-error" class="message error" role="alert"></p>
+    <div class="flow-actions">
+      <button type="button" id="fa-cancel">Cancelar</button>
+      <button type="submit" id="fa-ok" class="primary"></button>
     </div>
   </form>
 </dialog>
