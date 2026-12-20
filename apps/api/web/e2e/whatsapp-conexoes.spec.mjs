@@ -72,7 +72,7 @@ test('várias conexões: lista, renomeia, remove com confirmação e respeita o 
   await expect(rows.nth(0)).toContainText('Conectada');
   await expect(rows.nth(1)).toContainText('Nova conexão');
   await expect(rows.nth(1).getByRole('img', {name: /Código QR para conectar/})).toBeVisible();
-  await expect(rows.nth(1)).toContainText('Aguardando o QR code');
+  await expect(rows.nth(1)).toContainText('Aguardando leitura do QR Code');
   await expect(rows.nth(2).getByRole('alert')).toContainText('Este número já está conectado');
   expect(await serious(page)).toEqual([]);
 

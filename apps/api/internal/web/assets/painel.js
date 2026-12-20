@@ -29,7 +29,7 @@ function show(logged) {
   $('panel').hidden = !logged;
   $('link-cta').hidden = !logged;
   window.PainelNav?.show(logged); // the other pages need the session
-  if (!logged) { clearInterval(timer); window.Tema?.institutional(); } // the login never keeps a shop's identity
+  if (!logged) { clearInterval(timer); waGen++; waSig = ''; window.Tema?.institutional(); } // the login never keeps a shop's identity
 }
 
 // el builds an element; text from the shop never becomes HTML.
@@ -171,7 +171,7 @@ $('link-cta').onclick = () => {
 };
 
 // The shop's WhatsApp connections: none, one or several, each with its name, number and state.
-const WA_STATE = {disconnected: 'Desconectada', connecting: 'Conectando…', pairing: 'Aguardando o QR code', connected: 'Conectada'};
+const WA_STATE = {disconnected: 'Desconectada', connecting: 'Conectando…', pairing: 'Aguardando leitura do QR Code', connected: 'Conectada'};
 let waMax = 10, waArmed = '';
 function waRow(c) {
   const state = el('span', {className: 'wa-state', textContent: WA_STATE[c.state] || c.state});
@@ -187,6 +187,7 @@ function waRow(c) {
     row.querySelector('.wa-name').replaceChildren(input, save);
     input.focus();
   }});
+  rename.dataset.wa = `${c.id}:rename`;
   const armed = waArmed === c.id;
   const remove = el('button', {type: 'button', ariaLabel: `${armed ? 'Confirmar: remover' : 'Remover'} ${name}`, textContent: armed ? 'Confirmar: remover' : 'Remover', onclick: guard(async () => {
     if (!armed) { waArmed = c.id; setTimeout(() => { if (waArmed === c.id) { waArmed = ''; refreshWhatsapp(true); } }, 5000); return refreshWhatsapp(true); }
@@ -194,28 +195,120 @@ function waRow(c) {
     await api('DELETE', `/whatsapp/connections/${c.id}`);
     await refreshWhatsapp(true);
   })});
+  remove.dataset.wa = `${c.id}:remove`;
   const row = el('li', {className: 'wa-item', id: `wa-${c.id}`},
     el('div', {className: 'wa-name'}, el('strong', {textContent: name}), c.label && c.phone ? el('span', {className: 'hint', textContent: ` ${c.phone}`}) : ''),
     state,
     ...(c.state === 'pairing' ? [el('p', {className: 'hint', textContent: 'No celular: WhatsApp → Aparelhos conectados → Conectar um aparelho.'})] : []),
     ...(c.qr ? [el('img', {className: 'qr', src: c.qr, alt: `Código QR para conectar ${name}`})] : []),
     ...(c.error ? [el('p', {className: 'message error', role: 'alert', textContent: c.error})] : []),
+    flowLine(c, name),
     el('div', {className: 'wa-actions'}, rename, remove));
   return row;
 }
+// The flow a connection answers with: none chosen is the company's default flow. Only a paired connection has one to
+// choose (its row exists in the database from the pairing on).
+function flowLine(c, name) {
+  const used = c.flowName || 'Padrão da empresa';
+  const line = el('p', {className: 'wa-flow'}, 'Fluxo: ', el('strong', {textContent: used}));
+  if (!c.phone) return el('div', {className: 'wa-flowbox'}, line, el('p', {className: 'hint', textContent: 'O fluxo poderá ser escolhido depois do pareamento.'}));
+  const change = el('button', {type: 'button', textContent: 'Alterar fluxo', ariaLabel: `Alterar fluxo de ${name}`, onclick: () => openFlowDialog(c, name)});
+  change.dataset.wa = `${c.id}:flow`;
+  return el('div', {className: 'wa-flowbox'}, line, change);
+}
+
+let flowFor = null; // the connection the dialog is about
+function flowChoiceText(f) {
+  return `${f.enabled ? 'Habilitado' : 'Desabilitado: as conexões deste fluxo não respondem automaticamente'} · ${f.connections} ${f.connections === 1 ? 'conexão' : 'conexões'}`;
+}
+async function openFlowDialog(c, name) {
+  flowFor = {id: c.id, name, current: c.flowId || ''};
+  $('flow-conn').textContent = `Conexão: ${name}`;
+  $('flow-choices').hidden = true;
+  $('flow-loading').hidden = false;
+  $('flow-loading').textContent = 'Carregando os fluxos…';
+  $('flow-warn').textContent = '';
+  $('flow-error').textContent = '';
+  $('flow-apply').disabled = true;
+  $('flow-dialog').showModal();
+  try {
+    const data = await api('GET', '/flows');
+    const options = [{id: '', name: 'Padrão da empresa', note: `${data.default.enabled ? 'Habilitado' : 'Desabilitado'} · ${data.default.connections} ${data.default.connections === 1 ? 'conexão' : 'conexões'}`},
+      ...data.flows.map(f => ({id: f.id, name: f.name, note: flowChoiceText(f)}))];
+    const rows = options.map(o => {
+      const input = el('input', {type: 'radio', name: 'flow', value: o.id, checked: o.id === flowFor.current});
+      input.onchange = flowChanged;
+      return el('label', {className: 'check flow-choice'}, input, el('span', {}, el('strong', {textContent: o.name}), el('small', {textContent: o.note})));
+    });
+    $('flow-choices').replaceChildren($('flow-choices').firstElementChild, ...rows);
+    $('flow-loading').hidden = true;
+    $('flow-choices').hidden = false;
+    $('flow-choices').querySelector('input:checked')?.focus();
+    flowFor.names = Object.fromEntries(options.map(o => [o.id, o.name]));
+  } catch (e) {
+    $('flow-loading').textContent = '';
+    $('flow-error').textContent = e.message || 'Não foi possível carregar os fluxos.';
+  }
+}
+function flowChanged() {
+  const chosen = $('flow-choices').querySelector('input:checked')?.value ?? flowFor.current;
+  const same = chosen === flowFor.current;
+  $('flow-apply').disabled = same;
+  $('flow-warn').textContent = same ? '' : (chosen === ''
+    ? 'Esta conexão voltará a usar o fluxo padrão da empresa.'
+    : `Esta conexão passará a usar o fluxo “${flowFor.names[chosen]}”.`)
+    + ' A conversa em andamento nesta conexão será reiniciada. As outras conexões não mudam.';
+}
+$('flow-cancel').onclick = () => $('flow-dialog').close();
+$('flow-manage').onclick = () => $('flow-dialog').close();
+// Back to the button that opened it, even if the list was redrawn meanwhile.
+$('flow-dialog').addEventListener('close', () => {
+  if (flowFor) document.querySelector(`[data-wa="${CSS.escape(flowFor.id + ':flow')}"]`)?.focus();
+});
+$('flow-form').onsubmit = async e => {
+  e.preventDefault();
+  if ($('flow-apply').disabled) return;
+  const chosen = $('flow-choices').querySelector('input:checked').value;
+  $('flow-apply').disabled = true;
+  $('flow-error').textContent = '';
+  try {
+    await api('PUT', `/whatsapp/connections/${flowFor.id}/flow`, {flowId: chosen || null});
+  } catch (err) { // nothing is shown as changed until the server said so
+    $('flow-error').textContent = err.message;
+    $('flow-apply').disabled = false;
+    return;
+  }
+  $('flow-dialog').close();
+  say('Fluxo da conexão atualizado.');
+  await refreshWhatsapp(true);
+};
+
+let waSig = '', waBusy = false, waSeq = 0, waGen = 0;
 async function refreshWhatsapp(force) {
-  // Typing a name must not be wiped by the next refresh.
+  // Typing a name must not be wiped by the next refresh, and a hidden tab does not need to poll.
   if (!force && $('wa-list').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  if (!force && (waBusy || document.hidden)) return; // one request at a time
+  const gen = waGen, seq = ++waSeq;
+  waBusy = true;
   let r;
-  try { r = await api('GET', '/whatsapp'); } catch (e) { overview.wa = 'error'; renderOverview(); throw e; }
+  try { r = await api('GET', '/whatsapp'); }
+  catch (e) { if (gen === waGen) { overview.wa = 'error'; renderOverview(); } throw e; }
+  finally { waBusy = false; }
+  if (gen !== waGen || seq !== waSeq) return; // answered after a logout, or by a newer request
   overview.wa = {connected: r.items.filter(c => c.state === 'connected').length, total: r.items.length};
   renderOverview();
   waMax = r.max || waMax;
   $('wa-empty').hidden = r.items.length > 0;
-  $('wa-list').replaceChildren(...r.items.map(waRow));
   $('wa-add').disabled = r.items.length >= waMax;
   if (r.items.length >= waMax) $('wa-note').textContent = `Limite de ${waMax} conexões por empresa.`;
   else if ($('wa-note').textContent.startsWith('Limite')) $('wa-note').textContent = '';
+  // Redraw only what changed: the same list leaves the focus, the QR code and open states alone.
+  const sig = JSON.stringify(r.items);
+  if (!force && sig === waSig) return;
+  waSig = sig;
+  const had = document.activeElement?.dataset?.wa; // keep the keyboard on the same button after a redraw
+  $('wa-list').replaceChildren(...r.items.map(waRow));
+  if (had) $('wa-list').querySelector(`[data-wa="${CSS.escape(had)}"]`)?.focus();
 }
 
 let settings;
