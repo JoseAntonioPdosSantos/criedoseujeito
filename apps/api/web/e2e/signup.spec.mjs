@@ -175,10 +175,10 @@ test('a new shop starts with the default intro and the owner edits it in the pan
   await expect(visitor.locator('#lead')).toHaveText('Bolos, doces e encomendas feitos sob medida.');
 
   await page.goto('/painel#loja');
-  await expect(page.getByRole('heading', {name: 'Apresentação da loja'})).toBeVisible();
-  await page.getByLabel('Cidade').fill('Olinda');
-  await page.getByLabel('Texto de apresentação').fill('Bolos de festa feitos com calma, para a sua mesa.');
-  await page.getByRole('button', {name: 'Salvar apresentação'}).click();
+  await expect(page.getByRole('heading', {name: 'Informações comerciais'})).toBeVisible();
+  await page.getByLabel('Localização').fill('Olinda');
+  await page.getByLabel('Descrição da empresa').fill('Bolos de festa feitos com calma, para a sua mesa.');
+  await page.getByRole('button', {name: 'Salvar alterações'}).click();
   await expect(page.locator('#about-note')).toContainText('Apresentação salva');
   expect(await serious(page)).toEqual([]);
   await visitor.reload();
@@ -186,8 +186,8 @@ test('a new shop starts with the default intro and the owner edits it in the pan
   await expect(visitor.locator('#eyebrow')).toHaveText('Olinda');
 
   // Emptied, the page shows no invented phrase.
-  await page.getByLabel('Texto de apresentação').fill('');
-  await page.getByRole('button', {name: 'Salvar apresentação'}).click();
+  await page.getByLabel('Descrição da empresa').fill('');
+  await page.getByRole('button', {name: 'Salvar alterações'}).click();
   await expect(page.locator('#about-note')).toContainText('Apresentação salva');
   await visitor.reload();
   await expect(visitor.locator('#lead')).toBeHidden();

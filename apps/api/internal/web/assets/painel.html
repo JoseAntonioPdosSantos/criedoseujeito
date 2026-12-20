@@ -48,25 +48,44 @@
 
     <div role="tabpanel" id="p-loja" aria-labelledby="tab-loja" tabindex="0" hidden>
     <section id="storefront" hidden>
-      <h2>Página da sua loja</h2>
+      <h2>Sua loja virtual</h2>
       <p class="hint">Este é o endereço da sua loja. Divulgue no Instagram: o cliente vê seus produtos e pede pelo seu WhatsApp.</p>
       <p><a id="storefront-link" target="_blank" rel="noopener noreferrer"></a></p>
-      <button id="storefront-copy" type="button">Copiar endereço</button>
+      <a id="storefront-open" class="button" target="_blank" rel="noopener noreferrer">Abrir loja</a>
+      <button id="storefront-copy" type="button">Copiar link da loja</button>
       <span id="storefront-note" class="message" role="status"></span>
     </section>
-    <section id="about" hidden>
-      <h2>Apresentação da loja</h2>
+    <div id="about" class="loja-area" hidden>
+    <section>
+      <h2>Informações comerciais</h2>
       <p class="hint">Aparece no topo da sua página, em letra grande. Conte em poucas palavras o que você faz.</p>
       <form id="about-form">
-        <label>Cidade<input id="city" maxlength="80" autocomplete="off"></label>
-        <label>Texto de apresentação<textarea id="about-text" rows="3" maxlength="1000"></textarea></label>
-        <label>Retirada ou entrega<textarea id="pickup" rows="2" maxlength="300" placeholder="Ex.: Retirada na Rua das Flores, 10. Não fazemos entregas."></textarea></label>
+        <label>Localização<input id="city" maxlength="80" autocomplete="off"></label>
+        <label>Descrição da empresa<textarea id="about-text" rows="3" maxlength="1000"></textarea></label>
+        <label>Entrega e retirada<textarea id="pickup" rows="2" maxlength="300" placeholder="Ex.: Retirada na Rua das Flores, 10. Não fazemos entregas."></textarea></label>
         <label>Horário de atendimento<input id="hours" maxlength="300" placeholder="Ex.: Segunda a sábado, das 9h às 17h"></label>
-        <label>Formas de pagamento<input id="payment" maxlength="300" placeholder="Ex.: Pix e dinheiro; sinal de 50% para confirmar"></label>
-        <button class="primary">Salvar apresentação</button>
+        <label>Condições de pagamento<input id="payment" maxlength="300" placeholder="Ex.: Pix e dinheiro; sinal de 50% para confirmar"></label>
+        <p id="about-dirty" class="message" role="status" hidden>Alterações não salvas.</p>
+        <button class="primary">Salvar alterações</button>
+        <button type="button" id="about-discard" hidden>Descartar alterações</button>
         <span id="about-note" class="message" role="status"></span>
       </form>
     </section>
+    <aside class="store-preview" aria-labelledby="sp-title">
+      <h2 id="sp-title">Prévia do cabeçalho</h2>
+      <p class="hint">Rascunho: só mostra como o texto ficará. A sua página só muda depois de salvar.</p>
+      <div class="sp-card">
+        <strong id="sp-name"></strong>
+        <span id="sp-city"></span>
+        <p id="sp-about"></p>
+        <dl>
+          <dt>Entrega e retirada</dt><dd id="sp-pickup"></dd>
+          <dt>Horário de atendimento</dt><dd id="sp-hours"></dd>
+          <dt>Condições de pagamento</dt><dd id="sp-payment"></dd>
+        </dl>
+      </div>
+    </aside>
+    </div>
     </div>
 
     <div role="tabpanel" id="p-whatsapp" aria-labelledby="tab-whatsapp" tabindex="0" hidden>
@@ -119,27 +138,33 @@
     </div>
     </div>
 
-    <section id="link-section">
-      <h2>Enviar link de pedido ao cliente</h2>
-      <p class="hint">Gere um link exclusivo e seguro para o cliente montar o pedido. Ele fica vinculado ao WhatsApp informado e pode ser enviado por qualquer canal.</p>
-      <form id="link-form">
-        <label>WhatsApp do cliente<input name="phone" type="tel" placeholder="(11) 91234-5678" required></label>
-        <label>Nome do cliente (opcional)<input name="name" maxlength="80"></label>
-        <button class="primary">Gerar link de pedido</button>
-      </form>
-      <div id="link-result" class="link-result" role="status" aria-live="polite" hidden>
-        <p class="link-title">Link de pedido pronto</p>
-        <p id="link-url" class="link-url"></p>
-        <div class="link-actions">
-          <button id="link-copy" type="button" class="primary">Copiar link</button>
-          <a id="link-send" class="button" target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp</a>
-        </div>
-        <p id="link-note" class="hint"></p>
-      </div>
-    </section>
   </div>
 </main>
 </div>
+<dialog id="link-dialog" class="flow-dialog link-dialog" aria-labelledby="link-heading">
+  <h2 id="link-heading">Gerar link de pedido</h2>
+  <p class="hint">Gere um link exclusivo e seguro para o cliente montar o pedido. Ele fica vinculado ao WhatsApp informado e pode ser enviado por qualquer canal.</p>
+  <form id="link-form">
+    <label>WhatsApp do cliente<input name="phone" type="tel" placeholder="(11) 91234-5678" required></label>
+    <label>Nome do cliente (opcional)<input name="name" maxlength="80"></label>
+    <p id="link-error" class="message error" role="alert"></p>
+    <div class="flow-actions">
+      <button type="button" id="link-close">Cancelar</button>
+      <button id="link-submit" class="primary">Gerar link de pedido</button>
+    </div>
+  </form>
+  <div id="link-result" class="link-result" role="status" aria-live="polite" hidden>
+    <p class="link-title">Link de pedido pronto</p>
+    <p id="link-url" class="link-url"></p>
+    <div class="link-actions">
+      <button id="link-copy" type="button" class="primary">Copiar link</button>
+      <a id="link-send" class="button" target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp</a>
+      <button id="link-again" type="button">Criar outro</button>
+      <button id="link-done" type="button">Fechar</button>
+    </div>
+    <p id="link-note" class="hint"></p>
+  </div>
+</dialog>
 <dialog id="flow-dialog" class="flow-dialog" aria-labelledby="flow-title">
   <form id="flow-form">
     <h2 id="flow-title">Alterar fluxo</h2>

@@ -29,7 +29,7 @@ function show(logged) {
   $('panel').hidden = !logged;
   $('link-cta').hidden = !logged;
   window.PainelNav?.show(logged); // the other pages need the session
-  if (!logged) { clearInterval(timer); waGen++; waSig = ''; savedSnap = ''; window.Tema?.institutional(); } // the login never keeps a shop's identity
+  if (!logged) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); clearInterval(timer); waGen++; waSig = ''; savedSnap = ''; aboutSnap = ''; window.Tema?.institutional(); } // the login never keeps a shop's identity
 }
 
 // el builds an element; text from the shop never becomes HTML.
@@ -304,10 +304,21 @@ function renderOverview() {
   $('rs-at-s').textContent = !owner || !overview.enabled || typeof wa !== 'object' ? ''
     : wa.connected > 0 ? 'Operacional' : 'Sem conexão disponível';
 }
-$('link-cta').onclick = () => {
-  $('link-section').scrollIntoView({block: 'start'});
-  $('link-form').phone.focus();
-};
+// The link is made in a dialog. Closing it forgets the phone and the link: nothing about a customer stays on screen.
+function resetLink() {
+  $('link-form').reset();
+  $('link-form').hidden = false;
+  $('link-result').hidden = true;
+  $('link-error').textContent = '';
+  $('link-note').textContent = '';
+  $('link-url').textContent = '';
+  $('link-send').removeAttribute('href');
+  $('link-submit').disabled = false;
+}
+$('link-cta').onclick = () => { resetLink(); $('link-dialog').showModal(); $('link-form').phone.focus(); };
+$('link-close').onclick = $('link-done').onclick = () => $('link-dialog').close();
+$('link-again').onclick = () => { resetLink(); $('link-form').phone.focus(); };
+$('link-dialog').addEventListener('close', () => { resetLink(); $('link-cta').focus(); });
 
 // The shop's WhatsApp connections: none, one or several, each with its name, number and state.
 const WA_STATE = {disconnected: 'Desconectada', connecting: 'Conectando…', pairing: 'Aguardando leitura do QR Code', connected: 'Conectada'};
@@ -451,16 +462,45 @@ async function refreshWhatsapp(force) {
 }
 
 let settings;
-async function loadAbout() {
-  settings = await api('GET', '/settings');
+const ABOUT = ['city', 'about-text', 'pickup', 'hours', 'payment'];
+let aboutSnap = '';
+const aboutNow = () => JSON.stringify(ABOUT.map(id => $(id).value));
+const aboutDirty = () => aboutSnap !== '' && aboutNow() !== aboutSnap;
+// The preview is local: it shows what the fields say now and never touches the public page.
+function aboutPreview() {
+  const empty = (id, text) => { $(id).textContent = text || 'Não informado'; $(id).classList.toggle('empty', !text); };
+  $('sp-name').textContent = settings?.displayName || 'Sua loja';
+  $('sp-city').textContent = $('city').value.trim();
+  $('sp-city').hidden = !$('city').value.trim();
+  $('sp-about').textContent = $('about-text').value.trim() || 'A descrição da sua empresa aparece aqui.';
+  $('sp-about').classList.toggle('empty', !$('about-text').value.trim());
+  empty('sp-pickup', $('pickup').value.trim());
+  empty('sp-hours', $('hours').value.trim());
+  empty('sp-payment', $('payment').value.trim());
+  const d = aboutDirty();
+  $('about-dirty').hidden = !d;
+  $('about-discard').hidden = !d;
+}
+function fillAbout() {
   $('city').value = settings.city;
   $('about-text').value = settings.aboutText;
   $('pickup').value = settings.pickup; $('hours').value = settings.hours; $('payment').value = settings.payment;
+  aboutSnap = aboutNow();
+  aboutPreview();
+}
+async function loadAbout() {
+  settings = await api('GET', '/settings');
+  fillAbout();
   $('about').hidden = false;
 }
+$('about-form').addEventListener('input', aboutPreview);
+$('about-discard').onclick = () => { fillAbout(); $('about-note').textContent = ''; $('city').focus(); };
+window.addEventListener('beforeunload', e => { if (aboutDirty()) e.preventDefault(); });
 $('about-form').onsubmit = guard(async e => {
   e.preventDefault();
   settings = await api('PUT', '/settings', {...settings, city: $('city').value, aboutText: $('about-text').value, pickup: $('pickup').value, hours: $('hours').value, payment: $('payment').value});
+  aboutSnap = aboutNow(); // saved: this is the new "as it is"
+  aboutPreview();
   $('about-note').textContent = 'Apresentação salva. Já aparece na sua página.';
 });
 
@@ -483,6 +523,7 @@ async function start() {
     overview.store = !!slug; renderOverview();
     const url = `${location.origin}/${slug}`;
     $('storefront-link').href = url;
+    $('storefront-open').href = url;
     $('storefront-link').textContent = url;
     $('storefront').hidden = false;
     $('storefront-copy').onclick = async () => {
@@ -532,12 +573,23 @@ $('save').onclick = guard(async () => {
   savedSnap = JSON.stringify(current());
   await loadFlows();
 });
-$('link-form').onsubmit = guard(async e => {
+$('link-form').onsubmit = async e => {
+  e.preventDefault();
+  if ($('link-submit').disabled) return; // one request at a time
   const form = e.target;
-  const data = await api('POST', '/links', {phone: form.phone.value, name: form.name.value});
+  $('link-submit').disabled = true;
+  $('link-error').textContent = '';
+  let data;
+  try { data = await api('POST', '/links', {phone: form.phone.value, name: form.name.value}); }
+  catch (err) { // what was typed stays, and trying again is a click
+    $('link-error').textContent = err.message;
+    $('link-submit').disabled = false;
+    return;
+  }
   $('link-url').textContent = data.url;
   $('link-send').href = data.whatsappUrl;
   $('link-note').textContent = '';
+  $('link-form').hidden = true;
   $('link-result').hidden = false;
   $('link-copy').onclick = async () => {
     try { await navigator.clipboard.writeText(data.url); $('link-note').textContent = 'Link copiado. É só colar na conversa com o cliente.'; }
@@ -545,6 +597,6 @@ $('link-form').onsubmit = guard(async e => {
   };
   $('link-copy').focus();
   say('Link de pedido gerado com sucesso.');
-});
+};
 
 start().catch(() => show(false));

@@ -22,7 +22,9 @@ test('the shop generates an order link, sees it highlighted and copies it', asyn
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   await page.goto('/painel');
-  await expect(page.getByRole('heading', {name: 'Enviar link de pedido ao cliente'})).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0); // o link é gerado numa janela, aberta pelo botão do alto
+  await page.getByRole('button', {name: 'Gerar link de pedido'}).click();
+  await expect(page.getByRole('dialog', {name: 'Gerar link de pedido'})).toBeVisible();
   await expect(page.locator('#link-result')).toBeHidden();
   await page.getByLabel('WhatsApp do cliente').fill('(81) 91234-5678');
   await page.getByLabel('Nome do cliente (opcional)').fill('Maria');
