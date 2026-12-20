@@ -90,8 +90,10 @@ func eraseLink(ctx context.Context, tx pgx.Tx, linkID, phone string, now time.Ti
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM chat_contact WHERE phone = $1`, phone); err != nil {
-		return err
+	for _, table := range []string{"chat_contact", "chat_flow_contact"} {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE phone = $1`, phone); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM phone_code WHERE phone = $1`, phone); err != nil {
 		return err
@@ -216,6 +218,11 @@ func sweepTenant(ctx context.Context, tx pgx.Tx, now time.Time) (Report, []Gone,
 		return r, nil, err
 	}
 	r.Contacts = int(tag.RowsAffected())
+	tag, err = tx.Exec(ctx, `DELETE FROM chat_flow_contact WHERE updated_at < $1`, now.Add(-KeepChat))
+	if err != nil {
+		return r, nil, err
+	}
+	r.Contacts += int(tag.RowsAffected())
 	if _, err := tx.Exec(ctx, `DELETE FROM phone_code WHERE expires_at < $1`, now); err != nil {
 		return r, nil, err
 	}

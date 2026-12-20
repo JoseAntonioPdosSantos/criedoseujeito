@@ -496,6 +496,7 @@ func (m *Manager) work(s *session) {
 }
 
 func (m *Manager) answer(ctx context.Context, s *session, j job) error {
+	j.in.ConnectionID = s.id // the flow is the one of the connection that received it, never one the message names
 	replies, err := m.handle(ctx, s.tenantID, j.in)
 	if err != nil {
 		return err

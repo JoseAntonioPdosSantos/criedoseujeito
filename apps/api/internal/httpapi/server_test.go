@@ -33,6 +33,8 @@ type fakeWhatsApp struct {
 	down  bool
 	// online makes Status report a connected WhatsApp.
 	online bool
+	// connections are what List returns, for the tests that need some.
+	connections []whatsapp.Connection
 }
 
 func (f *fakeWhatsApp) Send(_ context.Context, id, phone, text string) error {
@@ -51,6 +53,9 @@ func (f *fakeWhatsApp) Status(id string) whatsapp.Status {
 }
 func (f *fakeWhatsApp) List(id string) []whatsapp.Connection {
 	f.calls = append(f.calls, "list "+id)
+	if f.connections != nil {
+		return f.connections
+	}
 	return []whatsapp.Connection{}
 }
 func (f *fakeWhatsApp) Pair(id, label string) (whatsapp.Connection, error) {
