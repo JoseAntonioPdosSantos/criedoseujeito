@@ -223,6 +223,9 @@ func sweepTenant(ctx context.Context, tx pgx.Tx, now time.Time) (Report, []Gone,
 		return r, nil, err
 	}
 	r.Contacts += int(tag.RowsAffected())
+	if _, err := tx.Exec(ctx, `DELETE FROM import_photo WHERE expires_at < $1`, now); err != nil { // fotos de importação que ninguém usou
+		return r, nil, err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM phone_code WHERE expires_at < $1`, now); err != nil {
 		return r, nil, err
 	}

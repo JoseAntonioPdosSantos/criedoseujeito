@@ -173,3 +173,37 @@ As migrações só criam tabelas e colunas novas (`DROP TABLE import_photo, impo
 `ALTER TABLE theme_template DROP COLUMN origin, DROP COLUMN origin_tenant_id`; `ALTER TABLE audit_log DROP COLUMN
 via_import_key`). Os dados já gravados no catálogo e na identidade são os de uma loja comum e continuam funcionando sem
 as tabelas. Antes de aplicar, fazer o backup com o superusuário do contêiner (o `mc_owner` não lê o schema `wa`).
+
+## Atualização: entrega A implementada (2026-12-20)
+
+A implementação sai em três PRs: **A** (chave, `capabilities`, `profile`, `photos`, `brand/logo`), **B** (produtos, `preview`,
+`status`) e **C** (tema, painel no `/admin`, contrato do agente). Por isso a migração se divide: **038** (chave e fotos, já
+feita), 039 (lotes e itens importados) e 040 (origem dos temas), em vez de uma 038 só.
+
+O que a entrega A fixou, além do texto acima:
+
+- **Emissão** em `POST /api/v1/admin/shops/{id}/import-key` (corpo opcional `{"hours": 1..72}`), consulta em `GET` (nunca
+  devolve o segredo) e revogação em `DELETE`. Só sessão de administrador. Loja que não está `ATIVA` não recebe chave, e uma
+  loja suspensa leva a chave com ela (a verificação é no banco a cada chamada).
+- **Falhas de chave são todas iguais** (401, "inválida, expirada ou revogada"): quem chama não distingue. Há limite de
+  30 falhas por 15 minutos por endereço, 120 chamadas e 60 fotos por 15 minutos por chave (429 com `Retry-After`).
+- **JSON estrito:** um campo desconhecido é recusado (400), inclusive `tenantId`, `slug` e `status`. O agente que errar o
+  nome de um campo descobre na hora, e nada do pedido consegue apontar para outra loja.
+- **Perfil:** o que o agente envia substitui o campo; o que não envia fica como está; texto vazio esvazia. Serve para a
+  configuração inicial, e a chave de 24 h emitida pela plataforma limita o risco de sobrescrever uma edição da dona. A
+  proteção por hash do conteúdo (ver "Regras") vale para os produtos, na entrega B.
+- **Logo:** `POST /brand/logo` recebe os **bytes** da imagem (e não um `photoId`), usa as mesmas regras do painel
+  (`branding.PutAsset`, até 5 MB) e só altera o **rascunho** de identidade. Nada é publicado.
+- **Fotos:** `POST /photos` recebe os bytes, grava a foto já processada (JPEG recortado, sem metadados) na área de espera
+  por 24 horas, no máximo 100 por loja; a limpeza é a retenção que já roda.
+- **Auditoria:** cada gravação entra no `audit_log` da loja com o ator vazio e `via_import_key` preenchido; emitir e revogar
+  entram no `platform_audit_log`, sem o segredo.
+
+Rollback da 038 (validado num banco descartável, depois de aplicar todas as migrações):
+
+```sql
+ALTER TABLE audit_log DROP CONSTRAINT audit_log_import_key;
+ALTER TABLE audit_log DROP COLUMN via_import_key;
+DROP TABLE import_photo, import_key;
+DELETE FROM schema_migration WHERE name = 'migrations/038_import_key.sql';
+```
