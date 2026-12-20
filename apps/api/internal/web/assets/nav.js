@@ -38,7 +38,7 @@
     {title: 'Configurações', items: [
       {label: 'Aparência e marca', href: '/painel/aparencia', icon: 'palette'},
       {label: 'Minha empresa', href: '/painel/empresa', icon: 'building-2'},
-      {label: 'WhatsApp', href: '/painel', icon: 'message-circle'},
+      {label: 'Canais e atendimento', href: '/painel', icon: 'message-circle'},
     ]},
   ];
 

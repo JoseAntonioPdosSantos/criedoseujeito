@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Crie do Seu Jeito — Painel</title>
+<title>Crie do Seu Jeito — Canais e atendimento</title>
 <link rel="stylesheet" href="/assets/marca.css">
 <link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/canais.css">
 <script src="/assets/tema.js"></script>
 </head>
 <body>
@@ -14,8 +15,9 @@
   <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
 </nav>
 <script src="/assets/nav.js"></script>
-<main>
-  <header class="page-head"><div><h1>WhatsApp e menu</h1><p class="sub">Conecte o WhatsApp e monte o menu de atendimento do robô.</p></div></header>
+<main class="canais">
+  <header class="page-head"><div><h1>Canais e atendimento</h1><p class="sub">Gerencie sua loja virtual, conecte seus canais e personalize o atendimento dos clientes.</p></div>
+    <div class="head-actions"><button id="link-cta" type="button" class="primary" hidden>Gerar link de pedido</button></div></header>
   <p id="message" class="message" role="status"></p>
 
   <section id="login" hidden>
@@ -28,6 +30,23 @@
   </section>
 
   <div id="panel" hidden>
+    <div id="tabs" class="canais-tabs" role="tablist" aria-label="Seções de Canais e atendimento">
+      <button type="button" role="tab" id="tab-visao-geral" aria-controls="p-visao-geral" aria-selected="true">Visão geral</button>
+      <button type="button" role="tab" id="tab-loja" aria-controls="p-loja" aria-selected="false" tabindex="-1">Loja virtual</button>
+      <button type="button" role="tab" id="tab-whatsapp" aria-controls="p-whatsapp" aria-selected="false" tabindex="-1">WhatsApp</button>
+      <button type="button" role="tab" id="tab-atendimento" aria-controls="p-atendimento" aria-selected="false" tabindex="-1">Atendimento automatizado</button>
+    </div>
+
+    <div role="tabpanel" id="p-visao-geral" aria-labelledby="tab-visao-geral" tabindex="0">
+      <h2>Resumo</h2>
+      <ul class="canais-resumo">
+        <li id="rs-loja" hidden><a href="#loja"><small>Loja virtual</small><strong id="rs-loja-v">Carregando…</strong></a></li>
+        <li id="rs-wa" hidden><a href="#whatsapp"><small>WhatsApp</small><strong id="rs-wa-v">Carregando…</strong></a></li>
+        <li id="rs-at"><a href="#atendimento"><small>Atendimento automatizado</small><strong id="rs-at-v">Carregando…</strong><span id="rs-at-s" class="hint"></span></a></li>
+      </ul>
+    </div>
+
+    <div role="tabpanel" id="p-loja" aria-labelledby="tab-loja" tabindex="0" hidden>
     <section id="storefront" hidden>
       <h2>Página da sua loja</h2>
       <p class="hint">Este é o endereço da sua loja. Divulgue no Instagram: o cliente vê seus produtos e pede pelo seu WhatsApp.</p>
@@ -48,6 +67,9 @@
         <span id="about-note" class="message" role="status"></span>
       </form>
     </section>
+    </div>
+
+    <div role="tabpanel" id="p-whatsapp" aria-labelledby="tab-whatsapp" tabindex="0" hidden>
     <section id="whatsapp">
       <h2>Conexões de WhatsApp</h2>
       <p class="hint">Sua empresa pode ter nenhuma, uma ou várias conexões. Cada uma é um número de WhatsApp; todas respondem com o mesmo menu e os pedidos saem pela primeira que estiver conectada.</p>
@@ -60,7 +82,9 @@
       </form>
       <p class="message">Conexão não oficial: o WhatsApp pode bloquear o número. Para testar, use um número de teste.</p>
     </section>
+    </div>
 
+    <div role="tabpanel" id="p-atendimento" aria-labelledby="tab-atendimento" tabindex="0" hidden>
     <div class="menu-area">
     <section>
       <h2>Menu de atendimento</h2>
@@ -78,8 +102,9 @@
       <pre id="preview"></pre>
     </aside>
     </div>
+    </div>
 
-    <section>
+    <section id="link-section">
       <h2>Enviar link de pedido ao cliente</h2>
       <p class="hint">Gere um link exclusivo e seguro para o cliente montar o pedido. Ele fica vinculado ao WhatsApp informado e pode ser enviado por qualquer canal.</p>
       <form id="link-form">

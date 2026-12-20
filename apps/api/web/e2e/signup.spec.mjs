@@ -174,7 +174,7 @@ test('a new shop starts with the default intro and the owner edits it in the pan
   await visitor.goto(`/${slug}`);
   await expect(visitor.locator('#lead')).toHaveText('Bolos, doces e encomendas feitos sob medida.');
 
-  await page.goto('/painel');
+  await page.goto('/painel#loja');
   await expect(page.getByRole('heading', {name: 'Apresentação da loja'})).toBeVisible();
   await page.getByLabel('Cidade').fill('Olinda');
   await page.getByLabel('Texto de apresentação').fill('Bolos de festa feitos com calma, para a sua mesa.');

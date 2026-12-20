@@ -1,0 +1,15 @@
+/* Canais e atendimento (/painel): abas e resumo. Escopado em main.canais; usa só tokens existentes. */
+main.canais .canais-tabs{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x proximity;border-bottom:1px solid var(--line);margin:8px 0 16px}
+main.canais .canais-tabs [role=tab]{flex:none;scroll-snap-align:start;min-height:44px;margin:0;padding:0 14px;border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;color:var(--muted);font:600 15px var(--sans);white-space:nowrap;cursor:pointer}
+main.canais .canais-tabs [role=tab][hidden]{display:none}
+main.canais .canais-tabs [role=tab][aria-selected=true]{color:var(--ink);border-bottom-color:var(--action)}
+main.canais .canais-tabs [role=tab]:focus-visible,main.canais [role=tabpanel]:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+main.canais .canais-resumo{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+main.canais .canais-resumo li[hidden]{display:none}
+main.canais .canais-resumo a{display:grid;gap:4px;min-height:44px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow);color:var(--ink);text-decoration:none}
+main.canais .canais-resumo a:hover{border-color:var(--control)}
+main.canais .canais-resumo small{color:var(--muted)}
+main.canais .canais-resumo strong{font-size:1.15em}
+@media (max-width:640px){main.canais .page-head .head-actions,main.canais .page-head .head-actions button{width:100%}}
+/* No celular as quatro abas quebram em duas linhas: nenhuma fica fora da tela nem exige rolar para ser achada. */
+@media (max-width:640px){main.canais .canais-tabs{flex-wrap:wrap;overflow-x:visible}}
