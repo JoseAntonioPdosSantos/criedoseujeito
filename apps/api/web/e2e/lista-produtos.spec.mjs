@@ -83,10 +83,10 @@ test('how the shop serves (pickup, hours, payment) is edited in the panel and sh
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   await page.goto('/painel#loja');
-  await page.getByLabel('Retirada ou entrega').fill('Retirada na Rua das Flores, 10. Não fazemos entregas.');
+  await page.getByLabel('Entrega e retirada').fill('Retirada na Rua das Flores, 10. Não fazemos entregas.');
   await page.getByLabel('Horário de atendimento').fill('Segunda a sábado, das 9h às 17h');
-  await page.getByLabel('Formas de pagamento').fill('Pix e dinheiro');
-  await page.getByRole('button', {name: 'Salvar apresentação'}).click();
+  await page.getByLabel('Condições de pagamento').fill('Pix e dinheiro');
+  await page.getByRole('button', {name: 'Salvar alterações'}).click();
   await expect(page.locator('#about-note')).toContainText('Apresentação salva');
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(`/atende-${stamp}`);

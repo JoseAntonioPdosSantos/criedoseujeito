@@ -63,14 +63,17 @@ test('computador: título, abas, resumo real e o item do menu', async ({page}) =
   }
   await expect(page.locator('#about')).toBeHidden(); // outra aba
   await page.getByRole('tab', {name: 'Loja virtual'}).click();
-  await expect(page.getByRole('heading', {name: 'Apresentação da loja'})).toBeVisible();
-  // O link de pedido continua em todas as abas, e o botão do alto leva até ele.
+  await expect(page.getByRole('heading', {name: 'Informações comerciais'})).toBeVisible();
+  // O botão do alto, Gerar link de pedido, está em todas as abas e abre a janela com o telefone em foco.
   for (const [, label] of TABS) {
     await page.getByRole('tab', {name: label}).click();
     await expect(page.getByRole('button', {name: 'Gerar link de pedido', exact: true}).first()).toBeVisible();
   }
   await page.getByRole('button', {name: 'Gerar link de pedido'}).first().click();
+  await expect(page.getByRole('dialog', {name: 'Gerar link de pedido'})).toBeVisible();
   await expect(page.locator('#link-form [name=phone]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', {name: 'Gerar link de pedido'}).first()).toBeFocused();
 });
 
 test('teclado, voltar do navegador, hash inválido, cartões e rascunho preservado', async ({page}) => {
