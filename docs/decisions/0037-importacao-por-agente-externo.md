@@ -207,3 +207,39 @@ ALTER TABLE audit_log DROP COLUMN via_import_key;
 DROP TABLE import_photo, import_key;
 DELETE FROM schema_migration WHERE name = 'migrations/038_import_key.sql';
 ```
+
+## Atualização: entrega B implementada (2026-12-21)
+
+Produtos em lote, sempre no **rascunho** do catálogo. Migração **039** (`import_batch`, `import_item`, ambas com RLS
+forçada). O trabalho de montar o produto fica no pacote puro `internal/importer` (sem banco, relógio ou rede); as rotas só
+leem o estado, chamam `importer.Plan` e gravam.
+
+- **Rotas:** `POST /api/v1/import/products/preview` (não grava nada), `PUT /api/v1/import/products` (grava) e
+  `GET /api/v1/import/status`. De 1 a 100 produtos por chamada; JSON estrito.
+- **Entrada** (`produtos[]`): `ref`, `nome` (obrigatório), `descricao` (até 200), `categoria`, `modelo` (chave da biblioteca,
+  ver `capabilities`), `desenho`, `precoCentavos`, `fotos` (ids da área de espera; só a primeira vale), `opcoes`
+  (`{atributo: ["Nome" | {nome, contem[], podeConter[]}]}`), `selecaoMultipla[]`, `obrigatorios[]`.
+- **Sem `modelo`** nasce um produto livre, com os atributos que o agente citar (ordem usual de bolo: formato, tamanho,
+  massa, recheio…). **Com `modelo`** a estrutura do modelo é mantida: as opções já existentes são ativadas (sem duplicar),
+  as novas entram, e um atributo que o modelo não tem é recusado com a lista dos que existem. Atributos de tamanho, texto e
+  fatias não recebem opções pela importação.
+- **Preço:** ausente = produto "sob consulta" e opções `on_request`; nunca zero. **Alérgenos:** `contem`/`podeConter` só
+  aceitam a lista da plataforma e entram **sem revisão**; `allergensReviewed`, `Reviewed*` ou qualquer campo desconhecido
+  é recusado. Quem confirma é a dona, no painel.
+- **Cada produto é julgado sozinho** dentro do catálogo que resultaria: o inválido, o que passa do plano
+  (`maxProducts`) ou o que cita foto inexistente é `refuse` com os motivos, e os outros seguem. Foto além de
+  `maxProductPhotos` não bloqueia o produto: ele fica sem foto e a nota diz.
+- **Reimportação:** `create`, `update` (o item importado e não mexido pela loja), `unchanged`, `skip` com motivo
+  `edited_by_shop` (hash do conteúdo difere do gravado) ou `removed_by_shop`. Nada é removido. A foto segue a mesma
+  ideia: se a atual ainda é a que a importação pôs, é trocada (`replace`); se a loja trocou, fica (`keep`). Um `ref` que
+  já é id de produto feito pela loja é recusado.
+- **Gravação:** `catalog.SaveDraft` com a `revision` lida na mesma transação (409 se a dona salvar no meio), foto copiada da
+  área de espera para `product_image` em `draft` e removida de lá, auditoria `IMPORT_PRODUCTS` com o ator vazio e
+  `via_import_key`. Nada é publicado.
+
+Rollback da 039 (validado num banco descartável: aplica, desfaz, reaplica):
+
+```sql
+DROP TABLE import_item, import_batch;
+DELETE FROM schema_migration WHERE name = 'migrations/039_import_items.sql';
+```

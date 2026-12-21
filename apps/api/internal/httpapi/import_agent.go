@@ -153,8 +153,9 @@ func (s *server) importCapabilities(w http.ResponseWriter, r *http.Request, p im
 		},
 		"profileFields": map[string]int{"displayName": 80, "city": 80, "aboutText": 1000, "instagramLabel": 40,
 			"pickup": 300, "hours": 300, "payment": 300},
-		"models":    models,
-		"allergens": catalog.Allergens,
+		"productFields": map[string]int{"nome": 80, "descricao": 200, "opcao": 60, "produtosPorChamada": maxImportProducts},
+		"models":        models,
+		"allergens":     catalog.Allergens,
 	})
 }
 
