@@ -65,7 +65,9 @@ type server struct {
 	// The codes the shop's WhatsApp sends to visitors: per address, per phone and per shop.
 	byCodeIP, byCodePhone, byCodeShop *identity.Limiter
 	byProductPhoto                    *identity.Limiter // photos of products sent by a shop
-	byLogin                           *identity.Limiter
+	// The import keys (0037): calls and photos per key, and keys that fail, per address.
+	byImport, byImportPhoto, byImportFail *identity.Limiter
+	byLogin                               *identity.Limiter
 	// Signups: per address, and all together.
 	bySignup    *identity.Limiter
 	bySignupAll *identity.Limiter
@@ -91,6 +93,9 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 		byStore:        identity.NewLimiter(1200, 15*time.Minute),
 		byStoreAsset:   identity.NewLimiter(6000, 15*time.Minute),
 		byProductPhoto: identity.NewLimiter(60, 15*time.Minute),
+		byImport:       identity.NewLimiter(120, 15*time.Minute),
+		byImportPhoto:  identity.NewLimiter(60, 15*time.Minute),
+		byImportFail:   identity.NewLimiter(30, 15*time.Minute),
 		byCodeIP:       identity.NewLimiter(10, time.Hour),
 		byCodePhone:    identity.NewLimiter(3, time.Hour),
 		byCodeShop:     identity.NewLimiter(300, 24*time.Hour),
@@ -220,6 +225,14 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("GET /api/v1/admin/theme-templates/{id}/revisions", s.admin(s.adminThemeRevisions))
 	mux.Handle("GET /api/v1/admin/summary", s.admin(s.adminSummary))
 	mux.Handle("GET /api/v1/admin/shops/{id}", s.admin(s.adminShopDetail))
+	mux.Handle("POST /api/v1/admin/shops/{id}/import-key", s.admin(s.adminIssueImportKey))
+	mux.Handle("GET /api/v1/admin/shops/{id}/import-key", s.admin(s.adminImportKey))
+	mux.Handle("DELETE /api/v1/admin/shops/{id}/import-key", s.admin(s.adminRevokeImportKey))
+	// What an external agent does to set a shop up, with an import key (decision 0037).
+	mux.Handle("GET /api/v1/import/capabilities", s.agent(s.importCapabilities))
+	mux.Handle("PUT /api/v1/import/profile", s.agent(s.importProfile))
+	mux.Handle("POST /api/v1/import/photos", s.agent(s.importPhoto))
+	mux.Handle("POST /api/v1/import/brand/logo", s.agent(s.importLogo))
 	mux.Handle("POST /api/v1/admin/shops/{id}/payments", s.admin(s.adminPayment))
 	mux.Handle("PUT /api/v1/admin/shops/{id}/subscription", s.admin(s.adminSubscription))
 	mux.HandleFunc("GET /api/v1/public/shops/{slug}", s.storefront)
