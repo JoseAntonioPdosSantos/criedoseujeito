@@ -236,6 +236,8 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	mux.Handle("POST /api/v1/import/products/preview", s.agent(s.importProductsPreview))
 	mux.Handle("PUT /api/v1/import/products", s.agent(s.importProductsCommit))
 	mux.Handle("GET /api/v1/import/status", s.agent(s.importStatus))
+	mux.Handle("POST /api/v1/import/theme/analyze", s.agent(s.importThemeAnalyze))
+	mux.Handle("PUT /api/v1/import/theme", s.agent(s.importThemeApply))
 	mux.Handle("POST /api/v1/admin/shops/{id}/payments", s.admin(s.adminPayment))
 	mux.Handle("PUT /api/v1/admin/shops/{id}/subscription", s.admin(s.adminSubscription))
 	mux.HandleFunc("GET /api/v1/public/shops/{slug}", s.storefront)

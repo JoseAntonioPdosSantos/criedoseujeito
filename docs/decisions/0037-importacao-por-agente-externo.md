@@ -243,3 +243,44 @@ Rollback da 039 (validado num banco descartável: aplica, desfaz, reaplica):
 DROP TABLE import_item, import_batch;
 DELETE FROM schema_migration WHERE name = 'migrations/039_import_items.sql';
 ```
+
+## Atualização: entrega C implementada (2026-12-21)
+
+Cores e tema, painel da administração e contrato do agente. Migração **040** (`theme_template.origin`, `origin_tenant_id`,
+`origin_key_id`; sem chave estrangeira, para a loja ou a chave poderem sair sem levar o tema).
+
+- **Rotas:** `POST /api/v1/import/theme/analyze` (não grava) e `PUT /api/v1/import/theme`. Os campos seguem o português dos
+  produtos: `modo` (`existing` ou `custom`), `slug`, `cores` (`[{hex, peso}]`, de 1 a 12), `usarAjustada`.
+- **Papéis (`importer.MapRoles`):** em OKLCH. Fundo: a cor mais clara (L ≥ 0,9) e quase neutra (croma ≤ 0,06); sem ela, um
+  tom claro derivado da principal. Principal: a de maior `peso × (croma + 0,02)` entre as escuras (L ≤ 0,55); sem
+  nenhuma, a mais forte, escurecida (L 0,38). Secundária e destaque: as seguintes, distintas em matiz ou luminosidade; sem
+  elas, derivadas da principal. **Cada derivação é dita em `notes`**: o sistema não finge que a marca tinha aquela cor. A
+  conversão para #RRGGBB reduz o croma (nunca a luminosidade nem o matiz) até caber em sRGB.
+- **Ajuste:** com erro de contraste, só a principal e a secundária ficam mais escuras, em passos de 0,02 de L, com matiz
+  e croma preservados, até a validação do contrato (`themes.Check`) não ter erro. Os passos entram em `changes`.
+- **Temas próximos:** distância média em OKLab entre os quatro papéis; limiar **0,03** (`NearThreshold`). As quatro
+  sementes da 0035 ficam a pelo menos 0,058 umas das outras, o dobro do limiar (teste). Compara com os publicados e com os
+  rascunhos de importação mais recentes (até 200).
+- **Vazamento entre lojas:** um tema **publicado** aparece com `slug` e nome (a galeria de toda loja já o mostra); um
+  rascunho de importação é de outra loja e aparece só como existência e distância, nunca com slug, nome ou cores.
+- **`custom`:** tema publicado próximo → reaproveita; rascunho próximo → não cria outro; senão cria um tema `DRAFT`
+  com `origin = 'import'`, nome neutro (`Importado #RRGGBB`) e auditoria `THEME_IMPORT_DRAFTED`. O insert roda numa janela
+  de plataforma estreita (`db.AsPlatform`) **na mesma transação** da loja: se algo falha, nada fica. A loja sempre recebe
+  uma **cópia** das cores no rascunho de identidade (as da paleta, ou as ajustadas com `usarAjustada`), e nada é publicado.
+- **Limites:** 1 tema novo por chave a cada 24 horas (`409 THEME_KEY_LIMIT`) e no máximo 200 rascunhos de importação
+  aguardando revisão (`409 THEME_QUEUE_FULL`); nos dois casos nada é gravado e o agente usa `existing`.
+- **Painel `/admin`:** na ficha de cada loja, "Importação por agente": estado da chave, último uso, emitir (o segredo aparece
+  uma vez, em campo somente leitura) e revogar. Na lista de temas, a marca "proposto por importação: revise antes de
+  publicar". A administração continua sem ver pedidos nem clientes: ver o que foi importado é papel da própria loja.
+- **Contrato do agente:** `docs/importacao/contrato-do-agente.md` (versão 1) e o exemplo executável
+  `docs/importacao/exemplo-agente.mjs`, que substitui o importador avulso que ficava em `temp/`. O exemplo foi executado
+  contra um servidor de teste (importa, repete sem duplicar, aplica o tema).
+
+Rollback da 040:
+
+```sql
+DROP INDEX theme_template_import;
+ALTER TABLE theme_template DROP CONSTRAINT theme_template_origin_whole;
+ALTER TABLE theme_template DROP COLUMN origin, DROP COLUMN origin_tenant_id, DROP COLUMN origin_key_id;
+DELETE FROM schema_migration WHERE name = 'migrations/040_theme_origin.sql';
+```

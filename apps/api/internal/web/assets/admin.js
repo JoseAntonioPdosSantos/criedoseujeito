@@ -109,10 +109,50 @@ async function details(shop, box) {
   const chart = el('div', {className: 'chart small', role: 'img', ariaLabel: 'Pedidos por dia nos últimos 30 dias'});
   bars(chart, d.days);
   const total = d.days.reduce((a, x) => ({o: a.o + x.orders, c: a.c + x.confirmed, v: a.v + x.soldCents}), {o: 0, c: 0, v: 0});
-  box.replaceChildren(el('h3', {textContent: 'Assinatura'}), sub, el('h3', {textContent: 'Lançar pagamento'}), pay,
+  box.replaceChildren(el('h3', {textContent: 'Assinatura'}), sub, el('h3', {textContent: 'Importação por agente'}), await importKeyBox(shop), el('h3', {textContent: 'Lançar pagamento'}), pay,
     el('h3', {textContent: 'Pagamentos'}), history,
     el('h3', {textContent: 'Vendas em 30 dias'}), chart,
     el('p', {className: 'hint', textContent: `${total.o} pedidos, ${total.c} confirmados, ${money(total.v)}.`}));
+}
+
+// The import key (decision 0037): made here, shown once, never recoverable. It lets an external agent fill the shop's
+// drafts; nothing it does is published.
+async function importKeyBox(shop) {
+  const path = `/shops/${shop.id}/import-key`;
+  const status = el('p', {className: 'hint', role: 'status'});
+  const secret = el('div', {className: 'created', hidden: true});
+  const hours = el('input', {name: 'hours', type: 'number', min: '1', max: '72', value: '24', required: true});
+  const form = el('form', {className: 'sub-form'});
+  const box = el('div', {className: 'import-key'}, el('p', {className: 'hint', textContent:
+    'Uma chave deixa um agente externo preencher os rascunhos desta loja (perfil, catálogo, fotos e cores). Ele não publica nada nem apaga o que a dona fez. A chave aparece uma única vez; revogue se ela vazar.'}), status, form, secret);
+  async function refresh() {
+    const k = await api('GET', path);
+    const active = k.active;
+    status.textContent = !k.key ? 'Nenhuma chave emitida.'
+      : active ? `Chave ativa até ${new Date(k.key.expiresAt).toLocaleString('pt-BR')}${k.key.lastUsedAt ? `; último uso em ${new Date(k.key.lastUsedAt).toLocaleString('pt-BR')}` : '; ainda não usada'}.`
+      : 'A última chave expirou.';
+    const issue = el('button', {className: 'primary', textContent: active ? 'Emitir outra (revoga a atual)' : 'Emitir chave'});
+    const buttons = [field('Validade (horas, de 1 a 72)', hours), issue];
+    if (active) buttons.push(el('button', {type: 'button', textContent: 'Revogar', onclick: guard(async () => {
+      await api('DELETE', path);
+      secret.hidden = true;
+      say(`Chave de ${shop.name} revogada.`);
+      await refresh();
+    })}));
+    form.onsubmit = guard(async () => {
+      if (active) await api('DELETE', path);
+      const made = await api('POST', path, {hours: Number(hours.value)});
+      const field_ = el('input', {readOnly: true, value: made.key, ariaLabel: 'Chave de importação', size: 40});
+      field_.onfocus = () => field_.select();
+      secret.replaceChildren(el('p', {textContent: 'Copie agora: esta chave não será mostrada de novo.'}), field_);
+      secret.hidden = false;
+      say(`Chave de ${shop.name} emitida.`);
+      await refresh();
+    });
+    form.replaceChildren(...buttons);
+  }
+  await refresh();
+  return box;
 }
 
 function row(shop) {

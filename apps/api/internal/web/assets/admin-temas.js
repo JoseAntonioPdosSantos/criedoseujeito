@@ -40,6 +40,7 @@
     edit.onclick = guard(() => openTheme(t.id));
     const badges = el('span', {className: 'theme-badges'},
       el('span', {className: 'badge' + (t.status === 'PUBLISHED' ? '' : ' warn'), textContent: STATUS[t.status]}),
+      t.origin === 'import' ? el('span', {className: 'badge warn', textContent: 'proposto por importação: revise antes de publicar', title: 'Cores sugeridas por um agente de importação de uma loja'}) : null,
       t.published ? el('span', {className: 'badge', textContent: `versão ${t.published.version}`}) : null,
       t.published && t.pending && t.status !== 'ARCHIVED' ? el('span', {className: 'badge warn', textContent: 'alterações não publicadas'}) : null);
     const sw = el('div', {className: 'swatches', ariaHidden: 'true'}, ...swatches(shown.colors));
