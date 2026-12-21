@@ -24,11 +24,15 @@ func scanTemplate(row scanner) (Template, error) {
 	var rid, rname, rdesc, rp, rs, ra, rb *string
 	var rver *int
 	var rat *time.Time
-	err := row.Scan(&t.ID, &t.Slug, &t.Status, &t.UpdatedAt, &t.Revision, &t.Draft.Name, &t.Draft.Description,
+	var origin, originTenant *string
+	err := row.Scan(&t.ID, &t.Slug, &t.Status, &t.UpdatedAt, &origin, &originTenant, &t.Revision, &t.Draft.Name, &t.Draft.Description,
 		&t.Draft.Colors.Primary, &t.Draft.Colors.Secondary, &t.Draft.Colors.Accent, &t.Draft.Colors.Background,
 		&rid, &rver, &rname, &rdesc, &rp, &rs, &ra, &rb, &rat)
 	if err != nil {
 		return t, err
+	}
+	if origin != nil {
+		t.Origin, t.OriginTenant = *origin, *originTenant
 	}
 	if rid != nil {
 		t.Published = &Revision{ID: *rid, Version: *rver, Name: *rname, Description: *rdesc, CreatedAt: *rat,
@@ -41,7 +45,7 @@ func scanTemplate(row scanner) (Template, error) {
 }
 
 const selectTemplate = `
-	SELECT t.id::text, t.slug, t.status, t.updated_at, d.revision, d.name, d.description,
+	SELECT t.id::text, t.slug, t.status, t.updated_at, t.origin, t.origin_tenant_id::text, d.revision, d.name, d.description,
 	       d.primary_color, d.secondary_color, d.accent_color, d.background_color,
 	       r.id::text, r.version, r.name, r.description, r.primary_color, r.secondary_color, r.accent_color, r.background_color, r.created_at
 	FROM theme_template t
@@ -329,4 +333,112 @@ func Audit(ctx context.Context, tx pgx.Tx, admin, action, subject, requestID, de
 	_, err := tx.Exec(ctx, `INSERT INTO platform_audit_log (admin_id, action, subject, detail, request_id)
 		VALUES (nullif($1, '')::uuid, $2, $3, $4::jsonb, $5)`, admin, action, subject, detail, requestID)
 	return err
+}
+
+// Origin says who proposed a theme that did not come from the administration.
+type Origin struct{ TenantID, KeyID string }
+
+// ImportDraftsLimit is how many imported themes may wait for a review at once. Above it an agent has to pick an
+// existing theme: the review queue of the administration must stay readable.
+const ImportDraftsLimit = 200
+
+// ErrQueueFull means the review queue of imported themes is at its limit.
+var ErrQueueFull = errors.New("themes: too many imported themes waiting for review")
+
+// ErrKeyToday means the key already proposed a theme in the last day.
+var ErrKeyToday = errors.New("themes: this key already proposed a theme today")
+
+// CreateImported makes a DRAFT theme an agent proposed. It runs in the platform role (the caller's db.AsPlatform) and
+// only inserts: nothing is published, and the slug is made from the name with -2, -3 if taken. The limits are checked
+// here, in the same transaction as the insert.
+func CreateImported(ctx context.Context, tx pgx.Tx, o Origin, in Input) (Template, error) {
+	in, err := in.Clean()
+	if err != nil {
+		return Template{}, err
+	}
+	var waiting, today int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status = 'DRAFT')::int,
+		count(*) FILTER (WHERE origin_key_id = $1::uuid AND created_at > now() - interval '24 hours')::int
+		FROM theme_template WHERE origin = 'import'`, o.KeyID).Scan(&waiting, &today); err != nil {
+		return Template{}, err
+	}
+	switch {
+	case today > 0:
+		return Template{}, ErrKeyToday
+	case waiting >= ImportDraftsLimit:
+		return Template{}, ErrQueueFull
+	}
+	base := Slugify(in.Name)
+	if !ValidSlug(base) {
+		base = "importado"
+	}
+	chosen := base
+	for n := 2; ; n++ {
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM theme_template WHERE slug = $1)`, chosen).Scan(&taken); err != nil {
+			return Template{}, err
+		}
+		if !taken {
+			break
+		}
+		suffix := "-" + strconv.Itoa(n)
+		chosen = strings.TrimRight(base[:min(len(base), 40-len(suffix))], "-") + suffix
+	}
+	var id string
+	if err := tx.QueryRow(ctx, `INSERT INTO theme_template (slug, status, origin, origin_tenant_id, origin_key_id)
+		VALUES ($1, 'DRAFT', 'import', $2::uuid, $3::uuid) RETURNING id::text`, chosen, o.TenantID, o.KeyID).Scan(&id); err != nil {
+		return Template{}, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO theme_template_draft (template_id, name, description, `+cols+`)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)`,
+		id, in.Name, in.Description, in.Colors.Primary, in.Colors.Secondary, in.Colors.Accent, in.Colors.Background); err != nil {
+		return Template{}, err
+	}
+	return Get(ctx, tx, id)
+}
+
+// Neighbour is a theme an imported palette can be compared with.
+type Neighbour struct {
+	Slug   string `json:"slug"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Colors Colors `json:"colors"`
+}
+
+// Neighbours lists the palettes to compare with: every published theme, and the newest imported drafts. Drafts are
+// compared but never shown to a shop (they carry another shop's colours).
+func Neighbours(ctx context.Context, tx pgx.Tx) ([]Neighbour, error) {
+	rows, err := tx.Query(ctx, `
+		(SELECT t.slug, r.name, 'PUBLISHED', r.primary_color, r.secondary_color, r.accent_color, r.background_color
+		   FROM theme_template t JOIN theme_template_revision r ON r.id = t.published_revision_id
+		  WHERE t.status = 'PUBLISHED' ORDER BY t.created_at LIMIT 500)
+		UNION ALL
+		(SELECT t.slug, d.name, 'DRAFT', d.primary_color, d.secondary_color, d.accent_color, d.background_color
+		   FROM theme_template t JOIN theme_template_draft d ON d.template_id = t.id
+		  WHERE t.status = 'DRAFT' AND t.origin = 'import' ORDER BY t.created_at DESC LIMIT `+strconv.Itoa(ImportDraftsLimit)+`)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Neighbour
+	for rows.Next() {
+		var n Neighbour
+		if err := rows.Scan(&n.Slug, &n.Name, &n.Status, &n.Colors.Primary, &n.Colors.Secondary, &n.Colors.Accent, &n.Colors.Background); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// Published returns the colours of a published theme by its slug.
+func PublishedBySlug(ctx context.Context, tx pgx.Tx, slug string) (Neighbour, error) {
+	var n Neighbour
+	err := tx.QueryRow(ctx, `SELECT t.slug, r.name, 'PUBLISHED', r.primary_color, r.secondary_color, r.accent_color, r.background_color
+		FROM theme_template t JOIN theme_template_revision r ON r.id = t.published_revision_id
+		WHERE t.status = 'PUBLISHED' AND t.slug = $1`, slug).Scan(&n.Slug, &n.Name, &n.Status, &n.Colors.Primary, &n.Colors.Secondary, &n.Colors.Accent, &n.Colors.Background)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return n, ErrNotFound
+	}
+	return n, err
 }

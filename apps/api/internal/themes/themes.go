@@ -76,7 +76,10 @@ type Template struct {
 	Revision  int       `json:"revision"` // of the draft; the editor sends it back to save or publish
 	Published *Revision `json:"published"`
 	Pending   bool      `json:"pending"` // the draft differs from what is published
-	UpdatedAt time.Time `json:"updatedAt"`
+	// Origin is "import" for a theme an external agent proposed (decision 0037), empty for the administration's own.
+	Origin       string    `json:"origin,omitempty"`
+	OriginTenant string    `json:"originTenant,omitempty"`
+	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
 var (
