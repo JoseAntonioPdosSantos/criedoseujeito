@@ -48,7 +48,7 @@ for line in (root / 'docs/product/biblioteca-de-tipos.md').read_text(encoding='u
             item['contem'] = guide['coberturas'][name]
         section['items'].append(item)
 
-out = root / 'apps/api/internal/web/assets/biblioteca.json'
+out = root / 'backend/internal/web/assets/biblioteca.json'
 out.write_text(json.dumps(library, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 missing = [n for n in guide['massas'] if not any(i['name'] == n for sec in library['sponge'] for i in sec['items'])]
 missing += [n for n in guide['recheios'] if not any(i['name'] == n for sec in library['filling'] for i in sec['items'])]

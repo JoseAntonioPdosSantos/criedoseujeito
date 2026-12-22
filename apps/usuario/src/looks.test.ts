@@ -5,7 +5,7 @@ import {blank, toggle} from './configured';
 import {lookOf, pieceOf, roleOf} from './looks';
 import type {ProductType} from './types';
 
-const folder = '../internal/product/templates';
+const folder = '../../backend/internal/product/templates';
 // As a shop's copy of each model, which remembers where it came from.
 const templates: ProductType[] = readdirSync(folder).map(f => JSON.parse(readFileSync(`${folder}/${f}`, 'utf8'))).map(m => ({...m.type, origin: {templateKey: m.key}}));
 const byId = (id: string) => templates.find(t => t.id === id)!;
@@ -55,7 +55,7 @@ test('views of the inside only where there is something inside', () => {
 
 // Every option of the shared library has to change something in the drawing.
 test('the whole library of options has its own look', async () => {
-  const library = await Bun.file(new URL('../../internal/web/assets/biblioteca.json', import.meta.url)).json();
+  const library = await Bun.file(new URL('../../../backend/internal/web/assets/biblioteca.json', import.meta.url)).json();
   const roles = ['shape', 'sponge', 'filling', 'frosting', 'color', 'finish', 'decoration', 'accessory', 'syrup'] as const;
   const missing = roles.flatMap(role => (library[role] as {items: {name: string}[]}[]).flatMap(g => g.items)
     .filter(i => {

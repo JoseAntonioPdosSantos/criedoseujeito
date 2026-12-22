@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from '@playwright/test';
 
-const out = '../internal/web/assets/desenhos', tmp = mkdtempSync(join(tmpdir(), 'desenhos-'));
+const out = '../../backend/internal/web/assets/desenhos', tmp = mkdtempSync(join(tmpdir(), 'desenhos-'));
 mkdirSync(out, {recursive: true});
 execFileSync('bun', ['build', 'src/render/pictures.ts', '--outfile', join(tmp, 'p.js'), '--target', 'browser'], {stdio: 'inherit'});
 const browser = await chromium.launch({channel: 'chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']});

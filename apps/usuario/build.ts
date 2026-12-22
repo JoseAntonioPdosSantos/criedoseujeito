@@ -3,7 +3,7 @@
 import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 
-const out = '../internal/web/assets/app';
+const out = '../../backend/internal/web/assets/app';
 const hash = (content: Buffer | string) => createHash('sha256').update(content).digest('hex').slice(0, 10);
 rmSync(out, {recursive: true, force: true});
 mkdirSync(out, {recursive: true});
@@ -19,7 +19,7 @@ if (!result.success) {
 const entry = result.outputs.find(o => o.kind === 'entry-point')!.path.split('/').pop()!;
 
 // The colours and the font come from the shared tokens (assets/marca.css).
-const css = readFileSync('../internal/web/assets/marca.css', 'utf8') + readFileSync('src/styles.css', 'utf8');
+const css = readFileSync('../../backend/internal/web/assets/marca.css', 'utf8') + readFileSync('src/styles.css', 'utf8');
 const cssFile = `styles-${hash(css)}.css`;
 writeFileSync(`${out}/${cssFile}`, css);
 

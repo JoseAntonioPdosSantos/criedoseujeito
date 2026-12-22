@@ -2,9 +2,9 @@
 # Browser tests against a server of their own, on a database created and
 # dropped here. Needs the development database (make up) and Google Chrome.
 set -eu
-cd "$(dirname "$0")/../../../.."
+cd "$(dirname "$0")/.."
 root=$PWD
-work=$root/apps/api/web/.server
+work=$root/e2e/.server
 mkdir -p "$work"
 set -a; . ./.env; set +a
 # Playwright needs a current Node; the system one may be old.
@@ -24,7 +24,7 @@ export MC_DATABASE_URL MC_MIGRATE_DATABASE_URL MC_CHAT_DATABASE_URL
 export MC_UPLOAD_DIR=$work/uploads
 export MC_LOGIN_IP_LIMIT=300 MC_SIGNUP_IP_LIMIT=300 MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWORD=senha-de-teste-e2e
 
-(cd apps/api && go build -o "$work/criedoseujeito" ./cmd/criedoseujeito)
+(cd backend && go build -o "$work/criedoseujeito" ./cmd/criedoseujeito)
 "$work/criedoseujeito" migrate
 "$work/criedoseujeito" create-shop -slug tela -name "Loja de Teste" -email tela@exemplo.test >/dev/null
 "$work/criedoseujeito" load-catalog -slug tela -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
@@ -52,14 +52,14 @@ server=$!
 trap 'kill $server; sql -c "DROP DATABASE mc_e2e WITH (FORCE)"' EXIT
 timeout 30 sh -c 'until curl -sf http://127.0.0.1:8099/readyz; do sleep 0.2; done'
 
-cd apps/api/web
-node e2e/seed.mjs > "$work/link.txt"
-node e2e/seed-padaria.mjs > "$work/link-padaria.txt"
-node e2e/seed-modelos.mjs > "$work/link-modelos.txt"
+cd e2e
+node specs/seed.mjs > "$work/link.txt"
+node specs/seed-padaria.mjs > "$work/link-padaria.txt"
+node specs/seed-modelos.mjs > "$work/link-modelos.txt"
 # The robot has no WhatsApp: it stands in for the shop's bot, which sends a link to
 # the number that wrote and so makes it a verified one, with the person's account.
-node e2e/seed-conta.mjs > "$work/links-conta.json"
-node e2e/seed-mosaico.mjs > /dev/null
+node specs/seed-conta.mjs > "$work/links-conta.json"
+node specs/seed-mosaico.mjs > /dev/null
 sql -d mc_e2e -c "
   WITH made AS (INSERT INTO customer_account (phone, name) VALUES ('+5581900009999', 'Dona Rita') RETURNING id)
   UPDATE customer_link SET phone_verified = true, account_id = (SELECT id FROM made) WHERE phone = '+5581900009999'" \

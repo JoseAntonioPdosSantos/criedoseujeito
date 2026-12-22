@@ -25,7 +25,7 @@ type catalogReply struct {
 // which publication requires.
 func reviewed(t *testing.T) catalog.Document {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../docs/product/catalogo-ficticio.json")
+	raw, err := os.ReadFile("../../../docs/product/catalogo-ficticio.json")
 	if err != nil {
 		t.Fatal(err)
 	}

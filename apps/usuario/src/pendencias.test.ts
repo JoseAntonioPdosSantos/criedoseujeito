@@ -1,7 +1,7 @@
 // @ts-nocheck: the counting of pendencies is plain JS shared with the panel (assets/pendencias.js).
 import {expect, test} from 'bun:test';
 // eslint-disable-next-line
-const P = require('../../internal/web/assets/pendencias.js');
+const P = require('../../../backend/internal/web/assets/pendencias.js');
 
 const issue = (o) => ({id: `${o.code}|p|${o.attrId || ''}|${o.optionId || ''}`, severity: 'BLOCKING', productId: 'p', ...o});
 const type = {
