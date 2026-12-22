@@ -1,0 +1,137 @@
+// Package painel is the API of the shop's own panel, its signup and the import by an external agent.
+package painel
+
+import (
+	"time"
+
+	"criedoseujeito/api/internal/httpapi/comum"
+	"criedoseujeito/api/internal/identity"
+)
+
+type server struct {
+	*comum.Server
+	// photos of products sent by a shop
+	byProductPhoto *identity.Limiter
+	// The import keys (0037): calls and photos per key, and keys that fail, per address.
+	byImport      *identity.Limiter
+	byImportPhoto *identity.Limiter
+	byImportFail  *identity.Limiter
+	// Signups: per address, and all together.
+	bySignup    *identity.Limiter
+	bySignupAll *identity.Limiter
+}
+
+// Register adds the routes of this area.
+func Register(mux comum.Mux, base *comum.Server) {
+	s := &server{
+		Server:         base,
+		byProductPhoto: identity.NewLimiter(60, 15*time.Minute),
+		byImport:       identity.NewLimiter(120, 15*time.Minute),
+		byImportPhoto:  identity.NewLimiter(60, 15*time.Minute),
+		byImportFail:   identity.NewLimiter(30, 15*time.Minute),
+		bySignup:       identity.NewLimiter(signupsPerIP(), time.Hour),
+		bySignupAll:    identity.NewLimiter(300, time.Hour),
+	}
+	owner, desk := identity.RoleOwner, identity.RoleAttendant
+	mux.HandleFunc("POST /api/v1/shop/auth/login", s.login)
+	mux.Handle("POST /api/v1/shop/auth/logout", s.staff(s.logout))
+	mux.Handle("GET /api/v1/shop/me", s.staff(s.me))
+	mux.Handle("PUT /api/v1/shop/me/timezone", s.staff(s.staffTimezone))
+	mux.Handle("GET /api/v1/shop/plan", s.staff(s.shopPlan))
+	mux.Handle("GET /api/v1/shop/settings", s.staff(s.getSettings))
+	mux.Handle("PUT /api/v1/shop/settings", s.staff(s.putSettings, identity.RoleOwner))
+	mux.Handle("PUT /api/v1/shop/timezone", s.staff(s.putShopTimezone, identity.RoleOwner))
+	mux.Handle("GET /api/v1/shop/company", s.staff(s.getCompany, identity.RoleOwner))
+	mux.Handle("PUT /api/v1/shop/company", s.staff(s.putCompany, identity.RoleOwner))
+	mux.Handle("GET /api/v1/shop/menu", s.staff(s.getMenu, owner, desk))
+	mux.Handle("PUT /api/v1/shop/menu", s.staff(s.putMenu, owner))
+	mux.Handle("GET /api/v1/shop/flows", s.staff(s.listFlows, owner, desk))
+	mux.Handle("POST /api/v1/shop/flows", s.staff(s.createFlow, owner))
+	mux.Handle("GET /api/v1/shop/flows/{id}", s.staff(s.getFlow, owner, desk))
+	mux.Handle("PUT /api/v1/shop/flows/{id}", s.staff(s.putFlow, owner))
+	mux.Handle("DELETE /api/v1/shop/flows/{id}", s.staff(s.deleteFlow, owner))
+	mux.Handle("PUT /api/v1/shop/whatsapp/connections/{id}/flow", s.staff(s.assignFlow, owner))
+	mux.Handle("GET /api/v1/shop/costs/ingredients", s.staff(s.listIngredients, owner))
+	mux.Handle("POST /api/v1/shop/costs/ingredients", s.staff(s.createIngredient, owner))
+	mux.Handle("GET /api/v1/shop/costs/ingredients/{id}", s.staff(s.getIngredient, owner))
+	mux.Handle("PUT /api/v1/shop/costs/ingredients/{id}", s.staff(s.updateIngredient, owner))
+	mux.Handle("POST /api/v1/shop/costs/ingredients/{id}/deactivate", s.staff(s.setIngredientActive(false), owner))
+	mux.Handle("POST /api/v1/shop/costs/ingredients/{id}/reactivate", s.staff(s.setIngredientActive(true), owner))
+	mux.Handle("GET /api/v1/shop/costs/refs", s.staff(s.costRefs, owner))
+	mux.Handle("PUT /api/v1/shop/costs/consumption", s.staff(s.saveConsumption, owner))
+	mux.Handle("PUT /api/v1/shop/costs/reference", s.staff(s.saveReference, owner))
+	mux.Handle("POST /api/v1/shop/costs/evaluate", s.staff(s.evaluate, owner))
+	mux.Handle("GET /api/v1/shop/costs/policy", s.staff(s.getPolicy, owner))
+	mux.Handle("PUT /api/v1/shop/costs/policy", s.staff(s.savePolicy, owner))
+	mux.Handle("POST /api/v1/shop/costs/simulate", s.staff(s.simulate, owner))
+	mux.Handle("GET /api/v1/shop/costs/overview", s.staff(s.costOverview, owner))
+	mux.Handle("GET /api/v1/shop/costs/closings", s.staff(s.listClosings, owner))
+	mux.Handle("POST /api/v1/shop/costs/closings", s.staff(s.saveClosing, owner))
+	mux.Handle("POST /api/v1/shop/costs/closings/preview", s.staff(s.previewClosing, owner))
+	mux.Handle("PUT /api/v1/shop/costs/closings/{id}", s.staff(s.saveClosing, owner))
+	mux.Handle("GET /api/v1/shop/costs/targets", s.staff(s.targets, owner))
+	mux.Handle("GET /api/v1/shop/costs/sheets", s.staff(s.listSheets, owner))
+	mux.Handle("POST /api/v1/shop/costs/sheets", s.staff(s.createSheet, owner))
+	mux.Handle("GET /api/v1/shop/costs/sheets/{id}", s.staff(s.getSheet, owner))
+	mux.Handle("PUT /api/v1/shop/costs/sheets/{id}", s.staff(s.updateSheet, owner))
+	mux.Handle("POST /api/v1/shop/costs/sheets/{id}/deactivate", s.staff(s.setSheetActive(false), owner))
+	mux.Handle("POST /api/v1/shop/costs/sheets/{id}/reactivate", s.staff(s.setSheetActive(true), owner))
+	mux.Handle("GET /api/v1/shop/whatsapp", s.staff(s.whatsappList, owner))
+	mux.Handle("POST /api/v1/shop/whatsapp/connections", s.staff(s.whatsappPair, owner))
+	mux.Handle("PATCH /api/v1/shop/whatsapp/connections/{id}", s.staff(s.whatsappRename, owner))
+	mux.Handle("DELETE /api/v1/shop/whatsapp/connections/{id}", s.staff(s.whatsappLogout, owner))
+	mux.Handle("GET /api/v1/shop/links", s.staff(s.listLinks, owner, desk))
+	mux.Handle("POST /api/v1/shop/links", s.staff(s.createLink, owner, desk))
+	mux.Handle("PUT /api/v1/shop/links/{id}/limit", s.staff(s.setLimit, owner))
+	mux.Handle("POST /api/v1/shop/links/{id}/erase", s.staff(s.eraseCustomer, owner))
+	mux.Handle("POST /api/v1/shop/links/{id}/revoke", s.staff(s.revokeLink, owner, desk))
+	mux.Handle("GET /api/v1/shop/catalog", s.staff(s.getCatalog, owner, desk))
+	mux.Handle("GET /api/v1/shop/catalog/presets-review", s.staff(s.presetsReview, owner, desk))
+	mux.Handle("POST /api/v1/shop/catalog/preset-estimate", s.staff(s.presetEstimate, owner))
+	mux.Handle("PUT /api/v1/shop/catalog", s.staff(s.putCatalog, owner))
+	mux.Handle("POST /api/v1/shop/catalog/publish", s.staff(s.publishCatalog, owner))
+	mux.Handle("GET /api/v1/shop/library", s.staff(s.shopLibrary, owner, desk))
+	mux.Handle("POST /api/v1/shop/library/{key}/add", s.staff(s.libraryAdd, owner))
+	mux.Handle("GET /api/v1/shop/library/{key}/changes", s.staff(s.libraryChanges, owner, desk))
+	mux.Handle("POST /api/v1/shop/library/{key}/apply", s.staff(s.libraryApply, owner))
+	mux.Handle("GET /api/v1/shop/schedule", s.staff(s.getSchedule, owner, desk))
+	mux.Handle("PUT /api/v1/shop/schedule", s.staff(s.putSchedule, owner))
+	mux.Handle("POST /api/v1/shop/preview", s.staff(s.openPreview, owner))
+	mux.Handle("GET /api/v1/shop/ready", s.staff(s.getReady, owner, desk))
+	mux.Handle("PUT /api/v1/shop/ready/day", s.staff(s.putReadyDay, owner, desk))
+	mux.Handle("POST /api/v1/shop/ready/stock", s.staff(s.moveReadyStock, owner, desk))
+	mux.Handle("POST /api/v1/shop/ready/repeat", s.staff(s.repeatReady, owner, desk))
+	mux.Handle("POST /api/v1/shop/ready/items", s.staff(s.saveReadyItem, owner))
+	mux.Handle("PUT /api/v1/shop/ready/items/{id}", s.staff(s.saveReadyItem, owner))
+	mux.Handle("GET /api/v1/shop/orders", s.staff(s.listOrders, owner, desk))
+	mux.Handle("POST /api/v1/shop/orders/{id}/decision", s.staff(s.decideOrder, owner, desk))
+	mux.Handle("GET /api/v1/shop/orders/{id}/photos/{photo}", s.staff(s.orderPhoto, owner, desk))
+	mux.Handle("PUT /api/v1/shop/products/{id}/photo", s.staff(s.putProductPhoto, owner))
+	mux.Handle("DELETE /api/v1/shop/products/{id}/photo", s.staff(s.deleteProductPhoto, owner))
+	mux.Handle("GET /api/v1/shop/products/{id}/photo", s.staff(s.getProductPhoto, owner, desk))
+	mux.Handle("GET /api/v1/shop/storefront-edit", s.staff(s.storefrontEdit, owner))
+	mux.Handle("GET /api/v1/shop/theme", s.staff(s.getTheme, owner, desk))
+	mux.Handle("GET /api/v1/shop/theme-templates", s.staff(s.shopThemes, owner))
+	mux.Handle("GET /api/v1/shop/branding", s.staff(s.getBranding, owner, desk))
+	mux.Handle("PUT /api/v1/shop/branding/draft", s.staff(s.putBrandingDraft, owner))
+	mux.Handle("POST /api/v1/shop/branding/validate", s.staff(s.validateBranding, owner))
+	mux.Handle("POST /api/v1/shop/branding/assets", s.staff(s.uploadBrandAsset, owner))
+	mux.Handle("GET /api/v1/shop/branding/assets/{id}", s.staff(s.getBrandAsset, owner, desk))
+	mux.Handle("POST /api/v1/shop/branding/publish", s.staff(s.publishBranding, owner))
+	mux.Handle("POST /api/v1/shop/branding/restore", s.staff(s.restoreBranding, owner))
+	mux.Handle("POST /api/v1/shop/branding/reset", s.staff(s.resetBranding, owner))
+	mux.Handle("GET /api/v1/shop/onboarding", s.staff(s.onboarding, identity.RoleOwner))
+	mux.HandleFunc("POST /api/v1/public/signup", s.signup)
+	// What an external agent does to set a shop up, with an import key (decision 0037).
+	mux.Handle("GET /api/v1/import/capabilities", s.agent(s.importCapabilities))
+	mux.Handle("PUT /api/v1/import/profile", s.agent(s.importProfile))
+	mux.Handle("POST /api/v1/import/photos", s.agent(s.importPhoto))
+	mux.Handle("POST /api/v1/import/brand/logo", s.agent(s.importLogo))
+	mux.Handle("POST /api/v1/import/products/preview", s.agent(s.importProductsPreview))
+	mux.Handle("PUT /api/v1/import/products", s.agent(s.importProductsCommit))
+	mux.Handle("GET /api/v1/import/status", s.agent(s.importStatus))
+	mux.Handle("POST /api/v1/import/theme/analyze", s.agent(s.importThemeAnalyze))
+	mux.Handle("PUT /api/v1/import/theme", s.agent(s.importThemeApply))
+	mux.HandleFunc("GET /api/v1/public/branding", s.publicBranding)
+	mux.HandleFunc("GET /api/v1/public/branding/assets/{id}", s.publicBrandAsset)
+}

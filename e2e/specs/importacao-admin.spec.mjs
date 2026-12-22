@@ -28,7 +28,11 @@ test('a administração emite, vê e revoga a chave de importação de uma loja'
   await create.getByLabel('E-mail').fill(`lu-${stamp}@exemplo.test`);
   await create.getByRole('button', {name: 'Cadastrar'}).click();
   await expect(page.locator('#created')).toContainText('Guarde a senha agora');
+  // A busca recarrega a lista um pouco depois de digitar: só depois dela a loja pode ser aberta.
+  const searched = page.waitForResponse(res => res.url().includes(`q=lu-${stamp}`));
   await page.locator('#q').fill(`lu-${stamp}`);
+  await searched;
+  await expect(page.locator('#shops > .shop')).toHaveCount(1);
   const row = page.locator('.shop', {hasText: name});
   await row.getByRole('button', {name: 'Cobrança e vendas'}).click();
 
