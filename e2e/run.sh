@@ -21,10 +21,10 @@ sql -d mc_e2e -c "CREATE SCHEMA wa AUTHORIZATION mc_chat"
 MC_DATABASE_URL=$(db "$MC_DATABASE_URL") MC_MIGRATE_DATABASE_URL=$(db "$MC_MIGRATE_DATABASE_URL")
 MC_CHAT_DATABASE_URL=$(db "$MC_CHAT_DATABASE_URL")
 export MC_DATABASE_URL MC_MIGRATE_DATABASE_URL MC_CHAT_DATABASE_URL
-export MC_UPLOAD_DIR=$work/uploads
+export MC_UPLOAD_DIR=$work/uploads MC_WORKER_SOCKET=$work/worker.sock
 export MC_LOGIN_IP_LIMIT=300 MC_SIGNUP_IP_LIMIT=300 MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWORD=senha-de-teste-e2e
 
-(cd backend && go build -o "$work/criedoseujeito" ./cmd/criedoseujeito)
+(cd backend && go build -o "$work/criedoseujeito" ./cmd/criedoseujeito && go build -o "$work/worker" ./cmd/worker)
 "$work/criedoseujeito" migrate
 "$work/criedoseujeito" create-shop -slug tela -name "Loja de Teste" -email tela@exemplo.test >/dev/null
 "$work/criedoseujeito" load-catalog -slug tela -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
@@ -47,10 +47,12 @@ done
 "$work/criedoseujeito" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null
 "$work/criedoseujeito" load-catalog -slug mosaico -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/criedoseujeito" create-admin -email chefe@exemplo.test >/dev/null
+"$work/worker" > "$work/worker.log" 2>&1 &
+worker=$!
 "$work/criedoseujeito" serve > "$work/server.log" 2>&1 &
 server=$!
-trap 'kill $server; sql -c "DROP DATABASE mc_e2e WITH (FORCE)"' EXIT
-timeout 30 sh -c 'until curl -sf http://127.0.0.1:8099/readyz; do sleep 0.2; done'
+trap 'kill $server $worker; wait $worker || true; sql -c "DROP DATABASE mc_e2e WITH (FORCE)"' EXIT
+timeout 30 sh -c 'until curl -sf http://127.0.0.1:8099/readyz && [ -S "$MC_WORKER_SOCKET" ]; do sleep 0.2; done'
 
 cd e2e
 node specs/seed.mjs > "$work/link.txt"

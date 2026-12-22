@@ -1,0 +1,55 @@
+// The contract between the API and the worker, which owns the WhatsApp sessions (decision 0038).
+// Generate with `make proto`. The tenant always comes from the caller's authenticated session.
+syntax = "proto3";
+
+package criedoseujeito.whatsapp.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "criedoseujeito/api/internal/whatsapp/rpc/wapb";
+
+service WhatsApp {
+  // Status is the shop as a whole: connected as soon as one connection is.
+  rpc Status(ShopRequest) returns (ConnectionStatus);
+  rpc List(ShopRequest) returns (ListReply);
+  rpc Pair(PairRequest) returns (Connection);
+  rpc Rename(RenameRequest) returns (Connection);
+  rpc Logout(LogoutRequest) returns (LogoutReply);
+  rpc Send(SendRequest) returns (SendReply);
+}
+
+message ShopRequest { string tenant_id = 1; }
+message PairRequest {
+  string tenant_id = 1;
+  string label = 2;
+}
+message RenameRequest {
+  string tenant_id = 1;
+  string id = 2;
+  string label = 3;
+}
+message LogoutRequest {
+  string tenant_id = 1;
+  string id = 2;
+}
+message LogoutReply {}
+message SendRequest {
+  string tenant_id = 1;
+  string phone = 2;
+  string text = 3;
+}
+message SendReply {}
+
+message ConnectionStatus {
+  string state = 1;
+  string qr = 2;
+  string phone = 3;
+  string error = 4;
+}
+message Connection {
+  string id = 1;
+  string label = 2;
+  google.protobuf.Timestamp created_at = 3;
+  ConnectionStatus status = 4;
+}
+message ListReply { repeated Connection connections = 1; }

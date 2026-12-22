@@ -1,0 +1,119 @@
+// Command worker keeps the shops' WhatsApp sessions, answers their messages and applies the time limits on
+// personal data. Only one may run for a database (decision 0038): the API reaches it through a local socket,
+// and can be restarted or published again without dropping a session.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/chat"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/process"
+	"criedoseujeito/api/internal/retention"
+	"criedoseujeito/api/internal/whatsapp/rpc"
+	"criedoseujeito/api/internal/whatsapp/sessions"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "worker:", err)
+		os.Exit(1)
+	}
+}
+
+// onlyOne holds a lock in the database for as long as the program lives: two workers would open the same
+// sessions, and a shop would answer twice.
+func onlyOne(ctx context.Context, pool *pgxpool.Pool) (release func(), err error) {
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var got bool
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended('criedoseujeito.worker', 0))`).Scan(&got); err != nil {
+		conn.Release()
+		return nil, err
+	}
+	if !got {
+		conn.Release()
+		return nil, errors.New("another worker is already running on this database")
+	}
+	// The connection is closed, not given back, so the lock goes with it.
+	return func() { _ = conn.Hijack().Close(context.Background()) }, nil
+}
+
+func run(ctx context.Context) error {
+	url, err := process.Env("MC_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	chatURL, err := process.Env("MC_CHAT_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	key, err := process.Env("MC_LINK_KEY")
+	if err != nil {
+		return err
+	}
+	publicURL, err := process.Env("MC_PUBLIC_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	release, err := onlyOne(ctx, pool)
+	if err != nil {
+		return err
+	}
+	defer release()
+	log := process.Logger()
+	links, err := attendance.New(pool, key, publicURL)
+	if err != nil {
+		return err
+	}
+	wa, err := sessions.New(ctx, chatURL, pool, chat.New(pool, links).Handle, log)
+	if err != nil {
+		return err
+	}
+	defer wa.Close()
+	if err := wa.Start(ctx); err != nil {
+		return err
+	}
+	store, err := photos.NewStore(process.UploadDir())
+	if err != nil {
+		return err
+	}
+	// Time limits on personal data: now, and every few hours.
+	go retention.Run(ctx, pool, store, log, 6*time.Hour)
+
+	socket := process.WorkerSocket()
+	listener, err := rpc.Listen(socket)
+	if err != nil {
+		return err
+	}
+	srv := rpc.NewServer(wa, log)
+	failed := make(chan error, 1)
+	go func() { failed <- srv.Serve(listener) }()
+	log.Info("worker listening", "socket", socket)
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+		srv.GracefulStop()
+		return nil
+	}
+}

@@ -16,11 +16,11 @@ import (
 
 const maxBody = 64 << 10
 
-// WhatsApp is the part of the session manager the API drives.
+// WhatsApp is what the API asks of the worker that keeps the sessions.
 type WhatsApp interface {
-	Status(tenantID string) whatsapp.Status
-	List(tenantID string) []whatsapp.Connection
-	Pair(tenantID, label string) (whatsapp.Connection, error)
+	Status(ctx context.Context, tenantID string) whatsapp.Status
+	List(ctx context.Context, tenantID string) ([]whatsapp.Connection, error)
+	Pair(ctx context.Context, tenantID, label string) (whatsapp.Connection, error)
 	Rename(ctx context.Context, tenantID, id, label string) (whatsapp.Connection, error)
 	Logout(ctx context.Context, tenantID, id string) error
 	Send(ctx context.Context, tenantID, phone, text string) error

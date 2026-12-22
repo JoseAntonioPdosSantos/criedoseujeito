@@ -9,7 +9,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -21,14 +20,13 @@ import (
 
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/catalog"
-	"criedoseujeito/api/internal/chat"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/photos"
-	"criedoseujeito/api/internal/retention"
+	"criedoseujeito/api/internal/process"
 	"criedoseujeito/api/internal/tenant"
-	"criedoseujeito/api/internal/whatsapp"
+	"criedoseujeito/api/internal/whatsapp/rpc"
 )
 
 func main() {
@@ -48,7 +46,7 @@ func run(ctx context.Context, args []string) error {
 	case "serve":
 		return serve(ctx)
 	case "migrate":
-		url, err := env("MC_MIGRATE_DATABASE_URL")
+		url, err := process.Env("MC_MIGRATE_DATABASE_URL")
 		if err != nil {
 			return err
 		}
@@ -65,16 +63,8 @@ func run(ctx context.Context, args []string) error {
 	return fmt.Errorf("unknown command %q", args[0])
 }
 
-func env(name string) (string, error) {
-	v := os.Getenv(name)
-	if v == "" {
-		return "", fmt.Errorf("set %s", name)
-	}
-	return v, nil
-}
-
 func serve(ctx context.Context) error {
-	url, err := env("MC_DATABASE_URL")
+	url, err := process.Env("MC_DATABASE_URL")
 	if err != nil {
 		return err
 	}
@@ -87,16 +77,12 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
-	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{ReplaceAttr: utcTime}))
-	chatURL, err := env("MC_CHAT_DATABASE_URL")
+	log := process.Logger()
+	key, err := process.Env("MC_LINK_KEY")
 	if err != nil {
 		return err
 	}
-	key, err := env("MC_LINK_KEY")
-	if err != nil {
-		return err
-	}
-	publicURL, err := env("MC_PUBLIC_URL")
+	publicURL, err := process.Env("MC_PUBLIC_URL")
 	if err != nil {
 		return err
 	}
@@ -104,26 +90,16 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Only one instance of the API may run: it owns the WhatsApp sessions.
-	wa, err := whatsapp.New(ctx, chatURL, pool, chat.New(pool, links).Handle, log)
+	// The WhatsApp sessions and the time limits on personal data are the worker's (cmd/worker).
+	wa, err := rpc.Dial(process.WorkerSocket(), log)
 	if err != nil {
 		return err
 	}
 	defer wa.Close()
-	if err := wa.Start(ctx); err != nil {
-		return err
-	}
-	// Customers' pictures stay in a private folder, outside the web root.
-	uploads := os.Getenv("MC_UPLOAD_DIR")
-	if uploads == "" {
-		uploads = "data/uploads"
-	}
-	store, err := photos.NewStore(uploads)
+	store, err := photos.NewStore(process.UploadDir())
 	if err != nil {
 		return err
 	}
-	// Time limits on personal data: now, and every few hours.
-	go retention.Run(ctx, pool, store, log, 6*time.Hour)
 	handler, err := httpapi.New(pool, links, wa, store, log)
 	if err != nil {
 		return err
@@ -146,14 +122,6 @@ func serve(ctx context.Context) error {
 	}
 }
 
-// utcTime writes the time of every log line in UTC, the one zone of everything that is stored (decision 0039).
-func utcTime(groups []string, a slog.Attr) slog.Attr {
-	if len(groups) == 0 && a.Key == slog.TimeKey {
-		a.Value = slog.TimeValue(a.Value.Time().UTC())
-	}
-	return a
-}
-
 // createShop takes the password from MC_SHOP_PASSWORD, never from a flag; when
 // it is empty one is generated and printed once.
 func createShop(ctx context.Context, args []string) error {
@@ -167,7 +135,7 @@ func createShop(ctx context.Context, args []string) error {
 	if *slug == "" || *name == "" || *email == "" {
 		return errors.New("create-shop needs -slug, -name and -email")
 	}
-	url, err := env("MC_MIGRATE_DATABASE_URL")
+	url, err := process.Env("MC_MIGRATE_DATABASE_URL")
 	if err != nil {
 		return err
 	}
@@ -201,7 +169,7 @@ func createAdmin(ctx context.Context, args []string) error {
 	if *email == "" {
 		return errors.New("create-admin needs -email")
 	}
-	url, err := env("MC_MIGRATE_DATABASE_URL")
+	url, err := process.Env("MC_MIGRATE_DATABASE_URL")
 	if err != nil {
 		return err
 	}
@@ -251,7 +219,7 @@ func loadCatalog(ctx context.Context, args []string) error {
 	if err := strict.Decode(&doc); err != nil {
 		return fmt.Errorf("read %s: %w", *file, err)
 	}
-	url, err := env("MC_DATABASE_URL")
+	url, err := process.Env("MC_DATABASE_URL")
 	if err != nil {
 		return err
 	}
@@ -296,7 +264,7 @@ func foldPresets(ctx context.Context, args []string) error {
 	if *slug == "" || *into == "" || *category == "" {
 		return errors.New("fold-presets needs -slug, -into and -category")
 	}
-	url, err := env("MC_DATABASE_URL")
+	url, err := process.Env("MC_DATABASE_URL")
 	if err != nil {
 		return err
 	}
