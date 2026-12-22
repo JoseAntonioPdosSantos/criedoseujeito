@@ -326,7 +326,7 @@ armed($('reset'), 'Confirmar: voltar ao padrão (rascunho)', async () => {
 });
 
 function renderHistory() {
-  const when = iso => new Date(iso).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'});
+  const when = iso => Fuso.dateTime(iso);
   $('history').replaceChildren(...(history.length ? history : [null]).map((h, i) => {
     if (!h) return el('li', {className: 'hint', textContent: 'Nada publicado ainda.'});
     const restore = el('button', {type: 'button', textContent: 'Restaurar'});

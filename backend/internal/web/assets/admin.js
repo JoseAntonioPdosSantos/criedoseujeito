@@ -35,7 +35,7 @@ function show(logged) {
   $('login').hidden = logged;
   $('home').hidden = !logged;
 }
-const day = iso => new Date(iso).toLocaleDateString('pt-BR');
+const day = iso => Fuso.date(iso);
 
 function countsOf(data) {
   const c = data.counts;
@@ -129,7 +129,7 @@ async function importKeyBox(shop) {
     const k = await api('GET', path);
     const active = k.active;
     status.textContent = !k.key ? 'Nenhuma chave emitida.'
-      : active ? `Chave ativa até ${new Date(k.key.expiresAt).toLocaleString('pt-BR')}${k.key.lastUsedAt ? `; último uso em ${new Date(k.key.lastUsedAt).toLocaleString('pt-BR')}` : '; ainda não usada'}.`
+      : active ? `Chave ativa até ${Fuso.dateTime(k.key.expiresAt)}${k.key.lastUsedAt ? `; último uso em ${Fuso.dateTime(k.key.lastUsedAt)}` : '; ainda não usada'}.`
       : 'A última chave expirou.';
     const issue = el('button', {className: 'primary', textContent: active ? 'Emitir outra (revoga a atual)' : 'Emitir chave'});
     const buttons = [field('Validade (horas, de 1 a 72)', hours), issue];

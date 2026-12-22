@@ -42,7 +42,7 @@ function reais(micro, mult = 1n, digits) {
 const perDisplay = i => `${reais(i.unitCostMicro, SHOW[i.kind][1])} / ${SHOW[i.kind][0]}`;
 const perCanon = i => `${reais(i.unitCostMicro, 1n, 4)} por ${CANON[i.kind]}`;
 const day = iso => iso.split('-').reverse().join('/');
-const when = iso => new Date(iso).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
+const when = iso => Fuso.dateTime(iso, {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
 const qty = text => text.replace('.', ',');
 
 // A mesma conta do servidor: preço × 1e4 µR$ ÷ (quantidade em g/ml/un × rendimento), meio para cima.

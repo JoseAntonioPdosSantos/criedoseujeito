@@ -10,10 +10,15 @@ import (
 	"time"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/clock"
 	"criedoseujeito/api/internal/product"
 )
 
-func day(n int) string { return time.Now().AddDate(0, 0, n).Format("2006-01-02") }
+// day is n days from the application's today, not the machine's: the two differ for some hours of the day.
+func day(n int) string {
+	today, _ := time.Parse(clock.DateLayout, clock.Today())
+	return today.AddDate(0, 0, n).Format(clock.DateLayout)
+}
 
 func planBody(name string, products, photos int, starts string, ends *string) string {
 	end := "null"

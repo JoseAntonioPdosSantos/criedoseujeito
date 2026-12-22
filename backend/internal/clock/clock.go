@@ -22,3 +22,13 @@ func Today() string { return time.Now().In(zone).Format(DateLayout) }
 
 // DayOf is the São Paulo day of a moment, as YYYY-MM-DD.
 func DayOf(t time.Time) string { return t.In(zone).Format(DateLayout) }
+
+// ValidZone says whether name is a time zone of the IANA database, as a browser reports it. The server's own
+// ("Local") is not one of them.
+func ValidZone(name string) bool {
+	if name == "" || name == "Local" || len(name) > 64 {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
