@@ -1,7 +1,7 @@
 # 0039 — Um fuso para gravar, o de cada pessoa para mostrar
 
-Estado: **aceita**; parte 1 implementada. Data: 2026-12-22. Substitui, na 0028, a regra de que o dia é sempre o de São Paulo
-(a troca acontece na parte 2).
+Estado: **aceita** e implementada (partes 1 e 2). Data: 2026-12-22. Substitui, na 0028, a regra de que o dia é sempre o de São Paulo
+para a agenda, os pedidos e o dia de vendas.
 
 ## Decisão
 
@@ -30,16 +30,28 @@ ALTER TABLE customer_account DROP COLUMN timezone;
 DELETE FROM schema_migration WHERE name = 'migrations/042_user_timezone.sql';
 ```
 
-## Parte 2 (a fazer)
+## Parte 2 (implementada)
 
-Hoje o pedido guarda o dia (`day`) e o período (`time_window`, como `09:00-12:00`) sem dizer o fuso, e o "hoje" é o de
-São Paulo no código, no banco e em uma tela.
+- **Cada loja tem o seu fuso** (`tenant.timezone`, que já existia sem uso), escolhido pela dona em Minha empresa. A
+  agenda, a capacidade, a antecedência, a pronta entrega e o "hoje" da loja são lidos nele.
+- O pedido guarda `pickup_start` e `pickup_end` em UTC (migração **043**). `day` e `time_window` continuam: são o dia e
+  o período no calendário da loja, que contam a capacidade. Os pedidos já feitos foram convertidos pelo fuso da loja.
+  A pronta entrega só tem fim.
+- O pedido guarda o fuso de quem encomendou (`customer_timezone`): o escolhido na conta, se o link é de uma, ou o do
+  aparelho. As mensagens do WhatsApp são escritas nele.
+- O app do usuário e a lista de pedidos do painel mostram a retirada no fuso de quem vê. Nas opções de horário, se a
+  data for outra para o usuário, ela aparece junto. O calendário de escolha mostra os dias da agenda da loja.
+- Os testes de navegador rodam no fuso das lojas de teste, para não depender da máquina.
 
-- O pedido passa a guardar o **início e o fim em UTC**, calculados com o fuso da loja. Os já gravados são convertidos
-  como horário de São Paulo, o único que o sistema usava.
-- Pedido, mensagens do WhatsApp e listas mostram a retirada no fuso de quem vê. Na escolha do período, o usuário vê os
-  horários no seu fuso; a data pode mudar perto da meia-noite.
-- A agenda (dias de atendimento, capacidade, antecedência) é configurada no fuso da loja, que passa a poder escolhê-lo.
-- Quem encomenda sem conta tem o fuso guardado junto do link, para as mensagens.
+Trocar o fuso da loja não muda o momento de pedidos já feitos.
 
-Em aberto: datas sem hora (vigência de planos e assinaturas) são do calendário da plataforma e não se convertem.
+Continuam no calendário da plataforma (São Paulo, `internal/clock`): vigência de planos, assinaturas e cobrança, que
+são datas sem hora, e os custos.
+
+Rollback da 043:
+
+```sql
+ALTER TABLE customer_order DROP COLUMN pickup_start, DROP COLUMN pickup_end, DROP COLUMN customer_timezone;
+REVOKE UPDATE (timezone) ON tenant FROM mc_app;
+DELETE FROM schema_migration WHERE name = 'migrations/043_pickup_instants.sql';
+```

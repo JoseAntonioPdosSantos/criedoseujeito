@@ -1,11 +1,12 @@
 // The days the shop can take this order, as the server says, and the calendar
 // that shows them.
 import {el} from './dom';
+import {moment, slot} from './fuso';
 
 export type Agenda =
   | { status: 'loading' }
   | { status: 'error' }
-  | { status: 'ok'; open: boolean; days: string[]; windows: string[] };
+  | { status: 'ok'; open: boolean; days: string[]; windows: string[]; timezone: string };
 
 export function agendaLoader(onChange: (a: Agenda) => void, onGone: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -29,7 +30,7 @@ export function agendaLoader(onChange: (a: Agenda) => void, onGone: () => void) 
           if (mine.signal.aborted) return;
           if (data.code === 'LINK_UNAVAILABLE') return onGone();
           if (!res.ok) throw new Error(data.code);
-          onChange({status: 'ok', open: data.open, days: data.days, windows: data.windows});
+          onChange({status: 'ok', open: data.open, days: data.days, windows: data.windows, timezone: data.timezone});
         } catch {
           if (mine.signal.aborted) return;
           asked = '';
@@ -44,6 +45,33 @@ export function agendaLoader(onChange: (a: Agenda) => void, onGone: () => void) 
 const date = (iso: string) => new Date(`${iso}T12:00:00`);
 export const longDay = (iso: string) => date(iso).toLocaleDateString('pt-BR', {weekday: 'long', day: 'numeric', month: 'long'});
 export const timeRange = (window: string) => window.replace('-', ' às ');
+const short = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}`;
+
+// "quinta-feira, 10 de março, 09:00 às 12:00", from a day and window of the shop's calendar, in the viewer's zone.
+export function slotText(day: string, window: string, shopZone: string) {
+  const m = slot(day, window, shopZone);
+  return `${longDay(m.day)}, ${m.time}`;
+}
+
+// The times offered, as the viewer reads them on the chosen day (or the first free one). A time that falls on
+// another date for the viewer says so.
+export const windowChoices = (agenda: {days: string[]; windows: string[]; timezone: string}, day: string, chosen: string) => {
+  const on = day || agenda.days[0];
+  return agenda.windows.map(w => {
+    const m = slot(on, w, agenda.timezone);
+    return {value: w, name: m.day === on ? m.time : `${m.time} (${short(m.day)})`, checked: w === chosen};
+  });
+};
+
+// When an order is picked up, in the viewer's zone.
+export function orderDay(order: {day: string; startsAt?: string | null; endsAt?: string | null}) {
+  return order.endsAt ? moment(order.startsAt, order.endsAt).day : order.day;
+}
+export function orderWhen(order: {day: string; window: string; startsAt?: string | null; endsAt?: string | null}) {
+  if (!order.endsAt) return `${longDay(order.day)}, ${timeRange(order.window)}`;
+  const m = moment(order.startsAt, order.endsAt);
+  return `${longDay(m.day)}, ${m.time}`;
+}
 
 export function calendar(days: string[], chosen: string, month: string, pick: (day: string) => void, turn: (month: string) => void) {
   const months = [...new Set(days.map(d => d.slice(0, 7)))];

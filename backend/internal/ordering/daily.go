@@ -18,7 +18,8 @@ func trackDaily(ctx context.Context, tx pgx.Tx, orderID string, orders, confirme
 	}
 	var tenantID, day string
 	var total int64
-	if err := tx.QueryRow(ctx, `SELECT tenant_id::text, (created_at AT TIME ZONE 'America/Sao_Paulo')::date::text, total_cents FROM customer_order WHERE id = $1::uuid`,
+	if err := tx.QueryRow(ctx, `SELECT o.tenant_id::text, (o.created_at AT TIME ZONE t.timezone)::date::text, o.total_cents
+		FROM customer_order o JOIN tenant t ON t.id = o.tenant_id WHERE o.id = $1::uuid`,
 		orderID).Scan(&tenantID, &day, &total); err != nil {
 		return err
 	}

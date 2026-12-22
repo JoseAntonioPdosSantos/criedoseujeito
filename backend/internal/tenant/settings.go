@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/clock"
 )
 
 // Settings is what a shop configures about itself.
@@ -29,6 +31,8 @@ type Settings struct {
 	Pickup  string `json:"pickup"`
 	Hours   string `json:"hours"`
 	Payment string `json:"payment"`
+	// Timezone is the shop's clock, that of its agenda. Changed only by SetTimezone.
+	Timezone string `json:"timezone"`
 	// InstagramURL is built by the server from the username; shops never
 	// store a free URL.
 	InstagramURL string `json:"instagramUrl"`
@@ -46,11 +50,11 @@ func Get(ctx context.Context, tx pgx.Tx) (Settings, error) {
 		SELECT t.slug, t.display_name, t.status,
 		       coalesce(p.city, ''), coalesce(p.about_text, ''), coalesce(p.whatsapp_e164, ''),
 		       coalesce(p.instagram_username, ''), coalesce(p.instagram_enabled, false), coalesce(p.instagram_label, ''),
-		       coalesce(p.pickup_note, ''), coalesce(p.hours_note, ''), coalesce(p.payment_note, '')
+		       coalesce(p.pickup_note, ''), coalesce(p.hours_note, ''), coalesce(p.payment_note, ''), t.timezone
 		FROM tenant t LEFT JOIN store_profile p ON p.tenant_id = t.id
 		WHERE t.id = nullif(current_setting('app.tenant_id', true), '')::uuid`).
 		Scan(&s.Slug, &s.DisplayName, &s.Status, &s.City, &s.AboutText, &s.Whatsapp,
-			&s.InstagramUsername, &s.InstagramEnabled, &s.InstagramLabel, &s.Pickup, &s.Hours, &s.Payment)
+			&s.InstagramUsername, &s.InstagramEnabled, &s.InstagramLabel, &s.Pickup, &s.Hours, &s.Payment, &s.Timezone)
 	if s.InstagramUsername != "" {
 		s.InstagramURL = "https://www.instagram.com/" + s.InstagramUsername + "/"
 	}
@@ -81,6 +85,15 @@ func Update(ctx context.Context, tx pgx.Tx, s Settings) error {
 		  instagram_label = excluded.instagram_label, pickup_note = excluded.pickup_note,
 		  hours_note = excluded.hours_note, payment_note = excluded.payment_note, updated_at = now()`,
 		s.City, s.AboutText, s.Whatsapp, s.InstagramUsername, s.InstagramEnabled, s.InstagramLabel, s.Pickup, s.Hours, s.Payment)
+	return err
+}
+
+// SetTimezone changes the shop's clock. Orders already made keep their instants.
+func SetTimezone(ctx context.Context, tx pgx.Tx, zone string) error {
+	if !clock.ValidZone(zone) {
+		return &FieldError{"timezone", "fuso horário desconhecido"}
+	}
+	_, err := tx.Exec(ctx, `UPDATE tenant SET timezone = $1 WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`, zone)
 	return err
 }
 

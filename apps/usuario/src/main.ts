@@ -1,5 +1,6 @@
 // The customer's page: opens the link, then shows the shop's products; one with
 // a drawing is built step by step beside its preview.
+import {setViewerZone} from './fuso';
 import {createBuilder, begun} from './builder';
 import {applyBrand} from './brand';
 import {isDrawn} from './cake';
@@ -71,6 +72,7 @@ async function open() {
     const customer: Customer = token
       ? await json('/api/v1/public/sessions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token})})
       : await json('/api/v1/public/me');
+    setViewerZone(customer.timezone);
     if (customer.preview) {
       // The shop looking at its own page: what is picked here is kept apart.
       slug += '~previa';

@@ -23,27 +23,41 @@ const Fuso = (() => {
 
   const format = (iso, options) => new Date(iso).toLocaleString('pt-BR', {...options, timeZone: zone});
 
-  // Onde a página tem <div data-fuso>, a pessoa escolhe o seu.
-  for (const host of document.querySelectorAll('[data-fuso]')) {
+  function picker(host, text, current, hint, choose) {
     const select = document.createElement('select');
-    for (const name of new Set([zone, device, ...Intl.supportedValuesOf('timeZone')])) {
-      select.append(new Option(name.replaceAll('_', ' '), name, false, name === zone));
+    for (const name of new Set([current, device, ...Intl.supportedValuesOf('timeZone')])) {
+      select.append(new Option(name.replaceAll('_', ' '), name, false, name === current));
     }
     const label = document.createElement('label');
-    label.append('Meu fuso horário', select);
+    label.append(text, select);
     const note = document.createElement('p');
     note.className = 'hint';
     note.setAttribute('role', 'status');
-    note.textContent = 'Os horários aparecem para você neste fuso.';
+    note.textContent = hint;
     select.onchange = async () => {
       try {
-        await save(select.value, false);
+        await choose(select.value);
         location.reload();
       } catch {
         note.textContent = 'Não foi possível salvar o fuso. Tente de novo.';
       }
     };
     host.replaceChildren(label, note);
+  }
+
+  // Onde a página tem <div data-fuso>, a pessoa escolhe o seu.
+  for (const host of document.querySelectorAll('[data-fuso]')) {
+    picker(host, 'Meu fuso horário', zone, 'Os horários aparecem para você neste fuso.', name => save(name, false));
+  }
+  // E <div data-fuso-loja> é o da loja: o da agenda e do "hoje" dela.
+  for (const host of document.querySelectorAll('[data-fuso-loja]')) {
+    fetch('/api/v1/shop/settings').then(res => (res.ok ? res.json() : null)).then(shop => {
+      if (!shop) return;
+      picker(host, 'Fuso da loja', shop.timezone, 'A agenda e os horários de retirada são configurados neste fuso. Pedidos já feitos não mudam de momento.', async name => {
+        const res = await fetch('/api/v1/shop/timezone', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({timezone: name})});
+        if (!res.ok) throw new Error(res.status);
+      });
+    }).catch(() => {});
   }
 
   return {

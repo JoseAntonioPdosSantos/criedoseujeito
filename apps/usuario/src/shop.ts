@@ -1,7 +1,8 @@
 // The shop's menu: its products, one screen to configure each, and the order
 // (cart) with date, contact and send. The server prices every line; nothing
 // here calculates.
-import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
+import {agendaLoader, calendar, longDay, orderWhen, windowChoices, type Agenda} from './agenda';
+import {viewerZone} from './fuso';
 import {allergenBlock} from './allergens';
 import {family, isDrawn, visual} from './cake';
 import {preview3d} from './preview';
@@ -252,7 +253,7 @@ export function createShop(o: ShopOptions) {
     else {
       if (day && !agenda.days.includes(day)) parts.push(el('p', {className: 'warning', textContent: `${longDay(day)} não está disponível para este pedido. Escolha outro dia.`}));
       parts.push(calendar(agenda.days, day, month, d => { day = d; trouble = ''; paint(); }, to => { month = to; paint(); }),
-        el('fieldset', {}, el('legend', {textContent: 'Horário'}), radio('window', agenda.windows.map(w => ({value: w, name: timeRange(w)})), window_, v => { window_ = v; paint(); })),
+        el('fieldset', {}, el('legend', {textContent: 'Horário'}), radio('window', windowChoices(agenda, day, window_), window_, v => { window_ = v; paint(); })),
         ...(day || window_ ? [el('button', {type: 'button', className: 'link clear-choice', id: 'clear-date', textContent: 'Limpar data e horário',
           onclick: () => { day = window_ = ''; trouble = ''; paint(); }})] : []),
         el('p', {className: 'hint', textContent: 'A data só fica reservada quando você envia o pedido.'}));
@@ -297,7 +298,7 @@ export function createShop(o: ShopOptions) {
     sending = true; trouble = ''; paint();
     const outcome = await send({
       selection: {delivery: zoneId !== '-', zoneId: zoneId === '-' ? '' : zoneId}, extras: lines(), catalogVersion: version,
-      day, window: window_, name: contact.name, address: zoneId === '-' ? '' : contact.address, cakeMessage: '', notes: contact.notes,
+      day, window: window_, timezone: viewerZone(), name: contact.name, address: zoneId === '-' ? '' : contact.address, cakeMessage: '', notes: contact.notes,
       totalCents: q.cart.totalCents, ceilingCents: q.cart.ceilingCents, accepted: true, photoIds: [],
     });
     sending = false;
@@ -326,7 +327,7 @@ export function createShop(o: ShopOptions) {
         el('p', {textContent: 'Recebemos o seu pedido. Guarde o número:'}),
         el('p', {className: 'number-label', textContent: 'Número do pedido'}),
         el('strong', {className: 'protocol', textContent: order.protocol})),
-      el('p', {textContent: `Para ${longDay(order.day)}, ${timeRange(order.window)}.`}),
+      el('p', {textContent: `Para ${orderWhen(order)}.`}),
       el('p', {textContent: `Valor: ${brl(order.totalCents)}${order.partial ? ' + itens a calcular' : ''}.`}),
       el('p', {className: 'warning', textContent: 'Ainda não está confirmado. A confeitaria vai responder pelo WhatsApp.'}),
       ...simulatedMessage(order),

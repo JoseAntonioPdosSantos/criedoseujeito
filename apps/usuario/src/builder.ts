@@ -1,7 +1,8 @@
 // The page of a product with a drawing: free steps around one configuration,
 // beside its preview, ending in an order. Which steps and fields there are comes
 // from the product's own questions.
-import {agendaLoader, calendar, longDay, timeRange, type Agenda} from './agenda';
+import {agendaLoader, calendar, longDay, orderWhen, slotText, windowChoices, type Agenda} from './agenda';
+import {viewerZone} from './fuso';
 import {allergenBlock} from './allergens';
 import {createCategories} from './categories';
 import {answerNames, describe, isDrawn, sized, sizeText, views, visual} from './cake';
@@ -280,7 +281,7 @@ export function createBuilder(o: BuilderOptions) {
         calendar(agenda.days, state.day, month,
           day => change(() => { state.day = day; trouble = ''; }),
           to => { month = to; refresh(); }),
-        fields.choices('Horário', 'window', false, agenda.windows.map(w => ({value: w, name: timeRange(w), checked: w === state.window})),
+        fields.choices('Horário', 'window', false, windowChoices(agenda, state.day, state.window),
           w => change(() => { state.window = w; trouble = ''; })),
         ...(state.day || state.window ? [el('button', {type: 'button', className: 'link clear-choice', id: 'clear-date', textContent: 'Limpar data e horário',
           onclick: () => change(() => { state.day = ''; state.window = ''; trouble = ''; })})] : []),
@@ -419,7 +420,7 @@ export function createBuilder(o: BuilderOptions) {
     const zone = doc.zones?.find(z => z.id === state.zoneId);
     const shape = t.attributes.find(a => a.visual === 'shape');
     const rows: [string, string, number][] = [
-      ['Data', state.day && state.window ? `${longDay(state.day)}, ${timeRange(state.window)}` : '', DATE],
+      ['Data', state.day && state.window && agenda.status === 'ok' ? slotText(state.day, state.window, agenda.timezone) : '', DATE],
       ['Receber', zone ? 'Entrega: ' + zone.name : 'Vou retirar', DATE],
     ];
     if (size || n > 1) {
@@ -544,7 +545,7 @@ export function createBuilder(o: BuilderOptions) {
     paintSteps();
     refresh();
     const outcome = await send({
-      selection: receiving_(), extras: [line(), ...lines()], catalogVersion: version, day: state.day, window: state.window,
+      selection: receiving_(), extras: [line(), ...lines()], catalogVersion: version, day: state.day, window: state.window, timezone: viewerZone(),
       name: contact.name, address: state.zoneId === '-' ? '' : contact.address, cakeMessage: contact.cakeMessage, notes: contact.notes,
       totalCents: cart.totalCents, ceilingCents: cart.ceilingCents, accepted: true,
       photoIds: pictures.map(p => p.id),
@@ -586,7 +587,7 @@ export function createBuilder(o: BuilderOptions) {
         el('p', {textContent: 'Recebemos o seu pedido. Guarde o número:'}),
         el('p', {className: 'number-label', textContent: 'Número do pedido'}),
         el('strong', {className: 'protocol', textContent: order.protocol})),
-      el('p', {textContent: `Para ${longDay(order.day)}, ${timeRange(order.window)}.`}),
+      el('p', {textContent: `Para ${orderWhen(order)}.`}),
       el('p', {textContent: `Estimativa: ${brl(order.totalCents)}${order.partial ? ' + itens a calcular' : ''}.`}),
       el('p', {className: 'warning', textContent: 'Ainda não está confirmado. A confeitaria vai responder pelo WhatsApp.'}),
       ...simulatedMessage(order),

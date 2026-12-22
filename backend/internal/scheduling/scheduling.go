@@ -17,8 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Zone is the clock of every shop. [PREMISSA] shops outside Brasília time will
-// need it as a setting.
+// Zone is the clock of a shop that did not choose one.
 var Zone = func() *time.Location {
 	zone, err := time.LoadLocation("America/Sao_Paulo")
 	if err != nil {
@@ -51,6 +50,8 @@ type Settings struct {
 	HoldHours int `json:"holdHours"`
 	// Blocked are days off, as "2006-01-02".
 	Blocked []string `json:"blocked"`
+	// zone is the shop's, read with the agenda; see Location.
+	zone *time.Location
 }
 
 // Line is one production and how much it makes. What it counts is what its
@@ -164,8 +165,9 @@ func (s Settings) Normalize() (Settings, error) {
 // Range is the first and last day that can be asked at now with leadDays of
 // notice. The same day is never offered.
 func (s Settings) Range(leadDays int, now time.Time) (first, last time.Time) {
-	y, m, d := now.In(Zone).Date()
-	today := time.Date(y, m, d, 0, 0, 0, 0, Zone)
+	zone := s.Location()
+	y, m, d := now.In(zone).Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, zone)
 	return today.AddDate(0, 0, max(leadDays, 1)), today.AddDate(0, 0, s.HorizonDays)
 }
 
@@ -268,8 +270,11 @@ func Get(ctx context.Context, tx pgx.Tx) (Settings, error) {
 	if err != nil {
 		return s, err
 	}
-	err = json.Unmarshal(raw, &s)
-	return s.upgrade(), err
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return s, err
+	}
+	zone, err := ZoneOf(ctx, tx)
+	return s.upgrade().In(zone), err
 }
 
 // Save stores an agenda that passed Normalize.

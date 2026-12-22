@@ -145,10 +145,12 @@ func (s *server) publicReady(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Open bool `json:"open"`
 		// Selling is whether today's sales are open, even with nothing left.
-		Selling bool                  `json:"selling"`
-		Closes  string                `json:"closes"`
-		Items   []ordering.ReadyStock `json:"items"`
-		Notice  string                `json:"allergenNotice"`
+		Selling bool   `json:"selling"`
+		Closes  string `json:"closes"`
+		// ClosesAt is Closes as an instant, to show in the customer's zone.
+		ClosesAt *time.Time            `json:"closesAt"`
+		Items    []ordering.ReadyStock `json:"items"`
+		Notice   string                `json:"allergenNotice"`
 	}{Items: []ordering.ReadyStock{}, Notice: pricing.CrossContact}
 	err := s.links.Within(r.Context(), customerToken(r), func(tx pgx.Tx, _ attendance.Customer) error {
 		now := time.Now()
@@ -160,7 +162,7 @@ func (s *server) publicReady(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		out.Closes, out.Selling = day.Closes, true
+		out.Closes, out.ClosesAt, out.Selling = day.Closes, day.ClosesAt(), true
 		for _, item := range stock {
 			if item.Left > 0 {
 				// Only what is left is the customer's business.

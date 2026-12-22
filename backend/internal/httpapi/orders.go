@@ -174,12 +174,19 @@ func (s *server) availability(w http.ResponseWriter, r *http.Request) {
 		Open    bool     `json:"open"` // false: the shop takes no orders yet
 		Days    []string `json:"days"`
 		Windows []string `json:"windows"`
+		// Timezone is the shop's, in which days and windows are written.
+		Timezone string `json:"timezone"`
 	}{Open: true}
 	err := s.links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) error {
 		v, err := catalog.Shown(r.Context(), tx, c.Preview)
 		if err != nil {
 			return err
 		}
+		zone, err := scheduling.ZoneOf(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		out.Timezone = zone.String()
 		out.Days, out.Windows, err = ordering.Availability(r.Context(), tx, &v.Document, in, time.Now())
 		if errors.Is(err, scheduling.ErrNotSet) {
 			out.Open, out.Days, out.Windows = false, []string{}, []string{}
@@ -196,13 +203,15 @@ func (s *server) availability(w http.ResponseWriter, r *http.Request) {
 
 // customerOrder is what the customer sees of an order of their own.
 type customerOrder struct {
-	Protocol   string `json:"protocol"`
-	Status     string `json:"status"`
-	Day        string `json:"day"`
-	Window     string `json:"window"`
-	TotalCents int64  `json:"totalCents"`
-	Partial    bool   `json:"partial"`
-	Note       string `json:"note"`
+	Protocol   string     `json:"protocol"`
+	Status     string     `json:"status"`
+	Day        string     `json:"day"`
+	Window     string     `json:"window"`
+	StartsAt   *time.Time `json:"startsAt"`
+	EndsAt     *time.Time `json:"endsAt"`
+	TotalCents int64      `json:"totalCents"`
+	Partial    bool       `json:"partial"`
+	Note       string     `json:"note"`
 	// What was ordered, in words, and the answers behind it: with them the
 	// customer orders the same again and changes what they want.
 	Items []orderedItem            `json:"items"`
@@ -223,7 +232,7 @@ type orderedItem struct {
 }
 
 func forCustomer(o ordering.Order) customerOrder {
-	out := customerOrder{Protocol: o.Protocol, Status: o.Status, Day: o.Day, Window: o.Window, TotalCents: o.TotalCents,
+	out := customerOrder{Protocol: o.Protocol, Status: o.Status, Day: o.Day, Window: o.Window, StartsAt: o.StartsAt, EndsAt: o.EndsAt, TotalCents: o.TotalCents,
 		Partial: o.Partial, Note: o.Note, Items: []orderedItem{}, Lines: []pricing.ExtraSelection{}, Ready: []ordering.ReadyLine{}}
 	if o.Kind == ordering.Ready && len(o.Ready) > 0 {
 		out.Ready = o.Ready

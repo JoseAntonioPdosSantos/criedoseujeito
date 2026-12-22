@@ -3,7 +3,7 @@
 // a date and sends it like any other order. The server prices it anew.
 import {pending, restore, typeOf, type ConfiguredLine} from './configured';
 import {brl, el} from './dom';
-import {longDay} from './agenda';
+import {longDay, orderDay} from './agenda';
 import {STATUS, type SentOrder} from './order';
 import type {Availability} from './ready';
 import type {Catalog} from './types';
@@ -50,7 +50,7 @@ export function pastOrders(orders: SentOrder[], repeat: (order: SentOrder) => vo
     el('ul', {className: 'past'}, ...orders.map(x => el('li', {className: 'past-order'},
       el('div', {className: 'past-head'},
         el('strong', {textContent: x.protocol}),
-        el('span', {textContent: `${longDay(x.day)} · ${STATUS[x.status] || x.status}`})),
+        el('span', {textContent: `${longDay(orderDay(x))} · ${STATUS[x.status] || x.status}`})),
       ...(x.note ? [el('p', {className: 'hint', textContent: x.note})] : []),
       ...(isReady(x) ? [el('ul', {className: 'past-items'}, ...x.ready!.map(l => el('li', {},
         el('span', {}, el('strong', {textContent: l.name || 'Item'}), el('small', {textContent: 'Pronta entrega'})),
