@@ -1,6 +1,6 @@
 # 0037 — Importação da loja por um agente externo
 
-Estado: **proposta**, aguardando revisão. Data: 2026-12-20. Nenhum código nem migração foi escrito; a próxima migração livre é a 038.
+Estado: **implementada** (migrações 038 a 041; ver as atualizações no fim). Data: 2026-12-20.
 Complementa a 0035 (temas: o agente pode propor um tema, que nasce como rascunho) e a 0031 (modelos predefinidos).
 
 ## Contexto
@@ -116,10 +116,12 @@ Entrada de produto (simples, o servidor completa a estrutura):
 
 ```json
 { "ref": "bolo-red-velvet", "nome": "Bolo Red Velvet", "descricao": "…", "categoria": "Bolos e tortas",
-  "modelo": "bolo-confeitado", "fotos": ["photoId"], "opcoes": {"massa": ["Red velvet"], "recheio": ["Ninho"]},
-  "alergenicos": {"contem": ["leite"], "podeConter": ["castanhas"]}, "preco": null,
+  "modelo": "bolo-confeitado", "fotos": ["photoId"],
+  "opcoes": {"massa": [{"nome": "Red velvet", "contem": ["leite"], "podeConter": ["castanhas"]}], "recheio": ["Ninho"]},
   "origem": "https://www.instagram.com/p/…" }
 ```
+
+Os alergênicos vão em cada opção e o preço, quando houver, em `precoCentavos`.
 
 `ref` é o id estável do item (se faltar, deriva do nome). Escrever o rascunho usa a `revision` do catálogo
 (`catalog.SaveDraft`): se a loja salvou no meio da importação, a chamada devolve 409 e o agente repete.
@@ -129,7 +131,7 @@ Entrada de produto (simples, o servidor completa a estrutura):
 | Tabela | Papel |
 |---|---|
 | `import_key` | uma linha por chave: `id`, `tenant_id`, `token_hash` único, `expires_at`, `revoked_at`, `issued_by` (administrador), `created_at`. **Sem RLS de loja**: é pesquisada pelo hash antes de se saber a loja, como `link_route`. Conteúdo não sensível; classificada como global em `TestEveryTableIsClassified`. `mc_app` só lê, por hash; `mc_platform` insere e revoga. |
-| `import_batch` | por chamada que grava: `tenant_id` (RLS forçada), `key_id`, tipo, contagens e origens. Para auditoria e para o `status`. |
+| `import_batch` | por chamada que grava produtos (as demais ficam só no `audit_log`): `tenant_id` (RLS forçada), `key_id`, tipo, contagens e origens. Para auditoria e para o `status`. |
 | `import_item` | por item importado: `tenant_id` (RLS), `ref`, `product_id`, `content_hash`. Decide o que pode ser atualizado sem apagar edição da loja. |
 | `import_photo` | área de espera das fotos: `tenant_id` (RLS), JPEG já processado, expira em 24 h; coberta pela retenção. |
 | `theme_template.origin` | coluna nova (`NULL` ou `'import'`), com `origin_tenant_id` sem FK (a loja pode ser apagada). |
@@ -152,7 +154,8 @@ gatilhos nem funções no banco (0028). Toda consulta nova a `import_key` filtra
 - Acessar o Instagram, a Graph API, raspagem de qualquer tipo, ou qualquer IA no servidor.
 - Publicar catálogo, marca ou tema; criar pedidos, clientes ou conexões de WhatsApp; mexer em fluxos, agenda ou custos.
 - Importar de outras redes. O contrato é "dados estruturados de qualquer fonte"; o Instagram é só o caso de uso.
-- Um painel para a dona acompanhar a importação (a visão fica no `/admin`).
+- Um painel para acompanhar o que foi importado. O `/admin` cuida da chave e da revisão dos temas; o que foi importado
+  chega ao agente por `GET /status`, e a dona vê os produtos e as pendências no painel da loja, como os demais.
 
 ## Entregas
 
@@ -164,7 +167,7 @@ gatilhos nem funções no banco (0028). Toda consulta nova a `import_key` filtra
    alergênico nunca revisado; reimportação não apaga edição da loja; limites do plano; conflito de revisão.
 5. `theme/analyze` e `theme`: regras de papéis, ajuste de contraste, distância OKLab, reaproveito, tema em rascunho com
    `origin`. Testes com as quatro sementes e com paletas de contraste ruim.
-6. `/admin`: ficha da loja com emissão e revogação da chave, o que foi importado e a revisão dos temas de importação.
+6. `/admin`: ficha da loja com emissão e revogação da chave e a revisão dos temas de importação.
 7. Contrato do agente (documento versionado) e script de exemplo, que substitui `importar-primeiropedacocg.mjs`.
 
 ## Rollback
@@ -283,4 +286,21 @@ DROP INDEX theme_template_import;
 ALTER TABLE theme_template DROP CONSTRAINT theme_template_origin_whole;
 ALTER TABLE theme_template DROP COLUMN origin, DROP COLUMN origin_tenant_id, DROP COLUMN origin_key_id;
 DELETE FROM schema_migration WHERE name = 'migrations/040_theme_origin.sql';
+```
+
+## Atualização: complemento (2026-12-21)
+
+O que a decisão prometia e as três entregas não tinham feito:
+
+- **`origem`** passa a ser guardada em `import_item.source` (migração **041**), até 500 letras. Antes era aceita e
+  descartada. Reenviar sem ela mantém a anterior; mandar só uma `origem` nova já grava um lote. O servidor não a abre.
+- **`capabilities`** devolve `categories` (as do rascunho do catálogo) e `nearThreshold`.
+- **`status`** devolve, por produto, `origem` e `pendencias`, calculadas como no painel da loja. A lista é da loja, não só
+  da chave em uso.
+
+Rollback da 041:
+
+```sql
+ALTER TABLE import_item DROP COLUMN source;
+DELETE FROM schema_migration WHERE name = 'migrations/041_import_source.sql';
 ```

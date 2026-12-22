@@ -23,14 +23,18 @@ decisão está em `docs/decisions/0037-importacao-por-agente-externo.md`.
 
 ## Fluxo recomendado
 
-1. `GET /capabilities`: plano, uso, limites, modelos da biblioteca, vocabulário de alergênicos, limiar de temas.
+1. `GET /capabilities`: plano, uso, limites, modelos da biblioteca, vocabulário de alergênicos, as categorias que a
+   loja já usa (`categories`: repita a grafia em vez de criar outra parecida) e o limiar de temas (`nearThreshold`).
 2. `PUT /profile`: dados da loja (só o que enviar muda; texto vazio esvazia). Campos: `displayName`, `city`, `aboutText`,
    `whatsapp`, `instagramUsername`, `instagramEnabled`, `instagramLabel`, `pickup`, `hours`, `payment`.
 3. `POST /brand/logo`: bytes da imagem do logo (até 5 MB), só no rascunho de identidade.
 4. `POST /photos`: bytes de **uma** foto; devolve `photoId`. JPEG, PNG ou WebP até 8 MB.
 5. `POST /products/preview`, depois `PUT /products`: mesmo corpo; a prévia não grava.
 6. `POST /theme/analyze`, depois `PUT /theme`: cores da marca para o rascunho de identidade.
-7. `GET /status`: o que esta chave já fez e o estado de cada produto importado.
+7. `GET /status`: o que já foi importado nesta loja e, para cada produto, o estado (`unchanged_since_import`,
+   `edited_by_shop` ou `removed_by_shop`), a `origem` e as `pendencias`: as mesmas do painel da loja (`code`, `severity`,
+   `category`, `attrId`, `optionId`, `message`), como alergênicos por revisar ou produto sem foto. Produto removido não
+   tem pendências. O agente informa a dona; quem resolve é ela.
 
 ## Produtos
 
@@ -53,6 +57,8 @@ decisão está em `docs/decisions/0037-importacao-por-agente-externo.md`.
 - `nome` é obrigatório (até 80). `descricao`: até 200 letras. `precoCentavos` é opcional; sem ele o produto é "sob consulta".
 - Sem `modelo`, nasce um produto livre com os atributos citados em `opcoes`. Com `modelo` (uma chave de `capabilities`),
   a estrutura do modelo é mantida e as opções são ativadas ou acrescentadas; atributo que o modelo não tem é recusado.
+- `origem` (opcional, até 500 letras): de onde o produto foi tirado, em geral o endereço do post. É só texto de
+  auditoria: o servidor não o abre. Reenviar sem `origem` mantém a anterior.
 - `fotos`: ids de `POST /photos`; só a primeira é usada. Sem espaço no plano, o produto entra sem foto e a nota diz.
 - Resposta, por produto: `action` = `create | update | unchanged | skip | refuse`, `reasons`, `notes`, `photo` =
   `none | attach | replace | keep`.

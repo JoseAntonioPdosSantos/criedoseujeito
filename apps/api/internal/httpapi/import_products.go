@@ -15,6 +15,7 @@ import (
 	"criedoseujeito/api/internal/importer"
 	"criedoseujeito/api/internal/importkey"
 	"criedoseujeito/api/internal/plans"
+	"criedoseujeito/api/internal/product"
 )
 
 // maxImportProducts bounds one batch: the body is also capped, and a long list is sent in several calls.
@@ -106,7 +107,12 @@ func (s *server) runProducts(w http.ResponseWriter, r *http.Request, p importkey
 			photoChange = photoChange || o.PhotoAction == importer.PhotoAttach || o.PhotoAction == importer.PhotoReplace
 		}
 		resp.Note = "Gravado no rascunho do catálogo da loja. Nada foi publicado: a dona revisa os alérgenos e os preços e publica."
-		if !changed && !photoChange {
+		sourceChange := false
+		for _, o := range res.Outcomes {
+			accepted := o.Action == importer.Create || o.Action == importer.Update || o.Action == importer.Unchanged
+			sourceChange = sourceChange || accepted && o.Source != "" && o.Source != c.Made[o.Ref].Source
+		}
+		if !changed && !photoChange && !sourceChange {
 			return nil
 		}
 		if changed {
@@ -133,11 +139,12 @@ func (s *server) runProducts(w http.ResponseWriter, r *http.Request, p importkey
 				}
 			}
 			if _, err := tx.Exec(r.Context(), `
-				INSERT INTO import_item (tenant_id, ref, product_id, content_hash, photo_hash, batch_id)
-				VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4, $5)
+				INSERT INTO import_item (tenant_id, ref, product_id, content_hash, photo_hash, batch_id, source)
+				VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4, $5, $6)
 				ON CONFLICT (tenant_id, ref) DO UPDATE
-				SET content_hash = excluded.content_hash, photo_hash = excluded.photo_hash, batch_id = excluded.batch_id, updated_at = now()`,
-				o.Ref, o.ProductID, o.Hash, o.PhotoDigest, resp.BatchID); err != nil {
+				SET content_hash = excluded.content_hash, photo_hash = excluded.photo_hash, batch_id = excluded.batch_id, updated_at = now(),
+					source = coalesce(nullif(excluded.source, ''), import_item.source)`,
+				o.Ref, o.ProductID, o.Hash, o.PhotoDigest, resp.BatchID, o.Source); err != nil {
 				return err
 			}
 		}
@@ -151,7 +158,7 @@ func (s *server) runProducts(w http.ResponseWriter, r *http.Request, p importkey
 }
 
 func loadMade(ctx context.Context, tx pgx.Tx) (map[string]importer.Made, error) {
-	rows, err := tx.Query(ctx, `SELECT ref, product_id, content_hash, photo_hash FROM import_item`)
+	rows, err := tx.Query(ctx, `SELECT ref, product_id, content_hash, photo_hash, source FROM import_item`)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +167,7 @@ func loadMade(ctx context.Context, tx pgx.Tx) (map[string]importer.Made, error) 
 	for rows.Next() {
 		var ref string
 		var m importer.Made
-		if err := rows.Scan(&ref, &m.ProductID, &m.ContentHash, &m.PhotoHash); err != nil {
+		if err := rows.Scan(&ref, &m.ProductID, &m.ContentHash, &m.PhotoHash, &m.Source); err != nil {
 			return nil, err
 		}
 		out[ref] = m
@@ -230,7 +237,8 @@ func attachPhoto(ctx context.Context, tx pgx.Tx, o importer.Outcome) error {
 	return err
 }
 
-// importStatus tells an agent what it already did here: its batches and the products it made, with their state now.
+// importStatus tells an agent what was already imported here: the batches and the products made, each with its state
+// now and what is still pending on it, judged as the shop's own panel judges it.
 func (s *server) importStatus(w http.ResponseWriter, r *http.Request, p importkey.Principal) {
 	type batch struct {
 		ID      string          `json:"id"`
@@ -243,6 +251,9 @@ func (s *server) importStatus(w http.ResponseWriter, r *http.Request, p importke
 		ProductID string    `json:"productId"`
 		Where     string    `json:"state"`
 		UpdatedAt time.Time `json:"updatedAt"`
+		Source    string    `json:"origem,omitempty"`
+		// Pending is empty for a product the shop removed.
+		Pending []product.Issue `json:"pendencias"`
 	}
 	out := struct {
 		SchemaVersion int     `json:"schemaVersion"`
@@ -255,13 +266,17 @@ func (s *server) importStatus(w http.ResponseWriter, r *http.Request, p importke
 		Published bool `json:"published"`
 	}{SchemaVersion: importSchemaVersion, Batches: []batch{}, Products: []item{}}
 	err := db.WithTenant(r.Context(), s.pool, p.TenantID, func(tx pgx.Tx) error {
-		draft, err := catalog.Draft(r.Context(), tx)
+		view, err := viewCatalog(r, tx)
 		if err != nil {
 			return err
 		}
+		draft := view.Draft
 		out.Draft.Products, out.Draft.Revision = len(draft.Document.ProductTypes), draft.Revision
-		_, perr := catalog.Published(r.Context(), tx)
-		out.Published = perr == nil
+		out.Published = view.PublishedVersion > 0
+		pending := map[string][]product.Issue{}
+		for _, p := range view.Readiness {
+			pending[p.ProductID] = p.Issues
+		}
 		made, err := loadMade(r.Context(), tx)
 		if err != nil {
 			return err
@@ -293,7 +308,8 @@ func (s *server) importStatus(w http.ResponseWriter, r *http.Request, p importke
 				return err
 			}
 			m := made[it.Ref]
-			it.ProductID, it.Where = m.ProductID, "removed_by_shop"
+			it.ProductID, it.Where, it.Source = m.ProductID, "removed_by_shop", m.Source
+			it.Pending = append([]product.Issue{}, pending[m.ProductID]...)
 			for _, t := range draft.Document.ProductTypes {
 				if t.ID == m.ProductID {
 					it.Where = "unchanged_since_import"

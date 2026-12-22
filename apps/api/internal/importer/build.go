@@ -22,6 +22,7 @@ const (
 	maxName    = 80
 	maxSummary = 200
 	maxOption  = 60
+	maxSource  = 500
 )
 
 // OptionIn is one choice of an attribute: a name, and optionally the allergens the agent read or deduced. Allergens
@@ -130,6 +131,9 @@ func Build(in ProductIn, templates map[string]product.Template, position int) (t
 	summary := clean(in.Description)
 	if utf8.RuneCountInString(summary) > maxSummary {
 		problems = append(problems, fmt.Sprintf("descricao: no máximo %d letras; resuma", maxSummary))
+	}
+	if utf8.RuneCountInString(clean(in.Source)) > maxSource {
+		problems = append(problems, fmt.Sprintf("origem: no máximo %d letras", maxSource))
 	}
 	if in.PriceCents != nil && (*in.PriceCents < 0 || *in.PriceCents > 10_000_000) {
 		problems = append(problems, "precoCentavos: de 0 a 10000000")

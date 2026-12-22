@@ -32,7 +32,7 @@ const (
 )
 
 // Made is a product the import made before, as recorded.
-type Made struct{ ProductID, ContentHash, PhotoHash string }
+type Made struct{ ProductID, ContentHash, PhotoHash, Source string }
 
 // PhotoInfo is the photo a product has now (the draft one, else the published one).
 type PhotoInfo struct {
@@ -52,7 +52,7 @@ type Context struct {
 	PhotoCount  int // products that already have a photo
 }
 
-// Outcome is what happens to one product of the batch. Hash and PhotoDigest are what to record for it.
+// Outcome is what happens to one product of the batch. Hash, PhotoDigest and Source are what to record for it.
 type Outcome struct {
 	Ref         string   `json:"ref"`
 	ProductID   string   `json:"productId,omitempty"`
@@ -63,6 +63,7 @@ type Outcome struct {
 	PhotoID     string   `json:"-"`
 	Hash        string   `json:"-"`
 	PhotoDigest string   `json:"-"`
+	Source      string   `json:"-"` // empty: keep what was recorded
 }
 
 // Result is the catalogue after the batch and what happened to each product, in the order they came.
@@ -124,7 +125,7 @@ func Plan(c Context, in []ProductIn) Result {
 			position = doc.ProductTypes[idx].Position
 		}
 		t, notes, problems := Build(p, c.Templates, position)
-		o.Notes = notes
+		o.Notes, o.Source = notes, clean(p.Source)
 		if len(p.Photos) > 0 {
 			if _, ok := c.Staged[p.Photos[0]]; !ok {
 				problems = append(problems, fmt.Sprintf("fotos: %q não foi enviada ou já venceu", p.Photos[0]))
