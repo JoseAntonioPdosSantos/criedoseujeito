@@ -31,7 +31,7 @@ function el(tag, props = {}, ...children) {
 
 const brl = cents => (cents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
 const brDay = iso => new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'});
-const instant = iso => new Date(iso).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+const instant = iso => Fuso.dateTime(iso, {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
 
 function card(o) {
   const quote = o.snapshot.quote;

@@ -70,7 +70,7 @@ async function home() {
   const {shops} = await call('GET', '/shops');
   $('shops-empty').hidden = shops.length > 0;
   $('shops').replaceChildren(...shops.map(s => {
-    const last = s.lastOrderAt ? new Date(s.lastOrderAt).toLocaleDateString('pt-BR') : '';
+    const last = s.lastOrderAt ? Fuso.date(s.lastOrderAt) : '';
     const info = s.orders ? `${s.orders} ${s.orders === 1 ? 'pedido' : 'pedidos'} · último em ${last}` : 'Ainda sem pedidos';
     return el('li', {className: 'shop'},
       el('div', {className: 'shop-main'}, el('strong', {textContent: s.name}), el('small', {textContent: info})),

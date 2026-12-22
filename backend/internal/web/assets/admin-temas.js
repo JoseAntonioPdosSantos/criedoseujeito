@@ -129,7 +129,7 @@
       if (open?.id !== t.id) return;
       box.replaceChildren(...out.revisions.map(r => el('li', {},
         el('div', {className: 'swatches', ariaHidden: 'true'}, ...swatches(r.colors)),
-        el('span', {textContent: `Versão ${r.version}: ${r.name}, publicada em ${new Date(r.createdAt).toLocaleDateString('pt-BR')}`}))));
+        el('span', {textContent: `Versão ${r.version}: ${r.name}, publicada em ${Fuso.date(r.createdAt)}`}))));
       if (!out.revisions.length) box.append(el('li', {textContent: 'Nenhuma versão publicada ainda.'}));
     }).catch(() => {});
   }

@@ -87,7 +87,7 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{ReplaceAttr: utcTime}))
 	chatURL, err := env("MC_CHAT_DATABASE_URL")
 	if err != nil {
 		return err
@@ -144,6 +144,14 @@ func serve(ctx context.Context) error {
 		defer cancel()
 		return srv.Shutdown(shutdown)
 	}
+}
+
+// utcTime writes the time of every log line in UTC, the one zone of everything that is stored (decision 0039).
+func utcTime(groups []string, a slog.Attr) slog.Attr {
+	if len(groups) == 0 && a.Key == slog.TimeKey {
+		a.Value = slog.TimeValue(a.Value.Time().UTC())
+	}
+	return a
 }
 
 // createShop takes the password from MC_SHOP_PASSWORD, never from a flag; when
