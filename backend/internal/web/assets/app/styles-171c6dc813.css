@@ -42,7 +42,7 @@ html[data-raio=suave]{--radius-sm:12px;--radius-md:18px;--radius-lg:24px}
   html[data-densidade=compacta] main section{margin-top:10px}
   html[data-densidade=compacta] .models,html[data-densidade=compacta] .shops,html[data-densidade=compacta] .steps,html[data-densidade=compacta] .orders{gap:4px}
   html[data-densidade=compacta] .model,html[data-densidade=compacta] .shop,html[data-densidade=compacta] .step,html[data-densidade=compacta] .order{padding-top:6px;padding-bottom:6px}
-  html[data-densidade=compacta] .side a.nav{min-height:38px}
+  html[data-densidade=compacta] .mn-item{min-height:38px}
 }
 
 /* identidade no topo do espaço da empresa e assinatura institucional fixa */

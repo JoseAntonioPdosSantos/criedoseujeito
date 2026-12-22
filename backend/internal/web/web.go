@@ -1,4 +1,4 @@
-// Package web serves the screens: the customer's page (built from apps/api/web
+// Package web serves the screens: the customer's page (built from apps/usuario
 // into assets/app) and the shop's provisional panel.
 package web
 

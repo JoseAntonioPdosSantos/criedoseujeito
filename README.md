@@ -45,8 +45,8 @@ os alergênicos de cada item comestível; o arquivo fictício vem sem eles de pr
 
 ## Página do cliente
 
-O código fica em `apps/api/web` (TypeScript, three.js) e o resultado, **versionado**,
-em `apps/api/internal/web/assets/app`: `go build` não depende de ferramentas de front.
+O código fica em `apps/usuario` (TypeScript, three.js) e o resultado, **versionado**,
+em `backend/internal/web/assets/app`: `go build` não depende de ferramentas de front.
 
 ```bash
 make web   # depois de mudar o código: compila e confere os tipos (precisa do bun 1.1.43)

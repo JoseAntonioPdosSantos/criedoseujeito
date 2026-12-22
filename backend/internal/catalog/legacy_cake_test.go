@@ -92,7 +92,7 @@ func TestTheConvertedCakeKeepsPriceAndRules(t *testing.T) {
 // without Normalize, which would convert it.
 func fictitious(t *testing.T) catalog.Document {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../docs/product/catalogo-ficticio.json")
+	raw, err := os.ReadFile("../../../docs/product/catalogo-ficticio.json")
 	if err != nil {
 		t.Fatal(err)
 	}

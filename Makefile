@@ -15,28 +15,29 @@ down:
 	$(COMPOSE) down
 
 migrate: up
-	$(LOAD) && cd apps/api && go run ./cmd/criedoseujeito migrate
+	$(LOAD) && cd backend && go run ./cmd/criedoseujeito migrate
 
 run: migrate
-	$(LOAD) && cd apps/api && go run ./cmd/criedoseujeito serve
+	$(LOAD) && cd backend && go run ./cmd/criedoseujeito serve
 
 # make shop SLUG=primeiro-pedaco NAME="Primeiro Pedaço" EMAIL=dona@exemplo.com
 shop: migrate
-	$(LOAD) && cd apps/api && go run ./cmd/criedoseujeito create-shop -slug "$(SLUG)" -name "$(NAME)" -email "$(EMAIL)"
+	$(LOAD) && cd backend && go run ./cmd/criedoseujeito create-shop -slug "$(SLUG)" -name "$(NAME)" -email "$(EMAIL)"
 
 # make catalog SLUG=primeiro-pedaco FILE=docs/product/catalogo-ficticio.json
 catalog: migrate
-	$(LOAD) && cd apps/api && go run ./cmd/criedoseujeito load-catalog -slug "$(SLUG)" -file "$(abspath $(FILE))"
+	$(LOAD) && cd backend && go run ./cmd/criedoseujeito load-catalog -slug "$(SLUG)" -file "$(abspath $(FILE))"
 
 test: up
-	$(LOAD) && cd apps/api && go test -count=1 ./...
+	$(LOAD) && cd backend && go test -count=1 ./...
 
 check: up
-	cd apps/api && test -z "$$(gofmt -l .)" && go vet ./...
-	$(LOAD) && cd apps/api && go test -count=1 -race ./...
+	cd backend && test -z "$$(gofmt -l .)" && go vet ./...
+	$(LOAD) && cd backend && go test -count=1 -race ./...
 
 web: ## recompila a página do cliente (o resultado é versionado)
-	cd apps/api/web && $(BUN) install --frozen-lockfile && $(BUN) build.ts && $(BUN) --bun node_modules/typescript/bin/tsc --noEmit
+	cd apps/usuario && $(BUN) install --frozen-lockfile && $(BUN) build.ts && $(BUN) --bun node_modules/typescript/bin/tsc --noEmit
 
 e2e: up ## testes de navegador, com servidor e banco próprios
-	sh apps/api/web/e2e/run.sh
+	cd e2e && $(BUN) install --frozen-lockfile
+	sh e2e/run.sh
