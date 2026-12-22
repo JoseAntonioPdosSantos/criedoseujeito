@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"criedoseujeito/api/internal/branding"
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/importer"
 	"criedoseujeito/api/internal/importkey"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/plans"
@@ -118,13 +120,22 @@ func (s *server) importCapabilities(w http.ResponseWriter, r *http.Request, p im
 	}
 	var shop tenant.Settings
 	var products, photoCount int
+	categories := []string{}
 	err = db.WithTenant(r.Context(), s.pool, p.TenantID, func(tx pgx.Tx) (err error) {
 		if shop, err = tenant.Get(r.Context(), tx); err != nil {
 			return err
 		}
-		if products, err = catalogDraftCount(r, tx); err != nil {
+		draft, err := catalog.Draft(r.Context(), tx)
+		if err != nil {
 			return err
 		}
+		products = len(draft.Document.ProductTypes)
+		for _, t := range draft.Document.ProductTypes { // the draft already spells each category one way
+			if t.Category != "" && !slices.Contains(categories, t.Category) {
+				categories = append(categories, t.Category)
+			}
+		}
+		slices.Sort(categories)
 		return tx.QueryRow(r.Context(), `SELECT count(DISTINCT product_id) FROM product_image WHERE content <> ''::bytea`).Scan(&photoCount)
 	})
 	if err != nil {
@@ -155,6 +166,8 @@ func (s *server) importCapabilities(w http.ResponseWriter, r *http.Request, p im
 			"pickup": 300, "hours": 300, "payment": 300},
 		"productFields": map[string]int{"nome": 80, "descricao": 200, "opcao": 60, "produtosPorChamada": maxImportProducts},
 		"models":        models,
+		"categories":    categories,
+		"nearThreshold": importer.NearThreshold,
 		"allergens":     catalog.Allergens,
 	})
 }
