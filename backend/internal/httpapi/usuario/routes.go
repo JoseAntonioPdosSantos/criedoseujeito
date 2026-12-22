@@ -1,0 +1,54 @@
+// Package usuario is the API of the customer's app: their link, account, menu, price and orders.
+package usuario
+
+import (
+	"time"
+
+	"criedoseujeito/api/internal/httpapi/comum"
+	"criedoseujeito/api/internal/identity"
+)
+
+type server struct {
+	*comum.Server
+	// price previews of customers
+	byPrice *identity.Limiter
+	// submissions of customers
+	byOrder *identity.Limiter
+	// pictures sent by customers
+	byPhoto *identity.Limiter
+}
+
+// Register adds the routes of this area.
+func Register(mux comum.Mux, base *comum.Server) {
+	s := &server{
+		Server:  base,
+		byPrice: identity.NewLimiter(600, 15*time.Minute),
+		byOrder: identity.NewLimiter(20, 15*time.Minute),
+		byPhoto: identity.NewLimiter(12, 15*time.Minute),
+	}
+	mux.HandleFunc("POST /api/v1/public/photos", s.uploadPhoto)
+	mux.HandleFunc("DELETE /api/v1/public/photos/{id}", s.deletePhoto)
+	mux.HandleFunc("POST /api/v1/public/availability", s.availability)
+	mux.HandleFunc("POST /api/v1/public/orders", s.submitOrder)
+	mux.HandleFunc("GET /api/v1/public/ready", s.publicReady)
+	mux.HandleFunc("POST /api/v1/public/ready/orders", s.reserveReady)
+	mux.HandleFunc("GET /api/v1/public/orders", s.customerOrders)
+	mux.HandleFunc("GET /api/v1/public/catalog", s.publicCatalog)
+	mux.HandleFunc("POST /api/v1/public/price-preview", s.pricePreview)
+	mux.HandleFunc("POST /api/v1/public/sessions", s.openLink)
+	mux.HandleFunc("GET /api/v1/public/me", s.customerMe)
+	// The customer's account: it enters with a link the system sent, or with the
+	// e-mail and password the person registered.
+	mux.HandleFunc("POST /api/v1/account/login", s.accountLogin)
+	mux.HandleFunc("POST /api/v1/account/logout", s.accountLogout)
+	mux.HandleFunc("GET /api/v1/account/me", s.accountMe)
+	mux.HandleFunc("PUT /api/v1/account/profile", s.accountProfile)
+	mux.HandleFunc("PUT /api/v1/account/timezone", s.accountTimezone)
+	mux.HandleFunc("PUT /api/v1/account/credentials", s.accountCredentials)
+	mux.HandleFunc("POST /api/v1/account/photo", s.accountPhoto)
+	mux.HandleFunc("GET /api/v1/account/photo", s.accountPhotoShow)
+	mux.HandleFunc("DELETE /api/v1/account/photo", s.accountPhotoRemove)
+	mux.HandleFunc("GET /api/v1/account/shops", s.accountShops)
+	mux.HandleFunc("POST /api/v1/account/shops/{slug}/open", s.accountOpenShop)
+	mux.HandleFunc("DELETE /api/v1/account", s.accountDelete)
+}

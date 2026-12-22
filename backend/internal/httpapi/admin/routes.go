@@ -1,0 +1,51 @@
+// Package admin is the API of the platform's administration.
+package admin
+
+import (
+	"criedoseujeito/api/internal/httpapi/comum"
+)
+
+type server struct {
+	*comum.Server
+}
+
+// Register adds the routes of this area.
+func Register(mux comum.Mux, base *comum.Server) {
+	s := &server{Server: base}
+	mux.HandleFunc("POST /api/v1/admin/auth/login", s.adminLogin)
+	mux.Handle("POST /api/v1/admin/auth/logout", s.admin(s.adminLogout))
+	mux.Handle("GET /api/v1/admin/me", s.admin(s.adminMe))
+	mux.Handle("PUT /api/v1/admin/me/timezone", s.admin(s.adminTimezone))
+	mux.Handle("GET /api/v1/admin/shops", s.admin(s.adminShops))
+	mux.Handle("POST /api/v1/admin/shops", s.admin(s.adminCreateShop))
+	mux.Handle("POST /api/v1/admin/shops/{id}/status", s.admin(s.adminShopStatus))
+	mux.Handle("GET /api/v1/admin/templates", s.admin(s.adminTemplates))
+	mux.Handle("POST /api/v1/admin/templates", s.admin(s.adminSaveTemplate))
+	mux.Handle("GET /api/v1/admin/templates/{key}", s.admin(s.adminTemplate))
+	mux.Handle("PUT /api/v1/admin/templates/{key}", s.admin(s.adminSaveTemplate))
+	mux.Handle("GET /api/v1/admin/templates/{key}/versions/{version}", s.admin(s.adminTemplateVersion))
+	mux.Handle("GET /api/v1/admin/defaults", s.admin(s.adminDefaults))
+	mux.Handle("GET /api/v1/admin/defaults/{key}", s.admin(s.adminDefault))
+	mux.Handle("PUT /api/v1/admin/defaults/{key}", s.admin(s.adminSaveDefault))
+	mux.Handle("GET /api/v1/admin/plans", s.admin(s.adminPlans))
+	mux.Handle("POST /api/v1/admin/plans", s.admin(s.adminCreatePlan))
+	mux.Handle("PUT /api/v1/admin/plans/{code}", s.admin(s.adminEditPlan))
+	mux.Handle("POST /api/v1/admin/plans/{code}/active", s.admin(s.adminPlanActive))
+	mux.Handle("GET /api/v1/admin/theme-templates", s.admin(s.adminThemes))
+	mux.Handle("POST /api/v1/admin/theme-templates", s.admin(s.adminCreateTheme))
+	mux.Handle("POST /api/v1/admin/theme-templates/validate", s.admin(s.adminValidateTheme))
+	mux.Handle("GET /api/v1/admin/theme-templates/{id}", s.admin(s.adminTheme))
+	mux.Handle("PUT /api/v1/admin/theme-templates/{id}/draft", s.admin(s.adminSaveThemeDraft))
+	mux.Handle("POST /api/v1/admin/theme-templates/{id}/publish", s.admin(s.adminPublishTheme))
+	mux.Handle("POST /api/v1/admin/theme-templates/{id}/duplicate", s.admin(s.adminDuplicateTheme))
+	mux.Handle("POST /api/v1/admin/theme-templates/{id}/archive", s.admin(s.adminArchiveTheme))
+	mux.Handle("POST /api/v1/admin/theme-templates/{id}/restore", s.admin(s.adminRestoreTheme))
+	mux.Handle("GET /api/v1/admin/theme-templates/{id}/revisions", s.admin(s.adminThemeRevisions))
+	mux.Handle("GET /api/v1/admin/summary", s.admin(s.adminSummary))
+	mux.Handle("GET /api/v1/admin/shops/{id}", s.admin(s.adminShopDetail))
+	mux.Handle("POST /api/v1/admin/shops/{id}/import-key", s.admin(s.adminIssueImportKey))
+	mux.Handle("GET /api/v1/admin/shops/{id}/import-key", s.admin(s.adminImportKey))
+	mux.Handle("DELETE /api/v1/admin/shops/{id}/import-key", s.admin(s.adminRevokeImportKey))
+	mux.Handle("POST /api/v1/admin/shops/{id}/payments", s.admin(s.adminPayment))
+	mux.Handle("PUT /api/v1/admin/shops/{id}/subscription", s.admin(s.adminSubscription))
+}

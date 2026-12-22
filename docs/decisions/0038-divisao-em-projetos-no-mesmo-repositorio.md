@@ -1,6 +1,6 @@
 # 0038 — Vários projetos no mesmo repositório
 
-Estado: **aceita**. Data: 2026-12-21. Nenhum código foi movido ainda.
+Estado: **aceita**. Data: 2026-12-21. Etapas 1 e 2 feitas.
 Ajusta a 0001 (monólito modular) e complementa a 0005 (página do cliente em TypeScript).
 
 Vocabulário desta decisão: **usuário** é quem encomenda o bolo; **cliente** é a confeiteira, dona da loja.
@@ -103,3 +103,12 @@ A etapa 3 vem antes da 4 porque só um processo pode ser dono das sessões do Wh
 - Os limites de tentativas continuam na memória de cada programa. Antes de rodar mais de uma cópia de uma área, eles e
   as fotos em pasta local precisam ir para um lugar compartilhado.
 - Nenhuma etapa tem migração de banco. Voltar atrás é reverter o PR.
+
+## Etapa 2 (feita)
+
+`internal/httpapi` ficou com a montagem do handler e os testes, que passam pelo handler inteiro. As rotas estão em
+`httpapi/usuario`, `httpapi/loja`, `httpapi/painel` e `httpapi/admin`, cada uma com o seu `Register`; o que mais de uma
+usa (sessões, cookies, leitura e resposta, foto de produto, biblioteca inicial) está em `httpapi/comum`. A lista de
+rotas e a área de cada uma estão em `httpapi/testdata/routes.txt`, conferidas por teste, assim como a regra de que uma
+área não importa outra. Os limites de tentativas que valem para mais de uma área (login e link) continuam
+compartilhados; na etapa 4 passam a ser um por programa.
