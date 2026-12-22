@@ -1,6 +1,7 @@
 // "Pronta entrega hoje": what the shop already made, reserved to be picked up.
 // It stands apart from building a product, so it works from any screen. The
 // server holds the stock and the price; here is only what the customer picks.
+import {clockIn, viewerZone} from './fuso';
 import {allergenBlock} from './allergens';
 import {$, brl, el} from './dom';
 import {stepper} from './questions';
@@ -9,7 +10,7 @@ import type {SentOrder} from './order';
 import type {Cart} from './types';
 
 interface Item { id: string; name: string; priceCents: number; left: number; contains: string[]; mayContain: string[]; }
-export interface Sales { open: boolean; selling?: boolean; closes: string; items: Item[]; allergenNotice: string; }
+export interface Sales { open: boolean; selling?: boolean; closes: string; closesAt?: string | null; items: Item[]; allergenNotice: string; }
 
 // What an earlier reservation can be today: each item as far as there is stock.
 export type Availability =
@@ -77,7 +78,7 @@ export async function readyMade(customer: string): Promise<Ready> {
   async function send() {
     if (sending) return;
     if (!chosen().length) { message = 'Escolha o que levar.'; return paint(); }
-    const order = {items: chosen().map(i => ({id: i.id, quantity: picked.get(i.id)!})), name, notes, totalCents: total(), accepted};
+    const order = {items: chosen().map(i => ({id: i.id, quantity: picked.get(i.id)!})), name, notes, totalCents: total(), accepted, timezone: viewerZone()};
     const body = JSON.stringify(order);
     // The same reservation keeps the same key: a retry never makes a second one.
     if (body !== last) {
@@ -124,7 +125,7 @@ export async function readyMade(customer: string): Promise<Ready> {
       el('h3', {textContent: 'Pronta entrega hoje'}),
       ...(intro ? [intro] : []),
       el('p', {className: 'hint', textContent: items.length && sales?.open
-        ? `Você reserva aqui e busca na confeitaria até ${sales!.closes}. Sem pagamento agora.`
+        ? `Você reserva aqui e busca na confeitaria até ${sales!.closesAt ? clockIn(new Date(sales!.closesAt)) : sales!.closes}. Sem pagamento agora.`
         : 'Acabou por hoje.'}),
       el('ul', {className: 'kind-rows'}, ...rows),
       ...(chosen().length ? [el('button', {type: 'button', className: 'link clear-choice', id: 'ready-clear', textContent: 'Limpar seleção',

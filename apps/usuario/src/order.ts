@@ -1,7 +1,7 @@
 // Sending the order and reading the ones already sent.
 export interface Contact { name: string; address: string; cakeMessage: string; notes: string; accepted: boolean; }
 export interface SentOrder {
-  protocol: string; status: string; day: string; window: string; totalCents: number; partial: boolean; note: string;
+  protocol: string; status: string; day: string; window: string; startsAt?: string | null; endsAt?: string | null; totalCents: number; partial: boolean; note: string;
   // What was ordered and the answers behind it, so the same can be ordered again.
   items?: OrderedItem[]; lines?: unknown[]; ready?: {id: string; name: string; quantity: number}[]; zoneId?: string; address?: string; cakeMessage?: string; notes?: string;
   simulated?: boolean; // sent from the shop's own preview: nothing was kept

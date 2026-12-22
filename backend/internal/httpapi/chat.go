@@ -266,7 +266,18 @@ func (s *server) customerMe(w http.ResponseWriter, r *http.Request) {
 		s.linkError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, customer)
+	// Timezone is the one the person chose in their account; without it the app uses the device's.
+	var zone string
+	if customer.AccountID != "" && customer.Verified {
+		if err := s.pool.QueryRow(r.Context(), `SELECT timezone FROM customer_account WHERE id = $1`, customer.AccountID).Scan(&zone); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		attendance.Customer
+		Timezone string `json:"timezone,omitempty"`
+	}{customer, zone})
 }
 
 func (s *server) linkError(w http.ResponseWriter, r *http.Request, err error) {

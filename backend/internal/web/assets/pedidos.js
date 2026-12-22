@@ -31,6 +31,13 @@ function el(tag, props = {}, ...children) {
 
 const brl = cents => (cents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
 const brDay = iso => new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'});
+// The pickup in the zone of who is looking: the shop keeps day and window in its own.
+const pickup = o => {
+  if (!o.endsAt) return `${brDay(o.day)} ${o.window}`;
+  const time = iso => Fuso.dateTime(iso, {hour: '2-digit', minute: '2-digit'});
+  const day = Fuso.date(o.startsAt || o.endsAt, {weekday: 'short', day: '2-digit', month: '2-digit'});
+  return `${day} ${o.startsAt ? `${time(o.startsAt)}-${time(o.endsAt)}` : `até ${time(o.endsAt)}`}`;
+};
 const instant = iso => Fuso.dateTime(iso, {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
 
 function card(o) {
@@ -48,7 +55,7 @@ function card(o) {
     : `${brl(o.totalCents)} (entre ${brl(o.floorCents)} e ${brl(o.ceilingCents)})`;
 
   const box = el('fieldset', {className: 'order'},
-    el('legend', {}, `${o.kind === 'PRONTA' ? 'Pronta entrega · ' : ''}${brDay(o.day)} ${o.window} · ${o.protocol}`),
+    el('legend', {}, `${o.kind === 'PRONTA' ? 'Pronta entrega · ' : ''}${pickup(o)} · ${o.protocol}`),
     el('p', {}, el('strong', {textContent: STATUS[o.status] || o.status}),
       o.status === 'ENVIADO' ? ` — responda até ${instant(o.holdExpiresAt)}` : ''),
     el('p', {textContent: o.erased ? 'Dados pessoais apagados' : `${o.contact.name} · ${o.contact.phone}`}),

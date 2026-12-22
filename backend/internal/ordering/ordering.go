@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/catalog"
+	platform "criedoseujeito/api/internal/clock"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/pricing"
 	"criedoseujeito/api/internal/scheduling"
@@ -70,6 +71,8 @@ type Request struct {
 	CeilingCents   int64                    `json:"ceilingCents"`
 	Accepted       bool                     `json:"accepted"`
 	PhotoIDs       []string                 `json:"photoIds"`
+	// Timezone is where the customer is, to write them the time they will read.
+	Timezone string `json:"timezone,omitempty"`
 }
 
 // Item is one line of what was chosen, in the words of that day.
@@ -103,12 +106,17 @@ type Contact struct {
 }
 
 type Order struct {
-	ID            string         `json:"id"`
-	Kind          string         `json:"kind"` // "ENCOMENDA" or "PRONTA" (ready-made)
-	Protocol      string         `json:"protocol"`
-	Status        string         `json:"status"`
-	Day           string         `json:"day"`
-	Window        string         `json:"window"`
+	ID       string `json:"id"`
+	Kind     string `json:"kind"` // "ENCOMENDA" or "PRONTA" (ready-made)
+	Protocol string `json:"protocol"`
+	Status   string `json:"status"`
+	Day      string `json:"day"`
+	Window   string `json:"window"`
+	// StartsAt and EndsAt are the pickup as instants; a ready-made reservation only ends.
+	StartsAt *time.Time `json:"startsAt"`
+	EndsAt   *time.Time `json:"endsAt"`
+	// Zone is the one messages to this customer are written in.
+	Zone          string         `json:"-"`
 	TotalCents    int64          `json:"totalCents"`
 	FloorCents    int64          `json:"floorCents"`
 	CeilingCents  int64          `json:"ceilingCents"`
@@ -332,7 +340,7 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	if err != nil {
 		return o, false, err
 	}
-	day, err := time.ParseInLocation(scheduling.DateLayout, req.Day, scheduling.Zone)
+	day, err := time.ParseInLocation(scheduling.DateLayout, req.Day, agenda.Location())
 	if err != nil || !slices.Contains(agenda.Windows, req.Window) {
 		return o, false, ErrUnavailable
 	}
@@ -367,13 +375,19 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	if err != nil {
 		return o, false, err
 	}
+	zone, err := customerZone(ctx, tx, linkID, req.Timezone)
+	if err != nil {
+		return o, false, err
+	}
+	start, end := scheduling.Span(req.Day, req.Window, agenda.Location())
 	err = tx.QueryRow(ctx, `
 		INSERT INTO customer_order (tenant_id, link_id, protocol, status, day, time_window, points, load, total_cents,
-		  floor_cents, ceiling_cents, partial, snapshot, hold_expires_at, idempotency_key, request_hash, created_at)
-		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4::date, $5, $6, $16, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		  floor_cents, ceiling_cents, partial, snapshot, hold_expires_at, idempotency_key, request_hash, created_at,
+		  pickup_start, pickup_end, customer_timezone)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4::date, $5, $6, $16, $7, $8, $9, $10, $11, $12, $13, $14, $15, $17, $18, $19)
 		RETURNING id`,
 		linkID, protocol(), Sent, req.Day, req.Window, points, quote.TotalCents,
-		quote.FloorCents, quote.CeilingCents, quote.Partial, encoded, hold, key, sum[:], now, taken).Scan(&id)
+		quote.FloorCents, quote.CeilingCents, quote.Partial, encoded, hold, key, sum[:], now, taken, start, end, zone).Scan(&id)
 	if err != nil {
 		return o, false, err
 	}
@@ -473,8 +487,9 @@ func protocol() string {
 const selectOrder = `
 	SELECT o.id, o.protocol, o.status, o.day::text, o.time_window, o.total_cents, o.floor_cents, o.ceiling_cents,
 	       o.partial, o.hold_expires_at, o.created_at, o.decision_note, o.snapshot, o.kind, o.load,
-	       p.contact_name, p.phone, p.address, p.cake_message, p.notes, p.erased_at IS NOT NULL
-	FROM customer_order o JOIN order_pii p ON p.order_id = o.id `
+	       p.contact_name, p.phone, p.address, p.cake_message, p.notes, p.erased_at IS NOT NULL,
+	       o.pickup_start, o.pickup_end, coalesce(nullif(o.customer_timezone, ''), t.timezone)
+	FROM customer_order o JOIN order_pii p ON p.order_id = o.id JOIN tenant t ON t.id = o.tenant_id `
 
 func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...any) ([]Order, error) {
 	// Holds that ran out are marked when someone looks.
@@ -493,7 +508,8 @@ func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...a
 		var snapshot, load []byte
 		if err := rows.Scan(&o.ID, &o.Protocol, &o.Status, &o.Day, &o.Window, &o.TotalCents, &o.FloorCents, &o.CeilingCents,
 			&o.Partial, &o.HoldExpiresAt, &o.CreatedAt, &o.Note, &snapshot, &o.Kind, &load,
-			&o.Contact.Name, &o.Contact.Phone, &o.Contact.Address, &o.Contact.CakeMessage, &o.Contact.Notes, &o.Erased); err != nil {
+			&o.Contact.Name, &o.Contact.Phone, &o.Contact.Address, &o.Contact.CakeMessage, &o.Contact.Notes, &o.Erased,
+			&o.StartsAt, &o.EndsAt, &o.Zone); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(snapshot, &o.Snapshot); err != nil {
@@ -547,9 +563,13 @@ func Get(ctx context.Context, tx pgx.Tx, id string, now time.Time) (Order, error
 
 // Recent lists the shop's orders: those waiting first, then by day.
 func Recent(ctx context.Context, tx pgx.Tx, now time.Time) ([]Order, error) {
+	zone, err := scheduling.ZoneOf(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	return list(ctx, tx, now, `
 		WHERE o.day >= $1::date - 30
-		ORDER BY (o.status = 'ENVIADO') DESC, o.day, o.created_at LIMIT 200`, now.In(scheduling.Zone).Format(scheduling.DateLayout))
+		ORDER BY (o.status = 'ENVIADO') DESC, o.day, o.created_at LIMIT 200`, now.In(zone).Format(scheduling.DateLayout))
 }
 
 // OfLink lists what one customer ordered.
@@ -617,8 +637,7 @@ func Decide(ctx context.Context, tx pgx.Tx, id, userID string, d Decision, now t
 
 // Message is what the customer reads on WhatsApp about an order.
 func Message(shop string, o Order) string {
-	day, _ := time.Parse(scheduling.DateLayout, o.Day)
-	when := day.Format("02/01") + ", " + strings.Replace(o.Window, "-", " às ", 1)
+	when := pickupText(o)
 	head := "*" + shop + "* · pedido " + o.Protocol + " (" + when + ")\n"
 	var text string
 	switch o.Status {
@@ -675,4 +694,39 @@ func nameReadyLines(ctx context.Context, tx pgx.Tx, orders []Order) error {
 		}
 	}
 	return nil
+}
+
+// pickupText is the pickup as the customer reads it, in their own zone. An order without instants (an older
+// simulation, a window of another shape) is written in the shop's calendar.
+func pickupText(o Order) string {
+	zone, err := time.LoadLocation(o.Zone)
+	switch {
+	case err == nil && o.StartsAt != nil && o.EndsAt != nil:
+		start, end := o.StartsAt.In(zone), o.EndsAt.In(zone)
+		return start.Format("02/01") + ", " + start.Format("15:04") + " às " + end.Format("15:04")
+	case err == nil && o.EndsAt != nil:
+		end := o.EndsAt.In(zone)
+		return end.Format("02/01") + ", até " + end.Format("15:04")
+	}
+	day, _ := time.Parse(scheduling.DateLayout, o.Day)
+	return day.Format("02/01") + ", " + strings.Replace(o.Window, "-", " às ", 1)
+}
+
+// customerZone is where the customer is: what they chose in their account, if the link is of one, else what the
+// device reported. Empty: the shop's.
+func customerZone(ctx context.Context, tx pgx.Tx, linkID, reported string) (string, error) {
+	var chosen string
+	err := tx.QueryRow(ctx, `
+		SELECT a.timezone FROM customer_link l JOIN customer_account a ON a.id = l.account_id
+		WHERE l.id = $1 AND l.phone_verified`, linkID).Scan(&chosen)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if chosen != "" {
+		return chosen, nil
+	}
+	if platform.ValidZone(reported) {
+		return reported, nil
+	}
+	return "", nil
 }

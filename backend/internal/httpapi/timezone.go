@@ -1,10 +1,14 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
+
+	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/clock"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/tenant"
 )
 
 // Each person's time zone (decision 0039). Times are stored as instants; this only says how to show them.
@@ -47,5 +51,27 @@ func (s *server) adminTimezone(w http.ResponseWriter, r *http.Request, a identit
 func (s *server) accountTimezone(w http.ResponseWriter, r *http.Request) {
 	if a, _, ok := s.accountOf(w, r); ok {
 		s.saveTimezone(w, r, "customer_account", a.ID)
+	}
+}
+
+// putShopTimezone chooses the shop's clock, the one its agenda is written in.
+func (s *server) putShopTimezone(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Timezone string `json:"timezone"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	err := s.shopTx(r, p, "SHOP_TIMEZONE_UPDATED", func(tx pgx.Tx) error {
+		return tenant.SetTimezone(r.Context(), tx, in.Timezone)
+	})
+	var field *tenant.FieldError
+	switch {
+	case errors.As(err, &field):
+		s.fieldProblem(w, r, field.Field, field.Message)
+	case err != nil:
+		s.fail(w, r, err)
+	default:
+		writeJSON(w, http.StatusOK, in)
 	}
 }

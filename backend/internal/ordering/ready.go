@@ -58,26 +58,44 @@ type ReadyDay struct {
 	Open        bool   `json:"open"`
 	Closes      string `json:"closes"` // "18:00"
 	HoldMinutes int    `json:"holdMinutes"`
+	zone        *time.Location
 }
 
 // Selling says whether a reservation can be made now.
 func (d ReadyDay) Selling(now time.Time) bool {
-	return d.Open && now.In(scheduling.Zone).Format("15:04") < d.Closes
+	return d.Open && now.In(d.location()).Format("15:04") < d.Closes
 }
 
-func today(now time.Time) time.Time {
-	y, m, d := now.In(scheduling.Zone).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, scheduling.Zone)
+func today(now time.Time, zone *time.Location) time.Time {
+	y, m, d := now.In(zone).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, zone)
+}
+
+func (d ReadyDay) location() *time.Location {
+	if d.zone == nil {
+		return scheduling.Zone
+	}
+	return d.zone
+}
+
+// ClosesAt is the instant today's sales close.
+func (d ReadyDay) ClosesAt() *time.Time {
+	_, end := scheduling.Span(d.Day, "até "+d.Closes, d.location())
+	return end
 }
 
 // Today reads today's settings; a day nobody touched is closed, with the closing
 // time and the wait of the last one set.
 func Today(ctx context.Context, tx pgx.Tx, now time.Time) (ReadyDay, error) {
-	day := today(now).Format(scheduling.DateLayout)
-	out := ReadyDay{Day: day, Closes: "18:00", HoldMinutes: 60}
+	zone, err := scheduling.ZoneOf(ctx, tx)
+	if err != nil {
+		return ReadyDay{}, err
+	}
+	day := today(now, zone).Format(scheduling.DateLayout)
+	out := ReadyDay{Day: day, Closes: "18:00", HoldMinutes: 60, zone: zone}
 	var last string
 	var open bool
-	err := tx.QueryRow(ctx, `SELECT day::text, open, closes, hold_minutes FROM ready_day WHERE day <= $1::date ORDER BY day DESC LIMIT 1`, day).
+	err = tx.QueryRow(ctx, `SELECT day::text, open, closes, hold_minutes FROM ready_day WHERE day <= $1::date ORDER BY day DESC LIMIT 1`, day).
 		Scan(&last, &open, &out.Closes, &out.HoldMinutes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, nil
@@ -94,10 +112,14 @@ func SaveDay(ctx context.Context, tx pgx.Tx, d ReadyDay, now time.Time) error {
 	if d.HoldMinutes < 10 || d.HoldMinutes > 720 {
 		return &FieldError{"holdMinutes", "a reserva espera de 10 minutos a 12 horas"}
 	}
-	_, err := tx.Exec(ctx, `
+	zone, err := scheduling.ZoneOf(ctx, tx)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `
 		INSERT INTO ready_day (tenant_id, day, open, closes, hold_minutes) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1::date, $2, $3, $4)
 		ON CONFLICT (tenant_id, day) DO UPDATE SET open = excluded.open, closes = excluded.closes, hold_minutes = excluded.hold_minutes`,
-		today(now).Format(scheduling.DateLayout), d.Open, d.Closes, d.HoldMinutes)
+		today(now, zone).Format(scheduling.DateLayout), d.Open, d.Closes, d.HoldMinutes)
 	return err
 }
 
@@ -172,7 +194,11 @@ func reserved(ctx context.Context, tx pgx.Tx, day string, now time.Time) (map[st
 
 // Stock lists the items with today's numbers, by name.
 func Stock(ctx context.Context, tx pgx.Tx, now time.Time) ([]ReadyStock, error) {
-	day := today(now).Format(scheduling.DateLayout)
+	zone, err := scheduling.ZoneOf(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	day := today(now, zone).Format(scheduling.DateLayout)
 	taken, err := reserved(ctx, tx, day, now)
 	if err != nil {
 		return nil, err
@@ -205,7 +231,11 @@ func lockDay(ctx context.Context, tx pgx.Tx, day string) error {
 // Move adds to (or takes from, as on a sale over the counter) what the day has
 // of an item. It never goes below what is reserved.
 func Move(ctx context.Context, tx pgx.Tx, itemID string, delta int, now time.Time) error {
-	day := today(now).Format(scheduling.DateLayout)
+	zone, err := scheduling.ZoneOf(ctx, tx)
+	if err != nil {
+		return err
+	}
+	day := today(now, zone).Format(scheduling.DateLayout)
 	if err := lockDay(ctx, tx, day); err != nil {
 		return err
 	}
@@ -227,13 +257,17 @@ func Move(ctx context.Context, tx pgx.Tx, itemID string, delta int, now time.Tim
 // Repeat fills today with the quantities of the last day that had any, only for
 // the items still without one.
 func Repeat(ctx context.Context, tx pgx.Tx, now time.Time) error {
-	_, err := tx.Exec(ctx, `
+	zone, err := scheduling.ZoneOf(ctx, tx)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `
 		INSERT INTO ready_stock (tenant_id, day, item_id, quantity)
 		SELECT nullif(current_setting('app.tenant_id', true), '')::uuid, $1::date, s.item_id, s.quantity FROM ready_stock s
 		JOIN ready_item i ON i.id = s.item_id AND NOT i.archived
 		WHERE s.day = (SELECT max(day) FROM ready_stock WHERE day < $1::date AND quantity > 0)
 		ON CONFLICT (tenant_id, day, item_id) DO UPDATE SET quantity = excluded.quantity
-		WHERE ready_stock.quantity = 0`, today(now).Format(scheduling.DateLayout))
+		WHERE ready_stock.quantity = 0`, today(now, zone).Format(scheduling.DateLayout))
 	return err
 }
 
@@ -247,6 +281,7 @@ type ReadyRequest struct {
 	Notes      string `json:"notes"`
 	TotalCents int64  `json:"totalCents"`
 	Accepted   bool   `json:"accepted"`
+	Timezone   string `json:"timezone,omitempty"`
 }
 
 // Reserve takes from today's stock and makes an order waiting for the shop, for
@@ -280,7 +315,11 @@ func Reserve(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Read
 	if err != nil {
 		return o, false, err
 	}
-	day := today(now)
+	zone, err := scheduling.ZoneOf(ctx, tx)
+	if err != nil {
+		return o, false, err
+	}
+	day := today(now, zone)
 	if err := lockDay(ctx, tx, day.Format(scheduling.DateLayout)); err != nil {
 		return o, false, err
 	}
@@ -364,12 +403,16 @@ func Reserve(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Read
 	if end := day.AddDate(0, 0, 1); hold.After(end) {
 		hold = end
 	}
+	customer, err := customerZone(ctx, tx, linkID, req.Timezone)
+	if err != nil {
+		return o, false, err
+	}
 	err = tx.QueryRow(ctx, `
 		INSERT INTO customer_order (tenant_id, link_id, protocol, status, day, time_window, points, load, total_cents,
-		  floor_cents, ceiling_cents, partial, snapshot, hold_expires_at, idempotency_key, request_hash, created_at, kind)
-		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4::date, $5, 0, $6, $7, $7, $7, false, $8, $9, $10, $11, $12, $13)
+		  floor_cents, ceiling_cents, partial, snapshot, hold_expires_at, idempotency_key, request_hash, created_at, kind, pickup_end, customer_timezone)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4::date, $5, 0, $6, $7, $7, $7, false, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING id`,
-		linkID, protocol(), Sent, sales.Day, "até "+sales.Closes, taken, total, encoded, hold, key, sum[:], now, Ready).Scan(&id)
+		linkID, protocol(), Sent, sales.Day, "até "+sales.Closes, taken, total, encoded, hold, key, sum[:], now, Ready, sales.ClosesAt(), customer).Scan(&id)
 	if err != nil {
 		return o, false, err
 	}

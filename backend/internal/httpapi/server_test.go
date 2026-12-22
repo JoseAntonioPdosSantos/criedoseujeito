@@ -198,7 +198,7 @@ func TestShopsAreIsolated(t *testing.T) {
 	want := tenant.Settings{
 		Slug: "loja-a", DisplayName: "Primeiro Pedaço", Status: "ATIVA", City: "Recife",
 		Whatsapp: "+5581912345678", InstagramUsername: "primeiro.pedaco", InstagramEnabled: true,
-		InstagramURL: "https://www.instagram.com/primeiro.pedaco/",
+		InstagramURL: "https://www.instagram.com/primeiro.pedaco/", Timezone: "America/Sao_Paulo",
 	}
 	if got != want {
 		t.Errorf("shop A = %+v, want %+v", got, want)
