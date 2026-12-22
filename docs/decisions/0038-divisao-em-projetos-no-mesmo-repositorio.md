@@ -1,0 +1,105 @@
+# 0038 — Vários projetos no mesmo repositório
+
+Estado: **aceita**. Data: 2026-12-21. Nenhum código foi movido ainda.
+Ajusta a 0001 (monólito modular) e complementa a 0005 (página do cliente em TypeScript).
+
+Vocabulário desta decisão: **usuário** é quem encomenda o bolo; **cliente** é a confeiteira, dona da loja.
+
+## Contexto
+
+Há um só projeto, `apps/api`: um módulo Go, um binário, um processo, um PostgreSQL. Ele serve a API e todas as telas. O
+código cresceu (só `internal/httpapi` tem cerca de 15 mil linhas, contando os testes) e separar depois ficará mais caro.
+É preciso dividir agora, sem sair deste repositório, sem duplicar código e publicando tudo na mesma máquina.
+
+## Decisão
+
+**Fronts e back-ends separados por área, sobre um núcleo de regras escrito uma única vez.**
+
+```
+apps/                 fronts
+  usuario/            montagem do bolo e conta
+  loja/               vitrine pública
+  painel/             painel da confeiteira, cadastro e primeiros passos
+  admin/              administração da plataforma
+packages/
+  marca/              cores, fontes e logotipos
+  comum/              código de tela usado por mais de um front
+backend/              um módulo Go
+  cmd/usuario/        back-end do app do usuário
+  cmd/loja/           back-end da vitrine
+  cmd/painel/         back-end do painel e da importação
+  cmd/admin/          back-end da administração
+  cmd/worker/         WhatsApp e limpeza de dados (uma única instância)
+  cmd/ferramentas/    migrações e comandos de administração
+  internal/           regras de negócio e o que é comum às áreas
+  proto/              contrato gRPC do WhatsApp
+e2e/                  testes de navegador, que atravessam as áreas
+infra/                proxy, banco e publicação
+```
+
+Cada back-end é um programa próprio, com as rotas e o front da sua área. Todos compilam os mesmos pacotes de catálogo,
+preço, pedido, agenda e identidade: **não há cópia de regra**. Uma área não importa o código de rotas de outra; um teste
+confere isso.
+
+### Rotas por área
+
+| Área | API | Telas |
+|---|---|---|
+| usuario | `/api/v1/account/*`; `/api/v1/public/` (sessões, `me`, catálogo, preço, disponibilidade, pedidos, fotos, pronta entrega) | `/{slug}/a`, `/conta` |
+| loja | `/api/v1/public/shops/*` | `/{slug}` |
+| painel | `/api/v1/shop/*`, `/api/v1/import/*`, `/api/v1/public/signup`, `/api/v1/public/branding*` | `/painel*`, `/cadastro` |
+| admin | `/api/v1/admin/*` | `/admin` |
+
+Um proxy na frente entrega cada caminho ao seu programa. **O endereço público continua um só**, então cookies, proteção
+contra CSRF e política de conteúdo seguem como estão. Os endereços das páginas e da API não mudam; os dos arquivos de
+apoio (`/assets/…`) ganham o nome da área.
+
+### Comunicação
+
+- **Telas e back-ends:** REST, como hoje. GraphQL só entra quando uma tela precisar combinar dados que o REST atende mal;
+  hoje não há esse caso.
+- **Entre back-ends:** as regras são usadas como biblioteca, sem rede. **gRPC** só com o `worker`, que é o dono das
+  sessões do WhatsApp: painel, loja e usuário pedem a ele estado, pareamento e envio. O canal é um *socket* local, com
+  permissão só para o usuário do serviço; em mais de uma máquina, passa a exigir TLS mútuo. A loja (tenant) vem da sessão
+  autenticada de quem chama, nunca do navegador.
+
+### O simulador usa o app verdadeiro
+
+O painel abre o próprio app do usuário num quadro, no mesmo endereço, com um link de prévia. Não existe cópia do app no
+painel, e é assim que continua.
+
+### Banco
+
+Um só PostgreSQL, com as migrações num lugar e o isolamento por RLS de hoje. A separação é de código e de publicação,
+não de dados.
+
+## Alternativas
+
+| Alternativa | Por que não |
+|---|---|
+| Serviço central de regras, chamado por gRPC pelos demais | Pedido, agenda e preço precisam da mesma transação, então o serviço central seria o sistema de hoje com intermediários na frente; mais contratos e mais pontos de falha |
+| Um banco por serviço | Exigiria copiar dados e coordenar transações entre serviços |
+| Só separar pastas | Não permite publicar nem escalar uma área sozinha |
+| Reescrever os fronts em Next.js junto | Duas mudanças grandes ao mesmo tempo; decidir à parte |
+
+## Etapas
+
+Uma por vez, cada uma numa branch e num PR, sem mudar o que se vê na tela.
+
+| Etapa | O que muda | Como se confirma |
+|---|---|---|
+| 1 | Só mudança de lugar: `apps/api` vira `backend/`, o front TypeScript vira `apps/usuario`, os testes de navegador vão para `e2e/`; ajusta `Makefile` e CI | `make check`, `make web` sem diferença, `make e2e` |
+| 2 | `internal/httpapi` dividido por área, com o comum à parte; ainda um binário | Testes passam; a lista de rotas não muda |
+| 3 | WhatsApp e limpeza vão para o `worker`, atrás de gRPC | Parear, receber e enviar num número de teste; publicar o resto sem derrubar a sessão |
+| 4 | Um binário por área, proxy e roteiro de publicação em `infra/` | Testes de navegador através do proxy; reiniciar uma área não derruba as outras |
+| 5 | Fronts em `apps/loja`, `apps/painel` e `apps/admin`, com `packages/marca` e `packages/comum` | Páginas iguais; a CI recusa arquivo gerado desatualizado |
+
+A etapa 3 vem antes da 4 porque só um processo pode ser dono das sessões do WhatsApp.
+
+## Consequências
+
+- Passam a ser seis peças para publicar e acompanhar (quatro back-ends, o `worker` e o proxy), na mesma máquina.
+- Mudança num pacote comum exige recompilar e republicar todos os back-ends.
+- Os limites de tentativas continuam na memória de cada programa. Antes de rodar mais de uma cópia de uma área, eles e
+  as fotos em pasta local precisam ir para um lugar compartilhado.
+- Nenhuma etapa tem migração de banco. Voltar atrás é reverter o PR.
