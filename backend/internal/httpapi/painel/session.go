@@ -53,8 +53,6 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if !comum.Decode(w, r, &body) {
 		return
 	}
-	// RemoteAddr is the proxy's address once one is in front; trusting a
-	// forwarded header is a deployment decision still to be made.
 	ip := comum.ClientIP(r)
 	key := ip + "|" + strings.ToLower(strings.TrimSpace(body.Email))
 	if !s.ByIP.Allow(ip) || !s.ByLogin.Allow(key) {

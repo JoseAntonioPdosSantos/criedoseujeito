@@ -1,6 +1,6 @@
 # 0038 — Vários projetos no mesmo repositório
 
-Estado: **aceita**. Data: 2026-12-21. Etapas 1 a 3 feitas.
+Estado: **aceita**. Data: 2026-12-21. Etapas 1 a 4 feitas.
 Ajusta a 0001 (monólito modular) e complementa a 0005 (página do cliente em TypeScript).
 
 Vocabulário desta decisão: **usuário** é quem encomenda o bolo; **cliente** é a confeiteira, dona da loja.
@@ -127,3 +127,18 @@ compartilhados; na etapa 4 passam a ser um por programa.
 - Na publicação, o `worker` sobe antes e com o mesmo `.env` e a mesma pasta de fotos da API.
 
 Falta confirmar com um número de teste: parear, receber, enviar e reiniciar a API sem derrubar a sessão.
+
+## Etapa 4 (feita)
+
+- Programas em `backend/cmd`: `usuario`, `loja`, `painel`, `admin`, `worker`, `proxy` e `ferramentas` (migrações e
+  comandos de administração). `cmd/criedoseujeito` deixou de existir. Um teste confere que cada área só carrega as
+  próprias rotas e que só o `worker` carrega o whatsmeow.
+- O proxy é um programa Go do próprio repositório (`internal/proxy`), sem dependência nova. A tabela de caminhos é
+  testada contra `testdata/routes.txt` e contra os arquivos que cada página pede.
+- As áreas escutam em *sockets* locais (0600, em pasta 0700). Só o proxy os abre, por isso elas aceitam dele o endereço
+  de quem chamou (`X-Real-IP`), usado nos limites de tentativas. O que o navegador mandar nesse cabeçalho é substituído.
+- Os arquivos de apoio passaram a `/assets/{área}/`. O endereço é reescrito ao servir; os arquivos continuam num lugar
+  só até a etapa 5.
+- `infra/publicar.sh` compila, faz backup, migra e reinicia só os programas que mudaram; `infra/servicos.sh` sobe,
+  para e mostra os programas. Uma área parada responde 503; as outras seguem.
+- Os programas não sobem sozinhos quando a máquina reinicia.

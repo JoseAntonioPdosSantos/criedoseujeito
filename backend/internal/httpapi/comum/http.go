@@ -84,12 +84,18 @@ func (s *Server) Ready(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// ClientIP is the address the limits count. A request with a network address is
+// taken at it. One without comes through the local socket, which only the proxy
+// opens (decision 0038), and carries in X-Real-IP the address the proxy saw.
 func ClientIP(r *http.Request) string {
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
+	if err == nil {
+		return ip
 	}
-	return ip
+	if seen := r.Header.Get("X-Real-IP"); seen != "" {
+		return seen
+	}
+	return r.RemoteAddr
 }
 
 // Decode reads a JSON body. Unknown fields are ignored, so a tenant id sent by

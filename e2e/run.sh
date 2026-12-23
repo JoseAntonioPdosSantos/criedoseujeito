@@ -21,37 +21,39 @@ sql -d mc_e2e -c "CREATE SCHEMA wa AUTHORIZATION mc_chat"
 MC_DATABASE_URL=$(db "$MC_DATABASE_URL") MC_MIGRATE_DATABASE_URL=$(db "$MC_MIGRATE_DATABASE_URL")
 MC_CHAT_DATABASE_URL=$(db "$MC_CHAT_DATABASE_URL")
 export MC_DATABASE_URL MC_MIGRATE_DATABASE_URL MC_CHAT_DATABASE_URL
-export MC_UPLOAD_DIR=$work/uploads MC_WORKER_SOCKET=$work/worker.sock
+export MC_UPLOAD_DIR=$work/uploads MC_WORKER_SOCKET=$work/run/worker.sock MC_RUN_DIR=$work/run
 export MC_LOGIN_IP_LIMIT=300 MC_SIGNUP_IP_LIMIT=300 MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWORD=senha-de-teste-e2e
 
-(cd backend && go build -o "$work/criedoseujeito" ./cmd/criedoseujeito && go build -o "$work/worker" ./cmd/worker)
-"$work/criedoseujeito" migrate
-"$work/criedoseujeito" create-shop -slug tela -name "Loja de Teste" -email tela@exemplo.test >/dev/null
-"$work/criedoseujeito" load-catalog -slug tela -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
-"$work/criedoseujeito" create-shop -slug padaria -name "Padaria de Teste" -email padaria@exemplo.test >/dev/null
-"$work/criedoseujeito" load-catalog -slug padaria -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
-"$work/criedoseujeito" create-shop -slug balcao -name "Balcão de Teste" -email balcao@exemplo.test >/dev/null
-"$work/criedoseujeito" load-catalog -slug balcao -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+(cd backend && go build -o "$work/bin/" ./cmd/...)
+"$work/bin/ferramentas" migrate
+"$work/bin/ferramentas" create-shop -slug tela -name "Loja de Teste" -email tela@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug tela -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/bin/ferramentas" create-shop -slug padaria -name "Padaria de Teste" -email padaria@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug padaria -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/bin/ferramentas" create-shop -slug balcao -name "Balcão de Teste" -email balcao@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug balcao -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 # empty: the simulator tests fill it themselves, without spending a signup
-"$work/criedoseujeito" create-shop -slug estudio -name "Casa de Bolos" -email estudio@exemplo.test >/dev/null
-"$work/criedoseujeito" create-shop -slug envio -name "Loja do Envio" -email envio@exemplo.test >/dev/null
-"$work/criedoseujeito" load-catalog -slug envio -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
-"$work/criedoseujeito" create-shop -slug pronta -name "Vitrine de Teste" -email pronta@exemplo.test >/dev/null
-"$work/criedoseujeito" load-catalog -slug pronta -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/bin/ferramentas" create-shop -slug estudio -name "Casa de Bolos" -email estudio@exemplo.test >/dev/null
+"$work/bin/ferramentas" create-shop -slug envio -name "Loja do Envio" -email envio@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug envio -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/bin/ferramentas" create-shop -slug pronta -name "Vitrine de Teste" -email pronta@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug pronta -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 for n in 1 2; do
-  "$work/criedoseujeito" create-shop -slug conta$n -name "Doceria $n" -email conta$n@exemplo.test >/dev/null
-  "$work/criedoseujeito" load-catalog -slug conta$n -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+  "$work/bin/ferramentas" create-shop -slug conta$n -name "Doceria $n" -email conta$n@exemplo.test >/dev/null
+  "$work/bin/ferramentas" load-catalog -slug conta$n -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 done
-"$work/criedoseujeito" create-shop -slug modelos -name "Casa dos Modelos" -email modelos@exemplo.test >/dev/null
-"$work/criedoseujeito" load-catalog -slug modelos -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
-"$work/criedoseujeito" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null
-"$work/criedoseujeito" load-catalog -slug mosaico -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
-MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/criedoseujeito" create-admin -email chefe@exemplo.test >/dev/null
-"$work/worker" > "$work/worker.log" 2>&1 &
-worker=$!
-"$work/criedoseujeito" serve > "$work/server.log" 2>&1 &
-server=$!
-trap 'kill $server $worker; wait $worker || true; sql -c "DROP DATABASE mc_e2e WITH (FORCE)"' EXIT
+"$work/bin/ferramentas" create-shop -slug modelos -name "Casa dos Modelos" -email modelos@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug modelos -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/bin/ferramentas" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug mosaico -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/bin/ferramentas" create-admin -email chefe@exemplo.test >/dev/null
+# As in service: the worker, one program for each area and the proxy in front.
+pids=
+trap 'kill $pids; wait || true; sql -c "DROP DATABASE mc_e2e WITH (FORCE)"' EXIT
+for p in worker usuario loja painel admin proxy; do
+  "$work/bin/$p" > "$work/$p.log" 2>&1 &
+  pids="$pids $!"
+done
 timeout 30 sh -c 'until curl -sf http://127.0.0.1:8099/readyz && [ -S "$MC_WORKER_SOCKET" ]; do sleep 0.2; done'
 
 cd e2e

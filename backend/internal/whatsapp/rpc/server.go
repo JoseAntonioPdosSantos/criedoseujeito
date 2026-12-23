@@ -5,13 +5,7 @@ package rpc
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io/fs"
 	"log/slog"
-	"net"
-	"os"
-	"path/filepath"
-	"syscall"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -30,29 +24,6 @@ type Sessions interface {
 	Rename(ctx context.Context, tenantID, id, label string) (whatsapp.Connection, error)
 	Logout(ctx context.Context, tenantID, id string) error
 	Send(ctx context.Context, tenantID, phone, text string) error
-}
-
-// Listen opens the socket, readable and writable only by this user. A file left by a worker that died is
-// replaced; the caller makes sure no other worker is running.
-func Listen(path string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
-	}
-	switch info, err := os.Lstat(path); {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		return nil, err
-	case info.Mode()&fs.ModeSocket == 0:
-		return nil, fmt.Errorf("%s exists and is not a socket", path)
-	default:
-		if err := os.Remove(path); err != nil {
-			return nil, err
-		}
-	}
-	// The mask closes the socket from the moment it exists, not after a chmod.
-	old := syscall.Umask(0o177)
-	defer syscall.Umask(old)
-	return net.Listen("unix", path)
 }
 
 // NewServer serves the sessions.

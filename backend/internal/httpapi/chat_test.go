@@ -205,7 +205,7 @@ func TestChatEndpoints(t *testing.T) {
 
 func TestPages(t *testing.T) {
 	e := setup(t)
-	for _, path := range []string{"/painel", "/loja-a/a", "/assets/painel.js", "/assets/app.css"} {
+	for _, path := range []string{"/painel", "/loja-a/a", "/assets/painel/painel.js", "/assets/painel/app.css"} {
 		w := e.do("GET", path, "", nil)
 		if w.Code != http.StatusOK || w.Header().Get("Content-Security-Policy") == "" {
 			t.Errorf("%s: %d", path, w.Code)

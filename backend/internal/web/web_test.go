@@ -12,7 +12,7 @@ import (
 
 func TestCustomerPage(t *testing.T) {
 	mux := http.NewServeMux()
-	Register(mux)
+	Register(mux, Areas...)
 	get := func(path, encoding string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", path, nil)
 		r.Header.Set("Accept-Encoding", encoding)
@@ -24,7 +24,7 @@ func TestCustomerPage(t *testing.T) {
 	if page.Code != http.StatusOK || page.Header().Get("Cache-Control") != "" || page.Header().Get("Content-Security-Policy") == "" {
 		t.Fatalf("page: %d %v", page.Code, page.Header())
 	}
-	files := regexp.MustCompile(`/assets/app/[^"]+`).FindAllString(page.Body.String(), -1)
+	files := regexp.MustCompile(`/assets/usuario/app/[^"]+`).FindAllString(page.Body.String(), -1)
 	if len(files) != 2 {
 		t.Fatalf("the page should load one script and one style sheet, got %v", files)
 	}
