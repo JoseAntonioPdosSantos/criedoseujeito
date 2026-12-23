@@ -139,9 +139,7 @@ Falta confirmar com um número de teste: parear, receber, enviar e reiniciar a A
   de quem chamou (`X-Real-IP`), usado nos limites de tentativas. O que o navegador mandar nesse cabeçalho é substituído.
 - Os arquivos de apoio passaram a `/assets/{área}/`. O endereço é reescrito ao servir; os arquivos continuam num lugar
   só até a etapa 5.
-- `infra/publicar.sh` compila, faz backup, migra e reinicia só os programas que mudaram; `infra/servicos.sh` sobe,
-  para e mostra os programas. Uma área parada responde 503; as outras seguem.
-- Os programas não sobem sozinhos quando a máquina reinicia.
+- Uma área parada responde 503; as outras seguem.
 
 ## Etapa 5 (feita)
 
@@ -155,3 +153,12 @@ Falta confirmar com um número de teste: parear, receber, enviar e reiniciar a A
 - Os programas compartilham o pacote `internal/web`, então cada binário carrega os arquivos de todas as áreas, embora
   só sirva os seus. Separar também o embutido fica para quando o tamanho importar.
 - Os fronts que eram HTML e JavaScript continuam assim: reescrevê-los é outra decisão.
+
+## Em serviço: Docker
+
+- Cada programa tem a sua imagem (`backend/Dockerfile`, um só build) e o seu contêiner (`infra/compose.app.yml`), sem
+  root, com o sistema de arquivos só para leitura. As migrações rodam num contêiner próprio antes dos programas.
+- Banco e programas usam `restart: unless-stopped`: voltam quando a máquina liga ou quando um deles cai.
+- Os *sockets* e as fotos ficam em pastas da instância, montadas nos contêineres que precisam delas.
+- `infra/publicar.sh <pasta>` constrói, faz backup, migra e recria só os contêineres cuja imagem mudou;
+  `infra/compose.sh <pasta>` cuida deles.

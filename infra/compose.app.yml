@@ -1,0 +1,95 @@
+# The system in service, on top of compose.yml (the database): one container for
+# each program. Everything comes back by itself when the machine starts.
+# Use it through infra/compose.sh, which gives it the settings of an instance.
+
+x-program: &program
+  restart: unless-stopped
+  user: "${MC_UID:?}:${MC_GID:?}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "5"}
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+
+# The local sockets through which the programs talk, and the customers' pictures.
+x-run: &run
+  type: bind
+  source: "${MC_DATA:?}/run"
+  target: /run/mc
+  bind: {create_host_path: false}
+x-uploads: &uploads
+  type: bind
+  source: "${MC_DATA:?}/uploads"
+  target: /data/uploads
+  bind: {create_host_path: false}
+
+x-env: &env
+  MC_DATABASE_URL: "postgres://mc_app:${MC_PG_APP_PASSWORD:?}@db:5432/${MC_DB:-meucake}?sslmode=disable"
+  MC_LINK_KEY: "${MC_LINK_KEY:?}"
+  MC_PUBLIC_URL: "${MC_PUBLIC_URL:?}"
+  MC_UPLOAD_DIR: /data/uploads
+  MC_RUN_DIR: /run/mc
+  MC_WORKER_SOCKET: /run/mc/worker.sock
+
+x-area: &area
+  <<: *program
+  environment: *env
+  volumes: [*run, *uploads]
+
+services:
+  # Runs once on each publication, before the programs.
+  migrate:
+    image: ${COMPOSE_PROJECT_NAME:-meucake}-ferramentas
+    build: {context: ../backend, args: {PROGRAM: ferramentas}}
+    command: [migrate]
+    user: "${MC_UID:?}:${MC_GID:?}"
+    environment:
+      MC_MIGRATE_DATABASE_URL: "postgres://mc_owner:${MC_PG_OWNER_PASSWORD:?}@db:5432/${MC_DB:-meucake}?sslmode=disable"
+    depends_on:
+      db: {condition: service_healthy}
+
+  worker:
+    <<: *program
+    image: ${COMPOSE_PROJECT_NAME:-meucake}-worker
+    build: {context: ../backend, args: {PROGRAM: worker}}
+    environment:
+      <<: *env
+      MC_CHAT_DATABASE_URL: "postgres://mc_chat:${MC_PG_CHAT_PASSWORD:?}@db:5432/${MC_DB:-meucake}?sslmode=disable"
+    volumes: [*run, *uploads]
+
+  usuario:
+    <<: *area
+    image: ${COMPOSE_PROJECT_NAME:-meucake}-usuario
+    build: {context: ../backend, args: {PROGRAM: usuario}}
+  loja:
+    <<: *area
+    image: ${COMPOSE_PROJECT_NAME:-meucake}-loja
+    build: {context: ../backend, args: {PROGRAM: loja}}
+  painel:
+    <<: *area
+    image: ${COMPOSE_PROJECT_NAME:-meucake}-painel
+    build: {context: ../backend, args: {PROGRAM: painel}}
+  admin:
+    <<: *area
+    image: ${COMPOSE_PROJECT_NAME:-meucake}-admin
+    build: {context: ../backend, args: {PROGRAM: admin}}
+
+  # The only program open outside, and only to this machine.
+  proxy:
+    <<: *program
+    image: ${COMPOSE_PROJECT_NAME:-meucake}-proxy
+    build: {context: ../backend, args: {PROGRAM: proxy}}
+    environment:
+      MC_ADDR: 0.0.0.0:8090
+      MC_RUN_DIR: /run/mc
+    volumes: [*run]
+    ports:
+      - "127.0.0.1:${MC_PORT:-8090}:8090"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3

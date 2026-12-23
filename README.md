@@ -40,8 +40,22 @@ do mesmo `MC_UPLOAD_DIR`. Só um `worker` roda por banco. Reiniciar uma área n�
 `worker` parado, o site segue no ar e as lojas aparecem sem WhatsApp. Migrações e comandos de administração estão em
 `backend/cmd/ferramentas`.
 
-Para publicar numa pasta com um `env.sh`: `sh infra/publicar.sh <pasta>` (compila, faz backup do banco, migra e
-reinicia só o que mudou). `sh infra/servicos.sh <pasta> status|start|stop|restart [programa]` cuida dos processos.
+### Em serviço: Docker
+
+Tudo roda em contêineres (`infra/compose.yml` e `infra/compose.app.yml`): o banco, um por programa e as migrações. Eles
+voltam sozinhos quando a máquina liga ou um programa cai. Só o `proxy` abre porta, e só para a própria máquina.
+
+Uma instância é uma pasta com um `instance.env` (`MC_PUBLIC_URL`, e opcionalmente `MC_PORT` e `MC_DB`); ali ficam as
+fotos, os backups e os *sockets*. As senhas vêm do `.env` do repositório.
+
+```bash
+sh infra/publicar.sh <pasta>            # constrói, faz backup, migra e recria só o que mudou
+sh infra/compose.sh <pasta> ps          # e logs, restart, stop...
+sh infra/compose.sh <pasta> run --rm migrate create-admin -email a@b.c
+```
+
+`make run` continua rodando os programas direto na máquina, para desenvolver, com o banco que o `.env` indicar.
+`make down` apaga o contêiner do banco, inclusive o de uma instância publicada.
 
 ## Catálogo e preços
 
