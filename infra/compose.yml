@@ -3,13 +3,14 @@ name: meucake
 services:
   db:
     image: postgres:17.6-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${MC_PG_SUPER_PASSWORD:?rode make env}
       MC_OWNER_PASSWORD: ${MC_PG_OWNER_PASSWORD:?rode make env}
       MC_APP_PASSWORD: ${MC_PG_APP_PASSWORD:?rode make env}
       MC_CHAT_PASSWORD: ${MC_PG_CHAT_PASSWORD:?rode make env}
     ports:
-      - "127.0.0.1:5442:5432"
+      - "127.0.0.1:${MC_PG_PORT:-5442}:5432"
     volumes:
       - db:/var/lib/postgresql/data
       - ./db/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
