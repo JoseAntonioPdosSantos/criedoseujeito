@@ -1,5 +1,6 @@
 // The guide takes the shop straight to each product it sells.
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 
 test('the second step opens each product on sale, never the list again', async ({page}) => {
   const stamp = Date.now().toString(36);
@@ -9,6 +10,7 @@ test('the second step opens each product on sale, never the list again', async (
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   // Step 2 never repeats step 1: it has one button for each product on sale.

@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 // Uma empresa pode ter de zero a várias conexões de WhatsApp. O pareamento de verdade precisa do
@@ -22,6 +23,7 @@ async function shop(page) {
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 }
 

@@ -1,5 +1,6 @@
 // A shop sets its agenda on a phone: with no limit first, then one for each production.
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 test('the agenda takes any quantity until the shop limits each production', async ({page}) => {
@@ -12,6 +13,7 @@ test('the agenda takes any quantity until the shop limits each production', asyn
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   for (const id of ['bolo-tradicional', 'bolo-mini']) {
     await page.goto('/painel/catalogo');

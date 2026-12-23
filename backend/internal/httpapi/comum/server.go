@@ -13,6 +13,7 @@ import (
 	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/mailer"
 	"criedoseujeito/api/internal/photos"
 )
 
@@ -31,6 +32,7 @@ type Server struct {
 	Identity *identity.Service
 	Accounts *account.Service // the customer's own account
 	Log      *slog.Logger
+	Mail     mailer.Sender // nil: the system cannot send e-mail
 
 	// Sign-ins and links are attempted through more than one area, so these limits are shared.
 	ByLink *identity.Limiter
@@ -41,6 +43,13 @@ type Server struct {
 
 // NewServer builds what the areas share.
 func NewServer(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos.Store, log *slog.Logger) (*Server, error) {
+	mail, err := mailer.FromEnv()
+	if err != nil {
+		return nil, err
+	}
+	if mail == nil {
+		log.Warn("no way to send e-mail (MC_SMTP_URL or MC_MAIL_DIR): signing up is unavailable")
+	}
 	ids, err := identity.New(pool)
 	if err != nil {
 		return nil, err
@@ -49,7 +58,7 @@ func NewServer(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *
 	if err != nil {
 		return nil, err
 	}
-	return &Server{
+	return &Server{Mail: mail,
 		Pool: pool, Links: links, WhatsApp: wa, Store: store, Identity: ids, Accounts: accounts, Log: log,
 		ByLink:  identity.NewLimiter(60, 15*time.Minute),
 		ByIP:    identity.NewLimiter(loginsPerIP(), 15*time.Minute),

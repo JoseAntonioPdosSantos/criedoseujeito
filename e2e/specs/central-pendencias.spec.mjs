@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 let problems;
@@ -17,6 +18,7 @@ async function shop(page, name, product = 'Bolo Baby') {
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   await page.goto('/painel/catalogo');
   await page.locator('.kind', {hasText: product}).first().getByRole('checkbox').check();

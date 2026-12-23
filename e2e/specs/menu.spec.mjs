@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 // O menu do painel é um só: grupos, itens e ícones iguais em todas as páginas, barra lateral no
@@ -34,6 +35,7 @@ async function shop(page) {
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 }
 

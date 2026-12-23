@@ -1,6 +1,7 @@
 // Each product has its own 3D drawing, and the shop sees its page as the
 // customer will, with what it is still editing.
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 test('the drawings and the phone simulator', async ({page}) => {
@@ -14,6 +15,7 @@ test('the drawings and the phone simulator', async ({page}) => {
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   // Two models of different kinds, turned on and only saved: never published.

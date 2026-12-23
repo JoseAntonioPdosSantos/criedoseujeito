@@ -1,5 +1,6 @@
 // The shop says what is ready today and the customer reserves it by their link.
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 test('what is ready today is registered, reserved and answered', async ({page, browser}) => {
@@ -13,6 +14,7 @@ test('what is ready today is registered, reserved and answered', async ({page, b
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   // On a phone: add an item, say how many, open the sales.

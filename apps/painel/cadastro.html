@@ -31,7 +31,8 @@
         <input id="ownerName" name="ownerName" autocomplete="name" maxlength="80">
       </label>
       <label>E-mail
-        <input id="email" name="email" type="email" autocomplete="username" inputmode="email" required>
+        <input id="email" name="email" type="email" autocomplete="username" inputmode="email" maxlength="254" required>
+        <small class="hint">Enviamos um código para confirmar que o e-mail é seu.</small>
       </label>
       <label>Senha
         <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required>
@@ -50,6 +51,15 @@
       </details>
       <p id="message" class="message" role="alert"></p>
       <button id="submit" class="primary wide">Criar minha loja</button>
+    </form>
+    <form id="confirm" novalidate hidden>
+      <p>Enviamos um código de 6 números para <strong id="code-email"></strong>. Confira também a caixa de spam.</p>
+      <label>Código
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      </label>
+      <p id="confirm-message" class="message" role="alert"></p>
+      <button id="confirm-submit" class="primary wide">Confirmar e criar a loja</button>
+      <p class="again"><button id="resend" type="button" class="link">Enviar outro código</button> · <button id="back" type="button" class="link">Corrigir os dados</button></p>
     </form>
     <p class="again">Já tem cadastro? <a href="/painel">Entrar no painel</a></p>
   </section>

@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 let problems;
@@ -21,6 +22,7 @@ test('the product list is searchable, duplicates a product, and allergens are co
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   await page.goto('/painel/catalogo');
@@ -81,6 +83,7 @@ test('how the shop serves (pickup, hours, payment) is edited in the panel and sh
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   await page.goto('/painel#loja');
   await page.getByLabel('Entrega e retirada').fill('Retirada na Rua das Flores, 10. Não fazemos entregas.');

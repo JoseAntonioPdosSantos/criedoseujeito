@@ -78,22 +78,42 @@ func Slugify(name string) string {
 	return s
 }
 
+// The labels of the domain, then an ending of letters: "a@b.c", "a@-x.com" and "a@x..com" are no one's address.
+var emailShape = regexp.MustCompile(`^[a-z0-9!#$%&'*+/=?^_{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_{|}~-]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$`)
+
+// realName says whether a name reads as one: it has a letter, at least two letters or digits, and begins with one
+// of them.
+func realName(name string) bool {
+	letters, others := 0, 0
+	for i, r := range name {
+		switch {
+		case unicode.IsLetter(r):
+			letters++
+		case unicode.IsDigit(r):
+			others++
+		case i == 0:
+			return false
+		}
+	}
+	return letters >= 1 && letters+others >= 2
+}
+
 // Check validates what a person typed; the first problem comes back as a FieldError.
 func (in *Signup) Check() error {
-	in.ShopName, in.OwnerName = strings.TrimSpace(in.ShopName), strings.TrimSpace(in.OwnerName)
+	in.ShopName, in.OwnerName = strings.Join(strings.Fields(in.ShopName), " "), strings.Join(strings.Fields(in.OwnerName), " ")
 	if n := utf8.RuneCountInString(in.ShopName); n < 2 || n > 80 {
 		return &FieldError{"shopName", "Informe o nome da sua loja (2 a 80 letras)."}
 	}
-	if Slugify(in.ShopName) == "" {
-		return &FieldError{"shopName", "O nome da loja precisa ter letras ou números."}
+	if !realName(in.ShopName) || Slugify(in.ShopName) == "" || strings.ContainsFunc(in.ShopName, unicode.IsControl) {
+		return &FieldError{"shopName", "O nome da loja precisa começar por letra ou número e ter pelo menos duas."}
 	}
-	if utf8.RuneCountInString(in.OwnerName) > 80 || strings.ContainsFunc(in.OwnerName, unicode.IsControl) {
-		return &FieldError{"ownerName", "O seu nome está muito longo."}
+	if utf8.RuneCountInString(in.OwnerName) > 80 || in.OwnerName != "" && !realName(in.OwnerName) || strings.ContainsFunc(in.OwnerName, unicode.IsControl) {
+		return &FieldError{"ownerName", "Confira o seu nome, ou deixe em branco."}
 	}
 	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
 	addr, err := mail.ParseAddress(in.Email)
-	if err != nil || addr.Address != in.Email || len(in.Email) > 254 || !strings.Contains(in.Email[strings.LastIndex(in.Email, "@"):], ".") {
-		return &FieldError{"email", "Informe um e-mail válido."}
+	if err != nil || addr.Address != in.Email || len(in.Email) > 254 || !emailShape.MatchString(in.Email) {
+		return &FieldError{"email", "Informe um e-mail válido, como nome@provedor.com."}
 	}
 	return nil
 }

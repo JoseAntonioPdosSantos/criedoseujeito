@@ -128,6 +128,14 @@ for (const width of [320, 390]) {
     await page.getByRole('button', {name: 'Criar minha loja'}).click(); // the message of what is missing
     await page.locator('summary').click();
     findings.push(...await audit(page, 'cadastro com aviso', width));
+    // The second step, where the code from the e-mail is typed.
+    await page.getByLabel('Nome da sua loja').fill('Loja da auditoria');
+    await page.getByLabel('E-mail').fill(`auditoria-${width}-${Date.now().toString(36)}@exemplo.test`);
+    await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', {name: 'Criar minha loja'}).click();
+    await expect(page.locator('#code')).toBeVisible();
+    findings.push(...await audit(page, 'cadastro código', width));
 
     await page.goto('/painel');
     await page.getByLabel('E-mail').fill('padaria@exemplo.test');
