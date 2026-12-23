@@ -1,4 +1,4 @@
-package whatsapp_test
+package sessions_test
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/testdb"
 	"criedoseujeito/api/internal/whatsapp"
+	"criedoseujeito/api/internal/whatsapp/sessions"
 )
 
 // The session store must work with its own role, and that role must not read
@@ -26,7 +27,7 @@ func TestSessionStoreRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	m, err := whatsapp.New(ctx, d.Chat, pool, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	m, err := sessions.New(ctx, d.Chat, pool, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +108,7 @@ func TestAShopCanHaveSeveralConnections(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM chat_device WHERE tenant_id = $1`, other).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("no connection expected: %d %v", n, err)
 	}
-	m, err := whatsapp.New(ctx, d.Chat, pool, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	m, err := sessions.New(ctx, d.Chat, pool, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

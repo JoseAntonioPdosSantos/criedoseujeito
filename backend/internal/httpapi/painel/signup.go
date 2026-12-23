@@ -105,6 +105,6 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 		s.Fail(w, r, err)
 		return
 	}
-	out.WhatsappOn = s.WhatsApp.Status(p.TenantID).State == whatsapp.StateConnected
+	out.WhatsappOn = s.WhatsApp.Status(r.Context(), p.TenantID).State == whatsapp.StateConnected
 	comum.WriteJSON(w, http.StatusOK, out)
 }

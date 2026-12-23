@@ -1,7 +1,7 @@
 COMPOSE = docker compose --env-file .env -f infra/compose.yml
 LOAD    = set -a && . ./.env && set +a
 
-.PHONY: env up down migrate run shop catalog test check web e2e
+.PHONY: env up down migrate run proto shop catalog test check web e2e
 BUN = $(shell command -v bun || echo $(HOME)/.bun/bin/bun)
 
 env: ## completa o .env com senhas e chaves aleatórias (não sobrescreve)
@@ -17,8 +17,12 @@ down:
 migrate: up
 	$(LOAD) && cd backend && go run ./cmd/criedoseujeito migrate
 
+# O worker (WhatsApp e limpeza) e a API, juntos; Ctrl+C encerra os dois.
 run: migrate
-	$(LOAD) && cd backend && go run ./cmd/criedoseujeito serve
+	$(LOAD) && cd backend && { go run ./cmd/worker & go run ./cmd/criedoseujeito serve; kill $$! 2>/dev/null; wait; }
+
+proto: ## gera o código do contrato gRPC (o resultado é versionado)
+	cd backend && go run github.com/bufbuild/buf/cmd/buf@v1.57.0 generate proto --template proto/buf.gen.yaml
 
 # make shop SLUG=primeiro-pedaco NAME="Primeiro Pedaço" EMAIL=dona@exemplo.com
 shop: migrate

@@ -44,21 +44,21 @@ func (f *fakeWhatsApp) Send(_ context.Context, id, phone, text string) error {
 	f.sent = append(f.sent, id+" "+phone+": "+text)
 	return nil
 }
-func (f *fakeWhatsApp) Status(id string) whatsapp.Status {
+func (f *fakeWhatsApp) Status(_ context.Context, id string) whatsapp.Status {
 	f.calls = append(f.calls, "status "+id)
 	if f.online {
 		return whatsapp.Status{State: whatsapp.StateConnected}
 	}
 	return whatsapp.Status{State: whatsapp.StateDisconnected}
 }
-func (f *fakeWhatsApp) List(id string) []whatsapp.Connection {
+func (f *fakeWhatsApp) List(_ context.Context, id string) ([]whatsapp.Connection, error) {
 	f.calls = append(f.calls, "list "+id)
 	if f.connections != nil {
-		return f.connections
+		return f.connections, nil
 	}
-	return []whatsapp.Connection{}
+	return []whatsapp.Connection{}, nil
 }
-func (f *fakeWhatsApp) Pair(id, label string) (whatsapp.Connection, error) {
+func (f *fakeWhatsApp) Pair(_ context.Context, id, label string) (whatsapp.Connection, error) {
 	f.calls = append(f.calls, "pair "+id)
 	return whatsapp.Connection{ID: "c1", Label: label, Status: whatsapp.Status{State: whatsapp.StatePairing}}, nil
 }

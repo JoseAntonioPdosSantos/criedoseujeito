@@ -75,6 +75,11 @@ func (s *server) putMenu(w http.ResponseWriter, r *http.Request, p identity.Prin
 	comum.WriteJSON(w, http.StatusOK, in)
 }
 
+func (s *server) whatsappUnreachable(w http.ResponseWriter, r *http.Request, err error) {
+	s.Log.Warn("whatsapp", "requestId", comum.Info(r).ID, "error", err)
+	comum.Problem(w, r, http.StatusBadGateway, "UNAVAILABLE", "Não foi possível falar com o WhatsApp. Tente de novo em instantes.")
+}
+
 // whatsappList is the shop's WhatsApp connections: none, one or several, each with the flow it uses (null: the
 // shop's default flow). A connection still pairing has no flow yet.
 func (s *server) whatsappList(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -87,8 +92,13 @@ func (s *server) whatsappList(w http.ResponseWriter, r *http.Request, p identity
 		s.Fail(w, r, err)
 		return
 	}
+	connections, err := s.WhatsApp.List(r.Context(), p.TenantID)
+	if err != nil {
+		s.whatsappUnreachable(w, r, err)
+		return
+	}
 	items := []connectionView{}
-	for _, c := range s.WhatsApp.List(p.TenantID) {
+	for _, c := range connections {
 		v := connectionView{Connection: c}
 		if id, ok := flowOf[c.ID]; ok {
 			v.FlowID, v.FlowName = &id, names[id]
@@ -114,13 +124,12 @@ func (s *server) whatsappPair(w http.ResponseWriter, r *http.Request, p identity
 		s.Fail(w, r, err)
 		return
 	}
-	c, err := s.WhatsApp.Pair(p.TenantID, in.Label)
+	c, err := s.WhatsApp.Pair(r.Context(), p.TenantID, in.Label)
 	switch {
 	case errors.Is(err, whatsapp.ErrTooManyConnections):
 		comum.Problem(w, r, http.StatusConflict, "TOO_MANY_CONNECTIONS", fmt.Sprintf("Cada loja pode ter até %d conexões de WhatsApp", whatsapp.MaxConnections))
 	case err != nil:
-		s.Log.Warn("pair", "requestId", comum.Info(r).ID, "error", err)
-		comum.Problem(w, r, http.StatusBadGateway, "UNAVAILABLE", "Não foi possível falar com o WhatsApp")
+		s.whatsappUnreachable(w, r, err)
 	default:
 		comum.WriteJSON(w, http.StatusCreated, c)
 	}
@@ -142,6 +151,10 @@ func (s *server) whatsappRename(w http.ResponseWriter, r *http.Request, p identi
 		comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Conexão não encontrada")
 		return
 	}
+	if errors.Is(err, whatsapp.ErrNotConnected) {
+		s.whatsappUnreachable(w, r, err)
+		return
+	}
 	if err != nil {
 		s.Fail(w, r, err)
 		return
@@ -157,6 +170,10 @@ func (s *server) whatsappLogout(w http.ResponseWriter, r *http.Request, p identi
 	err := s.WhatsApp.Logout(r.Context(), p.TenantID, r.PathValue("id"))
 	if errors.Is(err, whatsapp.ErrUnknownConnection) {
 		comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Conexão não encontrada")
+		return
+	}
+	if errors.Is(err, whatsapp.ErrNotConnected) {
+		s.whatsappUnreachable(w, r, err)
 		return
 	}
 	if err != nil {

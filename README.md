@@ -26,12 +26,17 @@ continua provisório.
 Precisa de Docker, `make` e Go (o 1.22+ baixa sozinho a versão do `go.mod`).
 
 ```bash
-make run     # gera .env, sobe o PostgreSQL (porta 5442), migra e serve em 127.0.0.1:8090
+make run     # gera .env, sobe o PostgreSQL (porta 5442), migra, sobe o worker e serve em 127.0.0.1:8090
 make shop SLUG=primeiro-pedaco NAME="Primeiro Pedaço" EMAIL=dona@exemplo.com
 make check   # formatação, vet e todos os testes
 ```
 
 `make shop` mostra a senha gerada uma única vez.
+
+São dois programas: a API (`backend/cmd/criedoseujeito serve`) e o `worker` (`backend/cmd/worker`), que mantém as
+sessões do WhatsApp e apaga dados vencidos. Os dois falam por um *socket* local (`MC_WORKER_SOCKET`, padrão
+`data/worker.sock`) e precisam do mesmo `MC_UPLOAD_DIR`. Só um `worker` roda por banco. Reiniciar a API não derruba
+o WhatsApp; com o `worker` parado, o site segue no ar e as lojas aparecem sem WhatsApp.
 
 ## Catálogo e preços
 

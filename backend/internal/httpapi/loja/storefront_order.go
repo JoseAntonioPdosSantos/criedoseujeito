@@ -68,7 +68,7 @@ func (s *server) storefrontCode(w http.ResponseWriter, r *http.Request) {
 		comum.TooMany(w, r, "Muitos códigos pedidos. Aguarde um pouco e tente de novo.")
 		return
 	}
-	if s.WhatsApp.Status(t.tenantID).State != whatsapp.StateConnected {
+	if s.WhatsApp.Status(r.Context(), t.tenantID).State != whatsapp.StateConnected {
 		comum.Problem(w, r, http.StatusServiceUnavailable, "SHOP_NOT_ONLINE", "A loja não está enviando códigos agora. Chame a loja no WhatsApp para fazer o pedido.")
 		return
 	}

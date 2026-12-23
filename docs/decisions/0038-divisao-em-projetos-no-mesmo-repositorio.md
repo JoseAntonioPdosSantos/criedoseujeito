@@ -1,6 +1,6 @@
 # 0038 — Vários projetos no mesmo repositório
 
-Estado: **aceita**. Data: 2026-12-21. Etapas 1 e 2 feitas.
+Estado: **aceita**. Data: 2026-12-21. Etapas 1 a 3 feitas.
 Ajusta a 0001 (monólito modular) e complementa a 0005 (página do cliente em TypeScript).
 
 Vocabulário desta decisão: **usuário** é quem encomenda o bolo; **cliente** é a confeiteira, dona da loja.
@@ -112,3 +112,18 @@ usa (sessões, cookies, leitura e resposta, foto de produto, biblioteca inicial)
 rotas e a área de cada uma estão em `httpapi/testdata/routes.txt`, conferidas por teste, assim como a regra de que uma
 área não importa outra. Os limites de tentativas que valem para mais de uma área (login e link) continuam
 compartilhados; na etapa 4 passam a ser um por programa.
+
+## Etapa 3 (feita)
+
+- `backend/cmd/worker` é dono das sessões do WhatsApp, das respostas do atendimento e da limpeza de dados. Uma trava
+  no banco impede um segundo `worker`.
+- A API pede a ele estado, pareamento e envio por gRPC (`backend/proto/whatsapp.proto`, `make proto`), num *socket*
+  local que só o usuário do serviço abre (0600, em pasta 0700). Em mais de uma máquina, passa a exigir TLS mútuo.
+- `internal/whatsapp` tem só os tipos; `whatsapp/sessions` usa o whatsmeow e `whatsapp/rpc` é a chamada. Um teste
+  confere que a API não carrega o whatsmeow, e ela deixou de precisar da senha do banco das sessões
+  (`MC_CHAT_DATABASE_URL`).
+- Com o `worker` parado, o site funciona, as lojas aparecem sem WhatsApp, os avisos de pedido ficam para envio à mão
+  e a tela de conexões informa que não conseguiu falar com o WhatsApp.
+- Na publicação, o `worker` sobe antes e com o mesmo `.env` e a mesma pasta de fotos da API.
+
+Falta confirmar com um número de teste: parear, receber, enviar e reiniciar a API sem derrubar a sessão.
