@@ -65,14 +65,21 @@ func recordOrderCost(ctx context.Context, tx pgx.Tx, o ordering.Order) error {
 }
 
 func (s *server) costOverview(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	today := time.Now().In(scheduling.Zone)
+	var today time.Time
+	if err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) (err error) {
+		today, err = shopToday(r.Context(), tx)
+		return err
+	}); err != nil {
+		s.costFail(w, r, err)
+		return
+	}
 	from, to := today.AddDate(0, 0, -29), today
 	parse := func(field string, def time.Time) (time.Time, error) {
 		v := r.URL.Query().Get(field)
 		if v == "" {
 			return def, nil
 		}
-		d, err := time.ParseInLocation(scheduling.DateLayout, v, scheduling.Zone)
+		d, err := time.Parse(scheduling.DateLayout, v)
 		if err != nil {
 			return d, &costing.FieldError{Field: field, Message: "Data inválida"}
 		}

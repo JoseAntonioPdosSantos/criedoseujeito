@@ -2,7 +2,6 @@ package painel
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -11,7 +10,6 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
-	"criedoseujeito/api/internal/scheduling"
 )
 
 // Real CMV by manual closing (decision 0034, delivery 6). Owner only. The shop types the stock at the start, the
@@ -38,7 +36,11 @@ func (s *server) previewClosing(w http.ResponseWriter, r *http.Request, p identi
 	}
 	var out costconfig.ClosingView
 	err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) (err error) {
-		out, err = costconfig.PreviewClosing(r.Context(), tx, in, time.Now().In(scheduling.Zone))
+		now, err := shopNow(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		out, err = costconfig.PreviewClosing(r.Context(), tx, in, now)
 		return err
 	})
 	if err != nil {
@@ -56,7 +58,11 @@ func (s *server) saveClosing(w http.ResponseWriter, r *http.Request, p identity.
 	id := r.PathValue("id")
 	var out costconfig.ClosingView
 	err := s.shopTx(r, p, "COST_CLOSING_SAVED", func(tx pgx.Tx) (err error) {
-		out, err = costconfig.SaveClosing(r.Context(), tx, p.UserID, id, in, time.Now().In(scheduling.Zone))
+		now, err := shopNow(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		out, err = costconfig.SaveClosing(r.Context(), tx, p.UserID, id, in, now)
 		return err
 	})
 	if err != nil {

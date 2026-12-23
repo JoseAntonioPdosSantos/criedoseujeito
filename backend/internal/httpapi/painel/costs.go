@@ -1,6 +1,7 @@
 package painel
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,19 +10,30 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"criedoseujeito/api/internal/clock"
 	"criedoseujeito/api/internal/costing"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/scheduling"
 )
 
 // What the shop spends (decision 0034). Private: only the owner reads or changes any of it, the
 // shop always comes from the session, and nothing here reaches a public route or the customer's app.
 
-func today() time.Time {
-	d, _ := time.Parse(clock.DateLayout, clock.Today())
-	return d
+// shopNow is the moment in the shop's zone: "today" in its costs is its own day (decision 0039).
+func shopNow(ctx context.Context, tx pgx.Tx) (time.Time, error) {
+	zone, err := scheduling.ZoneOf(ctx, tx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Now().In(zone), nil
+}
+
+// shopToday is that day as a date without time, the way the dates typed are read.
+func shopToday(ctx context.Context, tx pgx.Tx) (time.Time, error) {
+	now, err := shopNow(ctx, tx)
+	y, m, d := now.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC), err
 }
 
 // costFail answers the errors the costing package knows; false means it was something else.
@@ -98,7 +110,11 @@ func (s *server) createIngredient(w http.ResponseWriter, r *http.Request, p iden
 	}
 	var out costing.Ingredient
 	err := s.shopTx(r, p, "COST_INGREDIENT_CREATED", func(tx pgx.Tx) (err error) {
-		out, err = costing.Create(r.Context(), tx, p.UserID, in, today())
+		today, err := shopToday(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		out, err = costing.Create(r.Context(), tx, p.UserID, in, today)
 		return err
 	})
 	if err != nil {
@@ -115,7 +131,11 @@ func (s *server) updateIngredient(w http.ResponseWriter, r *http.Request, p iden
 	}
 	var out costing.Ingredient
 	err := s.shopTx(r, p, "COST_INGREDIENT_UPDATED", func(tx pgx.Tx) (err error) {
-		out, err = costing.Update(r.Context(), tx, p.UserID, r.PathValue("id"), in, today())
+		today, err := shopToday(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		out, err = costing.Update(r.Context(), tx, p.UserID, r.PathValue("id"), in, today)
 		return err
 	})
 	if err != nil {

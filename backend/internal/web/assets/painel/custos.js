@@ -164,7 +164,6 @@ function mark(field) {
   const input = {name: 'f-name', kind: 'f-kind', purchaseUnit: 'f-unit', packQty: 'f-qty', priceCents: 'f-price', yieldPercent: 'f-yield', source: 'f-source', validFrom: 'f-from'}[field];
   if (input) { $(input).setAttribute('aria-invalid', 'true'); $(input).focus(); }
 }
-const todayIso = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Sao_Paulo'});
 function openSheet(i, from) {
   editing = i || null;
   opener = from || $('new');
@@ -178,8 +177,11 @@ function openSheet(i, from) {
   $('f-price').value = i ? Dinheiro.format(i.priceCents) : '';
   $('f-yield').value = i ? qty(i.yieldPercent) : '100';
   $('f-source').value = i?.source || '';
-  $('f-from').value = i?.validFrom || todayIso();
-  $('f-from').max = todayIso();
+  $('f-from').value = i?.validFrom || '';
+  Fuso.shopToday().then(day => {
+    $('f-from').max = day;
+    if (!i && !$('f-from').value) $('f-from').value = day;
+  });
   const locked = !!i && !i.active;
   for (const n of sheet.querySelectorAll('input,select')) n.disabled = locked;
   $('save').hidden = locked;
