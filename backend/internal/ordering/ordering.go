@@ -340,7 +340,7 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	if err != nil {
 		return o, false, err
 	}
-	day, err := time.ParseInLocation(scheduling.DateLayout, req.Day, agenda.Location())
+	day, err := time.Parse(scheduling.DateLayout, req.Day)
 	if err != nil || !slices.Contains(agenda.Windows, req.Window) {
 		return o, false, ErrUnavailable
 	}
@@ -365,8 +365,8 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	}
 	// The hold never outlives the day before the cake.
 	hold := now.Add(time.Duration(agenda.HoldHours) * time.Hour)
-	if hold.After(day) {
-		hold = day
+	if eve := scheduling.StartOf(day, agenda.Location()); hold.After(eve) {
+		hold = eve
 	}
 
 	snapshot := describe(&version.Document, cart, quote)

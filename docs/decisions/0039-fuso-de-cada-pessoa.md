@@ -49,8 +49,15 @@ Os custos também são da loja: a data de vigência de um preço, o período da 
 dados dos pedidos usam o dia do fuso dela. As telas perguntam esse dia a `fuso.js` (`Fuso.shopToday()`), nunca ao
 relógio do aparelho.
 
-Continuam no calendário da plataforma (São Paulo, `internal/clock`) só a vigência de planos, as assinaturas e a
-cobrança, que são datas sem hora e valem igual para todas as lojas.
+Continuam no calendário da plataforma (São Paulo, `internal/clock`) a vigência de planos, as assinaturas, a cobrança e
+os totais diários que só a administração vê (`shop_daily`): somam lojas de vários fusos, e o dia de um pedido não muda
+quando a loja troca de fuso.
+
+## Horário de verão
+
+Um horário que o relógio mostra duas vezes vale a primeira. Um horário que o relógio pula vale o momento do salto; uma
+janela inteira dentro do salto mantém a duração a partir dele. O servidor (`scheduling.Span`) e o app (`fuso.ts`) seguem
+a mesma regra. Datas sem hora são contadas em UTC, porque há fusos sem meia-noite no dia da troca.
 
 Rollback da 043:
 

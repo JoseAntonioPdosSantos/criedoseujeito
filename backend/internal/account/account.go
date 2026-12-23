@@ -46,6 +46,7 @@ var (
 	ErrEmailTaken  = errors.New("account: the e-mail belongs to another account")
 	ErrBadEmail    = errors.New("account: not a usable e-mail")
 	ErrNeedCurrent = errors.New("account: the current password is needed")
+	ErrNeedCode    = errors.New("account: the code sent to the phone is needed")
 	ErrNoShop      = errors.New("account: no link to this shop")
 	ErrName        = errors.New("account: the name has 1 to 80 letters")
 )
@@ -200,25 +201,47 @@ func (s *Service) SetName(ctx context.Context, id, name string) error {
 	return err
 }
 
-// SetCredentials registers the e-mail and password that let the person enter
-// without a link. Changing them after a password login asks for the current
-// password; with a link the system sent to the phone it does not, which is also
-// how a forgotten password is recovered. The other sessions end.
-func (s *Service) SetCredentials(ctx context.Context, a Account, token, email, password, current string) error {
+// Proof is what shows that who asks for a change of the way in, or for the end of the account, is its owner. A
+// link alone does not: it can be forwarded.
+type Proof struct {
+	// Current is the password, asked of a session opened with it.
+	Current string
+	// Code checks what was sent to the phone of the account, asked of a session opened by a link. It is called
+	// only when the rest of the request is good, because a right code is used up.
+	Code func() (bool, error)
+}
+
+func (s *Service) prove(ctx context.Context, a Account, p Proof) error {
+	if a.Via != ViaPassword {
+		if p.Code == nil {
+			return ErrNeedCode
+		}
+		ok, err := p.Code()
+		if err == nil && !ok {
+			return ErrNeedCode
+		}
+		return err
+	}
+	var stored string
+	if err := s.pool.QueryRow(ctx, `SELECT password_hash FROM customer_account WHERE id = $1`, a.ID).Scan(&stored); err != nil {
+		return err
+	}
+	ok, err := identity.CheckPassword(stored, p.Current)
+	if err == nil && !ok {
+		return ErrNeedCurrent
+	}
+	return err
+}
+
+// SetCredentials registers the e-mail and password that let the person enter without a link, and changes them. A
+// forgotten password is recovered by entering with a link and the code. The other sessions end.
+func (s *Service) SetCredentials(ctx context.Context, a Account, token, email, password string, proof Proof) error {
 	addr, err := mail.ParseAddress(strings.TrimSpace(email))
 	if err != nil || addr.Address != strings.TrimSpace(email) || len(addr.Address) > 254 {
 		return ErrBadEmail
 	}
-	if a.HasPassword && a.Via == ViaPassword {
-		var stored string
-		if err := s.pool.QueryRow(ctx, `SELECT password_hash FROM customer_account WHERE id = $1`, a.ID).Scan(&stored); err != nil {
-			return err
-		}
-		if ok, err := identity.CheckPassword(stored, current); err != nil {
-			return err
-		} else if !ok {
-			return ErrNeedCurrent
-		}
+	if err := s.prove(ctx, a, proof); err != nil {
+		return err
 	}
 	hashed, err := identity.HashPassword(password)
 	if err != nil {
@@ -251,17 +274,9 @@ func (s *Service) Avatar(ctx context.Context, id string) ([]byte, error) {
 
 // Delete removes the account. The shops keep their orders under their own
 // retention rules; the links stay, without the account.
-func (s *Service) Delete(ctx context.Context, a Account, current string) error {
-	if a.HasPassword && a.Via == ViaPassword {
-		var stored string
-		if err := s.pool.QueryRow(ctx, `SELECT password_hash FROM customer_account WHERE id = $1`, a.ID).Scan(&stored); err != nil {
-			return err
-		}
-		if ok, err := identity.CheckPassword(stored, current); err != nil {
-			return err
-		} else if !ok {
-			return ErrNeedCurrent
-		}
+func (s *Service) Delete(ctx context.Context, a Account, proof Proof) error {
+	if err := s.prove(ctx, a, proof); err != nil {
+		return err
 	}
 	_, err := s.pool.Exec(ctx, `DELETE FROM customer_account WHERE id = $1`, a.ID)
 	return err

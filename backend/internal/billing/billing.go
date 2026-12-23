@@ -37,7 +37,7 @@ func RecordPayment(ctx context.Context, tx pgx.Tx, tenantID string, amountCents 
 	if err != nil {
 		return "", err
 	}
-	until := start.AddDate(0, months, 0).Format(dateLayout)
+	until := addMonths(start, months).Format(dateLayout)
 	if _, err := tx.Exec(ctx, `UPDATE subscription SET state = 'PAGA', updated_at = now(), period_end = $2::date WHERE tenant_id = $1::uuid`,
 		tenantID, until); err != nil {
 		return "", err
@@ -59,4 +59,14 @@ func Source(today string) string {
 		  ELSE 'INADIMPLENTE'
 		END AS billing
 	  FROM subscription s)`
+}
+
+// addMonths keeps the day of the month, or takes the last one the month has: a month after 31 January is the end
+// of February, never a day of March.
+func addMonths(day time.Time, months int) time.Time {
+	out := day.AddDate(0, months, 0)
+	if out.Day() != day.Day() {
+		return out.AddDate(0, 0, -out.Day())
+	}
+	return out
 }

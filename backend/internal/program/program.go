@@ -81,7 +81,7 @@ func run(ctx context.Context, area string, register func(comum.Mux, *comum.Serve
 		return err
 	}
 	srv := &http.Server{
-		Handler:           handler,
+		Handler:           process.Patient(handler),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute,
 	}

@@ -14,3 +14,10 @@ test('each one reads it in their own zone, and the day may change', () => {
   expect(slot('2026-03-10', '14:00-18:00', 'America/Sao_Paulo')).toEqual({day: '2026-03-11', time: '02:00 às 06:00'});
   expect(moment(null, '2026-03-10T21:00:00Z')).toEqual({day: '2026-03-11', time: 'até 06:00'});
 });
+
+test('times the clock skips or shows twice follow the server', () => {
+  const at = (day: string, time: string) => instant(day, time, 'America/New_York').toISOString().slice(11, 16);
+  expect(at('2026-03-08', '02:30')).toBe('07:00');
+  expect(at('2026-03-08', '01:30')).toBe('06:30');
+  expect(at('2026-11-01', '01:30')).toBe('05:30');
+});

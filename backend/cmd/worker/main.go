@@ -49,8 +49,13 @@ func onlyOne(ctx context.Context, pool *pgxpool.Pool) (release func(), err error
 		conn.Release()
 		return nil, errors.New("another worker is already running on this database")
 	}
-	// The connection is closed, not given back, so the lock goes with it.
-	return func() { _ = conn.Hijack().Close(context.Background()) }, nil
+	// The lock is given up before the connection is closed: the database drops it by itself only a moment after,
+	// and the next worker would be turned away. The connection is closed, not given back.
+	return func() {
+		c := conn.Hijack()
+		_, _ = c.Exec(context.Background(), `SELECT pg_advisory_unlock_all()`)
+		_ = c.Close(context.Background())
+	}, nil
 }
 
 func run(ctx context.Context) error {

@@ -3,6 +3,7 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 
 const links = JSON.parse(readFileSync(new URL('../.server/links-conta.json', import.meta.url), 'utf8'));
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -28,8 +29,28 @@ test('the link opens the shop and the account; the address alone asks for e-mail
   await expect(page.locator('#avatar img')).toBeVisible();
   await page.setInputFiles('#photo-input', {name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('olá')});
   await expect(page.locator('#photo-message')).toContainText('Não foi possível usar esta foto');
+  // A photo is reduced on the device before it goes: a large one would not finish on a slow connection.
+  const sent = await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement('canvas'), {width: 4000, height: 3000});
+    canvas.getContext('2d').fillRect(0, 0, 4000, 3000);
+    const big = await new Promise(done => canvas.toBlob(done, 'image/png'));
+    const small = await createImageBitmap(await Foto.reduzir(new File([big], 'grande.png', {type: 'image/png'})));
+    return [small.width, small.height];
+  });
+  expect(sent).toEqual([1600, 1200]);
   await page.locator('#creds-email').fill('rita@exemplo.test');
   await page.locator('#creds-password').fill('uma-senha-bem-longa');
+  // The link alone does not register a password: it takes the code sent to the phone. There is no WhatsApp
+  // here, so the sending is stood in for and a known code is written where the server keeps them.
+  await page.getByRole('button', {name: 'Salvar e-mail e senha'}).click();
+  await expect(page.locator('#creds-message')).toContainText('código');
+  await page.route('**/api/v1/account/code', route => route.fulfill({json: {shop: 'conta1', name: 'Doceria 1'}}));
+  execFileSync('docker', ['compose', '--env-file', '../.env', '-f', '../infra/compose.yml', 'exec', '-T', 'db', 'psql', '-U', 'postgres',
+    '-d', 'mc_e2e', '-v', 'ON_ERROR_STOP=1', '-c', `INSERT INTO phone_code (tenant_id, phone, code_hash, expires_at)
+      SELECT t.id, a.phone, sha256(convert_to(t.id || '|account|' || a.phone || '|123456', 'UTF8')), now() + interval '5 minutes'
+      FROM tenant t, customer_account a WHERE t.slug = 'conta1' AND a.phone = '+5581900009999'`]);
+  await page.getByRole('button', {name: 'Enviar código'}).click();
+  await page.locator('#creds-code').fill('123456');
   await page.getByRole('button', {name: 'Salvar e-mail e senha'}).click();
   await expect(page.locator('#creds-message')).toContainText('Pronto');
   if (process.env.SHOTS) await page.screenshot({path: `${process.env.SHOTS}/conta.png`, fullPage: true});

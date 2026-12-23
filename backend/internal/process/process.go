@@ -38,6 +38,10 @@ func AreaSocket(area string) string { return filepath.Join(RunDir(), area+".sock
 // Addr is where the proxy, the only program open to the network, listens.
 func Addr() string { return envOr("MC_ADDR", "127.0.0.1:8090") }
 
+// ClientIPHeader is the header in which whatever stands in front of the proxy (a tunnel, a web server) says who
+// is calling, such as CF-Connecting-IP or X-Forwarded-For. Empty: nothing stands in front.
+func ClientIPHeader() string { return envOr("MC_CLIENT_IP_HEADER", "") }
+
 // WorkerSocket is where the worker listens to the API.
 func WorkerSocket() string { return envOr("MC_WORKER_SOCKET", "data/worker.sock") }
 

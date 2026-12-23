@@ -64,7 +64,7 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
     const photo = {
       url: () => `${photoPath}?t=${Date.now()}`,
       async upload(file) {
-        const res = await fetch(photoPath, {method: 'PUT', body: file});
+        const res = await fetch(photoPath, {method: 'PUT', body: await Foto.reduzir(file)});
         if (!res.ok) throw new Error((await res.json().catch(() => null))?.title || 'Não foi possível enviar a foto.');
       },
       async remove() {

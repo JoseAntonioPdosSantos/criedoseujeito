@@ -28,7 +28,7 @@ func main() {
 func run(ctx context.Context) error {
 	log := process.Logger()
 	srv := &http.Server{
-		Addr: process.Addr(), Handler: proxy.New(process.AreaSocket, log),
+		Addr: process.Addr(), Handler: process.Patient(proxy.New(process.AreaSocket, log, process.ClientIPHeader())),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 35 * time.Second, IdleTimeout: time.Minute,
 	}
