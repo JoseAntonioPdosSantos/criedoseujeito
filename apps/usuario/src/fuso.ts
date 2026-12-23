@@ -12,11 +12,18 @@ const parts = (at: Date, zone: string) => Object.fromEntries(new Intl.DateTimeFo
 export const dayIn = (at: Date, zone = viewer) => { const p = parts(at, zone); return `${p.year}-${p.month}-${p.day}`; };
 export const clockIn = (at: Date, zone = viewer) => { const p = parts(at, zone); return `${p.hour}:${p.minute}`; };
 
-// The instant of a clock time ("09:00") of a day in a zone.
+// The instant of a clock time ("09:00") of a day in a zone, by the same rule as the server: a time shown twice is
+// the first of the two, and one the clock skips is the moment of the jump.
 export function instant(day: string, time: string, zone: string): Date {
   const wall = Date.parse(`${day}T${time}:00Z`);
-  const offset = (at: number) => { const d = new Date(at); return Date.parse(`${dayIn(d, zone)}T${clockIn(d, zone)}:00Z`) - at; };
-  return new Date(wall - offset(wall - offset(wall)));
+  const shows = (at: number) => { const d = new Date(at); return Date.parse(`${dayIn(d, zone)}T${clockIn(d, zone)}:00Z`); };
+  const offset = (at: number) => shows(at) - at;
+  const [early, late] = [wall - offset(wall - 86_400_000), wall - offset(wall + 86_400_000)].sort((a, b) => a - b);
+  const found = [early, late].find(at => shows(at) === wall);
+  if (found !== undefined) return new Date(found);
+  let jump = early;
+  while (offset(jump) === offset(early)) jump += 60_000;
+  return new Date(jump);
 }
 
 export interface Moment { day: string; time: string; }

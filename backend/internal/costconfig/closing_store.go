@@ -23,7 +23,7 @@ type ClosingView struct {
 	ClosingCents   int64              `json:"closingCents"`
 	Note           string             `json:"note"`
 	Revision       int                `json:"revision"`
-	UpdatedAt      time.Time          `json:"updatedAt"`
+	UpdatedAt      time.Time          `json:"updatedAt,omitzero"`
 	Period         costing.Period     `json:"period"`
 	Result         costing.Comparison `json:"result"`
 	TargetCMVBps   *int               `json:"targetCmvBps"`

@@ -61,15 +61,14 @@ type ReadyDay struct {
 	zone        *time.Location
 }
 
-// Selling says whether a reservation can be made now.
+// Selling says whether a reservation can be made now. Instants are compared, not clock readings: an hour that
+// happens twice does not reopen the sales.
 func (d ReadyDay) Selling(now time.Time) bool {
-	return d.Open && now.In(d.location()).Format("15:04") < d.Closes
+	end := d.ClosesAt()
+	return d.Open && end != nil && now.Before(*end)
 }
 
-func today(now time.Time, zone *time.Location) time.Time {
-	y, m, d := now.In(zone).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, zone)
-}
+func today(now time.Time, zone *time.Location) time.Time { return scheduling.Day(now, zone) }
 
 func (d ReadyDay) location() *time.Location {
 	if d.zone == nil {
@@ -400,7 +399,7 @@ func Reserve(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Read
 	}
 	// The wait never runs past the day.
 	hold := now.Add(time.Duration(sales.HoldMinutes) * time.Minute)
-	if end := day.AddDate(0, 0, 1); hold.After(end) {
+	if end := scheduling.StartOf(day.AddDate(0, 0, 1), zone); hold.After(end) {
 		hold = end
 	}
 	customer, err := customerZone(ctx, tx, linkID, req.Timezone)

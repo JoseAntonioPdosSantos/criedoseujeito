@@ -162,12 +162,23 @@ func (s Settings) Normalize() (Settings, error) {
 	return s, nil
 }
 
+// Day is the date that now is in zone. Dates are kept as midnight in UTC, so that counting days never meets a
+// clock change: some zones have no midnight on the day theirs starts.
+func Day(now time.Time, zone *time.Location) time.Time {
+	y, m, d := now.In(zone).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// StartOf is the instant a date begins in zone.
+func StartOf(day time.Time, zone *time.Location) time.Time {
+	start, _ := Span(day.Format(DateLayout), "00:00-00:00", zone)
+	return *start
+}
+
 // Range is the first and last day that can be asked at now with leadDays of
 // notice. The same day is never offered.
 func (s Settings) Range(leadDays int, now time.Time) (first, last time.Time) {
-	zone := s.Location()
-	y, m, d := now.In(zone).Date()
-	today := time.Date(y, m, d, 0, 0, 0, 0, zone)
+	today := Day(now, s.Location())
 	return today.AddDate(0, 0, max(leadDays, 1)), today.AddDate(0, 0, s.HorizonDays)
 }
 
