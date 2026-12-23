@@ -80,7 +80,8 @@ type env struct {
 	ids     map[string]string
 	pool    *pgxpool.Pool
 	store   *photos.Store
-	dir     string // where the pictures are kept
+	dir     string
+	mail    string // where the pictures are kept
 }
 
 // setup creates shops A and B, each with an owner, and an attendant in A.
@@ -98,6 +99,8 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	wa := &fakeWhatsApp{}
+	mail := t.TempDir() // every e-mail the system sends becomes a file here
+	t.Setenv("MC_MAIL_DIR", mail)
 	dir := t.TempDir()
 	store, err := photos.NewStore(dir)
 	if err != nil {
@@ -112,7 +115,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.Close(ctx) })
-	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}, wa: wa, bot: chat.New(pool, links), pool: pool, store: store, dir: dir}
+	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}, wa: wa, bot: chat.New(pool, links), pool: pool, store: store, dir: dir, mail: mail}
 
 	hash, err := identity.HashPassword(password)
 	if err != nil {

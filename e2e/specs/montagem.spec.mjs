@@ -1,6 +1,7 @@
 // Building a product on a small phone: the views that make sense, and the
 // drawing following each choice without being cut off.
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 
 test('the drawing on a small phone', async ({page, browser}) => {
   test.setTimeout(90_000);
@@ -12,6 +13,7 @@ test('the drawing on a small phone', async ({page, browser}) => {
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   const url = await page.evaluate(async () => {
     const keys = ['bolo-tradicional', 'bolo-caseiro', 'bolo-confeitado', 'bolo-baby'];

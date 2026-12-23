@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -16,6 +17,7 @@ test('weights and percentages of a product are written and shown with a comma', 
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   await page.goto('/painel/modelos/editar?id=bolo-confeitado');

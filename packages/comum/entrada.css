@@ -123,3 +123,4 @@ label.file:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 .flash{animation:flash 2s ease-out}
 @keyframes flash{0%,40%{outline:3px solid var(--action,#713453);outline-offset:3px;background:var(--surface-selected,#fbf3f6)}100%{outline:3px solid transparent;outline-offset:3px}}
 @media (prefers-reduced-motion:reduce){.flash{animation:none;outline:3px solid var(--action,#713453);outline-offset:3px}}
+.entry .again .link{width:auto;min-height:44px;border:0;background:none;padding:0 4px;color:var(--action);font-weight:700;text-decoration:underline;cursor:pointer}

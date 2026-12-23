@@ -19,6 +19,7 @@ type server struct {
 	// Signups: per address, and all together.
 	bySignup    *identity.Limiter
 	bySignupAll *identity.Limiter
+	byConfirm   *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -31,6 +32,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byImportFail:   identity.NewLimiter(30, 15*time.Minute),
 		bySignup:       identity.NewLimiter(signupsPerIP(), time.Hour),
 		bySignupAll:    identity.NewLimiter(300, time.Hour),
+		byConfirm:      identity.NewLimiter(10*signupsPerIP(), time.Hour),
 	}
 	owner, desk := identity.RoleOwner, identity.RoleAttendant
 	mux.HandleFunc("POST /api/v1/shop/auth/login", s.login)
@@ -122,6 +124,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/shop/branding/reset", s.staff(s.resetBranding, owner))
 	mux.Handle("GET /api/v1/shop/onboarding", s.staff(s.onboarding, identity.RoleOwner))
 	mux.HandleFunc("POST /api/v1/public/signup", s.signup)
+	mux.HandleFunc("POST /api/v1/public/signup/confirm", s.signupConfirm)
 	// What an external agent does to set a shop up, with an import key (decision 0037).
 	mux.Handle("GET /api/v1/import/capabilities", s.agent(s.importCapabilities))
 	mux.Handle("PUT /api/v1/import/profile", s.agent(s.importProfile))

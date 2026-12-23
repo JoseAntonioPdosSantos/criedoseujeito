@@ -1,5 +1,6 @@
 // A tick box answers only to itself and its words, not to the rest of its line.
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 
 test('clicking the empty end of the line does not tick the box', async ({page}) => {
   const stamp = Date.now().toString(36);
@@ -17,6 +18,7 @@ test('clicking the empty end of the line does not tick the box', async ({page}) 
   await label.click();
   await expect(terms).toBeChecked();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   // The same in the panel, in the product editor.

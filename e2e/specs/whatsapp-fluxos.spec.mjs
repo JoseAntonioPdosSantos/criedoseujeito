@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 // Aba WhatsApp: o fluxo de cada conexão. A API é simulada aqui (os fluxos reais, o isolamento e a resposta por conexão
@@ -23,6 +24,7 @@ async function shop(page) {
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 }
 

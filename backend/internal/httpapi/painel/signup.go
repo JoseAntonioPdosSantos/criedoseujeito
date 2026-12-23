@@ -3,6 +3,8 @@ package painel
 import (
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -14,17 +16,18 @@ import (
 	"criedoseujeito/api/internal/whatsapp"
 )
 
-// signup opens a shop from the public page and signs its owner in. Anyone may
-// call it, so it is limited by address, and in all, and it never reuses an
-// account that already exists.
+type signupRequest struct {
+	ShopName    string `json:"shopName"`
+	OwnerName   string `json:"ownerName"`
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	AcceptTerms bool   `json:"acceptTerms"`
+}
+
+// signup takes the request of the public page and sends a code to the e-mail; nothing is created until it comes
+// back. Anyone may call it, so it is limited by address, and in all, and it never reuses an account that exists.
 func (s *server) signup(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		ShopName    string `json:"shopName"`
-		OwnerName   string `json:"ownerName"`
-		Email       string `json:"email"`
-		Password    string `json:"password"`
-		AcceptTerms bool   `json:"acceptTerms"`
-	}
+	var in signupRequest
 	if !comum.Decode(w, r, &in) {
 		return
 	}
@@ -37,27 +40,89 @@ func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 		s.FieldProblem(w, r, "acceptTerms", "Para criar a loja, aceite os termos de uso.")
 		return
 	}
+	pending := tenant.Signup{ShopName: in.ShopName, OwnerName: in.OwnerName, Email: in.Email, Source: tenant.SourceSelf}
+	var field *tenant.FieldError
+	if err := pending.Check(); errors.As(err, &field) {
+		s.FieldProblem(w, r, field.Field, field.Message)
+		return
+	}
 	hash, err := identity.HashPassword(in.Password)
 	if err != nil {
 		s.FieldProblem(w, r, "password", identity.ErrWeakPassword.Error())
 		return
 	}
-	slug, err := tenant.Register(r.Context(), s.Pool, tenant.Signup{
-		ShopName: in.ShopName, OwnerName: in.OwnerName, Email: in.Email, PasswordHash: hash, Source: tenant.SourceSelf})
-	var field *tenant.FieldError
-	switch {
-	case errors.As(err, &field):
-		s.FieldProblem(w, r, field.Field, field.Message)
+	pending.PasswordHash = hash
+	if s.Mail == nil {
+		comum.Problem(w, r, http.StatusServiceUnavailable, "SIGNUP_UNAVAILABLE", "O cadastro está indisponível no momento: o envio de e-mail não foi configurado.")
 		return
+	}
+	code, err := tenant.Request(r.Context(), s.Pool, pending)
+	switch {
 	case errors.Is(err, tenant.ErrEmailTaken):
-		comum.Problem(w, r, http.StatusConflict, "EMAIL_TAKEN", "Este e-mail já tem cadastro. Entre pelo painel.")
+		emailTaken(w, r)
+		return
+	case errors.Is(err, tenant.ErrCodeTooSoon):
+		comum.Problem(w, r, http.StatusTooManyRequests, "CODE_TOO_SOON", "Um código acabou de ser enviado. Aguarde um minuto para pedir outro.")
 		return
 	case err != nil:
 		s.Fail(w, r, err)
 		return
 	}
+	text := "Seu código para criar a loja é " + code + ".\n\nEle vale por " + strconv.Itoa(tenant.CodeMinutes) +
+		" minutos. Se não foi você que pediu, ignore esta mensagem."
+	if err := s.Mail.Send(r.Context(), pending.Email, "Código de ativação da sua loja", text); err != nil {
+		_ = tenant.Forget(r.Context(), s.Pool, pending.Email)
+		s.Log.Error("signup code not sent", "requestId", comum.Info(r).ID, "error", err)
+		comum.Problem(w, r, http.StatusBadGateway, "EMAIL_NOT_SENT", "Não conseguimos enviar o e-mail. Confira o endereço e tente de novo.")
+		return
+	}
+	comum.WriteJSON(w, http.StatusAccepted, map[string]string{"email": pending.Email})
+}
+
+func emailTaken(w http.ResponseWriter, r *http.Request) {
+	comum.Problem(w, r, http.StatusConflict, "EMAIL_TAKEN", "Este e-mail já tem cadastro. Entre pelo painel.")
+}
+
+// signupConfirm opens the shop of the request whose code this is, and signs its owner in.
+func (s *server) signupConfirm(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Email, Password, Code string }
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	if !s.byConfirm.Allow(comum.ClientIP(r)) {
+		comum.TooMany(w, r, "Muitas tentativas. Aguarde alguns minutos.")
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	pending, err := tenant.Pending(r.Context(), s.Pool, email, strings.TrimSpace(in.Code), func(hash string) bool {
+		ok, err := identity.CheckPassword(hash, in.Password)
+		return ok && err == nil
+	})
+	switch {
+	case errors.Is(err, tenant.ErrCode):
+		s.FieldProblem(w, r, "code", "O código não confere ou venceu.")
+		return
+	case errors.Is(err, tenant.ErrCodeSpent):
+		s.FieldProblem(w, r, "code", "Muitas tentativas. Peça um código novo.")
+		return
+	case err != nil:
+		s.Fail(w, r, err)
+		return
+	}
+	slug, err := tenant.Register(r.Context(), s.Pool, pending)
+	switch {
+	case errors.Is(err, tenant.ErrEmailTaken):
+		emailTaken(w, r)
+		return
+	case err != nil:
+		s.Fail(w, r, err)
+		return
+	}
+	if err := tenant.Forget(r.Context(), s.Pool, email); err != nil {
+		s.Log.Warn("pending signup kept", "requestId", comum.Info(r).ID, "error", err)
+	}
 	s.SeedShop(r, slug)
-	token, _, err := s.Identity.Login(r.Context(), in.Email, in.Password)
+	token, _, err := s.Identity.Login(r.Context(), email, in.Password)
 	if err != nil {
 		s.Fail(w, r, err)
 		return

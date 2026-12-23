@@ -43,7 +43,7 @@ func TestNewShopsGetACopyOfThePlatformDefaults(t *testing.T) {
 	if w := e.do("PUT", "/api/v1/admin/defaults/shop", `{"trialDays":30,"aboutText":"Doces artesanais da casa.","defaultPlan":"inicial"}`, chief); w.Code != 200 {
 		t.Fatalf("save the shop default: %d %s", w.Code, w.Body)
 	}
-	if w := e.do("POST", "/api/v1/public/signup", signupBody("Doces da Ana", "ana@exemplo.test"), nil); w.Code != http.StatusCreated {
+	if w := e.signup(signupBody("Doces da Ana", "ana@exemplo.test")); w.Code != http.StatusCreated {
 		t.Fatalf("signup: %d %s", w.Code, w.Body)
 	}
 	var end string

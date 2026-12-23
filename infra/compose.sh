@@ -8,12 +8,14 @@
 # passwords and the key of the links come from the .env of this repository.
 # instance.env:
 #   MC_PUBLIC_URL=https://...   address that goes inside the customers' links
+#   MC_SMTP_URL=smtp://user:password@host:587   to send the activation codes (smtps:// for 465)
+#   MC_MAIL_FROM=Nome <endereco@dominio>        who they come from
 #   MC_PORT=8090                port on this machine (optional)
 #   MC_DB=criedoseujeito        database, created if missing (optional)
 #   MC_CLIENT_IP_HEADER=...     behind a tunnel or web server, the header with the visitor's address
 #                               (Cloudflare: CF-Connecting-IP). Without it, the limits see one visitor.
 set -eu
-[ $# -ge 2 ] || { sed -n '2,15p' "$0"; exit 2; }
+[ $# -ge 2 ] || { sed -n '2,17p' "$0"; exit 2; }
 repo=$(cd "$(dirname "$0")/.." && pwd)
 D=$(cd "$1" && pwd)
 shift

@@ -2,8 +2,13 @@ package httpapi_test
 
 import (
 	"context"
+	"criedoseujeito/api/internal/mailer"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -19,7 +24,7 @@ func signupBody(shop, email string) string {
 
 func TestASignupOpensAShopAndSignsTheOwnerIn(t *testing.T) {
 	e := setup(t)
-	w := e.do("POST", "/api/v1/public/signup", signupBody("Doces da Ana", "ana@exemplo.test"), nil)
+	w := e.signup(signupBody("Doces da Ana", "ana@exemplo.test"))
 	if w.Code != http.StatusCreated {
 		t.Fatalf("signup: %d %s", w.Code, w.Body)
 	}
@@ -61,21 +66,21 @@ func TestASignupOpensAShopAndSignsTheOwnerIn(t *testing.T) {
 func TestSignupNeverReusesAnAccountOrAnAddress(t *testing.T) {
 	e := setup(t)
 	// An email that has an account is refused, and the existing password stays.
-	w := e.do("POST", "/api/v1/public/signup", signupBody("Outra loja", "a@exemplo.test"), nil)
+	w := e.signup(signupBody("Outra loja", "a@exemplo.test"))
 	if w.Code != http.StatusConflict {
 		t.Fatalf("existing email: %d %s", w.Code, w.Body)
 	}
 	e.login("a@exemplo.test")
 	// The same name twice gets another address; the first one is not touched.
 	for i, want := range []string{"doces-da-ana", "doces-da-ana-2"} {
-		w := e.do("POST", "/api/v1/public/signup", signupBody("Doces da Ana", "ana"+string(rune('1'+i))+"@exemplo.test"), nil)
+		w := e.signup(signupBody("Doces da Ana", "ana"+string(rune('1'+i))+"@exemplo.test"))
 		var out struct{ Slug string }
 		if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Slug != want {
 			t.Fatalf("signup %d: %d %s", i, w.Code, w.Body)
 		}
 	}
 	// An address the platform uses is never given to a shop.
-	w = e.do("POST", "/api/v1/public/signup", signupBody("Painel", "p@exemplo.test"), nil)
+	w = e.signup(signupBody("Painel", "p@exemplo.test"))
 	var out struct{ Slug string }
 	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Slug == "painel" {
 		t.Fatalf("reserved name: %d %s", w.Code, w.Body)
@@ -96,7 +101,7 @@ func TestSignupAsksForWhatIsNeeded(t *testing.T) {
 		}
 	}
 	// A tenant id sent by the browser has nowhere to go.
-	w := e.do("POST", "/api/v1/public/signup", `{"shopName":"Loja X","email":"x@exemplo.test","password":"`+password+`","acceptTerms":true,"tenantId":"`+e.ids["a"]+`","status":"ATIVA"}`, nil)
+	w := e.signup(`{"shopName":"Loja X","email":"x@exemplo.test","password":"` + password + `","acceptTerms":true,"tenantId":"` + e.ids["a"] + `","status":"ATIVA"}`)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("signup: %d %s", w.Code, w.Body)
 	}
@@ -254,5 +259,75 @@ func TestSignupRefusesWeakPasswords(t *testing.T) {
 		if w := e.do("POST", "/api/v1/public/signup", body, nil); w.Code != http.StatusBadRequest {
 			t.Errorf("signup with %q: %d %s", weak, w.Code, w.Body)
 		}
+	}
+}
+
+// mailedCode is the code in the last message sent to an address.
+func (e *env) mailedCode(email string) string {
+	e.t.Helper()
+	raw, err := os.ReadFile(mailer.Path(e.mail, email))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return regexp.MustCompile(`é (\d{6})`).FindStringSubmatch(string(raw))[1]
+}
+
+// signup does both steps of the public page: the request and the code that came by e-mail. It answers with the
+// first refusal, or with the answer that opened the shop.
+func (e *env) signup(body string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	w := e.do("POST", "/api/v1/public/signup", body, nil)
+	if w.Code != http.StatusAccepted {
+		return w
+	}
+	var in struct{ Password string }
+	var out struct{ Email string }
+	if err := errors.Join(json.Unmarshal([]byte(body), &in), json.Unmarshal(w.Body.Bytes(), &out)); err != nil {
+		e.t.Fatal(err)
+	}
+	return e.do("POST", "/api/v1/public/signup/confirm",
+		`{"email":"`+out.Email+`","password":"`+in.Password+`","code":"`+e.mailedCode(out.Email)+`"}`, nil)
+}
+
+func TestNoShopWithoutTheCodeSentToTheEmail(t *testing.T) {
+	e := setup(t)
+	const email = "ana@exemplo.test"
+	if w := e.do("POST", "/api/v1/public/signup", signupBody("Doces da Ana", email), nil); w.Code != http.StatusAccepted || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("request: %d %s", w.Code, w.Body)
+	}
+	shops := func() int {
+		return e.count(`SELECT count(*) FROM app_user WHERE email = 'ana@exemplo.test'`)
+	}
+	confirm := func(pass, code string) int {
+		return e.do("POST", "/api/v1/public/signup/confirm", `{"email":"`+email+`","password":"`+pass+`","code":"`+code+`"}`, nil).Code
+	}
+	code := e.mailedCode(email)
+	wrong := "000000"
+	if code == wrong {
+		wrong = "000001"
+	}
+	if got := confirm(password, wrong); got != http.StatusBadRequest || shops() != 0 {
+		t.Errorf("wrong code: %d", got)
+	}
+	// The code with another password is someone else's request.
+	if got := confirm("outra-senha-qualquer", code); got != http.StatusBadRequest || shops() != 0 {
+		t.Errorf("another password: %d", got)
+	}
+	if w := e.do("POST", "/api/v1/public/signup", signupBody("Doces da Ana", email), nil); w.Code != http.StatusTooManyRequests {
+		t.Errorf("a second code at once: %d", w.Code)
+	}
+	// After too many wrong tries not even the right code serves.
+	for range 3 {
+		confirm(password, wrong)
+	}
+	if got := confirm(password, code); got != http.StatusBadRequest || shops() != 0 {
+		t.Errorf("after five wrong tries: %d", got)
+	}
+	// A new code, then an expired one.
+	e.exec(`DELETE FROM signup_pending`)
+	e.do("POST", "/api/v1/public/signup", signupBody("Doces da Ana", email), nil)
+	e.exec(`UPDATE signup_pending SET expires_at = now() - interval '1 second'`)
+	if got := confirm(password, e.mailedCode(email)); got != http.StatusBadRequest || shops() != 0 {
+		t.Errorf("expired code: %d", got)
 	}
 }

@@ -1,5 +1,6 @@
 // A shop that prices its traditional cake by flavour and size, on a phone.
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {openMenu} from './menu-helper.mjs';
 
@@ -38,6 +39,7 @@ test('the price list by flavour and size is filled in the editor and published',
   await page.getByLabel('Senha').fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   await page.goto('/painel/modelos/editar?id=bolo-tradicional');
   await page.getByRole('tab', {name: 'Produto'}).click();

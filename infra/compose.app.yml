@@ -70,6 +70,11 @@ services:
     build: {context: ../backend, args: {PROGRAM: loja}}
   painel:
     <<: *area
+    # Only the area that signs shops up sends e-mail.
+    environment:
+      <<: *env
+      MC_SMTP_URL: "${MC_SMTP_URL:-}"
+      MC_MAIL_FROM: "${MC_MAIL_FROM:-}"
     image: ${COMPOSE_PROJECT_NAME:-meucake}-painel
     build: {context: ../backend, args: {PROGRAM: painel}}
   admin:

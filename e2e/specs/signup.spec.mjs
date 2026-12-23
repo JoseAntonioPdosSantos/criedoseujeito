@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {openMenu} from './menu-helper.mjs';
 
@@ -16,6 +17,11 @@ const stamp = Date.now().toString(36);
 const serious = async page => (await new AxeBuilder({page}).analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
 
 async function signUp(page, shop, email) {
+  await askCode(page, shop, email);
+  await confirmEmail(page);
+}
+
+async function askCode(page, shop, email) {
   await page.goto('/cadastro');
   await page.getByLabel('Nome da sua loja').fill(shop);
   await page.getByLabel('Seu nome (opcional)').fill('Ana');
@@ -34,6 +40,13 @@ test('a new shop signs up alone and is guided to its first steps', async ({page}
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
   await expect(page.getByRole('alert')).toHaveText('Informe o nome da sua loja.');
   await expect(page.getByLabel('Nome da sua loja')).toBeFocused();
+  // Nonsense is refused on the screen, as soon as the field is left.
+  await page.getByLabel('Nome da sua loja').fill('     .');
+  await page.getByLabel('Nome da sua loja').blur();
+  await expect(page.getByRole('alert')).toContainText('precisa começar por letra ou número');
+  await page.getByLabel('E-mail').fill('  mm');
+  await page.getByLabel('E-mail').blur();
+  await expect(page.getByRole('alert')).toContainText('Informe um e-mail válido');
 
   await signUp(page, `Doces da Ana ${stamp}`, `ana-${stamp}@exemplo.test`);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
@@ -66,7 +79,7 @@ test('a new shop signs up alone and is guided to its first steps', async ({page}
 });
 
 test('a signup never takes an account that exists', async ({page}) => {
-  await signUp(page, 'Qualquer loja', 'padaria@exemplo.test');
+  await askCode(page, 'Qualquer loja', 'padaria@exemplo.test');
   await expect(page.getByRole('alert')).toHaveText('Este e-mail já tem cadastro. Entre pelo painel.');
   await expect(page).toHaveURL(/\/cadastro$/);
   // Without a session the guide sends the person to the login.
