@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Primeiros passos</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/tema.js"></script>
+<link rel="stylesheet" href="/assets/entrada.css">
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div><h1 id="title">Primeiros passos</h1><p class="sub" id="sub">Vamos deixar a sua loja pronta para receber pedidos.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+  <section id="progress" hidden>
+    <p id="progress-text" class="progress-text"></p>
+    <div class="progress" role="progressbar" aria-label="Passos concluídos" aria-valuemin="0"><span id="progress-bar"></span></div>
+  </section>
+  <ol id="steps" class="steps"></ol>
+</main>
+</div>
+<script src="/assets/comecar.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

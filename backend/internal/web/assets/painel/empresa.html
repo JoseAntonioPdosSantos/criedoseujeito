@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Minha empresa</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/tema.js"></script>
+<link rel="stylesheet" href="/assets/entrada.css">
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div><h1>Minha empresa</h1><p class="sub">Os dados do seu negócio: quem é, como falar com você e onde fica. O documento e o endereço são só seus; o endereço só aparece na sua página se você escolher.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+  <form id="company-form" novalidate>
+    <section>
+      <h2>Quem é</h2>
+      <p class="hint">O nome da loja e o logo ficam em <a href="/painel/aparencia">Aparência e marca</a>.</p>
+      <label>Nome completo ou razão social<input name="legalName" maxlength="120" autocomplete="organization"></label>
+      <label>Responsável<input name="responsibleName" maxlength="80" autocomplete="name"></label>
+      <label>CPF ou CNPJ<input name="document" maxlength="18" inputmode="text" autocomplete="off" placeholder="000.000.000-00 ou 00.000.000/0000-00"></label>
+      <p class="hint">Usamos só para identificar a sua empresa. Não aparece para os seus clientes.</p>
+    </section>
+    <section>
+      <h2>Contato</h2>
+      <label>E-mail de contato<input name="contactEmail" type="email" maxlength="254" autocomplete="email"></label>
+      <label>Telefone<input name="contactPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="(67) 3321-1234"></label>
+      <p class="hint">O WhatsApp da loja e o Instagram ficam em <a href="/painel">WhatsApp</a>.</p>
+    </section>
+    <section>
+      <h2>Endereço</h2>
+      <label>CEP<input name="addressZip" maxlength="9" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000"></label>
+      <label>Rua ou avenida<input name="addressStreet" maxlength="120" autocomplete="address-line1"></label>
+      <div class="two">
+        <label>Número<input name="addressNumber" maxlength="20"></label>
+        <label>Complemento<input name="addressComplement" maxlength="60" autocomplete="address-line2"></label>
+      </div>
+      <label>Bairro<input name="addressDistrict" maxlength="80"></label>
+      <div class="two">
+        <label>Cidade<input name="city" maxlength="80" autocomplete="address-level2"></label>
+        <label>Estado (UF)<input name="addressState" maxlength="2" autocomplete="address-level1" placeholder="MS"></label>
+      </div>
+      <label class="check"><input name="addressPublic" type="checkbox"> Mostrar o endereço na minha página, para o cliente saber onde retirar</label>
+    </section>
+    <button class="primary">Salvar dados da empresa</button>
+  </form>
+    <section>
+      <h2>Fuso horário</h2>
+      <div data-fuso></div>
+      <div data-fuso-loja></div>
+    </section>
+</main>
+</div>
+<script src="/assets/fuso.js"></script>
+<script src="/assets/empresa.js"></script>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

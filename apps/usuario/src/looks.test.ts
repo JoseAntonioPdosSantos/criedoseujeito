@@ -55,7 +55,7 @@ test('views of the inside only where there is something inside', () => {
 
 // Every option of the shared library has to change something in the drawing.
 test('the whole library of options has its own look', async () => {
-  const library = await Bun.file(new URL('../../../backend/internal/web/assets/biblioteca.json', import.meta.url)).json();
+  const library = await Bun.file(new URL('../../../packages/comum/biblioteca.json', import.meta.url)).json();
   const roles = ['shape', 'sponge', 'filling', 'frosting', 'color', 'finish', 'decoration', 'accessory', 'syrup'] as const;
   const missing = roles.flatMap(role => (library[role] as {items: {name: string}[]}[]).flatMap(g => g.items)
     .filter(i => {

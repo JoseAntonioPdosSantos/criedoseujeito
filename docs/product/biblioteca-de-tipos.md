@@ -1,7 +1,7 @@
 # Catálogo de Personalização de Bolos
 
 Biblioteca de tipos: cada confeiteira escolhe, no painel, com quais trabalha. Todas as seções estão
-na biblioteca do painel (`backend/internal/web/assets/biblioteca.json`, gerado por
+na biblioteca do painel (`packages/comum/biblioteca.json`, gerado por
 `docs/product/gerar-biblioteca.py`). Só os formatos redondo e quadrado e os andares já aparecem para o cliente montar o bolo;
 os demais tipos ficam cadastrados na loja, com preço, até o fluxo do pedido passar a lê-los.
 

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Editar produto</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/tema.js"></script>
+<link rel="stylesheet" href="/assets/entrada.css">
+<link rel="stylesheet" href="/assets/prontidao.css">
+<link rel="stylesheet" href="/assets/predefinidos.css">
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div>
+    <p class="page-crumb"><a href="/painel/catalogo">Catálogo e preços</a> / Meus produtos / <span id="crumb-name">Editar</span></p>
+    <div class="page-title"><h1 id="title">Editar produto</h1><button id="publish-top" class="primary" type="button">Publicar</button></div>
+    <p class="sub" id="sub">Configure as opções disponíveis para seus clientes. Nada vai para o cliente até você publicar o catálogo.</p>
+  </div></header>
+  <p id="message" class="message" role="status"></p>
+  <div id="readiness"></div>
+  <div class="savebar">
+    <button id="save" class="primary" type="button" disabled>Salvar rascunho</button>
+    <a class="button" id="back-list" href="/painel/catalogo">Voltar</a>
+    <a class="button" id="presets-link" href="/painel/modelos-predefinidos">Modelos prontos</a>
+    <a class="button" href="/painel/catalogo">Ir para publicar</a>
+    <span id="dirty" class="hint" role="status"></span>
+  </div>
+  <div id="editor" class="pe"></div>
+</main>
+</div>
+<script src="/assets/desenhos.js"></script>
+<script src="/assets/dinheiro.js"></script>
+<script src="/assets/pendencias.js"></script>
+<script src="/assets/prontidao.js"></script>
+<script src="/assets/tipoeditor.js"></script>
+<script src="/assets/editar.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>
