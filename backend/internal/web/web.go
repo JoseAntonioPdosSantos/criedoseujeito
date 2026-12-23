@@ -1,5 +1,6 @@
 // Package web serves the screens: the customer's page (built from apps/usuario
-// into assets/app) and the shop's provisional panel.
+// into assets/app) and the other areas' pages. Each area has its pages, and its
+// supporting files under /assets/{area}/, so the proxy knows whose they are.
 package web
 
 import (
@@ -11,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 
 	"criedoseujeito/api/internal/product"
 )
@@ -23,23 +25,55 @@ var contentTypes = map[string]string{
 	".woff2": "font/woff2", ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
 }
 
-// Register adds the pages to the mux.
+// Areas are the four parts of the system that have screens (decision 0038).
+var Areas = []string{"usuario", "loja", "painel", "admin"}
+
 var slugShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-func Register(mux *http.ServeMux) {
-	// Everything is compressed once, at start.
-	page := func(file, cache string) http.HandlerFunc {
-		body, err := assets.ReadFile("assets/" + file)
+// assetRef is a reference to a supporting file, at the start of a text: the
+// addresses of the API that have "/assets/" in the middle are not one.
+var assetRef = regexp.MustCompile("([\"'`(])/assets/")
+
+// pages are each area's addresses and the file that answers them.
+var pages = map[string]map[string]string{
+	"usuario": {"/conta": "conta.html", "/{slug}/a": "app/index.html"},
+	"loja":    {"/{slug}": "vitrine.html"},
+	"painel": {
+		"/cadastro": "cadastro.html", "/painel": "painel.html", "/painel/agenda": "agenda.html",
+		"/painel/aparencia": "aparencia.html", "/painel/catalogo": "catalogo.html", "/painel/comecar": "comecar.html",
+		"/painel/custos": "custos.html", "/painel/empresa": "empresa.html", "/painel/hoje": "hoje.html",
+		"/painel/modelos": "modelos.html", "/painel/modelos/editar": "editar.html",
+		"/painel/modelos-predefinidos": "predefinidos.html", "/painel/pedidos": "pedidos.html",
+		"/painel/simulador": "simulador.html",
+	},
+	"admin": {"/admin": "admin.html"},
+}
+
+// Register adds the pages and supporting files of the given areas to the mux.
+func Register(mux *http.ServeMux, areas ...string) {
+	page := func(area, file, cache string) http.HandlerFunc {
+		raw, err := assets.ReadFile("assets/" + file)
 		if err != nil {
 			panic(err)
 		}
-		var packed []byte
-		if ext := path.Ext(file); ext != ".woff2" && ext != ".png" {
-			var buf bytes.Buffer
-			zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-			_, _ = zw.Write(body)
-			_ = zw.Close()
-			packed = buf.Bytes()
+		// Prepared once, when first asked for.
+		ext := path.Ext(file)
+		body := sync.OnceValue(func() []byte {
+			if ext == ".html" || ext == ".js" || ext == ".css" {
+				return assetRef.ReplaceAll(raw, []byte("${1}/assets/"+area+"/"))
+			}
+			return raw
+		})
+		// Pictures and fonts already are compressed.
+		var packed func() []byte
+		if ext != ".woff2" && ext != ".png" {
+			packed = sync.OnceValue(func() []byte {
+				var buf bytes.Buffer
+				zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+				_, _ = zw.Write(body())
+				_ = zw.Close()
+				return buf.Bytes()
+			})
 		}
 		contentType := contentTypes[path.Ext(file)]
 		// Only the panel's simulator, on this same address, may frame a page,
@@ -61,106 +95,58 @@ func Register(mux *http.ServeMux) {
 				h.Add("Vary", "Accept-Encoding")
 				if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 					h.Set("Content-Encoding", "gzip")
-					_, _ = w.Write(packed)
+					_, _ = w.Write(packed())
 					return
 				}
 			}
-			_, _ = w.Write(body)
+			_, _ = w.Write(body())
 		}
 	}
-	mux.HandleFunc("GET /cadastro", page("cadastro.html", ""))
-	// The customer's own account, above the shops.
-	mux.HandleFunc("GET /conta", page("conta.html", ""))
-	mux.HandleFunc("GET /assets/conta.js", page("conta.js", ""))
-	mux.HandleFunc("GET /assets/conta.css", page("conta.css", ""))
-	mux.HandleFunc("GET /admin", page("admin.html", ""))
-	mux.HandleFunc("GET /painel/comecar", page("comecar.html", ""))
-	mux.HandleFunc("GET /painel/modelos", page("modelos.html", ""))
-	mux.HandleFunc("GET /assets/modelos.js", page("modelos.js", ""))
-	mux.HandleFunc("GET /painel/modelos/editar", page("editar.html", ""))
-	mux.HandleFunc("GET /painel/modelos-predefinidos", page("predefinidos.html", ""))
-	mux.HandleFunc("GET /assets/predefinidos.js", page("predefinidos.js", ""))
-	mux.HandleFunc("GET /assets/predefinidos.css", page("predefinidos.css", ""))
-	mux.HandleFunc("GET /assets/editar.js", page("editar.js", ""))
-	mux.HandleFunc("GET /assets/dinheiro.js", page("dinheiro.js", ""))
-	mux.HandleFunc("GET /assets/tipoeditor.js", page("tipoeditor.js", ""))
-	mux.HandleFunc("GET /assets/pendencias.js", page("pendencias.js", ""))
-	mux.HandleFunc("GET /assets/prontidao.js", page("prontidao.js", ""))
-	mux.HandleFunc("GET /assets/prontidao.css", page("prontidao.css", ""))
-	mux.HandleFunc("GET /assets/cadastro.js", page("cadastro.js", ""))
-	mux.HandleFunc("GET /assets/comecar.js", page("comecar.js", ""))
-	mux.HandleFunc("GET /assets/admin.js", page("admin.js", ""))
-	mux.HandleFunc("GET /assets/admin.css", page("admin.css", ""))
-	mux.HandleFunc("GET /assets/admin-temas.js", page("admin-temas.js", ""))
-	mux.HandleFunc("GET /assets/temas.css", page("temas.css", ""))
-	mux.HandleFunc("GET /assets/entrada.css", page("entrada.css", ""))
-	mux.HandleFunc("GET /painel", page("painel.html", ""))
-	mux.HandleFunc("GET /painel/catalogo", page("catalogo.html", ""))
-	mux.HandleFunc("GET /painel/pedidos", page("pedidos.html", ""))
-	mux.HandleFunc("GET /painel/custos", page("custos.html", ""))
-	mux.HandleFunc("GET /assets/custos.js", page("custos.js", ""))
-	mux.HandleFunc("GET /assets/custos.css", page("custos.css", ""))
-	mux.HandleFunc("GET /assets/custos-fichas.js", page("custos-fichas.js", ""))
-	mux.HandleFunc("GET /assets/custos-preco.js", page("custos-preco.js", ""))
-	mux.HandleFunc("GET /assets/custos-visao.js", page("custos-visao.js", ""))
-	mux.HandleFunc("GET /assets/custos-cmv.js", page("custos-cmv.js", ""))
-	mux.HandleFunc("GET /painel/agenda", page("agenda.html", ""))
-	mux.HandleFunc("GET /painel/hoje", page("hoje.html", ""))
-	mux.HandleFunc("GET /painel/simulador", page("simulador.html", ""))
-	mux.HandleFunc("GET /assets/simulador.js", page("simulador.js", ""))
-	mux.HandleFunc("GET /assets/simulador.css", page("simulador.css", ""))
-	mux.HandleFunc("GET /assets/hoje.js", page("hoje.js", ""))
-	mux.HandleFunc("GET /assets/pedidos.js", page("pedidos.js", ""))
-	mux.HandleFunc("GET /assets/agenda.js", page("agenda.js", ""))
-	mux.HandleFunc("GET /assets/catalogo.js", page("catalogo.js", ""))
-	mux.HandleFunc("GET /assets/produtos.js", page("produtos.js", ""))
-	mux.HandleFunc("GET /assets/biblioteca.json", page("biblioteca.json", ""))
-	mux.HandleFunc("GET /assets/painel.js", page("painel.js", ""))
-	mux.HandleFunc("GET /assets/canais.css", page("canais.css", ""))
-	mux.HandleFunc("GET /assets/app.css", page("app.css", ""))
-	mux.HandleFunc("GET /assets/marca.css", page("marca.css", ""))
-	mux.HandleFunc("GET /assets/tema.js", page("tema.js", ""))
-	mux.HandleFunc("GET /assets/fuso.js", page("fuso.js", ""))
-	mux.HandleFunc("GET /painel/aparencia", page("aparencia.html", ""))
-	mux.HandleFunc("GET /painel/empresa", page("empresa.html", ""))
-	mux.HandleFunc("GET /assets/empresa.js", page("empresa.js", ""))
-	mux.HandleFunc("GET /assets/sair.js", page("sair.js", ""))
-	mux.HandleFunc("GET /assets/nav.js", page("nav.js", ""))
-	mux.HandleFunc("GET /assets/aparencia.js", page("aparencia.js", ""))
-	// One picture of each 3D drawing, taken by web/drawings.mjs.
-	mux.HandleFunc("GET /assets/desenhos.js", page("desenhos.js", ""))
-	for _, name := range product.Drawings {
-		mux.HandleFunc("GET /assets/desenhos/"+name+".png", page("desenhos/"+name+".png", "public, max-age=86400"))
-	}
-	// Fixed names: the pages that carry the institutional identity point at them.
-	for _, f := range []string{"brand/logo-institucional.png", "brand/logo-institucional-pequeno.png",
-		"fonts/plus-jakarta-sans-400.woff2", "fonts/plus-jakarta-sans-500.woff2",
-		"fonts/plus-jakarta-sans-600.woff2", "fonts/plus-jakarta-sans-700.woff2"} {
-		mux.HandleFunc("GET /assets/"+f, page(f, "public, max-age=86400"))
-	}
-	mux.HandleFunc("GET /{slug}/a", page("app/index.html", ""))
-	// The shop's public page at its own address. Only a shape that can be a
-	// shop's address gets it; anything else (a robot's file, a typo) is a plain 404.
-	storefront := page("vitrine.html", "")
-	mux.HandleFunc("GET /{slug}", func(w http.ResponseWriter, r *http.Request) {
-		if !slugShape.MatchString(r.PathValue("slug")) {
-			http.NotFound(w, r)
-			return
-		}
-		storefront(w, r)
-	})
-	mux.HandleFunc("GET /assets/vitrine.js", page("vitrine.js", ""))
-	mux.HandleFunc("GET /assets/vitrine.css", page("vitrine.css", ""))
-
-	// Built files carry a hash in their names. Each gets its own route: a
+	// Every file that is not a page, listed once. Each gets its own route: a
 	// wildcard under /assets would clash with /{slug}/a.
-	files, err := fs.ReadDir(assets, "assets/app")
+	var files []string
+	err := fs.WalkDir(assets, "assets", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || path.Ext(name) == ".html" {
+			return err
+		}
+		files = append(files, strings.TrimPrefix(name, "assets/"))
+		return nil
+	})
 	if err != nil {
 		panic(err)
 	}
-	for _, f := range files {
-		if f.Name() != "index.html" {
-			mux.HandleFunc("GET /assets/app/"+f.Name(), page("app/"+f.Name(), "public, max-age=31536000, immutable"))
+	drawings := map[string]bool{}
+	for _, name := range product.Drawings {
+		drawings["desenhos/"+name+".png"] = true
+	}
+	for _, area := range areas {
+		for address, file := range pages[area] {
+			handler := page(area, file, "")
+			// The shop's public page is at its own address. Only a shape that can be
+			// a shop's address gets it; a robot's file or a typo is a plain 404.
+			if address == "/{slug}" {
+				shop := handler
+				handler = func(w http.ResponseWriter, r *http.Request) {
+					if !slugShape.MatchString(r.PathValue("slug")) {
+						http.NotFound(w, r)
+						return
+					}
+					shop(w, r)
+				}
+			}
+			mux.HandleFunc("GET "+address, handler)
+		}
+		for _, file := range files {
+			cache := ""
+			switch {
+			// Built files carry a hash in their names.
+			case strings.HasPrefix(file, "app/"):
+				cache = "public, max-age=31536000, immutable"
+			// Fixed names: pictures and fonts that many pages point at.
+			case drawings[file] || strings.HasPrefix(file, "brand/") || strings.HasPrefix(file, "fonts/"):
+				cache = "public, max-age=86400"
+			}
+			mux.HandleFunc("GET /assets/"+area+"/"+file, page(area, file, cache))
 		}
 	}
 }

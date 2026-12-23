@@ -50,7 +50,7 @@ test.afterEach(() => expect(problems).toEqual([]));
 test('the login and the global screens carry only the platform identity', async ({page}) => {
   for (const path of ['/painel', '/cadastro', '/admin']) {
     await page.goto(path);
-    await expect(page.locator('img[src="/assets/brand/logo-institucional.png"], #brand img[src$="logo-institucional-pequeno.png"]').first()).toBeVisible();
+    await expect(page.locator('img[src$="/brand/logo-institucional.png"], #brand img[src$="logo-institucional-pequeno.png"]').first()).toBeVisible();
     await expect(page.locator('img[alt="Crie do Seu Jeito"]').first()).toBeVisible();
     expect(await nonInstitutional(page), `${path} must not carry a shop's tokens`).toBe('0||');
     await expect(page.locator('#assinatura')).toBeHidden();

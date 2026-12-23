@@ -1,4 +1,5 @@
-// Command criedoseujeito runs the API and its administrative tasks.
+// Command ferramentas runs the administrative tasks: migrations, shops, administrators and catalogues.
+// The sites are other programs, one for each area (decision 0038).
 package main
 
 import (
@@ -9,42 +10,34 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
-	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/db"
-	"criedoseujeito/api/internal/httpapi"
 	"criedoseujeito/api/internal/identity"
-	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/process"
 	"criedoseujeito/api/internal/tenant"
-	"criedoseujeito/api/internal/whatsapp/rpc"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "criedoseujeito:", err)
+		fmt.Fprintln(os.Stderr, "ferramentas:", err)
 		os.Exit(1)
 	}
 }
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("use: criedoseujeito serve | migrate | create-shop | create-admin | load-catalog | fold-presets")
+		return errors.New("use: ferramentas migrate | create-shop | create-admin | load-catalog | fold-presets")
 	}
 	switch args[0] {
-	case "serve":
-		return serve(ctx)
 	case "migrate":
 		url, err := process.Env("MC_MIGRATE_DATABASE_URL")
 		if err != nil {
@@ -61,65 +54,6 @@ func run(ctx context.Context, args []string) error {
 		return foldPresets(ctx, args[1:])
 	}
 	return fmt.Errorf("unknown command %q", args[0])
-}
-
-func serve(ctx context.Context) error {
-	url, err := process.Env("MC_DATABASE_URL")
-	if err != nil {
-		return err
-	}
-	addr := os.Getenv("MC_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:8090"
-	}
-	pool, err := db.Open(ctx, url)
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-	log := process.Logger()
-	key, err := process.Env("MC_LINK_KEY")
-	if err != nil {
-		return err
-	}
-	publicURL, err := process.Env("MC_PUBLIC_URL")
-	if err != nil {
-		return err
-	}
-	links, err := attendance.New(pool, key, publicURL)
-	if err != nil {
-		return err
-	}
-	// The WhatsApp sessions and the time limits on personal data are the worker's (cmd/worker).
-	wa, err := rpc.Dial(process.WorkerSocket(), log)
-	if err != nil {
-		return err
-	}
-	defer wa.Close()
-	store, err := photos.NewStore(process.UploadDir())
-	if err != nil {
-		return err
-	}
-	handler, err := httpapi.New(pool, links, wa, store, log)
-	if err != nil {
-		return err
-	}
-	srv := &http.Server{
-		Addr: addr, Handler: handler,
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
-		WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute,
-	}
-	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
-	log.Info("listening", "addr", addr)
-	select {
-	case err := <-failed:
-		return err
-	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		return srv.Shutdown(shutdown)
-	}
 }
 
 // createShop takes the password from MC_SHOP_PASSWORD, never from a flag; when

@@ -101,7 +101,7 @@ func run(ctx context.Context) error {
 	go retention.Run(ctx, pool, store, log, 6*time.Hour)
 
 	socket := process.WorkerSocket()
-	listener, err := rpc.Listen(socket)
+	listener, err := process.Listen(socket)
 	if err != nil {
 		return err
 	}

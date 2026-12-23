@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"criedoseujeito/api/internal/process"
 	"criedoseujeito/api/internal/whatsapp"
 	"criedoseujeito/api/internal/whatsapp/rpc"
 )
@@ -71,7 +72,7 @@ func TestTheAPIReachesTheWorkersSessions(t *testing.T) {
 
 	// The worker comes up after the API: the same client finds it.
 	have := &sessions{}
-	listener, err := rpc.Listen(path)
+	listener, err := process.Listen(path)
 	if err != nil {
 		t.Fatal(err)
 	}

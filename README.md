@@ -33,10 +33,15 @@ make check   # formatação, vet e todos os testes
 
 `make shop` mostra a senha gerada uma única vez.
 
-São dois programas: a API (`backend/cmd/criedoseujeito serve`) e o `worker` (`backend/cmd/worker`), que mantém as
-sessões do WhatsApp e apaga dados vencidos. Os dois falam por um *socket* local (`MC_WORKER_SOCKET`, padrão
-`data/worker.sock`) e precisam do mesmo `MC_UPLOAD_DIR`. Só um `worker` roda por banco. Reiniciar a API não derruba
-o WhatsApp; com o `worker` parado, o site segue no ar e as lojas aparecem sem WhatsApp.
+São vários programas (decisão 0038): um `proxy`, o único aberto à rede (`MC_ADDR`), um para cada área (`usuario`,
+`loja`, `painel`, `admin`), atrás dele, e o `worker`, que mantém as sessões do WhatsApp e apaga dados vencidos. Eles se
+falam por *sockets* locais (`MC_RUN_DIR`, padrão `data/run`; `MC_WORKER_SOCKET`, padrão `data/worker.sock`) e precisam
+do mesmo `MC_UPLOAD_DIR`. Só um `worker` roda por banco. Reiniciar uma área não derruba as outras nem o WhatsApp; com o
+`worker` parado, o site segue no ar e as lojas aparecem sem WhatsApp. Migrações e comandos de administração estão em
+`backend/cmd/ferramentas`.
+
+Para publicar numa pasta com um `env.sh`: `sh infra/publicar.sh <pasta>` (compila, faz backup do banco, migra e
+reinicia só o que mudou). `sh infra/servicos.sh <pasta> status|start|stop|restart [programa]` cuida dos processos.
 
 ## Catálogo e preços
 

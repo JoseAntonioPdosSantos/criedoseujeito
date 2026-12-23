@@ -563,10 +563,10 @@ test('cmv real: fechamento é digitado, calculado pelo servidor, salvo, editado 
   await page.goto('/painel/custos#cmv');
   await expect(page.getByRole('tab', {name: 'CMV real'})).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#cl-list')).toContainText('Nenhum fechamento salvo ainda');
-  const day = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const today = new Date(), first = new Date(today.getFullYear(), today.getMonth(), 1);
-  await expect(page.getByLabel('Fim do período')).toHaveValue(day(today));
-  await expect(page.getByLabel('Início do período')).toHaveValue(day(first));
+  // The day of the shop's zone, which near midnight is not the day of the machine.
+  const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Sao_Paulo'}).format(new Date());
+  await expect(page.getByLabel('Fim do período')).toHaveValue(today);
+  await expect(page.getByLabel('Início do período')).toHaveValue(today.slice(0, 8) + '01');
 
   // Sem pedidos confirmados: o custo real aparece, o teórico não é inventado e a comparação diz por quê.
   await page.getByLabel('Estoque no início (R$)').fill('6800');
@@ -604,8 +604,8 @@ test('cmv real: fechamento é digitado, calculado pelo servidor, salvo, editado 
   await expect(page.locator('#cl-list li').first()).toContainText('custo real R$ 6.340,00');
 
   // Sobreposição: um período que cruza o salvo é recusado com a explicação.
-  await page.getByLabel('Início do período').fill(day(first));
-  await page.getByLabel('Fim do período').fill(day(today));
+  await page.getByLabel('Início do período').fill(today.slice(0, 8) + '01');
+  await page.getByLabel('Fim do período').fill(today);
   await page.getByLabel('Estoque no fim (R$)').fill('0');
   await page.getByRole('button', {name: 'Salvar fechamento'}).click();
   await expect(page.locator('#message')).toContainText('se sobrepõe ao fechamento');

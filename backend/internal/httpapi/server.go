@@ -1,4 +1,5 @@
-// Package httpapi puts the areas of the API together in one handler.
+// Package httpapi puts every area in one handler, which is how the tests go through the whole
+// API. In service each area is a program of its own, behind the proxy (decision 0038).
 package httpapi
 
 import (
@@ -26,22 +27,15 @@ func New(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *photos
 	if err != nil {
 		return nil, err
 	}
-	mux := http.NewServeMux()
-	register(mux, base)
-	web.Register(mux)
-
-	// Rejects state-changing requests coming from another site (CSRF).
-	cop := http.NewCrossOriginProtection()
-	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		comum.Problem(w, r, http.StatusForbidden, "FORBIDDEN", "Origem não permitida")
-	}))
-	return base.Observe(cop.Handler(mux)), nil
+	return base.Handler(func(mux *http.ServeMux) {
+		register(mux, base)
+		web.Register(mux, web.Areas...)
+	}), nil
 }
 
 // register adds the API's routes: the health checks and those of each area.
 func register(mux comum.Mux, base *comum.Server) {
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("GET /readyz", base.Ready)
+	base.Health(mux)
 	usuario.Register(mux, base)
 	loja.Register(mux, base)
 	painel.Register(mux, base)

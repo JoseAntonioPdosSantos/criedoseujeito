@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 )
 
 // Env reads a setting that must be there.
@@ -27,6 +28,15 @@ func envOr(name, fallback string) string {
 // UploadDir is the private folder of customers' pictures, outside the web root. The API writes it and the
 // worker cleans it, so both must be given the same one.
 func UploadDir() string { return envOr("MC_UPLOAD_DIR", "data/uploads") }
+
+// RunDir is the folder of the local sockets through which the proxy reaches each area.
+func RunDir() string { return envOr("MC_RUN_DIR", "data/run") }
+
+// AreaSocket is where an area's program listens.
+func AreaSocket(area string) string { return filepath.Join(RunDir(), area+".sock") }
+
+// Addr is where the proxy, the only program open to the network, listens.
+func Addr() string { return envOr("MC_ADDR", "127.0.0.1:8090") }
 
 // WorkerSocket is where the worker listens to the API.
 func WorkerSocket() string { return envOr("MC_WORKER_SOCKET", "data/worker.sock") }

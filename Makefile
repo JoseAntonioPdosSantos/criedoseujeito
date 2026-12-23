@@ -15,22 +15,22 @@ down:
 	$(COMPOSE) down
 
 migrate: up
-	$(LOAD) && cd backend && go run ./cmd/criedoseujeito migrate
+	$(LOAD) && cd backend && go run ./cmd/ferramentas migrate
 
-# O worker (WhatsApp e limpeza) e a API, juntos; Ctrl+C encerra os dois.
+# O worker, as quatro áreas e o proxy, juntos; Ctrl+C encerra todos.
 run: migrate
-	$(LOAD) && cd backend && { go run ./cmd/worker & go run ./cmd/criedoseujeito serve; kill $$! 2>/dev/null; wait; }
+	$(LOAD) && sh infra/rodar.sh
 
 proto: ## gera o código do contrato gRPC (o resultado é versionado)
 	cd backend && go run github.com/bufbuild/buf/cmd/buf@v1.57.0 generate proto --template proto/buf.gen.yaml
 
 # make shop SLUG=primeiro-pedaco NAME="Primeiro Pedaço" EMAIL=dona@exemplo.com
 shop: migrate
-	$(LOAD) && cd backend && go run ./cmd/criedoseujeito create-shop -slug "$(SLUG)" -name "$(NAME)" -email "$(EMAIL)"
+	$(LOAD) && cd backend && go run ./cmd/ferramentas create-shop -slug "$(SLUG)" -name "$(NAME)" -email "$(EMAIL)"
 
 # make catalog SLUG=primeiro-pedaco FILE=docs/product/catalogo-ficticio.json
 catalog: migrate
-	$(LOAD) && cd backend && go run ./cmd/criedoseujeito load-catalog -slug "$(SLUG)" -file "$(abspath $(FILE))"
+	$(LOAD) && cd backend && go run ./cmd/ferramentas load-catalog -slug "$(SLUG)" -file "$(abspath $(FILE))"
 
 test: up
 	$(LOAD) && cd backend && go test -count=1 ./...
