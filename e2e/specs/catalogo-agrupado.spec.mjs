@@ -1,5 +1,4 @@
 import {test, expect} from '@playwright/test';
-import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 // O catálogo da empresa: um cartão por produto, os modelos prontos dentro dele (decisão 0031).
@@ -21,12 +20,11 @@ const view = async page => (await page.request.get('/api/v1/shop/catalog')).json
 async function shop(page) {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da sua loja').fill(`Agrupa ${stamp}`);
+  await page.getByLabel('Nome da loja').fill(`Agrupa ${stamp}`);
   await page.getByLabel('E-mail').fill(`agrupa-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   await page.goto('/painel/catalogo');
   await page.locator('.kind', {hasText: 'Bolo Confeitado'}).first().getByRole('checkbox').check();
@@ -80,8 +78,9 @@ test('no celular o cartão cabe e a ação principal é um toque', async ({page}
   await page.goto('/painel/catalogo');
   const card = page.locator('#kind-' + id);
   await expect(card).toBeVisible();
-  const box = await card.getByRole('link', {name: 'Gerenciar Bolo Confeitado'}).boundingBox();
-  expect(box.height).toBeGreaterThanOrEqual(44);
+  // The list may be drawn again as the page settles: measure until the link is on the screen.
+  const manage = card.getByRole('link', {name: 'Gerenciar Bolo Confeitado'});
+  await expect.poll(async () => (await manage.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   await card.locator('summary').click();
   await noSideScroll(page);
   expect(await serious(page)).toEqual([]);

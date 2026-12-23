@@ -1,5 +1,4 @@
 import {test, expect} from '@playwright/test';
-import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 // "Canais e atendimento" (/painel): abas no hash, resumo com dados reais, a mesma página e os mesmos contratos de antes.
@@ -18,12 +17,11 @@ test.afterEach(() => expect(problems).toEqual([]));
 async function shop(page) {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da sua loja').fill(`Canais ${stamp}`);
+  await page.getByLabel('Nome da loja').fill(`Canais ${stamp}`);
   await page.getByLabel('E-mail').fill(`canais-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 }
 const visiblePanels = page => page.locator('[role=tabpanel]:not([hidden])');

@@ -10,7 +10,7 @@
     '--surface-selected', '--border', '--control-border', '--text-primary', '--text-secondary', '--primary-action', '--on-primary',
     '--primary-hover', '--secondary-action', '--on-secondary', '--accent', '--accent-foreground', '--accent-text', '--focus']);
   const HEX = /^#[0-9A-Fa-f]{6}$/;
-  const LOGO = '/assets/brand/logo-institucional-pequeno.png';
+  const LOGO = '/assets/brand/logo.svg';
   const ASSETS = '/api/v1/shop/branding/assets/';
   const SHAPES = new Set(['circle', 'rounded', 'wide', 'free']);
   const RADIUS = new Set(['discreet', 'standard', 'soft']);

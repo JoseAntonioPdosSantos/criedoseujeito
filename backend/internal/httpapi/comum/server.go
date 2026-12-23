@@ -6,6 +6,7 @@ package comum
 import (
 	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,6 +34,8 @@ type Server struct {
 	Accounts *account.Service // the customer's own account
 	Log      *slog.Logger
 	Mail     mailer.Sender // nil: the system cannot send e-mail
+	// ConfirmEmail holds a signup until the code sent to the e-mail comes back. Off unless MC_SIGNUP_CONFIRM_EMAIL=on.
+	ConfirmEmail bool
 
 	// Sign-ins and links are attempted through more than one area, so these limits are shared.
 	ByLink *identity.Limiter
@@ -47,7 +50,8 @@ func NewServer(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *
 	if err != nil {
 		return nil, err
 	}
-	if mail == nil {
+	confirm := os.Getenv("MC_SIGNUP_CONFIRM_EMAIL") == "on"
+	if confirm && mail == nil {
 		log.Warn("no way to send e-mail (MC_SMTP_URL or MC_MAIL_DIR): signing up is unavailable")
 	}
 	ids, err := identity.New(pool)
@@ -58,7 +62,7 @@ func NewServer(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *
 	if err != nil {
 		return nil, err
 	}
-	return &Server{Mail: mail,
+	return &Server{Mail: mail, ConfirmEmail: confirm,
 		Pool: pool, Links: links, WhatsApp: wa, Store: store, Identity: ids, Accounts: accounts, Log: log,
 		ByLink:  identity.NewLimiter(60, 15*time.Minute),
 		ByIP:    identity.NewLimiter(loginsPerIP(), 15*time.Minute),

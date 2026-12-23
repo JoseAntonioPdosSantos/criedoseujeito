@@ -1,7 +1,7 @@
 /* Páginas de entrada: o cadastro público e o acesso de quem administra. */
 body.entry main{max-width:520px;padding:20px 16px 48px}
 .brand-top{display:block;color:var(--ink);text-decoration:none;margin:4px 0 18px}
-.brand-top img{display:block;width:min(100%,360px);height:auto;margin:0 auto;mix-blend-mode:multiply}
+.brand-top img{display:block;width:min(100%,260px);height:auto;margin:0 auto}
 .brand-top small{display:block;text-align:center;font:600 13px var(--sans);color:var(--muted);letter-spacing:.04em;margin-top:4px}
 body.entry header .sub{color:var(--muted);margin:0 0 16px}
 .promise{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px}
@@ -123,4 +123,3 @@ label.file:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 .flash{animation:flash 2s ease-out}
 @keyframes flash{0%,40%{outline:3px solid var(--action,#713453);outline-offset:3px;background:var(--surface-selected,#fbf3f6)}100%{outline:3px solid transparent;outline-offset:3px}}
 @media (prefers-reduced-motion:reduce){.flash{animation:none;outline:3px solid var(--action,#713453);outline-offset:3px}}
-.entry .again .link{width:auto;min-height:44px;border:0;background:none;padding:0 4px;color:var(--action);font-weight:700;text-decoration:underline;cursor:pointer}

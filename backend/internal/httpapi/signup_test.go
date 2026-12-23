@@ -290,6 +290,7 @@ func (e *env) signup(body string) *httptest.ResponseRecorder {
 }
 
 func TestNoShopWithoutTheCodeSentToTheEmail(t *testing.T) {
+	t.Setenv("MC_SIGNUP_CONFIRM_EMAIL", "on")
 	e := setup(t)
 	const email = "ana@exemplo.test"
 	if w := e.do("POST", "/api/v1/public/signup", signupBody("Doces da Ana", email), nil); w.Code != http.StatusAccepted || len(w.Result().Cookies()) != 0 {
@@ -329,5 +330,15 @@ func TestNoShopWithoutTheCodeSentToTheEmail(t *testing.T) {
 	e.exec(`UPDATE signup_pending SET expires_at = now() - interval '1 second'`)
 	if got := confirm(password, e.mailedCode(email)); got != http.StatusBadRequest || shops() != 0 {
 		t.Errorf("expired code: %d", got)
+	}
+}
+
+// With the confirmation on, the whole way through: the code of the e-mail opens the shop.
+func TestTheCodeOfTheEmailOpensTheShop(t *testing.T) {
+	t.Setenv("MC_SIGNUP_CONFIRM_EMAIL", "on")
+	e := setup(t)
+	w := e.signup(signupBody("Doces da Ana", "ana@exemplo.test"))
+	if w.Code != http.StatusCreated || len(w.Result().Cookies()) == 0 {
+		t.Fatalf("confirm: %d %s", w.Code, w.Body)
 	}
 }

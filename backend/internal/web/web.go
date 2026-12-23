@@ -21,7 +21,8 @@ var assets embed.FS
 
 var contentTypes = map[string]string{
 	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-	".woff2": "font/woff2", ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
+	".woff2": "font/woff2", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webp": "image/webp",
+	".txt": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
 }
 
 // Areas are the four parts of the system that have screens (decision 0038).
@@ -69,7 +70,7 @@ func Register(mux *http.ServeMux, areas ...string) {
 		})
 		// Pictures and fonts already are compressed.
 		var packed func() []byte
-		if ext != ".woff2" && ext != ".png" {
+		if ext != ".woff2" && ext != ".png" && ext != ".webp" {
 			packed = sync.OnceValue(func() []byte {
 				var buf bytes.Buffer
 				zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)

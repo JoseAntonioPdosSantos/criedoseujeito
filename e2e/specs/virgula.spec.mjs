@@ -1,5 +1,4 @@
 import {test, expect} from '@playwright/test';
-import {confirmEmail} from './signup-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -12,12 +11,11 @@ test.afterEach(() => expect(problems).toEqual([]));
 test('weights and percentages of a product are written and shown with a comma', async ({page}) => {
   const stamp = Date.now().toString(36);
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da sua loja').fill(`Virgula ${stamp}`);
+  await page.getByLabel('Nome da loja').fill(`Virgula ${stamp}`);
   await page.getByLabel('E-mail').fill(`virgula-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   await page.goto('/painel/modelos/editar?id=bolo-confeitado');

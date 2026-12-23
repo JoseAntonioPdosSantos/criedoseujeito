@@ -1,5 +1,4 @@
 import {test, expect} from '@playwright/test';
-import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 let problems;
@@ -15,12 +14,11 @@ test('the shop generates an order link, sees it highlighted and copies it', asyn
   await page.setViewportSize({width: 390, height: 844});
   const stamp = Date.now().toString(36);
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da sua loja').fill(`Link ${stamp}`);
+  await page.getByLabel('Nome da loja').fill(`Link ${stamp}`);
   await page.getByLabel('E-mail').fill(`link-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   await page.goto('/painel');

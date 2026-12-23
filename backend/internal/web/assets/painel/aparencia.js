@@ -15,7 +15,7 @@ const COLORS = [
   ['accent', 'Cor de destaque', 'Detalhes e marcações. Nunca é a única pista de algo.'],
   ['background', 'Cor de fundo', 'Fica atrás de tudo; precisa ser clara.'],
 ];
-const LOGO_PATH = '/assets/brand/logo-institucional-pequeno.png';
+const LOGO_PATH = '/assets/brand/logo.svg';
 const STAFF_ASSETS = '/api/v1/shop/branding/assets/';
 
 let revision = 0, cfg = null, published = null, current = null, history = [], findings = [], pairs = [], tokens = null;
