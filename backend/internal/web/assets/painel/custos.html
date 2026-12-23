@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Custos e rentabilidade</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/custos.css">
+<script src="/assets/tema.js"></script>
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div><h1>Custos e rentabilidade</h1><p class="sub">Controle seus custos e saiba quanto sobra de cada venda.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+
+  <div class="cost-tabs" role="tablist" aria-label="Seções de custos e rentabilidade" id="tabs">
+    <button type="button" role="tab" id="tab-geral" aria-controls="panel-geral" aria-selected="false" tabindex="-1">Visão geral</button>
+    <button type="button" role="tab" id="tab-fichas" aria-controls="panel-fichas" aria-selected="false" tabindex="-1">Fichas técnicas</button>
+    <button type="button" role="tab" id="tab-insumos" aria-controls="panel-insumos" aria-selected="false" tabindex="-1">Insumos</button>
+    <button type="button" role="tab" id="tab-preco" aria-controls="panel-preco" aria-selected="false" tabindex="-1">Precificação</button>
+    <button type="button" role="tab" id="tab-cmv" aria-controls="panel-cmv" aria-selected="false" tabindex="-1">CMV real</button>
+  </div>
+
+  <section id="panel-insumos" role="tabpanel" aria-labelledby="tab-insumos" class="cost-panel" hidden>
+    <div class="cost-intro">
+      <div>
+        <h2>Insumos</h2>
+        <p class="hint">Tudo o que você compra para produzir: ingredientes e embalagens. O custo de cada um é a base das fichas técnicas e do preço.</p>
+      </div>
+      <button type="button" id="new" class="primary"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Novo insumo</button>
+    </div>
+    <form id="filters" class="cost-filters" role="search" aria-label="Filtros da lista de insumos">
+      <label class="grow">Buscar insumo<input id="q" type="search" placeholder="Nome do insumo" autocomplete="off" maxlength="80"></label>
+      <label>Tipo<select id="kind"><option value="">Todos</option><option value="mass">Peso</option><option value="volume">Volume</option><option value="unit">Unidade</option></select></label>
+      <label>Situação<select id="status"><option value="active">Ativos</option><option value="inactive">Inativos</option><option value="all">Todos</option></select></label>
+    </form>
+    <div id="list-area" aria-live="polite"></div>
+    <nav id="pager" class="cost-pager" aria-label="Páginas de insumos" hidden>
+      <button type="button" id="prev">Anterior</button>
+      <span id="range"></span>
+      <button type="button" id="next">Próxima</button>
+    </nav>
+  </section>
+  <section id="panel-geral" role="tabpanel" aria-labelledby="tab-geral" class="cost-panel" hidden>
+    <div class="cost-intro">
+      <div>
+        <h2>Visão geral</h2>
+        <p class="hint">Quanto sobrou das vendas, com o custo que cada pedido tinha <strong>no dia em que você o confirmou</strong>. Mudar uma ficha ou um preço depois não reescreve vendas passadas.</p>
+      </div>
+    </div>
+    <div class="ov-bar">
+      <label>Período<select id="ov-period">
+        <option value="7">Últimos 7 dias</option>
+        <option value="30" selected>Últimos 30 dias</option>
+        <option value="90">Últimos 90 dias</option>
+        <option value="month">Este mês</option>
+      </select></label>
+      <p class="hint" id="ov-range"></p>
+    </div>
+    <div id="ov-result" aria-live="polite"></div>
+  </section>
+  <section id="panel-fichas" role="tabpanel" aria-labelledby="tab-fichas" class="cost-panel" hidden>
+    <div class="cost-intro">
+      <div>
+        <h2>Fichas técnicas</h2>
+        <p class="hint">Diga do que cada parte do produto é feita. O custo sai da composição e dos custos dos insumos. Uma ficha faltando não impede de vender nem de publicar: só deixa o custo e a margem marcados como incompletos.</p>
+      </div>
+    </div>
+    <div id="fichas-area" aria-live="polite"></div>
+  </section>
+  <section id="panel-preco" role="tabpanel" aria-labelledby="tab-preco" class="cost-panel" hidden>
+    <div class="cost-intro">
+      <div>
+        <h2>Precificação</h2>
+        <p class="hint">Veja quanto sobra de uma venda e que preço atinge a meta da sua loja. É uma simulação: <strong>não muda o preço do cardápio</strong>. A margem só aparece quando o custo está completo.</p>
+      </div>
+    </div>
+    <form id="sim-form" class="sim-form" novalidate aria-label="Simulador de preço">
+      <div class="sim-grid">
+        <label>Produto<select id="sim-product"></select></label>
+        <label>Configuração<select id="sim-preset"></select></label>
+        <label>Preço simulado<input id="sim-price" autocomplete="off" inputmode="decimal" placeholder="Preço do cardápio" aria-describedby="sim-price-hint"></label>
+      </div>
+      <p id="sim-price-hint" class="hint">Deixe vazio para usar o preço do cardápio para esta configuração.</p>
+      <fieldset class="sim-policy"><legend>Política da loja</legend>
+        <div class="sim-grid four">
+          <label>Taxas e perdas (%)<input id="pol-var" inputmode="decimal" autocomplete="off" placeholder="Ex.: 5"></label>
+          <label>Rateio de custos fixos por venda<input id="pol-fixed" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+          <label>Meta de CMV (%)<input id="pol-cmv" inputmode="decimal" autocomplete="off" placeholder="Ex.: 30"></label>
+          <label>Meta de margem (%)<input id="pol-margin" inputmode="decimal" autocomplete="off" placeholder="Ex.: 20"></label>
+        </div>
+        <p class="hint">Taxas e perdas: o que sai de cada venda (cartão, comissão, quebra). Rateio: a parte dos custos fixos que cabe a uma venda. Os valores acima valem só para esta simulação até você salvar.</p>
+        <button type="button" id="pol-save">Salvar como política da loja</button>
+      </fieldset>
+    </form>
+    <div id="sim-result" aria-live="polite"></div>
+  </section>
+  <section id="panel-cmv" role="tabpanel" aria-labelledby="tab-cmv" class="cost-panel" hidden>
+    <div class="cost-intro">
+      <div>
+        <h2>CMV real</h2>
+        <p class="hint">O sistema não controla estoque. Ao fechar um período, você informa o valor do estoque no começo, as compras e o estoque no fim: o <strong>custo real</strong> é estoque inicial + compras − estoque final. Ele é comparado com o <strong>custo teórico</strong>, que vem das fichas técnicas dos pedidos confirmados.</p>
+      </div>
+    </div>
+    <form id="cl-form" class="sim-form" novalidate aria-label="Fechamento de período">
+      <h3 id="cl-title">Novo fechamento</h3>
+      <div class="sim-grid four">
+        <label>Início do período<input id="cl-from" type="date"></label>
+        <label>Fim do período<input id="cl-to" type="date"></label>
+        <label>Estoque no início (R$)<input id="cl-open" placeholder="0,00"></label>
+        <label>Compras no período (R$)<input id="cl-buy" placeholder="0,00"></label>
+      </div>
+      <div class="sim-grid four">
+        <label>Estoque no fim (R$)<input id="cl-end" placeholder="0,00"></label>
+        <label class="span3">Observação (opcional)<input id="cl-note" maxlength="300" autocomplete="off"></label>
+      </div>
+      <p class="hint">O período só pode terminar hoje ou antes, e não pode se sobrepor a outro fechamento. Use o valor de compra do que está na prateleira, contado por você.</p>
+      <div class="cl-actions">
+        <button type="submit" id="cl-save" class="primary">Salvar fechamento</button>
+        <button type="button" id="cl-cancel" hidden>Cancelar edição</button>
+      </div>
+    </form>
+    <div id="cl-result" aria-live="polite"></div>
+    <h3 class="cl-h">Fechamentos salvos</h3>
+    <div id="cl-list"></div>
+  </section>
+</main>
+</div>
+
+<dialog id="sheet" class="cost-sheet" aria-labelledby="sheet-title">
+  <form id="form" novalidate>
+    <header class="sheet-head">
+      <h2 id="sheet-title">Novo insumo</h2>
+      <button type="button" id="sheet-close" class="sheet-x" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="sheet-body">
+      <p id="sheet-note" class="message error" role="alert" hidden></p>
+      <label>Nome<input id="f-name" maxlength="80" autocomplete="off" required placeholder="Ex.: Farinha de trigo"></label>
+      <div class="two">
+        <label>O que mede<select id="f-kind"><option value="mass">Peso</option><option value="volume">Volume</option><option value="unit">Unidade</option></select></label>
+        <label>Unidade de compra<select id="f-unit"></select></label>
+      </div>
+      <div class="two">
+        <label>Quanto vem na embalagem<input id="f-qty" inputmode="decimal" autocomplete="off" placeholder="Ex.: 1 ou 0,5"></label>
+        <label>Preço da embalagem<input id="f-price" autocomplete="off" placeholder="0,00"></label>
+      </div>
+      <label>Rendimento (%)<input id="f-yield" inputmode="decimal" autocomplete="off" value="100" aria-describedby="yield-hint"></label>
+      <p id="yield-hint" class="hint">Quanto do que você compra é aproveitado. Se perde 20% na limpeza, use 80.</p>
+      <div id="preview" class="cost-preview" aria-live="polite"></div>
+      <div class="two">
+        <label>Origem do custo (opcional)<input id="f-source" maxlength="80" autocomplete="off" placeholder="Ex.: Atacadão, nota 123"></label>
+        <label>Custo válido desde<input id="f-from" type="date"></label>
+      </div>
+      <section id="history-box" class="cost-history" hidden>
+        <h3>Histórico</h3>
+        <ol id="history"></ol>
+      </section>
+    </div>
+    <footer class="sheet-foot">
+      <button type="submit" id="save" class="primary">Salvar</button>
+      <button type="button" id="cancel">Cancelar</button>
+      <button type="button" id="toggle-active" hidden>Inativar</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="fsheet" class="cost-sheet wide" aria-labelledby="fsheet-title">
+  <form id="fform" novalidate>
+    <header class="sheet-head">
+      <h2 id="fsheet-title">Ficha técnica</h2>
+      <button type="button" id="fsheet-close" class="sheet-x" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="sheet-body">
+      <p id="fsheet-note" class="message error" role="alert" hidden></p>
+      <p id="fsheet-where" class="hint" hidden></p>
+      <label id="fname-label">Nome da receita<input id="fs-name" maxlength="80" autocomplete="off" placeholder="Ex.: Massa básica"></label>
+      <div class="two">
+        <label>Rende<input id="fs-qty" inputmode="decimal" autocomplete="off" value="1"></label>
+        <label>Unidade<select id="fs-unit"><option value="kg">kg (quilo)</option><option value="g">g (grama)</option><option value="L">L (litro)</option><option value="ml">ml (mililitro)</option><option value="un">un (unidade)</option></select></label>
+      </div>
+      <fieldset class="mode"><legend>Como calcular o custo</legend>
+        <label class="radio"><input type="radio" name="fs-mode" value="lines" checked> Pela composição</label>
+        <label class="radio"><input type="radio" name="fs-mode" value="manual"> Informar o custo direto</label>
+      </fieldset>
+      <div id="fs-lines-box">
+        <ol id="fs-lines" class="f-lines" aria-label="Composição"></ol>
+        <button type="button" id="fs-add">Adicionar insumo ou receita</button>
+        <p class="hint">Fator de correção: use 100 se o que você pesa já é o que entra. Se precisa de 10% a mais para compensar a perda, use 110.</p>
+      </div>
+      <div id="fs-manual-box" hidden>
+        <label>Custo total da ficha<input id="fs-manual" autocomplete="off" placeholder="0,00"></label>
+        <p class="hint">Use quando você já sabe o custo e não quer detalhar os insumos. Não soma com a composição.</p>
+      </div>
+      <div id="fs-preview" class="cost-preview" aria-live="polite"></div>
+      <section id="fs-history-box" class="cost-history" hidden>
+        <h3>Histórico</h3>
+        <ol id="fs-history"></ol>
+      </section>
+    </div>
+    <footer class="sheet-foot">
+      <button type="submit" id="fs-save" class="primary">Salvar ficha</button>
+      <button type="button" id="fs-cancel">Cancelar</button>
+      <button type="button" id="fs-toggle" hidden>Inativar</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="csheet" class="cost-sheet wide" aria-labelledby="csheet-title">
+  <form id="cform" novalidate>
+    <header class="sheet-head">
+      <h2 id="csheet-title">Consumo</h2>
+      <button type="button" id="csheet-close" class="sheet-x" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="sheet-body">
+      <p id="csheet-note" class="message error" role="alert" hidden></p>
+      <p class="hint" id="cs-intro">A ficha de cada opção diz quanto custa o preparo. Aqui você diz quanto dele vai em um produto.</p>
+      <label>Quanto da ficha entra no produto
+        <select id="cs-basis">
+          <option value="sheet">A ficha inteira, uma vez</option>
+          <option value="product">Uma quantidade por produto</option>
+          <option value="kg">Uma quantidade por kg do produto</option>
+          <option value="option_qty">Uma quantidade por unidade escolhida</option>
+        </select>
+      </label>
+      <div id="cs-amount-box" class="two">
+        <label>Quantidade<input id="cs-amount" inputmode="decimal" autocomplete="off" placeholder="Ex.: 600"></label>
+        <label>Unidade<select id="cs-unit"><option value="g">g (grama)</option><option value="kg">kg (quilo)</option><option value="ml">ml (mililitro)</option><option value="L">L (litro)</option><option value="un">un (unidade)</option></select></label>
+      </div>
+      <fieldset id="cs-strategy-box" class="mode"><legend>Quando mais de uma opção é escolhida</legend>
+        <label class="radio"><input type="radio" name="cs-strategy" value="equal" checked> Dividir por igual</label>
+        <label class="radio"><input type="radio" name="cs-strategy" value="proportional"> Dividir por cotas</label>
+        <label class="radio"><input type="radio" name="cs-strategy" value="fixed"> Quantidade fixa para cada opção</label>
+        <label class="radio"><input type="radio" name="cs-strategy" value="integral"> Cada opção usa a quantidade toda</label>
+      </fieldset>
+      <p id="cs-explain" class="hint"></p>
+      <div id="cs-options-box" hidden>
+        <ul id="cs-options" class="f-lines" aria-label="Opções do atributo"></ul>
+      </div>
+      <div id="cs-preview" class="cost-preview" aria-live="polite"></div>
+    </div>
+    <footer class="sheet-foot">
+      <button type="submit" id="cs-save" class="primary">Salvar consumo</button>
+      <button type="button" id="cs-cancel">Cancelar</button>
+    </footer>
+  </form>
+</dialog>
+
+<script src="/assets/dinheiro.js"></script>
+<script src="/assets/fuso.js"></script>
+<script src="/assets/custos.js"></script>
+<script src="/assets/custos-fichas.js"></script>
+<script src="/assets/custos-preco.js"></script>
+<script src="/assets/custos-visao.js"></script>
+<script src="/assets/custos-cmv.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

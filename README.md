@@ -53,13 +53,15 @@ Carrega os **preços fictícios** como rascunho (substitui o rascunho atual). No
 em **Catálogo e preços**, dá para editar e simular. Para publicar é preciso conferir
 os alergênicos de cada item comestível; o arquivo fictício vem sem eles de propósito.
 
-## Página do cliente
+## Telas
 
-O código fica em `apps/usuario` (TypeScript, three.js) e o resultado, **versionado**,
-em `backend/internal/web/assets/app`: `go build` não depende de ferramentas de front.
+Cada área tem o seu front: `apps/usuario` (o app do cliente em TypeScript e three.js, mais a conta), `apps/loja`,
+`apps/painel` e `apps/admin`. O que é de mais de uma fica em `packages/marca` (cores, fontes, logotipos) e
+`packages/comum`. `make web` monta tudo em `backend/internal/web/assets`, que é **gerado e versionado**: `go build` não
+depende de ferramentas de front. Edite as fontes, nunca as cópias; um teste e a CI recusam cópia desatualizada.
 
 ```bash
-make web   # depois de mudar o código: compila e confere os tipos (precisa do bun 1.1.43)
+make web   # depois de mudar uma tela: monta, compila e confere os tipos (precisa do bun 1.1.43)
 make e2e   # testes de navegador (Node 20+ e Google Chrome), com banco próprio
 ```
 

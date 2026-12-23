@@ -39,7 +39,8 @@ check: up
 	cd backend && test -z "$$(gofmt -l .)" && go vet ./...
 	$(LOAD) && cd backend && go test -count=1 -race ./...
 
-web: ## recompila a página do cliente (o resultado é versionado)
+web: ## monta as telas de todas as áreas (o resultado é versionado)
+	$(BUN) apps/montar.ts
 	cd apps/usuario && $(BUN) install --frozen-lockfile && $(BUN) build.ts && $(BUN) --bun node_modules/typescript/bin/tsc --noEmit
 
 e2e: up ## testes de navegador, com servidor e banco próprios

@@ -1,0 +1,15 @@
+/* Biblioteca de temas: lista e editor da administração (admin) e galeria da loja (Aparência e marca). */
+.theme-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.theme-card{display:grid;gap:8px;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md)}
+.theme-card .swatches{min-height:36px}
+.theme-meta{display:grid;gap:2px}
+.theme-meta small{color:var(--muted)}
+.theme-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.theme-preview{display:grid;gap:8px;padding:14px;background:var(--background,#FAF7F5);color:var(--text-primary,#29132F);border:1px solid var(--line);border-radius:var(--radius-md)}
+.theme-preview strong{font-size:1.1em}
+.theme-preview .tp-btn{justify-self:start;padding:8px 14px;border-radius:var(--radius-sm,8px);background:var(--primary-action,#29132F);color:var(--on-primary,#fff);font-weight:600}
+.theme-preview .tp-tag{justify-self:start;padding:4px 10px;border-radius:999px;background:var(--accent,#C58B68);color:var(--accent-foreground,#29132F);font-size:.9em}
+.theme-preview .tp-menu{justify-self:start;padding:6px 12px;border-radius:var(--radius-sm,8px);background:var(--secondary-action,#713453);color:var(--on-secondary,#fff)}
+/* Galeria na tela de aparência da loja */
+.theme-pick{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin:8px 0}
+.theme-pick .theme-card[data-current="true"]{border-color:var(--secondary-action,var(--line));box-shadow:0 0 0 2px var(--secondary-action,transparent)}

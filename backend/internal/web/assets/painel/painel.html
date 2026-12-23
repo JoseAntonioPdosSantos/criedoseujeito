@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Canais e atendimento</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/canais.css">
+<script src="/assets/tema.js"></script>
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main class="canais">
+  <header class="page-head"><div><h1>Canais e atendimento</h1><p class="sub">Gerencie sua loja virtual, conecte seus canais e personalize o atendimento dos clientes.</p></div>
+    <div class="head-actions"><button id="link-cta" type="button" class="primary" hidden>Gerar link de pedido</button></div></header>
+  <p id="message" class="message" role="status"></p>
+
+  <section id="login" hidden>
+    <h2>Entrar</h2>
+    <form id="login-form">
+      <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+      <label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary">Entrar</button>
+    </form>
+  </section>
+
+  <div id="panel" hidden>
+    <div id="tabs" class="canais-tabs" role="tablist" aria-label="Seções de Canais e atendimento">
+      <button type="button" role="tab" id="tab-visao-geral" aria-controls="p-visao-geral" aria-selected="true">Visão geral</button>
+      <button type="button" role="tab" id="tab-loja" aria-controls="p-loja" aria-selected="false" tabindex="-1">Loja virtual</button>
+      <button type="button" role="tab" id="tab-whatsapp" aria-controls="p-whatsapp" aria-selected="false" tabindex="-1">WhatsApp</button>
+      <button type="button" role="tab" id="tab-atendimento" aria-controls="p-atendimento" aria-selected="false" tabindex="-1">Atendimento automatizado</button>
+    </div>
+
+    <div role="tabpanel" id="p-visao-geral" aria-labelledby="tab-visao-geral" tabindex="0">
+      <h2>Resumo</h2>
+      <ul class="canais-resumo">
+        <li id="rs-loja" hidden><a href="#loja"><small>Loja virtual</small><strong id="rs-loja-v">Carregando…</strong></a></li>
+        <li id="rs-wa" hidden><a href="#whatsapp"><small>WhatsApp</small><strong id="rs-wa-v">Carregando…</strong></a></li>
+        <li id="rs-at"><a href="#atendimento"><small>Atendimento automatizado</small><strong id="rs-at-v">Carregando…</strong><span id="rs-at-s" class="hint"></span></a></li>
+      </ul>
+    </div>
+
+    <div role="tabpanel" id="p-loja" aria-labelledby="tab-loja" tabindex="0" hidden>
+    <section id="storefront" hidden>
+      <h2>Sua loja virtual</h2>
+      <p class="hint">Este é o endereço da sua loja. Divulgue no Instagram: o cliente vê seus produtos e pede pelo seu WhatsApp.</p>
+      <p><a id="storefront-link" target="_blank" rel="noopener noreferrer"></a></p>
+      <a id="storefront-open" class="button" target="_blank" rel="noopener noreferrer">Abrir loja</a>
+      <button id="storefront-copy" type="button">Copiar link da loja</button>
+      <span id="storefront-note" class="message" role="status"></span>
+    </section>
+    <div id="about" class="loja-area" hidden>
+    <section>
+      <h2>Informações comerciais</h2>
+      <p class="hint">Aparece no topo da sua página, em letra grande. Conte em poucas palavras o que você faz.</p>
+      <form id="about-form">
+        <label>Localização<input id="city" maxlength="80" autocomplete="off"></label>
+        <label>Descrição da empresa<textarea id="about-text" rows="3" maxlength="1000"></textarea></label>
+        <label>Entrega e retirada<textarea id="pickup" rows="2" maxlength="300" placeholder="Ex.: Retirada na Rua das Flores, 10. Não fazemos entregas."></textarea></label>
+        <label>Horário de atendimento<input id="hours" maxlength="300" placeholder="Ex.: Segunda a sábado, das 9h às 17h"></label>
+        <label>Condições de pagamento<input id="payment" maxlength="300" placeholder="Ex.: Pix e dinheiro; sinal de 50% para confirmar"></label>
+        <p id="about-dirty" class="message" role="status" hidden>Alterações não salvas.</p>
+        <button class="primary">Salvar alterações</button>
+        <button type="button" id="about-discard" hidden>Descartar alterações</button>
+        <span id="about-note" class="message" role="status"></span>
+      </form>
+    </section>
+    <aside class="store-preview" aria-labelledby="sp-title">
+      <h2 id="sp-title">Prévia do cabeçalho</h2>
+      <p class="hint">Rascunho: só mostra como o texto ficará. A sua página só muda depois de salvar.</p>
+      <div class="sp-card">
+        <strong id="sp-name"></strong>
+        <span id="sp-city"></span>
+        <p id="sp-about"></p>
+        <dl>
+          <dt>Entrega e retirada</dt><dd id="sp-pickup"></dd>
+          <dt>Horário de atendimento</dt><dd id="sp-hours"></dd>
+          <dt>Condições de pagamento</dt><dd id="sp-payment"></dd>
+        </dl>
+      </div>
+    </aside>
+    </div>
+    </div>
+
+    <div role="tabpanel" id="p-whatsapp" aria-labelledby="tab-whatsapp" tabindex="0" hidden>
+    <section id="whatsapp">
+      <h2>Conexões de WhatsApp</h2>
+      <p class="hint">Sua empresa pode ter nenhuma, uma ou várias conexões. Cada uma é um número de WhatsApp. Escolha o fluxo de atendimento de cada conexão. Por padrão, as conexões usam o fluxo da empresa. Mensagens de pedido saem pela conexão conectada mais antiga.</p>
+      <p id="wa-empty" class="hint" hidden>Nenhuma conexão ainda. Adicione a primeira abaixo.</p>
+      <ul id="wa-list" class="wa-list"></ul>
+      <form id="wa-form" class="wa-form">
+        <label>Nome da nova conexão<input id="wa-label" maxlength="40" autocomplete="off" placeholder="Ex.: Balcão, Entregas"></label>
+        <button id="wa-add" class="primary">Adicionar conexão</button>
+        <span id="wa-note" class="hint" role="status"></span>
+      </form>
+      <p class="message">Integração não oficial do WhatsApp. O número pode estar sujeito a restrições ou bloqueio. Para testes, utilize um número de teste.</p>
+    </section>
+    </div>
+
+    <div role="tabpanel" id="p-atendimento" aria-labelledby="tab-atendimento" tabindex="0" hidden>
+    <div class="menu-area">
+    <section>
+      <h2>Menu de atendimento</h2>
+      <div class="flow-bar">
+        <label>Fluxo em edição<select id="flow-select"></select></label>
+        <div id="flow-tools" class="flow-tools" hidden>
+          <button type="button" id="flow-new">Novo fluxo</button>
+          <button type="button" id="flow-dup">Duplicar fluxo</button>
+          <button type="button" id="flow-rename">Renomear fluxo</button>
+          <button type="button" id="flow-del">Remover fluxo</button>
+        </div>
+        <p id="flow-meta" class="hint"></p>
+        <p id="flow-ro" class="hint" hidden>Somente leitura: apenas a dona ou o dono da empresa altera o atendimento.</p>
+        <p id="flow-dirty" class="message" role="status" hidden>Alterações não salvas.</p>
+      </div>
+      <fieldset id="flow-fields" class="bare">
+      <legend class="visually-hidden">Conteúdo do fluxo</legend>
+      <label><input id="enabled" type="checkbox">Robô ligado</label>
+      <label>Palavras que abrem o menu (separadas por vírgula)<input id="triggers"></label>
+      <p class="hint">O atendimento automático responde apenas quando a mensagem do cliente corresponde exatamente a uma dessas palavras, sem distinção entre maiúsculas e minúsculas.</p>
+      <label>Horas em silêncio quando você responde<input id="pause" type="number" min="1" max="72"></label>
+      <label>Rodapé<input id="footer" maxlength="200"></label>
+      <div id="nodes"></div>
+      <button id="add-node">+ Nova tela</button>
+      </fieldset>
+      <button id="save" class="primary">Salvar menu</button>
+    </section>
+    <aside class="phone" aria-labelledby="phone-title">
+      <h2 id="phone-title">Como o cliente vê a tela inicial</h2>
+      <pre id="preview"></pre>
+    </aside>
+    </div>
+    </div>
+
+  </div>
+</main>
+</div>
+<dialog id="link-dialog" class="flow-dialog link-dialog" aria-labelledby="link-heading">
+  <h2 id="link-heading">Gerar link de pedido</h2>
+  <p class="hint">Gere um link exclusivo e seguro para o cliente montar o pedido. Ele fica vinculado ao WhatsApp informado e pode ser enviado por qualquer canal.</p>
+  <form id="link-form">
+    <label>WhatsApp do cliente<input name="phone" type="tel" placeholder="(11) 91234-5678" required></label>
+    <label>Nome do cliente (opcional)<input name="name" maxlength="80"></label>
+    <p id="link-error" class="message error" role="alert"></p>
+    <div class="flow-actions">
+      <button type="button" id="link-close">Cancelar</button>
+      <button id="link-submit" class="primary">Gerar link de pedido</button>
+    </div>
+  </form>
+  <div id="link-result" class="link-result" role="status" aria-live="polite" hidden>
+    <p class="link-title">Link de pedido pronto</p>
+    <p id="link-url" class="link-url"></p>
+    <div class="link-actions">
+      <button id="link-copy" type="button" class="primary">Copiar link</button>
+      <a id="link-send" class="button" target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp</a>
+      <button id="link-again" type="button">Criar outro</button>
+      <button id="link-done" type="button">Fechar</button>
+    </div>
+    <p id="link-note" class="hint"></p>
+  </div>
+</dialog>
+<dialog id="flow-dialog" class="flow-dialog" aria-labelledby="flow-title">
+  <form id="flow-form">
+    <h2 id="flow-title">Alterar fluxo</h2>
+    <p id="flow-conn" class="hint"></p>
+    <p id="flow-loading" class="hint" role="status">Carregando os fluxos…</p>
+    <fieldset id="flow-choices" class="flow-choices" hidden><legend>Fluxo de atendimento desta conexão</legend></fieldset>
+    <p class="hint">Os fluxos personalizados são criados e editados na aba <a id="flow-manage" href="#atendimento">Atendimento automatizado</a>.</p>
+    <div role="status"><p id="flow-warn" class="hint"></p></div>
+    <p id="flow-error" class="message error" role="alert"></p>
+    <div class="flow-actions">
+      <button type="button" id="flow-cancel">Cancelar</button>
+      <button type="submit" id="flow-apply" class="primary" disabled>Aplicar fluxo</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="fa-dialog" class="flow-dialog" aria-labelledby="fa-title">
+  <form id="fa-form">
+    <h2 id="fa-title"></h2>
+    <p id="fa-text" class="hint"></p>
+    <label id="fa-namebox">Nome do fluxo<input id="fa-name" maxlength="60" autocomplete="off"></label>
+    <label id="fa-copybox">Começar com uma cópia de<select id="fa-copy"></select></label>
+    <p id="fa-error" class="message error" role="alert"></p>
+    <div class="flow-actions">
+      <button type="button" id="fa-cancel">Cancelar</button>
+      <button type="submit" id="fa-ok" class="primary"></button>
+    </div>
+  </form>
+</dialog>
+<script src="/assets/painel.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

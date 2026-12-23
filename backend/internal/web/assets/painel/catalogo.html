@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Catálogo e preços</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/prontidao.css">
+<script src="/assets/tema.js"></script>
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head">
+    <div>
+      <h1>Catálogo e preços</h1>
+      <p class="sub">Gerencie o que você vende e como cada produto é calculado.</p>
+    </div>
+    <div id="actions" class="head-actions" hidden>
+      <span id="state" class="pill" role="status"></span>
+      <button id="save">Salvar rascunho</button>
+      <button id="publish" class="primary">Salvar e publicar</button>
+    </div>
+  </header>
+  <p id="message" class="message" role="status"></p>
+  <details id="pending" class="pending-banner" role="status" hidden>
+    <summary id="pending-title"></summary>
+    <ul id="pending-list"></ul>
+    <p class="message">Para os clientes verem, use <strong>Salvar e publicar</strong>.</p>
+  </details>
+  <div id="editor" hidden>
+    <section id="readiness" class="ri-shop" aria-labelledby="readiness-title" hidden></section>
+    <a id="back" class="back-link" href="#produtos" hidden>← Seus produtos</a>
+    <div id="catalog-layout" class="catalog-layout">
+    <nav id="catnav" class="catnav" aria-label="Seções do catálogo">
+      <button id="catnav-toggle" type="button" class="catnav-toggle" aria-expanded="false" aria-controls="tabs"></button>
+      <div id="tabs" class="catnav-list"></div>
+    </nav>
+    <div class="catalog-body">
+    <div id="groups"></div>
+    </div>
+    </div>
+  </div>
+</main>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/assets/desenhos.js"></script>
+<script src="/assets/dinheiro.js"></script>
+<script src="/assets/prontidao.js"></script>
+<script src="/assets/produtos.js"></script>
+<script src="/assets/catalogo.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

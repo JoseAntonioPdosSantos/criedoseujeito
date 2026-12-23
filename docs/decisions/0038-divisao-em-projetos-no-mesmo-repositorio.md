@@ -1,6 +1,6 @@
 # 0038 — Vários projetos no mesmo repositório
 
-Estado: **aceita**. Data: 2026-12-21. Etapas 1 a 4 feitas.
+Estado: **aceita**. Data: 2026-12-21. Etapas 1 a 5 feitas.
 Ajusta a 0001 (monólito modular) e complementa a 0005 (página do cliente em TypeScript).
 
 Vocabulário desta decisão: **usuário** é quem encomenda o bolo; **cliente** é a confeiteira, dona da loja.
@@ -142,3 +142,16 @@ Falta confirmar com um número de teste: parear, receber, enviar e reiniciar a A
 - `infra/publicar.sh` compila, faz backup, migra e reinicia só os programas que mudaram; `infra/servicos.sh` sobe,
   para e mostra os programas. Uma área parada responde 503; as outras seguem.
 - Os programas não sobem sozinhos quando a máquina reinicia.
+
+## Etapa 5 (feita)
+
+- As telas estão em `apps/usuario` (o app e a conta, em `telas/`), `apps/loja`, `apps/painel` e `apps/admin`;
+  `packages/marca` tem cores, fontes e logotipos, e `packages/comum` o que mais de uma área usa.
+- O Go só embute arquivos de dentro de `backend/`, então `make web` (`apps/montar.ts`) os monta em
+  `internal/web/assets/{usuario,loja,painel,admin,comum}`, gerado e versionado. Um teste e a CI recusam cópia
+  desatualizada ou sem fonte.
+- Cada área serve só a sua pasta e a comum, em `/assets/{área}/`. O endereço continua reescrito ao servir, porque o
+  arquivo comum não sabe qual área o pede.
+- Os programas compartilham o pacote `internal/web`, então cada binário carrega os arquivos de todas as áreas, embora
+  só sirva os seus. Separar também o embutido fica para quando o tamanho importar.
+- Os fronts que eram HTML e JavaScript continuam assim: reescrevê-los é outra decisão.

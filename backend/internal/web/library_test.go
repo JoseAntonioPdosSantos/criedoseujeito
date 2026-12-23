@@ -11,7 +11,7 @@ import (
 
 // The allergen guide only suggests values the catalog accepts, for sponges that exist.
 func TestLibraryAllergenSuggestionsAreValid(t *testing.T) {
-	raw, err := assets.ReadFile("assets/biblioteca.json")
+	raw, err := assets.ReadFile("assets/comum/biblioteca.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestLibraryAllergenSuggestionsAreValid(t *testing.T) {
 // (singular/plural, with or without an accent or a case difference), and an
 // alias must not be the name of another type.
 func TestLibraryHasNoDuplicateTypes(t *testing.T) {
-	raw, err := assets.ReadFile("assets/biblioteca.json")
+	raw, err := assets.ReadFile("assets/comum/biblioteca.json")
 	if err != nil {
 		t.Fatal(err)
 	}

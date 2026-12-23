@@ -153,7 +153,7 @@ func TestAllowedKeysAreTheOnesResolveProduces(t *testing.T) {
 
 // The CSS baseline (marca.css) and the derivation must agree on the institutional text colours.
 func TestInstitutionalTokensMatchTheStylesheet(t *testing.T) {
-	css, err := os.ReadFile("../web/assets/marca.css")
+	css, err := os.ReadFile("../../../packages/marca/marca.css")
 	if err != nil {
 		t.Fatal(err)
 	}

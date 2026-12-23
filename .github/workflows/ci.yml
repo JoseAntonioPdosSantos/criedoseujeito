@@ -29,6 +29,6 @@ jobs:
         with:
           node-version: 22
       - run: make web
-      - name: a página versionada precisa ser a do código atual
-        run: git add -N backend/internal/web/assets/app && git diff --exit-code -- backend/internal/web/assets/app
+      - name: as telas versionadas precisam ser as do código atual
+        run: git add -N backend/internal/web/assets && git diff --exit-code -- backend/internal/web/assets
       - run: make e2e

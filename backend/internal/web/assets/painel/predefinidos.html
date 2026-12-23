@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Modelos predefinidos</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/tema.js"></script>
+<link rel="stylesheet" href="/assets/entrada.css">
+<link rel="stylesheet" href="/assets/predefinidos.css">
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div>
+    <p class="page-crumb"><a href="/painel/catalogo">Catálogo e preços</a> / <a id="crumb-product" href="/painel/catalogo">Produto</a> / Modelos prontos</p>
+    <h1 id="title">Modelos prontos</h1>
+    <p class="sub">Sugestões de montagem deste produto. O cliente pode começar por uma delas ou do zero, e muda o que quiser. Opções, preços e alergênicos vêm sempre do produto. Não é a biblioteca de modelos de produto, que serve para criar produtos novos.</p>
+  </div></header>
+  <p id="message" class="message" role="status"></p>
+  <div class="savebar">
+    <button id="new" class="primary" type="button">Novo modelo</button>
+    <button id="save" type="button" disabled>Salvar rascunho</button>
+    <a class="button" id="back" href="/painel/catalogo">← Voltar ao produto</a>
+    <a class="button" href="/painel/catalogo">Ir para publicar</a>
+    <span id="dirty" class="hint" role="status"></span>
+  </div>
+  <p id="empty" class="hint" hidden>Este produto ainda não tem modelos. Crie o primeiro: o cliente continua podendo montar do zero.</p>
+  <ul id="list" class="pre-list"></ul>
+  <section id="form" class="pre-form" aria-labelledby="form-title" hidden>
+    <h2 id="form-title">Modelo</h2>
+    <div class="pre-grid">
+      <div>
+        <label for="f-name">Nome do modelo</label>
+        <input id="f-name" maxlength="80" autocomplete="off">
+        <label for="f-summary">Descrição para o cliente</label>
+        <textarea id="f-summary" rows="3" maxlength="300"></textarea>
+        <label class="check"><input type="checkbox" id="f-active"> Visível para o cliente</label>
+        <label class="check"><input type="checkbox" id="f-featured"> Destacar na página do produto</label>
+        <h3>Fotos</h3>
+        <p class="hint" id="photos-hint">Salve o modelo para enviar fotos. A primeira é a principal; até 4 extras.</p>
+        <div id="photos" class="pre-photos"></div>
+      </div>
+      <div>
+        <h3>Configuração inicial</h3>
+        <p class="hint">Escolha só o que faz parte do modelo. O que ficar em branco o cliente escolhe. Tudo vem das opções do produto.</p>
+        <div id="answers"></div>
+        <div id="estimate" class="pre-estimate" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="savebar">
+      <button id="f-ok" class="primary" type="button">Concluir modelo</button>
+      <button id="f-cancel" type="button">Cancelar</button>
+    </div>
+  </section>
+</main>
+</div>
+<script src="/assets/dinheiro.js"></script>
+<script src="/assets/sair.js" defer></script>
+<script src="/assets/predefinidos.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Modelos de produto</title>
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/tema.js"></script>
+<link rel="stylesheet" href="/assets/entrada.css">
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo-institucional-pequeno.png" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div><h1>Modelos de produto</h1><p class="sub">Biblioteca para criar produtos novos (não são os "modelos prontos" de cada produto, que ficam dentro do produto). Comece de um modelo da biblioteca e adapte à sua loja. Cada modelo copiado é só seu: o que você muda não afeta ninguém, e a biblioteca nunca altera o seu sem você escolher.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+  <ul id="models" class="models"></ul>
+  <section>
+    <h2>Criar um produto do zero</h2>
+    <p class="hint">Para algo que não está nos modelos: você define as etapas, as opções e os preços.</p>
+    <form id="create-form">
+      <label>Nome do produto<input id="new-name" maxlength="80" required></label>
+      <button class="primary">Criar e editar</button>
+    </form>
+  </section>
+  <section id="review" hidden>
+    <h2 id="review-title"></h2>
+    <p class="hint">Marque o que quer trazer para o seu modelo. Seus preços e o que está ligado ou desligado nunca mudam. O que ficar desmarcado é deixado de lado.</p>
+    <form id="review-form">
+      <ul id="changes" class="plain"></ul>
+      <button class="primary">Aplicar o que marquei</button>
+      <button id="review-close" type="button">Fechar</button>
+    </form>
+  </section>
+</main>
+</div>
+<script src="/assets/desenhos.js"></script>
+<script src="/assets/modelos.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

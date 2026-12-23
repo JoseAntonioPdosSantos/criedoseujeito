@@ -1,0 +1,74 @@
+/* "Ver como cliente" takes the whole working area of the panel: a compact head,
+   one row of tools and the screens in what is left. */
+body.studio main{max-width:none;width:100%;min-width:0;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
+.studio-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.studio-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;min-width:0}
+.studio-head h1{font-size:24px;margin:0;padding-bottom:6px}
+.studio-note{margin:0;color:var(--muted);font-size:14px}
+.studio-actions{display:flex;flex-wrap:wrap;gap:8px}
+.studio button{margin:0;justify-content:center;transition:background .18s,border-color .18s,transform .18s}
+.studio button:active:not(:disabled){transform:scale(.97)}
+.studio button[aria-pressed=true]{border-color:var(--action);background:var(--surface-selected)}
+.studio .message{min-height:0;margin:0}
+.studio .message:empty{display:none}
+body.nav-closed .side{display:none}
+body.nav-closed .shell{grid-template-columns:minmax(0,1fr)}
+
+#panel{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.studio-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 8px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.modes{display:flex;border:0;margin:0;padding:3px;gap:2px;border-radius:999px;background:var(--surface-soft);max-width:100%}
+.modes label{position:relative;margin:0;color:var(--ink)}
+.modes input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer}
+.modes span{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 13px;border-radius:999px;font-size:14px;font-weight:500;transition:background .18s,color .18s}
+.modes input:checked+span{background:var(--action);color:var(--on-primary)}
+.modes input:disabled+span{opacity:.4}
+.modes input:disabled{cursor:default}
+.modes input:focus-visible+span{outline:2px solid var(--focus);outline-offset:2px}
+.extra{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;flex:1 1 auto;justify-content:flex-end;min-width:0}
+.group-inline{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.extra button{min-width:44px;padding:8px 12px;font-size:14px}
+.extra button.symbol{width:44px;padding:0}
+.symbol svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.extra output{min-width:46px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
+.extra input[type=number]{width:66px;margin:0;padding:8px;text-align:center;font-size:14px}
+.split{display:flex;align-items:center;gap:8px;margin:0}
+.split input{width:84px;margin:0;padding:0;border:0;accent-color:var(--action)}
+
+.screens{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px;margin:0;min-height:0;min-width:0;height:max(480px,calc(100vh - 150px));height:max(480px,calc(100dvh - 150px))}
+.screens.compare{grid-template-columns:minmax(0,1fr) var(--side,360px)}
+.pane{display:flex;flex-direction:column;gap:4px;margin:0;min-width:0;min-height:0}
+.pane figcaption{font-size:12px;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+/* auto margins keep the device centred and still reachable when it is larger than the room */
+.stage{flex:1;display:flex;overflow:auto;min-width:0;min-height:0;overscroll-behavior:contain}
+.device{box-sizing:content-box;flex:none;margin:auto;overflow:hidden;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);box-shadow:var(--shadow)}
+.device[data-kind=mobile]{border:6px solid var(--ink);border-radius:30px}
+.device[data-kind=tablet]{border-radius:var(--radius-lg)}
+.device iframe{display:block;border:0;transform-origin:0 0;background:var(--surface)}
+
+.studio .narrow .studio-actions button{padding:8px 12px;font-size:14px}
+.studio .narrow .studio-bar,.studio .narrow .extra{justify-content:flex-start}
+.studio .narrow .extra{display:none;flex:1 1 100%}
+.studio .narrow .extra.open{display:flex}
+@media (max-width:520px){
+  .modes{width:100%}
+  .modes label{flex:1 1 auto}
+  .modes span{padding:0 6px;font-size:13px}
+  .studio-note{font-size:13px}
+}
+
+@media (min-width:1024px){
+  body.studio main{height:100vh;height:100dvh}
+  body.studio #panel{flex:1}
+  body.studio .screens{flex:1;height:auto;min-height:320px}
+  body.studio .assinatura{padding-left:16px}
+}
+/* the platform's signature goes to the foot of the menu, out of the way of the screens */
+@media (min-width:1024px) and (min-height:700px){
+  body.studio:not(.nav-closed) .assinatura{position:fixed;left:0;bottom:0;width:229px;margin:0;padding:8px;justify-content:center}
+}
+body.studio main:fullscreen{height:100%;overflow:auto}
+body.studio main:fullscreen .screens{flex:1;height:auto}
+body.studio main:fullscreen #panel{flex:1}
+@media (prefers-reduced-motion:reduce){
+  .studio button,.modes span{transition:none}
+}
