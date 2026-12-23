@@ -94,7 +94,7 @@ func (s *server) accountCredentials(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct{ Email, Password, CurrentPassword string }
+	var in struct{ Email, Password, CurrentPassword, Code, CodeShop string }
 	if !comum.Decode(w, r, &in) {
 		return
 	}
@@ -108,8 +108,10 @@ func (s *server) accountCredentials(w http.ResponseWriter, r *http.Request) {
 		comum.Problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", identity.ErrWeakPassword.Error())
 		return
 	}
-	err := s.Accounts.SetCredentials(r.Context(), a, token, in.Email, in.Password, in.CurrentPassword)
+	err := s.Accounts.SetCredentials(r.Context(), a, token, in.Email, in.Password, s.proof(r, a, in.CurrentPassword, in.Code, in.CodeShop))
 	switch {
+	case errors.Is(err, account.ErrNeedCode):
+		needCode(w, r)
 	case errors.Is(err, account.ErrBadEmail):
 		comum.Problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Confira o e-mail")
 	case errors.Is(err, account.ErrNeedCurrent):
@@ -235,7 +237,7 @@ func (s *server) accountDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct{ CurrentPassword string }
+	var in struct{ CurrentPassword, Code, CodeShop string }
 	if !comum.Decode(w, r, &in) {
 		return
 	}
@@ -244,7 +246,10 @@ func (s *server) accountDelete(w http.ResponseWriter, r *http.Request) {
 		comum.Problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
 		return
 	}
-	if err := s.Accounts.Delete(r.Context(), a, in.CurrentPassword); errors.Is(err, account.ErrNeedCurrent) {
+	if err := s.Accounts.Delete(r.Context(), a, s.proof(r, a, in.CurrentPassword, in.Code, in.CodeShop)); errors.Is(err, account.ErrNeedCode) {
+		needCode(w, r)
+		return
+	} else if errors.Is(err, account.ErrNeedCurrent) {
 		comum.Problem(w, r, http.StatusForbidden, "CURRENT_PASSWORD", "A senha atual não confere")
 		return
 	} else if err != nil {

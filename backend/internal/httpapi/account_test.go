@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -98,17 +99,20 @@ func TestCustomerAccount(t *testing.T) {
 	if w := e.account("POST", "/login", `{"email":"ana@exemplo.test","password":"segredo-longo"}`, nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("login before registering: %d", w.Code)
 	}
+	e.wa.online = true
 	set := func(c *http.Cookie, body string) int { return e.account("PUT", "/credentials", body, c).Code }
+	// A session opened by a link proves the phone with a code sent to it.
+	withCode := e.withCode
 	if code := set(acct, `{"email":"ana@exemplo.test","password":"123"}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("short password: %d", code)
 	}
 	if code := set(acct, `{"email":"nao-e-email","password":"segredo-longo"}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("bad e-mail: %d", code)
 	}
-	if code := set(acct, `{"email":"ana@exemplo.test","password":"segredo-longo"}`); code != http.StatusNoContent {
+	if code := set(acct, withCode(acct, `{"email":"ana@exemplo.test","password":"segredo-longo"}`)); code != http.StatusNoContent {
 		t.Fatalf("register: %d", code)
 	}
-	if code := set(other, `{"email":"ANA@exemplo.test","password":"outra-senha-longa"}`); code != http.StatusConflict {
+	if code := set(other, withCode(other, `{"email":"ANA@exemplo.test","password":"outra-senha-longa"}`)); code != http.StatusConflict {
 		t.Errorf("an e-mail of another account: %d", code)
 	}
 
@@ -148,7 +152,7 @@ func TestCustomerAccount(t *testing.T) {
 	// A forgotten password is recovered with a new link from the phone, and that
 	// ends the other sessions.
 	acct2, _ := e.enter(token)
-	if code := set(acct2, `{"email":"ana@exemplo.test","password":"senha-recuperada"}`); code != http.StatusNoContent {
+	if code := set(acct2, withCode(acct2, `{"email":"ana@exemplo.test","password":"senha-recuperada"}`)); code != http.StatusNoContent {
 		t.Fatalf("reset by link: %d", code)
 	}
 	if w := e.account("GET", "/me", "", pass); w.Code != http.StatusUnauthorized {
@@ -276,7 +280,7 @@ func TestAccountPhotoAndDeletion(t *testing.T) {
 	}
 
 	// Deleting the account ends it; the shop's link stays, without the account.
-	if w := e.account("DELETE", "", `{"currentPassword":""}`, acct); w.Code != http.StatusNoContent {
+	if w := e.account("DELETE", "", e.withCode(acct, `{"currentPassword":""}`), acct); w.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", w.Code, w.Body)
 	}
 	if w := e.account("GET", "/me", "", acct); w.Code != http.StatusUnauthorized {
@@ -286,4 +290,38 @@ func TestAccountPhotoAndDeletion(t *testing.T) {
 		t.Errorf("the shop's link died with the account: %d", code)
 	}
 	_ = fmt.Sprint
+}
+
+// withCode asks for the code of the account and adds it to the body of a request.
+func (e *env) withCode(c *http.Cookie, body string) string {
+	e.t.Helper()
+	e.wa.online = true
+	e.exec(`DELETE FROM phone_code`) // no waiting between codes in the test
+	w := e.account("POST", "/code", "", c)
+	var sent struct{ Shop string }
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &sent) != nil {
+		e.t.Fatalf("code: %d %s", w.Code, w.Body)
+	}
+	code := regexp.MustCompile(`é (\d{6})`).FindStringSubmatch(e.wa.sent[len(e.wa.sent)-1])[1]
+	return strings.TrimSuffix(body, "}") + `,"code":"` + code + `","codeShop":"` + sent.Shop + `"}`
+}
+
+// A link can be forwarded: by itself it neither takes the account nor ends it.
+func TestALinkAloneCannotTakeAnAccount(t *testing.T) {
+	e := setup(t)
+	_, token := e.askLink("a", ana)
+	acct, _ := e.enter(token)
+	const thief = `{"email":"ladrao@exemplo.test","password":"segredo-do-ladrao"`
+	for name, body := range map[string]string{"no code": thief + `}`, "wrong code": thief + `,"code":"000000","codeShop":"loja-a"}`} {
+		if w := e.account("PUT", "/credentials", body, acct); w.Code != http.StatusForbidden {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+	if w := e.account("DELETE", "", `{}`, acct); w.Code != http.StatusForbidden {
+		t.Errorf("deletion with a link alone: %d %s", w.Code, w.Body)
+	}
+	// The code that lets a visitor order does not serve here, nor the other way round.
+	if w := e.account("PUT", "/credentials", e.withCode(acct, thief+`}`), acct); w.Code != http.StatusNoContent {
+		t.Errorf("with the code of the phone: %d %s", w.Code, w.Body)
+	}
 }

@@ -182,7 +182,7 @@ function photos() {
     const up = el('input', {type: 'file', accept: 'image/jpeg,image/png,image/webp', ariaLabel: n === 1 ? 'Enviar foto principal' : `Enviar foto extra ${n - 1}`});
     up.onchange = async () => {
       if (!up.files[0]) return;
-      try { await api('PUT', `/products/${encodeURIComponent(photoKey(editing, n))}/photo`, {}, up.files[0]); say('Foto enviada. Ela vai para o cliente quando você publicar.'); photos(); draw(); }
+      try { await api('PUT', `/products/${encodeURIComponent(photoKey(editing, n))}/photo`, {}, await Foto.reduzir(up.files[0])); say('Foto enviada. Ela vai para o cliente quando você publicar.'); photos(); draw(); }
       catch (e) { say(e.message, true); }
     };
     const rm = el('button', {type: 'button', textContent: 'Remover', onclick: async () => {

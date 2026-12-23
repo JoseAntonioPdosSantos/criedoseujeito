@@ -59,12 +59,14 @@ async function home() {
   $('creds-intro').textContent = !me.hasPassword
     ? 'Cadastre um e-mail e uma senha para entrar aqui sem precisar do link do WhatsApp. Sem isso, só o link entra na sua conta.'
     : me.via === 'LINK'
-      ? `O seu e-mail é ${me.email}. Como você entrou pelo link do WhatsApp, pode definir uma nova senha sem a antiga.`
+      ? `O seu e-mail é ${me.email}. Como você entrou pelo link do WhatsApp, pode definir uma nova senha com um código em vez da antiga.`
       : `O seu e-mail é ${me.email}. Para trocar, digite a senha atual.`;
+  $('code-box').hidden = me.via !== 'LINK';
   $('creds-email').value = me.email || '';
   $('current-label').hidden = !viaPassword;
   $('creds-current').required = viaPassword;
   $('delete-label').hidden = !viaPassword;
+  $('delete-hint').hidden = viaPassword;
   $('creds-submit').textContent = me.hasPassword ? 'Trocar e-mail e senha' : 'Salvar e-mail e senha';
 
   const {shops} = await call('GET', '/shops');
@@ -122,13 +124,27 @@ $('photo-input').onchange = async () => {
   if (!file) return;
   say('photo-message', 'Enviando a foto…');
   try {
-    await call('POST', '/photo', file);
+    await call('POST', '/photo', await Foto.reduzir(file));
     say('photo-message', '');
     await home();
   } catch (e) { say('photo-message', e.message, true); }
 };
 $('photo-remove').onclick = async () => {
   try { await call('DELETE', '/photo'); say('photo-message', ''); await home(); } catch (e) { say('photo-message', e.message, true); }
+};
+
+// The code and the shop that sent it, for who entered by a link.
+let codeShop = '';
+const proof = () => ({code: $('creds-code').value.trim(), codeShop});
+$('code-send').onclick = async () => {
+  $('code-send').disabled = true;
+  try {
+    const sent = await call('POST', '/code');
+    codeShop = sent.shop;
+    say('code-message', `Código enviado pelo WhatsApp de ${sent.name}.`);
+    $('creds-code').focus();
+  } catch (e) { say('code-message', e.message, true); }
+  $('code-send').disabled = false;
 };
 
 $('creds-form').onsubmit = async event => {
@@ -138,8 +154,8 @@ $('creds-form').onsubmit = async event => {
   if (password.length < 10) { say('creds-message', 'Use uma senha de pelo menos 10 caracteres.', true); $('creds-password').focus(); return; }
   $('creds-submit').disabled = true;
   try {
-    await call('PUT', '/credentials', {email, password, currentPassword: $('creds-current').value});
-    $('creds-password').value = ''; $('creds-current').value = '';
+    await call('PUT', '/credentials', {email, password, currentPassword: $('creds-current').value, ...proof()});
+    $('creds-password').value = ''; $('creds-current').value = ''; $('creds-code').value = '';
     await home();
     say('creds-message', 'Pronto: agora você entra com este e-mail e esta senha.');
   } catch (e) { say('creds-message', e.message, true); }
@@ -156,7 +172,7 @@ $('delete').onclick = async () => {
   const button = $('delete');
   if (!button.dataset.armed) { button.dataset.armed = '1'; button.textContent = 'Tocar de novo para excluir'; return; }
   try {
-    await call('DELETE', '', {currentPassword: $('delete-current').value});
+    await call('DELETE', '', {currentPassword: $('delete-current').value, ...proof()});
     location.assign('/conta');
   } catch (e) {
     delete button.dataset.armed;

@@ -16,6 +16,8 @@ type server struct {
 	byOrder *identity.Limiter
 	// pictures sent by customers
 	byPhoto *identity.Limiter
+	// codes that confirm a change in an account
+	byCode *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -25,6 +27,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byPrice: identity.NewLimiter(600, 15*time.Minute),
 		byOrder: identity.NewLimiter(20, 15*time.Minute),
 		byPhoto: identity.NewLimiter(12, 15*time.Minute),
+		byCode:  identity.NewLimiter(5, time.Hour),
 	}
 	mux.HandleFunc("POST /api/v1/public/photos", s.uploadPhoto)
 	mux.HandleFunc("DELETE /api/v1/public/photos/{id}", s.deletePhoto)
@@ -45,6 +48,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("PUT /api/v1/account/profile", s.accountProfile)
 	mux.HandleFunc("PUT /api/v1/account/timezone", s.accountTimezone)
 	mux.HandleFunc("PUT /api/v1/account/credentials", s.accountCredentials)
+	mux.HandleFunc("POST /api/v1/account/code", s.accountCode)
 	mux.HandleFunc("POST /api/v1/account/photo", s.accountPhoto)
 	mux.HandleFunc("GET /api/v1/account/photo", s.accountPhotoShow)
 	mux.HandleFunc("DELETE /api/v1/account/photo", s.accountPhotoRemove)

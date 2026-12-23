@@ -152,6 +152,7 @@ usuario GET /api/v1/public/catalog
 usuario GET /api/v1/public/me
 usuario GET /api/v1/public/orders
 usuario GET /api/v1/public/ready
+usuario POST /api/v1/account/code
 usuario POST /api/v1/account/login
 usuario POST /api/v1/account/logout
 usuario POST /api/v1/account/photo

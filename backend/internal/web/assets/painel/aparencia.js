@@ -25,7 +25,7 @@ const say = (text, bad) => { const m = $('message'); m.textContent = text; m.cla
 
 async function api(method, path, body, raw) {
   const init = {method, headers: {}};
-  if (raw) { init.headers['Content-Type'] = 'image/png'; init.body = raw; }
+  if (raw) { init.headers['Content-Type'] = raw.type || 'application/octet-stream'; init.body = raw; }
   else if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
   const res = await fetch('/api/v1/shop/branding' + path, init);
   if (res.status === 401) { location.assign('/painel'); throw new Error('Entre novamente.'); }
@@ -162,8 +162,9 @@ for (const [kind, field] of [['logo', 'logoAssetId'], ['icon', 'iconAssetId']]) 
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 5 << 20) throw new Error('A imagem é grande demais (máximo 5 MB).');
-    const out = await api('POST', `/assets?kind=${kind}`, undefined, file);
+    const picture = await Foto.reduzir(file, {transparencia: true});
+    if (picture.size > 5 << 20) throw new Error('A imagem é grande demais (máximo 5 MB).');
+    const out = await api('POST', `/assets?kind=${kind}`, undefined, picture);
     cfg.identity[field] = out.assetId;
     renderAssets();
     touch();

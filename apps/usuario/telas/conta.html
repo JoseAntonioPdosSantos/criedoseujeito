@@ -73,6 +73,14 @@
       <label id="current-label">Senha atual
         <input id="creds-current" type="password" autocomplete="current-password" maxlength="200">
       </label>
+      <div id="code-box" hidden>
+        <p class="hint">Para sua segurança, confirme com um código enviado ao seu WhatsApp.</p>
+        <button id="code-send" type="button" class="button">Enviar código</button>
+        <label>Código recebido
+          <input id="creds-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        </label>
+        <p id="code-message" class="message" role="status"></p>
+      </div>
       <label>Nova senha
         <input id="creds-password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required>
         <small class="hint">No mínimo 10 caracteres, sem ser uma senha comum como 123456.</small>
@@ -86,6 +94,7 @@
     <details class="danger-zone">
       <summary>Excluir minha conta</summary>
       <p>Apaga a sua conta, a foto e o acesso por e-mail e senha. Os pedidos continuam com cada loja, que os guarda pelo prazo dela. O link do WhatsApp segue abrindo a loja.</p>
+      <p id="delete-hint" class="hint" hidden>Antes, envie o código em “Entrar sem o link”, acima, e digite-o ali.</p>
       <label id="delete-label">Senha atual
         <input id="delete-current" type="password" autocomplete="current-password" maxlength="200">
       </label>
@@ -99,6 +108,7 @@
 </section>
 </main>
 <script src="/assets/fuso.js"></script>
+<script src="/assets/foto.js"></script>
 <script src="/assets/conta.js"></script>
 </body>
 </html>
