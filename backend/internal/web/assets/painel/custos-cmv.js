@@ -7,7 +7,6 @@ const cbrl = cents => `${cents < 0 ? '-' : ''}R$ ${Dinheiro.format(Math.abs(cent
 const cpct = b => `${b < 0 ? '-' : ''}${Math.floor(Math.abs(b) / 100)},${String(Math.abs(b) % 100).padStart(2, '0')}%`;
 const cpp = b => `${b > 0 ? '+' : b < 0 ? '-' : ''}${Math.floor(Math.abs(b) / 100)},${String(Math.abs(b) % 100).padStart(2, '0')} p.p.`;
 const cbr = s => s.split('-').reverse().join('/');
-const cdate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const money = id => { const v = Dinheiro.parse($(id).value); return v === null ? 0 : v; };
 
 async function loadCmv() {
@@ -24,13 +23,14 @@ new MutationObserver(() => { if (!$('panel-cmv').hidden) loadCmv(); }).observe($
 if (!$('panel-cmv').hidden) loadCmv();
 
 // A new closing starts the day after the last one, with its closing stock as the opening stock.
-function startNew() {
+async function startNew() {
   C.editing = null;
+  const today = await Fuso.shopToday();
+  if (C.editing) return; // alguém abriu um fechamento para editar enquanto isso
   const last = C.list.reduce((a, c) => !a || c.to > a.to ? c : a, null);
-  const today = new Date();
-  let from = new Date(today.getFullYear(), today.getMonth(), 1);
-  if (last) { const d = new Date(`${last.to}T12:00:00`); d.setDate(d.getDate() + 1); from = d; }
-  $('cl-from').value = cdate(from); $('cl-to').value = cdate(today);
+  let from = `${today.slice(0, 8)}01`;
+  if (last) { const d = new Date(`${last.to}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); from = d.toISOString().slice(0, 10); }
+  $('cl-from').value = from; $('cl-to').value = today;
   $('cl-open').value = last ? Dinheiro.format(last.closingCents) : '';
   $('cl-buy').value = ''; $('cl-end').value = ''; $('cl-note').value = '';
   $('cl-title').textContent = 'Novo fechamento'; $('cl-save').textContent = 'Salvar fechamento'; $('cl-cancel').hidden = true;

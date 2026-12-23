@@ -60,7 +60,20 @@ const Fuso = (() => {
     }).catch(() => {});
   }
 
+  // O "hoje" da loja, que é o dia dos pedidos, custos e fechamentos dela: não o do aparelho.
+  let shopZone = null;
+  async function shopToday() {
+    if (!shopZone) {
+      try {
+        const res = await fetch('/api/v1/shop/settings');
+        if (res.ok) shopZone = (await res.json()).timezone;
+      } catch { /* sem resposta: fica o fuso de quem vê, e o servidor confere a data */ }
+    }
+    return new Date().toLocaleDateString('en-CA', {timeZone: shopZone || zone});
+  }
+
   return {
+    shopToday,
     get zone() { return zone; },
     dateTime: (iso, options = {dateStyle: 'short', timeStyle: 'short'}) => format(iso, options),
     date: (iso, options = {day: '2-digit', month: '2-digit', year: 'numeric'}) => format(iso, options),

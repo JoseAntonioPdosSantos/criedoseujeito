@@ -232,7 +232,8 @@ function openPlan(p) {
   f.name.value = v?.name || ''; f.description.value = v?.description || '';
   f.price.value = v ? (v.priceCents / 100).toFixed(2).replace('.', ',') : '0,00';
   f.maxProducts.value = v ? v.limits.maxProducts : 100; f.maxProductPhotos.value = v ? v.limits.maxProductPhotos : 120;
-  f.startsOn.value = v?.startsOn || new Date().toISOString().slice(0, 10); f.endsOn.value = v?.endsOn || '';
+  // Vigência é uma data do calendário da plataforma (São Paulo), o mesmo que decide se o plano já abriu.
+  f.startsOn.value = v?.startsOn || new Date().toLocaleDateString('en-CA', {timeZone: 'America/Sao_Paulo'}); f.endsOn.value = v?.endsOn || '';
   f.scrollIntoView({behavior: 'smooth'});
 }
 $('new-plan').onclick = () => openPlan(null);

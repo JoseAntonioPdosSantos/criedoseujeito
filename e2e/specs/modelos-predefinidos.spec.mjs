@@ -156,7 +156,8 @@ test('the shop creates, duplicates, orders and turns off presets of a product, w
   await expect(cards).toHaveCount(3);
   await expect(shop.locator('#presets .preset', {hasText: 'Torta de festa'})).toContainText('R$ 39,00');
   await expect(shop.locator('#presets .preset', {hasText: 'Torta de festa'}).locator('img.preset-photo')).toBeVisible();
-  expect(await shop.evaluate(() => document.querySelector('img.preset-photo').naturalWidth)).toBeGreaterThan(0);
+  // Visible is not yet loaded: wait for the picture itself.
+  await expect.poll(() => shop.evaluate(() => document.querySelector('img.preset-photo').naturalWidth)).toBeGreaterThan(0);
   await customer.close();
 });
 

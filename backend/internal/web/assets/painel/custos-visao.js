@@ -4,17 +4,20 @@
 const V = {no: 0, loaded: false};
 const vbrl = cents => `${cents < 0 ? '-' : ''}R$ ${Dinheiro.format(Math.abs(cents))}`;
 const vpct = b => `${b < 0 ? '-' : ''}${Math.floor(Math.abs(b) / 100)},${String(Math.abs(b) % 100).padStart(2, '0')}%`;
-const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const br = s => s.split('-').reverse().join('/');
 
-function range() {
-  const v = $('ov-period').value, to = new Date(), from = new Date();
-  if (v === 'month') from.setDate(1); else from.setDate(from.getDate() - (Number(v) - 1));
-  return {from: iso(from), to: iso(to)};
+// Os dias são os do calendário da loja.
+async function range() {
+  const v = $('ov-period').value, to = await Fuso.shopToday();
+  if (v === 'month') return {from: `${to.slice(0, 8)}01`, to};
+  const from = new Date(`${to}T12:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - (Number(v) - 1));
+  return {from: from.toISOString().slice(0, 10), to};
 }
 
 async function loadGeral() {
-  const no = ++V.no, area = $('ov-result'), r = range();
+  const no = ++V.no, area = $('ov-result'), r = await range();
+  if (no !== V.no) return;
   $('ov-range').textContent = `Pedidos confirmados com entrega de ${br(r.from)} a ${br(r.to)}.`;
   area.setAttribute('aria-busy', 'true');
   if (!V.loaded) area.replaceChildren(el('p', {className: 'hint', textContent: 'Carregando…'}));

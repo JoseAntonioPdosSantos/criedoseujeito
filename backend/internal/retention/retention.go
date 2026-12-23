@@ -125,7 +125,12 @@ func EraseCustomer(ctx context.Context, tx pgx.Tx, linkID string, now time.Time)
 	if erased != nil {
 		return r, nil, nil // nothing left to erase
 	}
-	today := now.In(scheduling.Zone).Format(scheduling.DateLayout)
+	zone, err := scheduling.ZoneOf(ctx, tx)
+	if err != nil {
+		return r, nil, err
+	}
+	// The day of an order is in the shop's calendar, so "today" is the shop's (decision 0039).
+	today := now.In(zone).Format(scheduling.DateLayout)
 	var open int
 	if err := tx.QueryRow(ctx, `
 		SELECT count(*) FROM customer_order WHERE link_id::text = $1 AND
@@ -164,7 +169,12 @@ func EraseCustomer(ctx context.Context, tx pgx.Tx, linkID string, now time.Time)
 // sweepTenant applies the time limits to the transaction's shop.
 func sweepTenant(ctx context.Context, tx pgx.Tx, now time.Time) (Report, []Gone, error) {
 	var r Report
-	today := now.In(scheduling.Zone).Format(scheduling.DateLayout)
+	zone, err := scheduling.ZoneOf(ctx, tx)
+	if err != nil {
+		return r, nil, err
+	}
+	// The day of an order is in the shop's calendar, so "today" is the shop's (decision 0039).
+	today := now.In(zone).Format(scheduling.DateLayout)
 	rows, err := tx.Query(ctx, `
 		SELECT o.id::text FROM customer_order o
 		JOIN order_pii p ON p.tenant_id = o.tenant_id AND p.order_id = o.id

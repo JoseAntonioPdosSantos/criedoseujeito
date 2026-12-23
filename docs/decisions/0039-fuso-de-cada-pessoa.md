@@ -45,8 +45,12 @@ DELETE FROM schema_migration WHERE name = 'migrations/042_user_timezone.sql';
 
 Trocar o fuso da loja não muda o momento de pedidos já feitos.
 
-Continuam no calendário da plataforma (São Paulo, `internal/clock`): vigência de planos, assinaturas e cobrança, que
-são datas sem hora, e os custos.
+Os custos também são da loja: a data de vigência de um preço, o período da visão geral, o fechamento e a limpeza de
+dados dos pedidos usam o dia do fuso dela. As telas perguntam esse dia a `fuso.js` (`Fuso.shopToday()`), nunca ao
+relógio do aparelho.
+
+Continuam no calendário da plataforma (São Paulo, `internal/clock`) só a vigência de planos, as assinaturas e a
+cobrança, que são datas sem hora e valem igual para todas as lojas.
 
 Rollback da 043:
 
