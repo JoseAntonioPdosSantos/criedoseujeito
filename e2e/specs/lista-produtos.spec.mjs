@@ -1,5 +1,4 @@
 import {test, expect} from '@playwright/test';
-import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 let problems;
@@ -17,12 +16,11 @@ const serious = async page => (await new AxeBuilder({page}).analyze()).violation
 
 test('the product list is searchable, duplicates a product, and allergens are confirmed on purpose', async ({page}) => {
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da sua loja').fill(`Lista ${stamp}`);
+  await page.getByLabel('Nome da loja').fill(`Lista ${stamp}`);
   await page.getByLabel('E-mail').fill(`lista-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   await page.goto('/painel/catalogo');
@@ -78,12 +76,11 @@ test('the product list is searchable, duplicates a product, and allergens are co
 
 test('how the shop serves (pickup, hours, payment) is edited in the panel and shown on the shop page', async ({page, browser}) => {
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da sua loja').fill(`Atende ${stamp}`);
+  await page.getByLabel('Nome da loja').fill(`Atende ${stamp}`);
   await page.getByLabel('E-mail').fill(`atende-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   await page.goto('/painel#loja');
   await page.getByLabel('Entrega e retirada').fill('Retirada na Rua das Flores, 10. Não fazemos entregas.');

@@ -1,5 +1,4 @@
 import {test, expect} from '@playwright/test';
-import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {openMenu, closeMenu} from './menu-helper.mjs';
 
@@ -20,12 +19,11 @@ const noSideScroll = async page => expect(await page.evaluate(() => document.doc
 
 test('a shop edits its copy of a model in the visual editor and creates a product from scratch', async ({page}) => {
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da sua loja').fill(`Editora ${stamp}`);
+  await page.getByLabel('Nome da loja').fill(`Editora ${stamp}`);
   await page.getByLabel('E-mail').fill(`editora-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 
   await page.goto('/painel/modelos');

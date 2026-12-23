@@ -1,5 +1,4 @@
 import {test, expect} from '@playwright/test';
-import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 // Custos e rentabilidade, entrega 2: o cadastro de insumos. Os valores abaixo são fixtures de teste.
@@ -17,12 +16,11 @@ test.afterEach(() => expect(problems).toEqual([]));
 async function shop(page) {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da sua loja').fill(`Custos ${stamp}`);
+  await page.getByLabel('Nome da loja').fill(`Custos ${stamp}`);
   await page.getByLabel('E-mail').fill(`custos-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
 }
 

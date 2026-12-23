@@ -1,5 +1,4 @@
 import {test, expect} from '@playwright/test';
-import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {openMenu} from './menu-helper.mjs';
 
@@ -17,36 +16,42 @@ const stamp = Date.now().toString(36);
 const serious = async page => (await new AxeBuilder({page}).analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
 
 async function signUp(page, shop, email) {
-  await askCode(page, shop, email);
-  await confirmEmail(page);
-}
-
-async function askCode(page, shop, email) {
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da sua loja').fill(shop);
+  await page.getByLabel('Nome da loja').fill(shop);
   await page.getByLabel('Seu nome (opcional)').fill('Ana');
   await page.getByLabel('E-mail').fill(email);
-  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
 }
 
 test('a new shop signs up alone and is guided to its first steps', async ({page}) => {
   await page.goto('/cadastro');
-  await expect(page.getByRole('heading', {name: 'Crie a sua loja de encomendas'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Crie sua loja'})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await serious(page)).toEqual([]);
   // What is missing is said, and the focus goes there.
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
   await expect(page.getByRole('alert')).toHaveText('Informe o nome da sua loja.');
-  await expect(page.getByLabel('Nome da sua loja')).toBeFocused();
+  await expect(page.getByLabel('Nome da loja')).toBeFocused();
   // Nonsense is refused on the screen, as soon as the field is left.
-  await page.getByLabel('Nome da sua loja').fill('     .');
-  await page.getByLabel('Nome da sua loja').blur();
+  await page.getByLabel('Nome da loja').fill('     .');
+  await page.getByLabel('Nome da loja').blur();
   await expect(page.getByRole('alert')).toContainText('precisa começar por letra ou número');
   await page.getByLabel('E-mail').fill('  mm');
   await page.getByLabel('E-mail').blur();
   await expect(page.getByRole('alert')).toContainText('Informe um e-mail válido');
+  // Sending says what is wrong with the first field, even with the cursor on another one.
+  await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await expect(page.getByLabel('Nome da loja')).toBeFocused();
+  await expect(page.getByRole('alert')).toContainText('precisa começar por letra ou número');
+  // The password can be shown, which neither sends the form nor changes it.
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
+  await page.getByRole('button', {name: 'Mostrar senha'}).click();
+  await expect(page.getByLabel('Senha', {exact: true})).toHaveAttribute('type', 'text');
+  await page.getByRole('button', {name: 'Ocultar senha'}).click();
+  await expect(page.getByLabel('Senha', {exact: true})).toHaveValue('uma-senha-bem-longa');
+  expect(await serious(page)).toEqual([]);
 
   await signUp(page, `Doces da Ana ${stamp}`, `ana-${stamp}@exemplo.test`);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
@@ -79,7 +84,7 @@ test('a new shop signs up alone and is guided to its first steps', async ({page}
 });
 
 test('a signup never takes an account that exists', async ({page}) => {
-  await askCode(page, 'Qualquer loja', 'padaria@exemplo.test');
+  await signUp(page, 'Qualquer loja', 'padaria@exemplo.test');
   await expect(page.getByRole('alert')).toHaveText('Este e-mail já tem cadastro. Entre pelo painel.');
   await expect(page).toHaveURL(/\/cadastro$/);
   // Without a session the guide sends the person to the login.
@@ -205,4 +210,14 @@ test('a new shop starts with the default intro and the owner edits it in the pan
   await visitor.reload();
   await expect(visitor.locator('#lead')).toBeHidden();
   await visitor.context().close();
+});
+
+test('with the e-mail confirmation on, the screen asks for the code', async ({page}) => {
+  await page.route('**/api/v1/public/signup', route => route.fulfill({status: 202, json: {email: 'ana@exemplo.test'}}));
+  await signUp(page, 'Loja do Código', 'ana@exemplo.test');
+  await expect(page.locator('#code-email')).toHaveText('ana@exemplo.test');
+  await expect(page.locator('#code')).toBeFocused();
+  expect(await serious(page)).toEqual([]);
+  await page.getByRole('button', {name: 'Corrigir os dados'}).click();
+  await expect(page.getByLabel('E-mail')).toBeFocused();
 });

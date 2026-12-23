@@ -1,5 +1,4 @@
 import {test, expect} from '@playwright/test';
-import {confirmEmail} from './signup-helper.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 let problems;
@@ -13,12 +12,11 @@ test.afterEach(() => expect(problems).toEqual([]));
 async function shop(page, name, product = 'Bolo Baby') {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da sua loja').fill(`${name} ${stamp}`);
+  await page.getByLabel('Nome da loja').fill(`${name} ${stamp}`);
   await page.getByLabel('E-mail').fill(`${name.toLowerCase()}-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha').fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await confirmEmail(page);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   await page.goto('/painel/catalogo');
   await page.locator('.kind', {hasText: product}).first().getByRole('checkbox').check();

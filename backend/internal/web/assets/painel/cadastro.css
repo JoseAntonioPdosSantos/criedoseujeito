@@ -1,0 +1,76 @@
+/* O cadastro público: a vitrine da marca à esquerda (só em telas largas) e o formulário à direita.
+   As cores valem só aqui; as das lojas e as do resto do sistema não mudam. */
+body.signup{
+  --brand-primary:#3A0C3B;--brand-accent:#D79A70;--ivory-mark:#FAF6F2;
+  --background:#FAF6F2;--surface:#FFFFFF;--border:#E5DAD6;--control-border:#8C7E89;
+  --text-primary:#2D1530;--text-secondary:#655C65;
+  --primary-action:#3A0C3B;--primary-hover:#531655;--on-primary:#FFFFFF;--focus:#804A83;--danger-foreground:#A22F42;
+  margin:0;min-height:100vh;min-height:100dvh;background:var(--background);color:var(--text-primary);font-family:var(--font-body);
+}
+.signup :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.showcase{display:none}
+.signup main{max-width:none;margin:0;padding:16px clamp(16px,5.5vw,24px) 40px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top .logo{display:block}
+.top .logo img{display:block;width:128px;height:auto}
+.have{margin:0;font-size:15px}
+.have span{display:none}
+.have a{display:inline-flex;align-items:center;min-height:44px;min-width:44px;justify-content:flex-end;color:var(--brand-primary);font-weight:700;text-underline-offset:4px}
+.sheet{max-width:508px;margin:0 auto;width:100%}
+.signup h1{margin:20px 0 4px;color:var(--brand-primary);font:700 clamp(30px,8.6vw,36px)/1.15 var(--font-heading);letter-spacing:-.02em}
+.signup h1::after{display:none}
+.lead{margin:0;color:var(--brand-primary);font-size:16px}
+.note{margin:4px 0 16px;color:var(--text-secondary);font-size:14px}
+.field{margin:0 0 14px}
+.signup .field label{margin:0 0 6px;color:var(--brand-primary);font-weight:700;font-size:15px}
+.signup .field input{height:46px;border-radius:8px;background:transparent}
+.signup input::placeholder{color:#736973;opacity:1}
+.signup input[aria-invalid=true]{border-color:var(--danger-foreground)}
+.signup .hint{display:block;margin-top:6px;font-size:13px;color:var(--text-secondary)}
+.secret{display:block;position:relative}
+.secret input{padding-right:52px}
+.signup .secret button{position:absolute;top:1px;right:1px;width:44px;height:44px;margin:0;padding:0;justify-content:center;border:0;border-radius:7px;color:var(--brand-primary)}
+.secret svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.secret button[aria-pressed=false] .slash{display:none}
+.signup label.check{display:flex;align-items:center;gap:12px;min-height:44px;width:fit-content;max-width:100%;margin:0;color:var(--text-primary);font-size:14.5px}
+.signup .check input{flex:none;width:22px;height:22px;margin:0}
+.signup details{border:0;border-bottom:1px solid var(--border);margin:4px 0 0;padding:0}
+.signup summary{justify-content:space-between;gap:12px;list-style:none;color:var(--brand-primary);font-size:14.5px}
+.signup summary::-webkit-details-marker{display:none}
+.signup summary::after{content:"";flex:none;width:8px;height:8px;margin-right:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s}
+.signup details[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.signup details ul{margin:0 0 12px;padding-left:20px;font-size:14px;line-height:1.5;color:var(--text-secondary)}
+.signup .message{min-height:0;margin:8px 0 0;font-size:14px}
+.signup .message:empty{margin:0}
+.signup .field .message{margin:6px 0 0}
+.signup .wide{width:100%;justify-content:center;min-height:50px;margin:18px 0 0;border-radius:9px;font-size:16px}
+.signup .wide:hover:not(:disabled){background:var(--primary-hover);border-color:var(--primary-hover)}
+.signup .wide:disabled{opacity:.65;cursor:progress}
+.again{display:flex;flex-wrap:wrap;justify-content:center;gap:0 16px;margin:12px 0 0}
+.signup .again .link{margin:0;padding:0 4px;border:0;color:var(--brand-primary);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+@media (prefers-reduced-motion:reduce){.signup summary::after{transition:none}}
+
+@media (min-width:1024px){
+  body.signup{display:grid;grid-template-columns:48% minmax(0,1fr)}
+  .showcase{display:flex;flex-direction:column;box-sizing:border-box;min-height:100vh;min-height:100dvh;padding:clamp(32px,4.4vw,64px);background:var(--brand-primary);color:var(--ivory-mark)}
+  .showcase .logo{width:196px;height:auto;align-self:flex-start;flex:none}
+  .headline{margin:clamp(20px,3.6vh,40px) 0 0;font:700 clamp(42px,4.4vw,64px)/1.04 var(--font-heading);letter-spacing:-.025em}
+  .pitch{margin:14px 0 24px;max-width:30em;font-size:clamp(16px,1.35vw,19px);line-height:1.5}
+  .photo{display:block;box-sizing:border-box;width:100%;height:auto;min-height:180px;aspect-ratio:3/2;flex:0 1 auto;object-fit:cover;border:1px solid var(--brand-accent);border-radius:16px}
+  .how{display:flex;justify-content:space-between;align-items:center;margin:auto 0 0;padding:24px 0 0;list-style:none;font-size:14px}
+  .how li{display:flex;align-items:center;gap:10px}
+  .how li+li{border-left:1px solid var(--brand-accent);padding-left:clamp(10px,1.6vw,24px)}
+  .how span{color:var(--brand-accent);font:700 28px/1 var(--font-heading)}
+  .signup main{display:flex;flex-direction:column;padding:20px clamp(32px,4vw,56px) 32px}
+  .top{justify-content:flex-end}
+  .top .logo{display:none}
+  .have span{display:inline}
+  .sheet{margin:auto}
+  .signup h1{margin:4px 0 6px;font-size:clamp(40px,3.2vw,48px)}
+  .lead{font-size:18px}
+  .note{font-size:16px;margin-bottom:18px}
+}
+/* Em telas largas e altas, a vitrine acompanha a rolagem do formulário. */
+@media (min-width:1024px) and (min-height:760px){
+  .showcase{position:sticky;top:0;height:100vh;height:100dvh;min-height:0}
+}

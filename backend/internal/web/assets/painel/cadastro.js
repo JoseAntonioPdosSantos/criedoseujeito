@@ -1,6 +1,19 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const say = (text, error, where = 'message') => { $(where).textContent = text; $(where).classList.toggle('error', !!error); };
+// A message about a field sits under it; the others sit above the button.
+let said = 0; // counts the messages, so a late one never replaces a newer one
+function say(text, error, where = 'message', field) {
+  said++;
+  const box = $(where);
+  box.textContent = text;
+  box.classList.toggle('error', !!error);
+  if (where !== 'message') return;
+  for (const input of $('form').querySelectorAll('input')) input.removeAttribute('aria-invalid');
+  if (field && field !== 'terms') {
+    $(field).setAttribute('aria-invalid', 'true');
+    $(field).closest('.field').append(box);
+  } else $('submit').before(box);
+}
 
 // The field a message is about gets the focus, so a person on a phone sees what to fix.
 const FIELDS = {shopName: 'shopName', ownerName: 'ownerName', email: 'email', password: 'password', acceptTerms: 'terms'};
@@ -14,10 +27,26 @@ const CHECKS = {
   email: v => !v.trim() ? 'Informe o seu e-mail.' : !EMAIL.test(v.trim()) ? 'Informe um e-mail válido, como nome@provedor.com.' : '',
   password: v => v.length < 10 ? 'Use uma senha de pelo menos 10 caracteres.' : '',
 };
-// Leaving a field already says what is wrong with it.
+// Leaving a field already says what is wrong with it. While something is being pressed the page stays still,
+// otherwise the message would push the button away from under the finger.
+let pressing = false;
+addEventListener('pointerdown', () => { pressing = true; }, true);
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => setTimeout(() => { pressing = false; }), true);
 for (const [id, check] of Object.entries(CHECKS)) {
-  $(id).onblur = () => { const text = $(id).value && check($(id).value); $(id).setAttribute('aria-invalid', !!text); say(text || '', !!text); };
+  $(id).onblur = () => {
+    const before = said;
+    const show = () => { if (said !== before) return; const text = $(id).value && check($(id).value); if (text) say(text, true, 'message', id); else if ($(id).closest('.field').contains($('message'))) say(''); };
+    if (pressing) addEventListener('pointerup', () => setTimeout(show), {once: true});
+    else show();
+  };
 }
+
+$('reveal').onclick = () => {
+  const show = $('password').type === 'password';
+  $('password').type = show ? 'text' : 'password';
+  $('reveal').setAttribute('aria-pressed', show);
+  $('reveal').setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
+};
 
 const body = () => ({shopName: $('shopName').value, ownerName: $('ownerName').value, email: $('email').value,
   password: $('password').value, acceptTerms: $('terms').checked});
@@ -33,9 +62,10 @@ function step(confirming) {
 }
 
 async function request(where) {
-  say('Enviando o código…', false, where);
+  say(where === 'message' ? 'Criando a sua loja…' : 'Enviando o código…', false, where);
   try {
     const {res, data} = await post('', body());
+    if (res.status === 201) { location.assign(data.next || '/painel/comecar'); return true; }
     if (res.ok) {
       $('code-email').textContent = data.email;
       step(true);
@@ -46,9 +76,9 @@ async function request(where) {
       return;
     }
     const e = data.errors?.[0];
-    say(e?.message || data.title || 'Não foi possível criar a loja. Tente de novo.', true, where);
-    if (res.status === 409) $('email').focus();
-    else if (e && FIELDS[e.field]) $(FIELDS[e.field]).focus();
+    const field = res.status === 409 ? 'email' : e && FIELDS[e.field];
+    say(e?.message || data.title || 'Não foi possível criar a loja. Tente de novo.', true, where, field);
+    if (field) $(field).focus();
   } catch {
     say('Sem conexão. Confira a internet e tente de novo.', true, where);
   }
@@ -58,12 +88,12 @@ $('form').onsubmit = async event => {
   event.preventDefault();
   for (const [id, check] of Object.entries(CHECKS)) {
     const text = check($(id).value);
-    if (text) { say(text, true); $(id).focus(); return; }
+    if (text) { say(text, true, 'message', id); $(id).focus(); return; }
   }
   if (!$('terms').checked) { say('Para criar a loja, aceite os termos de uso.', true); $('terms').focus(); return; }
   $('submit').disabled = true;
-  await request('message');
-  $('submit').disabled = false;
+  // Once the shop is open the button stays off: the page is leaving.
+  if (!await request('message')) $('submit').disabled = false;
 };
 
 $('confirm').onsubmit = async event => {

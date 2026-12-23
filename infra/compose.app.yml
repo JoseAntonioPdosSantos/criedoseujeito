@@ -73,6 +73,7 @@ services:
     # Only the area that signs shops up sends e-mail.
     environment:
       <<: *env
+      MC_SIGNUP_CONFIRM_EMAIL: "${MC_SIGNUP_CONFIRM_EMAIL:-}"
       MC_SMTP_URL: "${MC_SMTP_URL:-}"
       MC_MAIL_FROM: "${MC_MAIL_FROM:-}"
     image: ${COMPOSE_PROJECT_NAME:-meucake}-painel

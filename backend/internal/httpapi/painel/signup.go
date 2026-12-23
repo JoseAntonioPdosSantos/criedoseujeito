@@ -24,8 +24,8 @@ type signupRequest struct {
 	AcceptTerms bool   `json:"acceptTerms"`
 }
 
-// signup takes the request of the public page and sends a code to the e-mail; nothing is created until it comes
-// back. Anyone may call it, so it is limited by address, and in all, and it never reuses an account that exists.
+// signup takes the request of the public page. With the e-mail confirmation on, it sends a code and creates nothing
+// until that comes back; off, the shop is opened at once. Anyone may call it, so it is limited by address, and in all, and it never reuses an account that exists.
 func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 	var in signupRequest
 	if !comum.Decode(w, r, &in) {
@@ -52,6 +52,10 @@ func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pending.PasswordHash = hash
+	if !s.ConfirmEmail {
+		s.openShop(w, r, pending, in.Password)
+		return
+	}
 	if s.Mail == nil {
 		comum.Problem(w, r, http.StatusServiceUnavailable, "SIGNUP_UNAVAILABLE", "O cadastro está indisponível no momento: o envio de e-mail não foi configurado.")
 		return
@@ -109,26 +113,33 @@ func (s *server) signupConfirm(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	slug, err := tenant.Register(r.Context(), s.Pool, pending)
+	if s.openShop(w, r, pending, in.Password) {
+		if err := tenant.Forget(r.Context(), s.Pool, email); err != nil {
+			s.Log.Warn("pending signup kept", "requestId", comum.Info(r).ID, "error", err)
+		}
+	}
+}
+
+// openShop creates the shop of a checked signup, signs its owner in and answers. It says whether the shop opened.
+func (s *server) openShop(w http.ResponseWriter, r *http.Request, in tenant.Signup, password string) bool {
+	slug, err := tenant.Register(r.Context(), s.Pool, in)
 	switch {
 	case errors.Is(err, tenant.ErrEmailTaken):
 		emailTaken(w, r)
-		return
+		return false
 	case err != nil:
 		s.Fail(w, r, err)
-		return
-	}
-	if err := tenant.Forget(r.Context(), s.Pool, email); err != nil {
-		s.Log.Warn("pending signup kept", "requestId", comum.Info(r).ID, "error", err)
+		return false
 	}
 	s.SeedShop(r, slug)
-	token, _, err := s.Identity.Login(r.Context(), email, in.Password)
+	token, _, err := s.Identity.Login(r.Context(), in.Email, password)
 	if err != nil {
 		s.Fail(w, r, err)
-		return
+		return true
 	}
 	setCookie(w, token, int(identity.SessionTTL.Seconds()))
 	comum.WriteJSON(w, http.StatusCreated, map[string]string{"slug": slug, "next": "/painel/comecar"})
+	return true
 }
 
 // onboarding says which first steps of a new shop are done, from what the shop

@@ -4,41 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Crie do Seu Jeito — Crie a sua loja</title>
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
 <meta name="description" content="Monte a loja de encomendas da sua confeitaria ou padaria: o cliente escolhe, vê o preço e envia o pedido.">
 <link rel="stylesheet" href="/assets/marca.css">
 <link rel="stylesheet" href="/assets/app.css">
-<link rel="stylesheet" href="/assets/entrada.css">
+<link rel="stylesheet" href="/assets/cadastro.css">
 </head>
-<body class="entry">
-<main>
-  <a class="brand-top" href="/cadastro"><img src="/assets/brand/logo-institucional.png" alt="Crie do Seu Jeito" width="1086" height="362"></a>
-  <header>
-    <h1>Crie a sua loja de encomendas</h1>
-    <p class="sub">Em poucos minutos o seu cliente escolhe, vê o preço e envia o pedido. Sem cobrança de cartão agora.</p>
-  </header>
-  <ol class="promise" aria-label="O que acontece depois do cadastro">
-    <li><strong>1. Cadastre-se</strong><span>Nome da loja, seu e-mail e uma senha.</span></li>
-    <li><strong>2. Monte seu cardápio</strong><span>A gente guia você, passo a passo.</span></li>
-    <li><strong>3. Envie o link</strong><span>Seu cliente faz o pedido pelo celular.</span></li>
+<body class="signup escopo">
+<aside class="showcase" aria-label="Sobre a Crie do Seu Jeito">
+  <img class="logo" src="/assets/brand/logo-reversa.svg" alt="Crie do Seu Jeito" width="1796" height="764">
+  <p class="headline">Seu negócio.<br>Seu jeito.</p>
+  <p class="pitch">Venda produtos personalizados e organize suas encomendas em um só lugar.</p>
+  <img class="photo" src="/assets/cadastro-foto.webp" alt="" width="1200" height="800">
+  <ol class="how">
+    <li><span>1</span> Crie sua loja</li>
+    <li><span>2</span> Monte seu cardápio</li>
+    <li><span>3</span> Compartilhe seu link</li>
   </ol>
-  <section>
+</aside>
+<main>
+  <header class="top">
+    <a class="logo" href="/cadastro"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito" width="1796" height="764"></a>
+    <p class="have"><span>Já tem conta?</span> <a href="/painel">Entrar</a></p>
+  </header>
+  <div class="sheet">
+    <h1>Crie sua loja</h1>
+    <p class="lead">Receba encomendas online, do seu jeito.</p>
+    <p class="note">Sem cobrança de cartão agora.</p>
     <form id="form" novalidate>
-      <label>Nome da sua loja
-        <input id="shopName" name="shopName" autocomplete="organization" maxlength="80" required placeholder="Ex.: Doces da Ana">
-        <small class="hint">O endereço do seu pedido sai do nome. Você pode mudar o nome depois.</small>
-      </label>
-      <label>Seu nome (opcional)
-        <input id="ownerName" name="ownerName" autocomplete="name" maxlength="80">
-      </label>
-      <label>E-mail
-        <input id="email" name="email" type="email" autocomplete="username" inputmode="email" maxlength="254" required>
-        <small class="hint">Enviamos um código para confirmar que o e-mail é seu.</small>
-      </label>
-      <label>Senha
-        <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required>
-        <small class="hint">No mínimo 10 caracteres, sem ser uma senha comum como 123456.</small>
-      </label>
-      <label class="check"><input id="terms" name="terms" type="checkbox"> Li e aceito os termos de uso e a política de privacidade</label>
+      <div class="field">
+        <label for="shopName">Nome da loja</label>
+        <input id="shopName" name="shopName" autocomplete="organization" maxlength="80" required placeholder="Ex.: Bella Confeitaria" aria-describedby="shopName-hint">
+        <small id="shopName-hint" class="hint">O endereço da loja será criado a partir deste nome.</small>
+      </div>
+      <div class="field">
+        <label for="ownerName">Seu nome (opcional)</label>
+        <input id="ownerName" name="ownerName" autocomplete="name" maxlength="80" placeholder="Como podemos chamar você?">
+      </div>
+      <div class="field">
+        <label for="email">E-mail</label>
+        <input id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required placeholder="seu@email.com">
+      </div>
+      <div class="field">
+        <label for="password">Senha</label>
+        <span class="secret">
+          <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required placeholder="Crie uma senha" aria-describedby="password-hint">
+          <button id="reveal" type="button" aria-label="Mostrar senha" aria-pressed="false" aria-controls="password">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg>
+          </button>
+        </span>
+        <small id="password-hint" class="hint">Use pelo menos 10 caracteres. Evite senhas comuns.</small>
+      </div>
+      <label class="check"><input id="terms" name="terms" type="checkbox"> Li e aceito os termos de uso e a política de privacidade.</label>
       <details>
         <summary>Resumo dos termos e da privacidade</summary>
         <ul>
@@ -54,15 +73,15 @@
     </form>
     <form id="confirm" novalidate hidden>
       <p>Enviamos um código de 6 números para <strong id="code-email"></strong>. Confira também a caixa de spam.</p>
-      <label>Código
+      <div class="field">
+        <label for="code">Código</label>
         <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
-      </label>
+      </div>
       <p id="confirm-message" class="message" role="alert"></p>
       <button id="confirm-submit" class="primary wide">Confirmar e criar a loja</button>
-      <p class="again"><button id="resend" type="button" class="link">Enviar outro código</button> · <button id="back" type="button" class="link">Corrigir os dados</button></p>
+      <p class="again"><button id="resend" type="button" class="link">Enviar outro código</button> <button id="back" type="button" class="link">Corrigir os dados</button></p>
     </form>
-    <p class="again">Já tem cadastro? <a href="/painel">Entrar no painel</a></p>
-  </section>
+  </div>
 </main>
 <script src="/assets/cadastro.js"></script>
 </body>
