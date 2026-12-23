@@ -84,6 +84,7 @@ services:
     build: {context: ../backend, args: {PROGRAM: proxy}}
     environment:
       MC_ADDR: 0.0.0.0:8090
+      MC_CLIENT_IP_HEADER: "${MC_CLIENT_IP_HEADER:-}"
       MC_RUN_DIR: /run/mc
     volumes: [*run]
     ports:

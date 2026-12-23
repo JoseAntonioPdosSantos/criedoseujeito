@@ -58,7 +58,7 @@ func Area(path string) string {
 }
 
 // New builds the public handler. socket says where each area listens.
-func New(socket func(area string) string, log *slog.Logger) http.Handler {
+func New(socket func(area string) string, log *slog.Logger, clientHeader string) http.Handler {
 	areas := map[string]http.Handler{}
 	health := map[string]*http.Client{}
 	for _, area := range Areas {
@@ -81,11 +81,7 @@ func New(socket func(area string) string, log *slog.Logger) http.Handler {
 				// The check against forged requests compares the Origin with the Host.
 				pr.Out.Host = pr.In.Host
 				// The address the limits count. What the browser sent is replaced.
-				ip, _, err := net.SplitHostPort(pr.In.RemoteAddr)
-				if err != nil {
-					ip = pr.In.RemoteAddr
-				}
-				pr.Out.Header.Set("X-Real-IP", ip)
+				pr.Out.Header.Set("X-Real-IP", caller(pr.In, clientHeader))
 			},
 			ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 				// The path only: a query string may carry what should not be logged.
@@ -131,4 +127,26 @@ func unavailable(w http.ResponseWriter) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusServiceUnavailable)
 	_, _ = w.Write([]byte(`{"type":"about:blank","title":"Indisponível no momento. Tente de novo em instantes.","status":503,"code":"UNAVAILABLE"}`))
+}
+
+// caller is the address the limits count: the one of the connection. When something on this machine or its
+// private network stands in front, every connection is its own, and the header it writes says who is calling; of
+// a list, only the last entry was written by it. From any other address the header is not believed.
+func caller(r *http.Request, header string) string {
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		peer = r.RemoteAddr
+	}
+	if from := net.ParseIP(peer); header == "" || from == nil || !from.IsLoopback() && !from.IsPrivate() {
+		return peer
+	}
+	values := r.Header.Values(header)
+	if len(values) == 0 {
+		return peer
+	}
+	list := strings.Split(values[len(values)-1], ",")
+	if ip := net.ParseIP(strings.TrimSpace(list[len(list)-1])); ip != nil {
+		return ip.String()
+	}
+	return peer
 }

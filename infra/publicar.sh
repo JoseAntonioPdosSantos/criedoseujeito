@@ -21,10 +21,19 @@ setting() {
 mkdir -p "$D/run" "$D/uploads" "$D/backup"
 chmod 700 "$D/run"
 
-for image in $(compose config --images | grep -v postgres); do
-  docker image tag "$image" "$image:anterior" 2>/dev/null || true
+# "anterior" is the image that stops being the current one. Publishing again with nothing new leaves it alone.
+images=$(compose config --images | grep -v postgres)
+before=$(mktemp)
+trap 'rm -f "$before"' EXIT
+for image in $images; do
+  echo "$image $(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null || true)" >>"$before"
 done
 compose build
+while read -r image id; do
+  if [ -n "$id" ] && [ "$id" != "$(docker image inspect -f '{{.Id}}' "$image")" ]; then
+    docker image tag "$id" "$image:anterior"
+  fi
+done <"$before"
 compose up -d --wait db
 
 database=$(setting MC_DB criedoseujeito)

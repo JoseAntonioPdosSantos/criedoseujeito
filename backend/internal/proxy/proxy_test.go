@@ -106,7 +106,7 @@ func TestProxy(t *testing.T) {
 	if _, err := process.Listen(socket("loja")); err == nil {
 		t.Fatal("a second program took the socket of a running one")
 	}
-	h := proxy.New(socket, slog.New(slog.DiscardHandler))
+	h := proxy.New(socket, slog.New(slog.DiscardHandler), "")
 	get := func(path string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "https://bolos.example"+path, nil)
 		r.RemoteAddr = "203.0.113.7:4444"
