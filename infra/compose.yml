@@ -9,13 +9,16 @@ services:
       MC_OWNER_PASSWORD: ${MC_PG_OWNER_PASSWORD:?rode make env}
       MC_APP_PASSWORD: ${MC_PG_APP_PASSWORD:?rode make env}
       MC_CHAT_PASSWORD: ${MC_PG_CHAT_PASSWORD:?rode make env}
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
     ports:
       - "127.0.0.1:${MC_PG_PORT:-5442}:5432"
     volumes:
       - db:/var/lib/postgresql/data
       - ./db/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d meucake"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 2s
       timeout: 3s
       retries: 30

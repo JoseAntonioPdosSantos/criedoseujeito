@@ -27,7 +27,9 @@ done
 compose build
 compose up -d --wait db
 
-database=$(setting MC_DB meucake)
+database=$(setting MC_DB criedoseujeito)
+# The database of the instance, with the roles and the schema of WhatsApp.
+compose exec -T -e MC_DB="$database" db sh /docker-entrypoint-initdb.d/init.sh
 dump="$D/backup/$database-$(date +%Y%m%d-%H%M%S).dump"
 (umask 077; compose exec -T db pg_dump -U postgres -Fc "$database" > "$dump")
 [ -s "$dump" ] || { echo "backup vazio: nada foi trocado" >&2; exit 1; }

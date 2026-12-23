@@ -27,7 +27,7 @@ x-uploads: &uploads
   bind: {create_host_path: false}
 
 x-env: &env
-  MC_DATABASE_URL: "postgres://mc_app:${MC_PG_APP_PASSWORD:?}@db:5432/${MC_DB:-meucake}?sslmode=disable"
+  MC_DATABASE_URL: "postgres://mc_app:${MC_PG_APP_PASSWORD:?}@db:5432/${MC_DB:-criedoseujeito}?sslmode=disable"
   MC_LINK_KEY: "${MC_LINK_KEY:?}"
   MC_PUBLIC_URL: "${MC_PUBLIC_URL:?}"
   MC_UPLOAD_DIR: /data/uploads
@@ -47,7 +47,7 @@ services:
     command: [migrate]
     user: "${MC_UID:?}:${MC_GID:?}"
     environment:
-      MC_MIGRATE_DATABASE_URL: "postgres://mc_owner:${MC_PG_OWNER_PASSWORD:?}@db:5432/${MC_DB:-meucake}?sslmode=disable"
+      MC_MIGRATE_DATABASE_URL: "postgres://mc_owner:${MC_PG_OWNER_PASSWORD:?}@db:5432/${MC_DB:-criedoseujeito}?sslmode=disable"
     depends_on:
       db: {condition: service_healthy}
 
@@ -57,7 +57,7 @@ services:
     build: {context: ../backend, args: {PROGRAM: worker}}
     environment:
       <<: *env
-      MC_CHAT_DATABASE_URL: "postgres://mc_chat:${MC_PG_CHAT_PASSWORD:?}@db:5432/${MC_DB:-meucake}?sslmode=disable"
+      MC_CHAT_DATABASE_URL: "postgres://mc_chat:${MC_PG_CHAT_PASSWORD:?}@db:5432/${MC_DB:-criedoseujeito}?sslmode=disable"
     volumes: [*run, *uploads]
 
   usuario:

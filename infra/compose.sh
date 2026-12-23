@@ -9,7 +9,7 @@
 # instance.env:
 #   MC_PUBLIC_URL=https://...   address that goes inside the customers' links
 #   MC_PORT=8090                port on this machine (optional)
-#   MC_DB=meucake               database (optional)
+#   MC_DB=criedoseujeito        database, created if missing (optional)
 set -eu
 [ $# -ge 2 ] || { sed -n '2,13p' "$0"; exit 2; }
 repo=$(cd "$(dirname "$0")/.." && pwd)
