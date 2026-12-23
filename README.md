@@ -54,7 +54,8 @@ sh infra/compose.sh <pasta> ps          # e logs, restart, stop...
 sh infra/compose.sh <pasta> run --rm migrate create-admin -email a@b.c
 ```
 
-`make run` continua rodando os programas direto na máquina, para desenvolver, com o banco que o `.env` indicar.
+`make run` continua rodando os programas direto na máquina, para desenvolver, com o banco que o `.env` indicar: por
+padrão `mc_dev`, separado do banco de qualquer instância.
 `make down` apaga o contêiner do banco, inclusive o de uma instância publicada.
 
 ## Catálogo e preços

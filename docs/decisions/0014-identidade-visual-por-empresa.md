@@ -16,6 +16,8 @@ Estado: **implementada** (2026-12-12). Origem: kit `criedoseujeito/` (agente de 
 5. O projeto **já era multi-tenant** (RLS). O kit pedia para não criar tenancy: não criamos nada além de três tabelas de identidade,
    com o mesmo `tenant_id` + RLS do resto.
 
+> Depois: o banco `meucake` saiu do projeto (desenvolvimento usa `mc_dev`). O nome do projeto do compose continua.
+
 ## Modelo (migração 014)
 
 `brand_draft` (rascunho, `revision` otimista), `brand_revision` (publicações **imutáveis**, trigger bloqueia UPDATE/DELETE; a vigente é a de
