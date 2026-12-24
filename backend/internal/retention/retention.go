@@ -59,6 +59,10 @@ func eraseOrders(ctx context.Context, tx pgx.Tx, ids []string, now time.Time) (n
 	if err != nil {
 		return 0, nil, err
 	}
+	// What was written when answering about the delivery goes with the rest.
+	if _, err = tx.Exec(ctx, `UPDATE order_delivery SET comment = '' WHERE order_id::text = ANY($1)`, ids); err != nil {
+		return 0, nil, err
+	}
 	if gone, err = deletePhotos(ctx, tx, `order_id::text = ANY($1)`, ids); err != nil {
 		return 0, nil, err
 	}
@@ -96,6 +100,10 @@ func eraseLink(ctx context.Context, tx pgx.Tx, linkID, phone string, now time.Ti
 		}
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM phone_code WHERE phone = $1`, phone); err != nil {
+		return err
+	}
+	// Their reviews stay as what was said about the shop, without the name they chose.
+	if _, err := tx.Exec(ctx, `UPDATE review SET display_name = 'Cliente' WHERE order_id IN (SELECT id FROM customer_order WHERE link_id::text = $1)`, linkID); err != nil {
 		return err
 	}
 	// The shop no longer appears in the person's account.

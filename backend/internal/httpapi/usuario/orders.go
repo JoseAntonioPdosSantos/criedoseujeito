@@ -121,7 +121,7 @@ func (s *server) customerOrders(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Orders []customerOrder `json:"orders"`
 	}{[]customerOrder{}}
-	err := s.Links.Within(r.Context(), comum.CustomerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
+	err := s.Links.Records(r.Context(), comum.CustomerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
 		orders, err := ordering.OfLink(r.Context(), tx, c.LinkID, time.Now())
 		for _, o := range orders {
 			out.Orders = append(out.Orders, forCustomer(o))

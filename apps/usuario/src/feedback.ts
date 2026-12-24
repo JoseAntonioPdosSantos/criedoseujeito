@@ -6,6 +6,7 @@ import type {SentOrder} from './order';
 interface Item { index: number; productId: string; name: string; options: string[]; }
 interface Feedback {
   answerable: boolean; channels: string[]; items: Item[]; reviewed: number[];
+  complaint: {status: string; resolution: string} | null;
   delivery: {declaredAt: string | null; answer: '' | 'RECEIVED' | 'PROBLEM' | 'NOT_RECEIVED'; evidence: string};
 }
 
@@ -43,7 +44,7 @@ async function load(protocol: string, box: HTMLElement, note = '') {
   const message = el('p', {className: 'hint', role: 'status', textContent: note});
   try {
     const f: Feedback = await api(protocol, 'GET', '/feedback');
-    box.replaceChildren(message, ...delivery(protocol, box, f, message), ...reviews(protocol, box, f));
+    box.replaceChildren(message, ...delivery(protocol, box, f, message), ...reviews(protocol, box, f), ...complaint(protocol, box, f));
   } catch (e) {
     message.textContent = (e as Error).message;
     box.replaceChildren(message, el('button', {type: 'button', textContent: 'Tentar de novo', onclick: () => void load(protocol, box)}));
@@ -109,4 +110,31 @@ function reviews(protocol: string, box: HTMLElement, f: Feedback): Node[] {
         } catch (e) { message.textContent = (e as Error).message; }
       }}));
   });
+}
+
+const REASONS = {NAO_ENTREGOU: 'Não entregou', PRODUTO_DIFERENTE: 'Entregou diferente do combinado', COBRANCA: 'Problema com cobrança',
+  SEGURANCA_ALIMENTAR: 'Problema de segurança alimentar', DADOS_PESSOAIS: 'Uso indevido dos meus dados', LOJA_FALSA: 'A loja parece falsa', OUTRO: 'Outro motivo'};
+const STATES: Record<string, string> = {OPEN: 'recebida, aguardando análise', IN_REVIEW: 'em análise', RESOLVED: 'resolvida', DISMISSED: 'encerrada sem medidas', CONTESTED: 'em nova análise'};
+
+// Help: a complaint to the platform, not to the shop.
+function complaint(protocol: string, box: HTMLElement, f: Feedback): Node[] {
+  const last = f.complaint;
+  const reason = el('select', {}, ...Object.entries(REASONS).map(([value, textContent]) => el('option', {value, textContent})));
+  const detail = el('textarea', {maxLength: 1000, rows: 3});
+  const message = el('p', {className: 'hint', role: 'alert'});
+  return [
+    ...(last ? [el('p', {className: 'hint', textContent: `Sua reclamação está ${STATES[last.status] || last.status}.${last.resolution ? ` ${last.resolution}` : ''}`})] : []),
+    el('details', {},
+      el('summary', {textContent: 'Preciso de ajuda ou quero reclamar'}),
+      el('p', {className: 'hint', textContent: 'A reclamação vai para a plataforma e é analisada por uma pessoa.'}),
+      el('label', {className: 'field'}, 'Motivo', reason),
+      el('label', {className: 'field'}, 'O que aconteceu?', detail),
+      message,
+      el('button', {type: 'button', textContent: 'Enviar reclamação', onclick: async () => {
+        try {
+          await api(protocol, 'POST', '/complaint', {reason: reason.value, detail: detail.value});
+          await load(protocol, box, 'Reclamação enviada.');
+        } catch (e) { message.textContent = (e as Error).message; }
+      }})),
+  ];
 }

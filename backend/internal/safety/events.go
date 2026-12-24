@@ -98,6 +98,8 @@ func Process(ctx context.Context, pool *pgxpool.Pool, shops int) (done int, err 
 
 // How long what is kept for safety lives.
 const (
+	// KeepContacts: how long after a report is closed its contact stays.
+	KeepContacts  = 90 * 24 * time.Hour
 	KeepEvents    = 180 * 24 * time.Hour
 	KeepSnapshots = 365 * 24 * time.Hour
 )
@@ -133,6 +135,30 @@ func Run(ctx context.Context, pool *pgxpool.Pool, companies *Companies, log *slo
 
 // Purge drops what passed its time. The audit is never touched.
 func Purge(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
+	if _, err := pool.Exec(ctx, `DELETE FROM contact_challenge WHERE expires_at < $1`, now.Add(-24*time.Hour)); err != nil {
+		return err
+	}
+	var shops []string
+	if err := db.PlatformTx(ctx, pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id::text FROM tenant`)
+		if err != nil {
+			return err
+		}
+		shops, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, shop := range shops {
+		if err := db.WithTenant(ctx, pool, shop, func(tx pgx.Tx) error {
+			// The contact of who reported is only kept while it may be needed.
+			_, err := tx.Exec(ctx, `UPDATE shop_complaint SET contact_cipher = NULL
+				WHERE contact_cipher IS NOT NULL AND status IN ('RESOLVED', 'DISMISSED') AND updated_at < $1`, now.Add(-KeepContacts))
+			return err
+		}); err != nil {
+			return err
+		}
+	}
 	return db.PlatformTx(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM trust_event WHERE processed_at IS NOT NULL AND created_at < $1`, now.Add(-KeepEvents)); err != nil {
 			return err

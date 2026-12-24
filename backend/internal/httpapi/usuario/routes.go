@@ -37,6 +37,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/delivery/code", s.deliveryCode)
 	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/delivery", s.answerDelivery)
 	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/reviews", s.orderReview)
+	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/complaint", s.orderComplaint)
 	mux.HandleFunc("POST /api/v1/public/photos", s.uploadPhoto)
 	mux.HandleFunc("DELETE /api/v1/public/photos/{id}", s.deletePhoto)
 	mux.HandleFunc("POST /api/v1/public/availability", s.availability)

@@ -44,10 +44,10 @@ export function again(doc: Catalog, order: SentOrder): Again | undefined {
 // The customer's earlier orders, each with the way to order it again.
 // A ready-made reservation can only be repeated while there is stock: `ready`
 // says what today allows (undefined: not known yet, the button decides).
-export function pastOrders(orders: SentOrder[], repeat: (order: SentOrder) => void, ready?: (order: SentOrder) => Availability): HTMLElement[] {
+export function pastOrders(orders: SentOrder[], repeat: (order: SentOrder) => void, ready?: (order: SentOrder) => Availability, closed = false): HTMLElement[] {
   if (!orders.length) return [];
-  return [el('details', {className: 'orders'},
-    el('summary', {textContent: `Seus pedidos (${orders.length})` + (orders.some(canRepeat) ? ' · pedir de novo' : '')}),
+  return [el('details', {className: 'orders', open: closed},
+    el('summary', {textContent: `Seus pedidos (${orders.length})` + (!closed && orders.some(canRepeat) ? ' · pedir de novo' : '')}),
     el('ul', {className: 'past'}, ...orders.map(x => el('li', {className: 'past-order'},
       el('div', {className: 'past-head'},
         el('strong', {textContent: x.protocol}),
@@ -63,7 +63,7 @@ export function pastOrders(orders: SentOrder[], repeat: (order: SentOrder) => vo
       ...feedbackBlock(x),
       el('div', {className: 'past-foot'},
         el('span', {textContent: `Total ${brl(x.totalCents)}${x.partial ? ' + itens a calcular' : ''}`}),
-        ...(canRepeat(x) ? [el('button', {type: 'button', className: 'again', textContent: 'Pedir de novo',
+        ...(!closed && canRepeat(x) ? [el('button', {type: 'button', className: 'again', textContent: 'Pedir de novo',
           disabled: isReady(x) && ready?.(x).ok === false,
           'aria-label': `Pedir de novo o pedido ${x.protocol}`, onclick: () => repeat(x)})] : [])))))) ];
 }

@@ -241,3 +241,25 @@ func TestAShopCanBeReportedAndFollowed(t *testing.T) {
 		t.Fatal("processed twice")
 	}
 }
+
+// A shop taken off the air does not take the customer's orders with it, nor their voice.
+func TestCustomerKeepsOrdersWhenShopIsOff(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	e.publish(a, 6)
+	customer, id, protocol := e.confirmedOrder(a, ana, key1)
+	e.want(204, "POST", "/api/v1/shop/orders/"+id+"/delivered", "", a)
+	e.exec(`UPDATE tenant SET blocked = true WHERE id = $1`, e.ids["a"])
+	e.want(404, "GET", "/api/v1/public/catalog", "", customer) // nothing is sold
+	base := "/api/v1/public/orders/" + protocol
+	if got := e.want(200, "GET", "/api/v1/public/orders", "", customer); !strings.Contains(got, protocol) {
+		t.Fatal(got)
+	}
+	e.want(204, "POST", base+"/delivery", `{"answer":"NOT_RECEIVED"}`, customer)
+	e.want(400, "POST", base+"/complaint", `{"reason":"NAO_ENTREGOU","detail":"curto"}`, customer)
+	e.want(404, "POST", base+"/complaint", `{"reason":"NAO_ENTREGOU","detail":"Paguei e nada chegou."}`, nil)
+	e.want(204, "POST", base+"/complaint", `{"reason":"NAO_ENTREGOU","detail":"Paguei e nada chegou."}`, customer)
+	if got := e.want(200, "GET", base+"/feedback", "", customer); !strings.Contains(got, `"status":"OPEN"`) {
+		t.Fatal(got)
+	}
+}

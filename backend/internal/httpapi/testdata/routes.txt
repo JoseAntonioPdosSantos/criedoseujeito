@@ -199,6 +199,7 @@ usuario POST /api/v1/account/photo
 usuario POST /api/v1/account/shops/{slug}/open
 usuario POST /api/v1/public/availability
 usuario POST /api/v1/public/orders
+usuario POST /api/v1/public/orders/{protocol}/complaint
 usuario POST /api/v1/public/orders/{protocol}/delivery
 usuario POST /api/v1/public/orders/{protocol}/delivery/code
 usuario POST /api/v1/public/orders/{protocol}/reviews

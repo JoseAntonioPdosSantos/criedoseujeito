@@ -1,6 +1,8 @@
 package usuario
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"strings"
@@ -16,7 +18,7 @@ import (
 
 // ownOrder runs fn with one order of the session's customer. The shop's preview answers for no one.
 func (s *server) ownOrder(w http.ResponseWriter, r *http.Request, fn func(pgx.Tx, attendance.Customer, reputation.Order) error) bool {
-	err := s.Links.Within(r.Context(), comum.CustomerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
+	err := s.Links.Records(r.Context(), comum.CustomerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
 		if c.Preview {
 			return reputation.ErrNotYet
 		}
@@ -44,8 +46,18 @@ func (s *server) orderFeedback(w http.ResponseWriter, r *http.Request) {
 		Channels   []string            `json:"channels"`
 		Items      []reputation.Item   `json:"items"`
 		Reviewed   []int               `json:"reviewed"` // -1 is the shop
+		// Complaint is the last one this customer made about the shop.
+		Complaint *complaintState `json:"complaint"`
 	}
-	ok := s.ownOrder(w, r, func(tx pgx.Tx, _ attendance.Customer, o reputation.Order) (err error) {
+	ok := s.ownOrder(w, r, func(tx pgx.Tx, c attendance.Customer, o reputation.Order) (err error) {
+		var last complaintState
+		switch err := tx.QueryRow(r.Context(), `SELECT status, resolution FROM shop_complaint WHERE reporter_mac = $1 ORDER BY created_at DESC LIMIT 1`,
+			s.Vault.Mark("reporter", c.LinkID)).Scan(&last.Status, &last.Resolution); {
+		case err == nil:
+			out.Complaint = &last
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
 		out.Answerable, out.Delivery, out.Channels, out.Reviewed = o.Answerable(time.Now()), o.Delivery, s.Channels(), []int{}
 		if out.Items, err = reputation.Items(r.Context(), tx, o.ID); err != nil {
 			return err
@@ -161,5 +173,32 @@ func (s *server) orderReview(w http.ResponseWriter, r *http.Request) {
 		return err
 	}) {
 		comum.WriteJSON(w, http.StatusCreated, out)
+	}
+}
+
+type complaintState struct {
+	Status     string `json:"status"`
+	Resolution string `json:"resolution"`
+}
+
+// orderComplaint takes a complaint about the shop from who ordered there, even with the shop off the air.
+func (s *server) orderComplaint(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Reason string `json:"reason"`
+		Detail string `json:"detail"`
+	}
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	if !s.byFeedback.Allow(comum.ClientIP(r)) {
+		comum.TooMany(w, r, "Muitas tentativas. Aguarde alguns minutos.")
+		return
+	}
+	// The code that follows it is not shown here: the customer sees the state on the order.
+	follow := sha256.Sum256([]byte(rand.Text()))
+	if s.ownOrder(w, r, func(tx pgx.Tx, c attendance.Customer, o reputation.Order) error {
+		return reputation.Complain(r.Context(), tx, o.Tenant, s.Vault.Mark("reporter", c.LinkID), follow[:], nil, in.Reason, in.Detail)
+	}) {
+		w.WriteHeader(http.StatusNoContent)
 	}
 }
