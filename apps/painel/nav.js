@@ -17,6 +17,9 @@
     'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
     'star': '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
     'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+    'chevrons-up-down': '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+    'check': '<path d="M20 6 9 17l-5-5"/>',
+    'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
     'menu': '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
     'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     'chart-no-axes-combined': '<path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/>',
@@ -73,6 +76,9 @@
   }
 
   const toggle = el('button', {type: 'button', id: 'mn-toggle', className: 'mn-toggle'}, icon('menu'), el('span', {textContent: 'Menu'}));
+  // A loja em que se está, sempre à vista, e o caminho para as outras (decisão 0043).
+  const current_ = el('button', {type: 'button', id: 'mn-shop', className: 'mn-shop', hidden: true});
+  current_.setAttribute('aria-haspopup', 'dialog');
   toggle.setAttribute('aria-controls', 'menu');
   toggle.setAttribute('aria-expanded', 'false');
   toggle.setAttribute('aria-label', 'Abrir menu');
@@ -94,7 +100,7 @@
   panel.append(el('div', {className: 'mn-exit'}, el('button', {type: 'button', id: 'nav-logout', className: 'nav-logout'}, icon('log-out'), el('span', {textContent: 'Sair'}))));
   const scrim = el('div', {className: 'mn-scrim'});
   scrim.hidden = true;
-  const bar = el('div', {className: 'mn-bar'}, ...(brand ? [brand] : []), toggle);
+  const bar = el('div', {className: 'mn-bar'}, ...(brand ? [brand] : []), current_, toggle);
   side.replaceChildren(bar, scrim, panel);
 
   // Phones: the panel is a drawer. Closed, it is not reachable by keyboard or screen reader (inert).
@@ -131,5 +137,121 @@
   set(false, false);
 
   // The sign-in screen has no menu: only the brand.
-  window.PainelNav = {show(logged) { panel.hidden = !logged; toggle.hidden = !logged; if (!logged) set(false, false); }};
+  window.PainelNav = {show(logged) {
+    panel.hidden = !logged; toggle.hidden = !logged; current_.hidden = !logged || !current_.dataset.loja;
+    side.classList.toggle('com-seletor', !current_.hidden);
+    if (!logged) set(false, false);
+  }};
+
+  // The switcher of shops.
+  const initials = name => { const w = name.split(/\s+/).filter(Boolean); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };
+  const normal = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const place = s => [s.unit, s.city].filter(Boolean).join(' · ');
+  let data = null;
+
+  window.Contexto?.on(value => {
+    data = value;
+    const here = data?.shops.find(s => s.id === window.Contexto.shop);
+    if (!here) { current_.hidden = true; delete current_.dataset.loja; side.classList.remove('com-seletor'); return; }
+    current_.dataset.loja = here.id;
+    const text = el('span', {className: 'mn-shop-text'}, el('strong', {textContent: here.name}),
+      here.unit || here.city ? el('small', {textContent: here.unit || here.city}) : null);
+    // O nome lido é o próprio texto do botão, mais o que ele faz.
+    current_.replaceChildren(el('span', {className: 'sr', textContent: 'Loja atual: '}), text, el('span', {className: 'sr', textContent: ' Trocar de loja'}), icon('chevrons-up-down'));
+    current_.hidden = panel.hidden;
+    side.classList.toggle('com-seletor', !current_.hidden);
+  });
+
+  function choose() {
+    if (!data) return;
+    set(false, false); // never two layers at once
+    const open_ = data.shops.filter(s => s.open);
+    const here = window.Contexto.shop;
+    const owner = data.shops.some(s => s.role === 'OWNER') || data.companies.some(c => c.role === 'OWNER');
+    const manager = owner || data.companies.some(c => c.role === 'MANAGER');
+    const dialog = el('dialog', {className: 'mn-shops'});
+    dialog.setAttribute('aria-labelledby', 'mn-shops-title');
+    const closeButton = el('button', {type: 'button', className: 'mn-close'}, icon('x'));
+    closeButton.setAttribute('aria-label', 'Fechar');
+    closeButton.onclick = () => dialog.close();
+    const head = el('div', {className: 'mn-shops-head'}, el('h2', {id: 'mn-shops-title', textContent: 'Suas lojas'}), closeButton);
+    const list = el('div', {className: 'mn-shops-list'});
+    const note = el('p', {className: 'mn-shops-note'});
+    note.setAttribute('role', 'status');
+    const ask = el('div', {className: 'mn-shops-ask', hidden: true});
+
+    const switchTo = async s => {
+      if (s.id === here) { dialog.close(); return; }
+      if (window.Contexto.dirty && ask.dataset.loja !== s.id) {
+        ask.dataset.loja = s.id;
+        const keep = el('button', {type: 'button', textContent: 'Continuar editando', onclick: () => dialog.close()});
+        const drop = el('button', {type: 'button', className: 'primary', textContent: 'Descartar e trocar', onclick: () => switchTo(s)});
+        ask.replaceChildren(el('p', {textContent: `Há alterações não salvas nesta tela. Trocar para ${s.name} descarta o que você digitou.`}), keep, drop);
+        ask.hidden = false; list.hidden = true;
+        keep.focus();
+        return;
+      }
+      ask.hidden = true; list.hidden = false;
+      for (const b of dialog.querySelectorAll('.mn-shop-item')) b.disabled = true;
+      dialog.setAttribute('aria-busy', 'true');
+      note.textContent = `Abrindo ${[s.name, s.unit].filter(Boolean).join(' · ')}…`;
+      note.classList.remove('error');
+      try {
+        await window.Contexto.go(s.id);
+      } catch {
+        dialog.removeAttribute('aria-busy');
+        for (const b of dialog.querySelectorAll('.mn-shop-item')) b.disabled = false;
+        note.textContent = `Não foi possível abrir ${s.name}. Você continua na loja atual; toque para tentar de novo.`;
+        note.classList.add('error');
+        delete ask.dataset.loja;
+      }
+    };
+
+    const item = s => {
+      const button = el('button', {type: 'button', className: 'mn-shop-item'},
+        el('span', {className: 'mn-shop-mark', textContent: initials(s.name)}),
+        el('span', {className: 'mn-shop-text'}, el('strong', {textContent: s.name}),
+          el('small', {textContent: [place(s), s.network && `Rede ${s.network}`].filter(Boolean).join(' · ')})),
+        s.id === here ? icon('check') : null);
+      if (s.id === here) button.setAttribute('aria-current', 'true');
+      button.onclick = () => switchTo(s);
+      button.dataset.busca = normal([s.name, s.unit, s.city, s.company, s.network].filter(Boolean).join(' '));
+      return button;
+    };
+    const groups = new Map();
+    for (const s of open_) (groups.get(s.companyId) || groups.set(s.companyId, []).get(s.companyId)).push(s);
+    for (const [, shops] of groups) {
+      const box = el('div', {className: 'mn-shops-group'});
+      box.setAttribute('role', 'group');
+      if (groups.size > 1 && shops[0].company) {
+        box.append(el('p', {className: 'mn-title', textContent: shops[0].company}));
+        box.setAttribute('aria-label', shops[0].company);
+      }
+      box.append(...shops.map(item));
+      list.append(box);
+    }
+
+    const body = [head];
+    if (open_.length > 6) {
+      const search = el('input', {type: 'search', placeholder: 'Buscar por loja, cidade ou empresa', autocomplete: 'off'});
+      search.setAttribute('aria-label', 'Buscar loja');
+      search.oninput = () => {
+        const q = normal(search.value.trim());
+        for (const b of list.querySelectorAll('.mn-shop-item')) b.hidden = !!q && !b.dataset.busca.includes(q) && !b.hasAttribute('aria-current');
+        for (const g of list.querySelectorAll('.mn-shops-group')) g.hidden = !g.querySelector('.mn-shop-item:not([hidden])');
+      };
+      body.push(search);
+    }
+    const foot = el('div', {className: 'mn-shops-foot'},
+      owner ? el('a', {className: 'button primary', href: '/painel/empresas/nova-loja'}, icon('plus'), el('span', {textContent: 'Adicionar loja'})) : null,
+      manager ? el('a', {className: 'button', href: '/painel/empresas', textContent: 'Minhas empresas'}) : null);
+    dialog.append(...body, note, ask, list, foot);
+    // Outside the sheet closes it, like the menu.
+    dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', () => { dialog.remove(); current_.focus(); });
+    document.body.append(dialog);
+    dialog.showModal();
+    (dialog.querySelector('input[type=search]') || dialog.querySelector('.mn-shop-item[aria-current]') || closeButton).focus();
+  }
+  current_.onclick = choose;
 })();

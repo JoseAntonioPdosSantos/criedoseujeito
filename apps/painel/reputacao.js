@@ -77,7 +77,7 @@ async function load(reset) {
   $('invite-link').textContent = link;
   $('invite-link').href = link;
   $('invite-note').textContent = d.external.ready ? '' : 'O link passa a funcionar quando a loja estiver publicada e houver como confirmar o contato de quem avalia.';
-  $('qr').src = $('download').href = '/api/v1/shop/reputation/qr';
+  $('qr').src = $('download').href = window.Contexto.url('/api/v1/shop/reputation/qr');
   $('qr').hidden = false;
   $('movement').replaceChildren(...d.movement.map(w => el('tr', {}, el('th', {scope: 'row', textContent: w.days === 1 ? '24 horas' : `${w.days} dias`}),
     ...[w.visitors, w.customized, w.orders, w.received, w.reviews].map(v => el('td', {textContent: String(v)})))));

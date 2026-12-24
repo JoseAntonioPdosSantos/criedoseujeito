@@ -19,7 +19,8 @@
 
   const brand = () => document.getElementById('brand');
   const signature = () => document.getElementById('assinatura');
-  const img = (src, alt) => Object.assign(document.createElement('img'), {src, alt, decoding: 'async'});
+  // Imagens da loja não mandam cabeçalho: a loja vai no endereço (contexto.js).
+  const img = (src, alt) => Object.assign(document.createElement('img'), {src: window.Contexto ? window.Contexto.url(src) : src, alt, decoding: 'async'});
 
   function clear() {
     for (const k of set) root.style.removeProperty(k);
@@ -66,13 +67,13 @@
       } else if (name) {
         const mark = Object.assign(document.createElement('span'), {className: 'iniciais', textContent: initials(name)});
         mark.setAttribute('aria-hidden', 'true');
-        b.replaceChildren(mark, document.createTextNode(name));
+        b.replaceChildren(mark, Object.assign(document.createElement('span'), {className: 'nome', textContent: name}));
       } else {
         b.replaceChildren(img(LOGO, 'Crie do Seu Jeito'));
       }
     }
     const icon = document.querySelector('link[rel=icon]');
-    if (icon && view.iconUrl && view.iconUrl.startsWith(ASSETS)) icon.href = view.iconUrl;
+    if (icon && view.iconUrl && view.iconUrl.startsWith(ASSETS)) icon.href = window.Contexto ? window.Contexto.url(view.iconUrl) : view.iconUrl;
     const s = signature();
     if (s) {
       s.replaceChildren(document.createTextNode('Plataforma '), img(LOGO, 'Crie do Seu Jeito'));

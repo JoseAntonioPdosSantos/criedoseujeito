@@ -50,6 +50,8 @@ var pages = map[string]map[string]string{
 		"/painel/modelos": "modelos.html", "/painel/modelos/editar": "editar.html",
 		"/painel/modelos-predefinidos": "predefinidos.html", "/painel/pedidos": "pedidos.html",
 		"/painel/reputacao": "reputacao.html",
+		"/painel/empresas":  "empresas.html", "/painel/empresas/nova-loja": "nova-loja.html", "/painel/rede": "rede.html",
+		"/painel/convite":   "convite.html",
 		"/painel/simulador": "simulador.html",
 	},
 	"admin": {"/admin": "admin.html", "/admin/confianca": "central.html"},

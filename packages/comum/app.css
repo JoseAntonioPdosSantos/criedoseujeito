@@ -432,3 +432,43 @@ dialog.review::backdrop{background:rgba(20,10,25,.5)}
 @media print{body:has(.invite) .side,body:has(.invite) .page-head,body:has(.invite) section:not([aria-labelledby=invite-title]),body:has(.invite) footer,body:has(.invite) .message,.invite button,.invite .button{display:none!important}}
 .publication[data-state=BLOCKED] .badge{background:#f8e3df;color:#8a2a1c}.publication[data-state=PENDING] .badge,.publication[data-state=IN_REVIEW] .badge{background:#f3ead9;color:#6b4d12}
 .sf-seals{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;padding:0;list-style:none}.sf-seals li{border:1px solid currentColor;border-radius:999px;padding:4px 12px;font-size:13px}
+
+/* ---- Loja em que se está e troca de loja (decisão 0043) ---- */
+button.mn-shop{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:4px 12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);text-align:left}
+button.mn-shop:hover{background:var(--surface-soft)}
+.mn-shop-text{display:grid;min-width:0;line-height:1.2}
+.mn-shop-text strong{font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-shop-text small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* With the switcher beside it, the brand is only its mark: the name is in the switcher, and stays readable by screen readers. */
+.side.com-seletor .brand{flex:none}
+.side.com-seletor .brand.marca .nome{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.side.com-seletor .brand.marca img{max-width:96px}
+@media (min-width:1024px){
+  .side.com-seletor .mn-bar{flex-direction:column;align-items:stretch;gap:12px}
+  .side.com-seletor .brand{align-self:flex-start}
+  .side.com-seletor .brand.marca img{max-width:190px}
+  button.mn-shop{flex:none;width:100%}
+}
+dialog.mn-shops{width:min(420px,calc(100vw - 16px));max-height:min(640px,calc(100dvh - 32px));padding:16px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);color:var(--ink);overscroll-behavior:contain}
+dialog.mn-shops::backdrop{background:rgba(20,10,25,.5)}
+.mn-shops-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mn-shops-head h2{margin:0;font-size:22px}
+.mn-shops-head .mn-close{display:inline-flex;margin:0}
+.mn-shops-group{display:grid;gap:4px;margin:10px 0}
+button.mn-shop-item{display:flex;align-items:center;gap:12px;width:100%;margin:0;min-height:52px;padding:6px 10px;border:1px solid transparent;border-radius:var(--radius-md);text-align:left}
+button.mn-shop-item:hover{background:var(--surface-soft)}
+button.mn-shop-item[aria-current=true]{border-color:var(--control);background:var(--surface-soft)}
+button.mn-shop-item .mn-shop-text{flex:1}
+.mn-shop-mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;background:var(--cream);font-size:13px;font-weight:700}
+.mn-shops-note{margin:4px 0;min-height:1.5em;color:var(--muted)}
+.mn-shops-ask button{margin-right:8px}
+.mn-shops-foot{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.mn-shops-foot .button{margin:0;gap:8px}
+.sem-acesso{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg)}
+.sem-acesso>div{max-width:420px;display:grid;gap:8px}
+@media (max-width:1023px){
+  /* On phones the list of shops is a sheet at the foot of the screen, within reach of the thumb. */
+  dialog.mn-shops{width:100%;max-width:100%;margin:auto 0 0;max-height:85dvh;border-width:1px 0 0;border-radius:var(--radius-lg) var(--radius-lg) 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  .side.com-seletor .brand.marca img{max-width:72px}
+}
+.mn-shops-foot .button{flex:1 1 140px;justify-content:center}

@@ -41,7 +41,7 @@ const Prontidao = (() => {
     const staged = {price: new Map(), allergen: new Map(), origin: '', originCents: null, bulk: null};
     const selected = new Set(), expanded = new Set();
     let confirmAll = false;
-    const key = `pend-${cfg.productId}`;
+    const key = `pend-${window.Contexto?.shop || ''}-${cfg.productId}`;
     const type = () => cfg.getType();
     const attrOf = id => type().attributes.find(a => a.id === id);
     const optionOf = i => attrOf(i.attrId)?.options.find(o => o.id === i.optionId);

@@ -152,7 +152,7 @@ function renderAssets() {
     const assetId = cfg.identity[field];
     const img = $(`${id}-img`);
     img.hidden = !assetId;
-    if (assetId) img.src = STAFF_ASSETS + assetId;
+    if (assetId) img.src = window.Contexto.url(STAFF_ASSETS + assetId);
     $(`${id}-none`).hidden = !!assetId;
     $(`${id}-remove`).hidden = !assetId;
   }
@@ -245,7 +245,7 @@ function logoNode() {
   const name = cfg.identity.displayName || 'Sua loja';
   if (id) {
     // The same drawing the real screens use: the logo in its frame, the name beside it.
-    const frame = el('span', {className: 'logo-marca'}, el('img', {src: STAFF_ASSETS + id, alt: ''}));
+    const frame = el('span', {className: 'logo-marca'}, el('img', {src: window.Contexto.url(STAFF_ASSETS + id), alt: ''}));
     frame.dataset.forma = cfg.identity.logoShape || 'circle';
     return el('span', {className: 'marca'}, frame, cfg.identity.logoHideName ? '' : el('span', {className: 'nome', textContent: name}));
   }

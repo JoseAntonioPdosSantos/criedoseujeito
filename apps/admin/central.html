@@ -24,6 +24,7 @@
       <button type="button" role="tab" id="tab-overview" aria-controls="overview" aria-selected="true">Visão geral</button>
       <button type="button" role="tab" id="tab-cases" aria-controls="cases" aria-selected="false">Casos</button>
       <button type="button" role="tab" id="tab-shops" aria-controls="shops-panel" aria-selected="false">Lojas</button>
+      <button type="button" role="tab" id="tab-people" aria-controls="people" aria-selected="false">Pessoas e empresas</button>
       <button type="button" role="tab" id="tab-simulator" aria-controls="simulator" aria-selected="false">Simulador</button>
       <button type="button" role="tab" id="tab-policy" aria-controls="policy" aria-selected="false">Regras</button>
       <button type="button" role="tab" id="tab-audit" aria-controls="audit" aria-selected="false">Auditoria</button>
@@ -62,6 +63,37 @@
       <ul id="shop-list" class="shops"></ul>
       <button id="shop-more" type="button" hidden>Mostrar mais</button>
       <div id="shop-detail" class="detail" tabindex="-1" hidden></div>
+    </section>
+
+    <section id="people" role="tabpanel" aria-labelledby="tab-people" hidden>
+      <h2>Pessoas e empresas</h2>
+      <p class="hint">E-mails e CNPJs aparecem mascarados. Ter várias lojas não é, sozinho, sinal de problema.</p>
+      <form id="people-filter" class="filter-row" role="search">
+        <label class="grow">Buscar<input id="people-q" type="search" placeholder="Nome, e-mail, loja, empresa, rede ou CNPJ"></label>
+        <button>Buscar</button>
+      </form>
+      <ul id="people-list" class="shops"></ul>
+      <div id="person-detail" class="detail" tabindex="-1" hidden></div>
+      <h3>Pedidos de mais lojas</h3>
+      <ul id="limit-requests" class="shops"></ul>
+      <h3>Redes de franquias</h3>
+      <ul id="network-list" class="shops"></ul>
+      <h3>Lojas liberadas por nível</h3>
+      <p id="limits-version" class="hint"></p>
+      <form id="limits-form" class="sub-form">
+        <label>Sem comprovação<input name="unverified" type="number" min="1" max="1000" required></label>
+        <label>Identidade comprovada<input name="person" type="number" min="1" max="1000" required></label>
+        <label>Representação de empresa comprovada<input name="company" type="number" min="1" max="1000" required></label>
+        <label>Motivo<input name="reason" required minlength="5" maxlength="300"></label>
+        <button>Salvar limites</button>
+      </form>
+      <h3>Desconto para várias lojas</h3>
+      <p id="discounts-version" class="hint"></p>
+      <form id="discounts-form" class="sub-form">
+        <label>Faixas, uma por linha: “lojas percentual” (ex.: 3 10). Vazio: nenhum desconto.<textarea name="tiers" rows="4"></textarea></label>
+        <button>Salvar faixas</button>
+      </form>
+      <p class="hint">A condição só é mostrada a quem paga. O sistema não cobra nada.</p>
     </section>
 
     <section id="simulator" role="tabpanel" aria-labelledby="tab-simulator" hidden>

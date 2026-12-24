@@ -30,7 +30,7 @@ const slugOf = s => fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').
 function cardPicture(t, photos) {
   const ph = photos[t.id];
   if (!ph || ph.removed || !ph.url) return drawingPicture(t);
-  const img = el('img', {className: 'kind-photo', src: ph.url, alt: '', width: 56, height: 56, loading: 'lazy'});
+  const img = el('img', {className: 'kind-photo', src: window.Contexto ? window.Contexto.url(ph.url) : ph.url, alt: '', width: 56, height: 56, loading: 'lazy'});
   img.onerror = () => img.replaceWith(drawingPicture(t));
   return img;
 }

@@ -249,7 +249,97 @@ async function audit() {
 }
 
 // ---- tabs ----
-const PANELS = {overview: ['overview', overview], cases: ['cases', loadCases], shops: ['shops-panel', () => loadShops(true)], simulator: ['simulator', async () => { await policy(); if (!$('sim-result').childElementCount) $('scenario').onchange(); }], policy: ['policy', policy], audit: ['audit', audit]};
+const PANELS = {overview: ['overview', overview], cases: ['cases', loadCases], shops: ['shops-panel', () => loadShops(true)], simulator: ['simulator', async () => { await policy(); if (!$('sim-result').childElementCount) $('scenario').onchange(); }], policy: ['policy', policy], audit: ['audit', audit], people: ['people', async () => { await loadPeople(); await loadOrganization(); }]};
+// ---- people and companies ----
+async function loadPeople() {
+  const list = await api('GET', `/people?${new URLSearchParams({q: $('people-q').value})}`);
+  $('people-list').replaceChildren(...(list.length ? list.map(p => el('li', {className: 'shop'},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: p.name || p.email}), el('small', {textContent: `${p.email} · responde por ${p.shops} loja(s)`})),
+    el('button', {type: 'button', textContent: 'Abrir', ariaLabel: `Abrir o mapa de ${p.name || p.email}`, onclick: guard(() => openPerson(p.id))}))) : [el('li', {textContent: 'Ninguém encontrado.'})]));
+}
+const reasonInput = () => el('input', {required: true, minLength: 5, maxLength: 300});
+async function openPerson(id) {
+  const m = await api('GET', `/people/${id}`);
+  const proof = (label, yes) => `${label}: ${yes ? 'sim' : 'não'}`;
+  const box = $('person-detail');
+  box.replaceChildren(el('h3', {textContent: `${m.name || m.email} · ${m.email}`}),
+    el('p', {textContent: [proof('E-mail verificado', m.emailVerified), proof('Telefone verificado', m.phoneVerified), proof('CPF informado', m.cpfGiven), proof('Identidade comprovada', m.identityProved)].join(' · ')}),
+    el('p', {textContent: `Lojas: ${m.quota.used} de ${m.quota.limit} liberadas (${{UNVERIFIED: 'sem comprovação', PERSON: 'identidade comprovada', COMPANY: 'representação comprovada', GRANTED: 'definido para esta pessoa'}[m.tier]}).`}),
+    m.otherAccountsSameDocument ? el('p', {textContent: `${m.otherAccountsSameDocument} outra(s) conta(s) informaram o mesmo CPF. É um fato a conferir, não uma irregularidade.`}) : null,
+    ...m.companies.map(c => el('div', {className: 'sub-form'},
+      el('h4', {textContent: `${c.name} · ${c.kind || 'tipo não informado'}`}),
+      el('p', {textContent: [c.role ? `Vínculo: ${c.role === 'OWNER' ? 'responsável' : 'gestão'}` : 'Vínculo: trabalha em uma loja', proof('representação comprovada', c.representationProved),
+        c.establishments.length ? `CNPJ: ${c.establishments.join(', ')}` : '', c.networks.length ? `Redes: ${c.networks.join(', ')}` : ''].filter(Boolean).join(' · ')}),
+      el('ul', {className: 'plain'}, ...c.shops.map(s => el('li', {}, `${s.name} · ${s.role || 'sem vínculo'}${s.membership === 'REVOKED' ? ' (revogado)' : ''}${s.blocked ? ' · fora do ar' : ''} · ${s.openCases} caso(s) aberto(s) `,
+        el('button', {type: 'button', textContent: 'Ver a loja', ariaLabel: `Ver a loja ${s.name}`, onclick: guard(async () => { select('shops'); await openShop(s.id); })})))),
+      el('p', {textContent: `Mensalidades: ${(c.statement.totalCents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}`}))),
+    m.links.length ? el('p', {textContent: `Em redes: ${m.links.map(l => `${l.shop} em ${l.network}`).join('; ')}`}) : null,
+    el('details', {}, el('summary', {textContent: 'Linha do tempo'}), el('ul', {className: 'plain'}, ...m.timeline.map(t => el('li', {textContent: `${when(t.at)}: ${t.action}${t.shop ? ` · ${t.shop}` : ''}${t.reason ? ` · ${t.reason}` : ''}`})))));
+  if (can('ADMIN')) {
+    const max = el('input', {type: 'number', min: 0, max: 1000, required: true, value: m.quota.limit});
+    const reason = reasonInput();
+    box.append(el('form', {className: 'sub-form', onsubmit: guard(async () => {
+      await api('PUT', `/people/${id}/limit`, {max: Number(max.value), reason: reason.value});
+      await openPerson(id);
+      await loadOrganization();
+      say('Limite definido para esta pessoa.');
+    })}, el('label', {}, 'Lojas liberadas para esta pessoa', max), el('label', {}, 'Motivo', reason), el('button', {textContent: 'Definir limite'})));
+  }
+  box.hidden = false;
+  box.focus();
+}
+
+const NETWORK = {REQUESTED: 'Aguardando análise', ACTIVE: 'Validada', REJECTED: 'Recusada', REVOKED: 'Encerrada'};
+async function loadOrganization() {
+  const d = await api('GET', '/organization');
+  role = d.role;
+  const decision = (buttons) => {
+    const reason = reasonInput();
+    return el('form', {className: 'sub-form', onsubmit: guard(async event => {
+      const chosen = buttons.find(b => b.label === event.submitter.textContent);
+      await chosen.run(reason.value);
+      await loadOrganization();
+    })}, el('label', {}, 'Motivo (a pessoa lê)', reason), ...buttons.map(b => el('button', {textContent: b.label})));
+  };
+  $('limit-requests').replaceChildren(...(d.requests.length ? d.requests.map(r => el('li', {className: 'shop'},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: r.reason}), el('small', {textContent: `${r.email} · ${r.used} de ${r.limit} lojas · ${when(r.createdAt)}`})),
+    el('button', {type: 'button', textContent: 'Ver a pessoa', onclick: guard(() => openPerson(r.userId))}),
+    can('ADMIN') ? decision([
+      {label: 'Liberar mais uma', run: reason => api('PUT', `/people/${r.userId}/limit`, {max: r.used + 1, reason})},
+      {label: 'Recusar', run: reason => api('POST', `/organization/requests/${r.id}/refuse`, {reason})},
+    ]) : null)) : [el('li', {textContent: 'Nenhum pedido esperando.'})]));
+  $('network-list').replaceChildren(...(d.networks.length ? d.networks.map(n => {
+    const set = status => reason => api('POST', `/organization/networks/${n.id}`, {status, reason});
+    return el('li', {className: 'shop'},
+      el('div', {className: 'shop-main'}, el('strong', {textContent: `${n.name} · ${n.company}`}), el('small', {textContent: `${n.units} unidade(s) · ${n.evidence}`})),
+      badge(NETWORK[n.status], n.status !== 'ACTIVE'),
+      can('ADMIN') && n.status === 'REQUESTED' ? decision([{label: 'Validar rede', run: set('ACTIVE')}, {label: 'Recusar', run: set('REJECTED')}]) : null,
+      can('ADMIN') && n.status === 'ACTIVE' ? el('details', {className: 'shop-more'}, el('summary', {textContent: 'Encerrar'}), decision([{label: 'Encerrar rede', run: set('REVOKED')}])) : null);
+  }) : [el('li', {textContent: 'Nenhuma rede.'})]));
+  const limits = $('limits-form');
+  $('limits-version').textContent = `Versão ${d.limitsVersion}`;
+  for (const k of ['unverified', 'person', 'company']) limits.elements[k].value = d.limits[k];
+  const discounts = $('discounts-form');
+  $('discounts-version').textContent = d.discountsVersion ? `Versão ${d.discountsVersion}` : 'Nenhuma faixa configurada.';
+  discounts.elements.tiers.value = d.discounts.map(t => `${t.minShops} ${t.percent}`).join('\n');
+  limits.hidden = discounts.hidden = !can('ADMIN');
+}
+$('people-filter').onsubmit = guard(loadPeople);
+$('limits-form').onsubmit = guard(async () => {
+  const f = $('limits-form').elements;
+  await api('PUT', '/organization/limits', {unverified: Number(f.unverified.value), person: Number(f.person.value), company: Number(f.company.value), reason: f.reason.value});
+  f.reason.value = '';
+  await loadOrganization();
+  say('Limites salvos.');
+});
+$('discounts-form').onsubmit = guard(async () => {
+  const lines = $('discounts-form').elements.tiers.value.split('\n').map(l => l.trim()).filter(Boolean);
+  const tiers = lines.map(l => { const [minShops, percent] = l.split(/[\s%]+/).map(Number); return {minShops: minShops || 0, percent: percent || 0}; });
+  await api('PUT', '/organization/discounts', {tiers});
+  await loadOrganization();
+  say('Faixas salvas.');
+});
+
 function select(name) {
   for (const [key, [panel]] of Object.entries(PANELS)) {
     $(panel).hidden = key !== name;

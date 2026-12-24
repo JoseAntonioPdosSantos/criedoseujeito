@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Rede de franquias</title>
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/org.css">
+<script src="/assets/contexto.js"></script>
+<script src="/assets/tema.js"></script>
+</head>
+<body data-espaco="plataforma">
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div><h1>Rede de franquias</h1><p class="sub">Lojas de operadores diferentes sob a mesma marca. Cada loja continua independente.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+  <p><a class="button" href="/painel/empresas">Voltar para Minhas empresas</a></p>
+  <section id="links" hidden>
+    <h2>Minhas lojas em redes</h2>
+    <ul id="link-list" class="linhas"></ul>
+  </section>
+  <div id="owned"></div>
+  <p id="nothing" hidden>Não há nada sobre franquias para a sua conta.</p>
+  <section id="request" hidden>
+    <details>
+      <summary>Cadastrar a minha marca como rede de franquias</summary>
+      <p class="hint">A plataforma confere o pedido antes de a rede existir. Cadastrar aqui não substitui o registro da marca nem o contrato de franquia.</p>
+      <form id="request-form">
+        <label>Empresa dona da marca<select name="companyId" required></select></label>
+        <label>Nome da rede<input name="name" required minlength="2" maxlength="80"></label>
+        <label>Como comprovar que a marca é sua<textarea name="evidence" required minlength="10" maxlength="1000" placeholder="Ex.: número do registro no INPI, site oficial, contato"></textarea></label>
+        <button class="primary">Enviar para análise</button>
+      </form>
+    </details>
+  </section>
+</main>
+</div>
+<script src="/assets/fuso.js"></script>
+<script src="/assets/org.js"></script>
+<script src="/assets/rede.js"></script>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>
