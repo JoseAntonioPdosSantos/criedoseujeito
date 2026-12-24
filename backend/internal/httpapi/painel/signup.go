@@ -173,6 +173,7 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 		Products    bool               `json:"products"`  // the shop saved its catalogue (the first draft, with the models, does not count)
 		Ready       bool               `json:"ready"`     // nothing blocks publishing
 		Published   bool               `json:"published"` // customers can order
+		Visible     bool               `json:"visible"`   // the shop appears to the public
 		Schedule    bool               `json:"schedule"`  // days and capacity set
 		Link        bool               `json:"link"`      // a customer link was made
 		WhatsappOn  bool               `json:"whatsapp"`  // paired
@@ -184,9 +185,9 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 			SELECT t.slug, t.display_name,
 			  coalesce(p.city <> '' OR p.whatsapp_e164 IS NOT NULL, false),
 			  EXISTS (SELECT 1 FROM catalog WHERE revision > 1 OR status <> 'DRAFT'), EXISTS (SELECT 1 FROM catalog WHERE status = 'PUBLISHED'),
-			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link WHERE NOT preview)
+			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link WHERE NOT preview), t.published AND NOT t.blocked
 			FROM tenant t LEFT JOIN store_profile p ON p.tenant_id = t.id WHERE t.id = nullif(current_setting('app.tenant_id', true), '')::uuid`).
-			Scan(&out.Slug, &out.Name, &out.Profile, &out.Products, &out.Published, &out.Schedule, &out.Link); err != nil {
+			Scan(&out.Slug, &out.Name, &out.Profile, &out.Products, &out.Published, &out.Schedule, &out.Link, &out.Visible); err != nil {
 			return err
 		}
 		view, err := viewCatalog(r, tx)

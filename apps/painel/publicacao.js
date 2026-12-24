@@ -47,7 +47,7 @@
     $('phone-form').hidden = !open || !need('phone') || !p.phoneChannel;
     if (p.phone && !$('owner-phone').value) $('owner-phone').value = p.phone;
     // A shop from before the types, or a company without its number, says what it is.
-    $('business-form').hidden = !(p.kind === '' || (p.kind === 'PJ' && !p.cnpj));
+    $('business-form').hidden = p.state === 'BLOCKED' || !(p.kind === '' || (p.kind === 'PJ' && !p.cnpj));
     if (p.kind) $('business-kind').value = p.kind;
     $('business-cnpj-label').hidden = $('business-kind').value !== 'PJ';
     const c = p.company, facts = [];

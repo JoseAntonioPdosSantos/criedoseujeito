@@ -40,7 +40,8 @@ function draw(s) {
   const required = steps.filter(x => !x.optional), done = required.filter(x => x.done).length;
   const next = steps.find(x => !x.done && !x.optional);
   $('title').textContent = s.name ? `Primeiros passos, ${s.name}` : 'Primeiros passos';
-  $('sub').textContent = next ? 'Vamos deixar a sua loja pronta para receber pedidos. Faça um passo de cada vez.' : 'Tudo pronto. A sua loja já pode receber pedidos.';
+  $('sub').textContent = next ? 'Vamos deixar a sua loja pronta para receber pedidos. Faça um passo de cada vez.' : s.visible ? 'Tudo pronto. A sua loja já pode receber pedidos.'
+    : 'Os passos estão feitos. A loja ainda não aparece para o público: veja a situação da publicação.';
   $('progress').hidden = false;
   $('progress-text').textContent = `${done} de ${required.length} passos concluídos`;
   $('progress-bar').style.width = `${done / required.length * 100}%`;

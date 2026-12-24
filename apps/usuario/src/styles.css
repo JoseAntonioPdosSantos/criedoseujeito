@@ -530,3 +530,4 @@ button.primary:disabled{box-shadow:none}
 .feedback button{min-height:44px}
 .feedback details{margin:6px 0}
 .feedback summary{min-height:44px;cursor:pointer;display:flex;align-items:center}
+.past-items li>span:last-child{white-space:nowrap;flex:none}

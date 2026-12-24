@@ -50,6 +50,14 @@ test('a person opens a shop, sees what is missing and publishes it', async ({pag
   await expect(visitor.getByRole('heading', {name: 'Loja não encontrada'})).toBeVisible();
   await expect(card.getByRole('button', {name: 'Publicar minha loja'})).toBeDisabled();
   await fits(page, 'publicacao-pendente');
+  // Ready models are offered, never added by themselves.
+  await page.getByRole('button', {name: 'Explorar modelos sugeridos'}).click();
+  await page.getByLabel('O que você vende?').selectOption('confeitaria');
+  await expect(page.locator('#suggested-list > li').first()).toBeVisible();
+  await page.getByLabel('O que você vende?').selectOption('flores');
+  await expect(page.locator('#suggested-list')).toContainText('Ainda não há modelos prontos');
+  await expect(page.getByRole('link', {name: 'Começar do zero'})).toBeVisible();
+  await fits(page, 'onboarding-modelos');
 
   await card.getByLabel('CPF de quem responde pela loja').fill('111.111.111-11');
   await card.getByRole('button', {name: 'Salvar CPF'}).click();
@@ -247,6 +255,19 @@ test('order, delivery, confirmation, reviews, reply, outside review, report and 
   await review.getByRole('button', {name: 'Publicar resposta'}).click();
   await expect(page.locator('#message')).toHaveText('Resposta salva.');
   await fits(page, 'painel-reputacao');
+  await expect(page.locator('#by-month')).toContainText('★');
+  await page.locator('#rating').selectOption('3');
+  await expect(page.locator('#reviews > li')).toHaveCount(1);
+  await page.locator('#rating').selectOption('');
+  await page.getByLabel(/Só as que esperam resposta/).check();
+  await expect(page.locator('#reviews')).not.toContainText('Obrigada, Joana!');
+  await page.getByLabel(/Só as que esperam resposta/).uncheck();
+  // Printed, the page is only the poster of the code.
+  await page.emulateMedia({media: 'print'});
+  await expect(page.locator('#qr')).toBeVisible();
+  await expect(page.locator('#reviews')).toBeHidden();
+  await shot(page, 'qr-impressao');
+  await page.emulateMedia({media: 'screen'});
   await visitor.reload();
   await expect(visitor.locator('#rep-list')).toContainText('Obrigada, Joana!');
 
@@ -286,6 +307,15 @@ test('order, delivery, confirmation, reviews, reply, outside review, report and 
   await expect(admin.locator('#message')).toHaveText('Decisão registrada.');
   await visitor.reload();
   await expect(visitor.getByRole('heading', {name: 'Loja não encontrada'})).toBeVisible();
+  // Off the air, the customer still has the orders, and the shop can contest.
+  await phone.reload();
+  await expect(phone.locator('#records')).toContainText(second);
+  await shot(phone, 'app-loja-fora-do-ar');
+  await page.goto('/painel/comecar');
+  await page.getByLabel(/^Contestar/).fill('Entregamos a encomenda, temos o comprovante.');
+  await page.getByRole('button', {name: 'Enviar contestação'}).click();
+  await expect(page.locator('#publication-message')).toContainText('Contestação enviada');
+  await fits(page, 'publicacao-contestacao');
   await detail.getByLabel('Decisão sobre a publicação').selectOption('unblock');
   await detail.getByLabel('Motivo (fica na auditoria)').fill('Fim do teste');
   await detail.getByRole('button', {name: 'Aplicar'}).click();
@@ -293,6 +323,8 @@ test('order, delivery, confirmation, reviews, reply, outside review, report and 
   await visitor.reload();
   await expect(visitor.locator('#shop')).toBeVisible();
 
+  await admin.getByRole('tab', {name: 'Casos'}).click();
+  await expect(admin.locator('#case-list')).toContainText('Contestação da loja');
   await admin.getByRole('tab', {name: 'Simulador'}).click();
   await expect(admin.locator('#sim-result')).toContainText('Sugestão');
   await admin.getByLabel('Sinais de conta invadida').check();
@@ -309,6 +341,15 @@ test('order, delivery, confirmation, reviews, reply, outside review, report and 
     for (const path of ['/admin/trust/dashboard', '/admin/trust/cases', '/admin/trust/audit']) {
       expect((await who.request.get('/api/v1' + path)).status(), path).toBe(401);
     }
+  }
+
+  // Other shops, with their own colours, show only what is theirs.
+  for (const slug of ['mosaico', 'modelos']) {
+    await visitor.goto(`/${slug}`);
+    await expect(visitor.locator('#rep-summary')).toBeVisible();
+    await expect(visitor.locator('body')).not.toContainText('Comprei no balcão.');
+    await expect(visitor.locator('body')).not.toContainText('Bolo delicioso');
+    await fits(visitor, `vitrine-${slug}`);
   }
   expect(problems).toEqual([]);
 });
