@@ -6,9 +6,10 @@ test('clicking the empty end of the line does not tick the box', async ({page}) 
   await page.setViewportSize({width: 1100, height: 800});
   await page.goto('/cadastro');
   const terms = page.locator('#terms'), label = page.locator('label.check');
-  const box = await label.boundingBox(), line = await label.evaluate(e => e.parentElement.getBoundingClientRect().width);
-  expect(box.width).toBeLessThan(line);
-  await page.mouse.click(box.x + box.width + (line - box.width) / 2, box.y + box.height / 2);
+  // The sentence of acceptance fills its line, so the empty space is beside the links under it.
+  const links = await page.locator('.docs').boundingBox(), last = await page.locator('.docs a').last().boundingBox();
+  expect(last.x + last.width).toBeLessThan(links.x + links.width);
+  await page.mouse.click((last.x + last.width + links.x + links.width) / 2, last.y + last.height / 2);
   await expect(terms).not.toBeChecked();
 
   await page.getByLabel('Nome da loja').fill(`Toque ${stamp}`);

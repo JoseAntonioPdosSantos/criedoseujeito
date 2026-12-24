@@ -236,3 +236,18 @@ test('the signup screen links to the terms and the privacy policy', async ({page
   // Opening a document neither ticks the box nor leaves the form.
   await expect(page.locator('#terms')).not.toBeChecked();
 });
+
+test('the monogram is drawn and moves on wide screens, and keeps still for whoever asks', async ({page}) => {
+  const moving = () => page.locator('cs-monograma').evaluate(el => el.getAnimations({subtree: true}).length);
+  await page.setViewportSize({width: 1280, height: 800});
+  await page.goto('/cadastro');
+  await expect(page.locator('cs-monograma .piece')).toHaveCount(5);
+  expect(await moving()).toBeGreaterThan(0);
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await expect.poll(moving).toBe(0);
+  // On a phone the showcase is hidden: nothing is drawn at all.
+  await page.setViewportSize({width: 390, height: 844});
+  await page.reload();
+  await expect(page.getByRole('button', {name: 'Criar minha loja'})).toBeVisible();
+  await expect(page.locator('cs-monograma svg')).toHaveCount(0);
+});
