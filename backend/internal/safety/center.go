@@ -1,0 +1,343 @@
+package safety
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// The trust center of the platform. Every function here runs with the platform role (db.PlatformTx or
+// db.AsPlatform), and every change is written in the audit.
+
+// Roles of the platform's staff.
+const (
+	Viewer  = "VIEWER"
+	Analyst = "ANALYST"
+	Admin   = "ADMIN"
+)
+
+var (
+	ErrNotFound = errors.New("safety: not found")
+	// ErrStale: someone changed it first.
+	ErrStale = errors.New("safety: changed by someone else")
+	// ErrState: not a change that can be made now.
+	ErrState = errors.New("safety: not possible in this state")
+)
+
+// Entry is a line of the audit.
+type Entry struct {
+	At     time.Time       `json:"at"`
+	Actor  string          `json:"actor"`
+	Shop   string          `json:"shop,omitempty"`
+	Action string          `json:"action"`
+	Object string          `json:"object,omitempty"`
+	Detail json.RawMessage `json:"detail"`
+	Reason string          `json:"reason,omitempty"`
+}
+
+// Record adds to the audit. Nothing updates or deletes it.
+func Record(ctx context.Context, tx pgx.Tx, actor, tenantID, action, object, reason, requestID string, detail map[string]any) error {
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	raw, err := json.Marshal(detail)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO trust_audit (actor_id, tenant_id, action, object, detail, reason, request_id)
+		VALUES ($1, NULLIF($2, '')::uuid, $3, $4, $5, left($6, 300), $7)`, actor, tenantID, action, object, raw, reason, requestID)
+	return err
+}
+
+// Audit reads the last lines, of one shop or of all.
+func Audit(ctx context.Context, tx pgx.Tx, tenantID string, most int) ([]Entry, error) {
+	rows, err := tx.Query(ctx, `SELECT a.at, coalesce(u.email::text, 'sistema'), coalesce(t.display_name, ''), a.action, a.object, a.detail, a.reason
+		FROM trust_audit a LEFT JOIN app_user u ON u.id = a.actor_id LEFT JOIN tenant t ON t.id = a.tenant_id
+		WHERE $1 = '' OR a.tenant_id = NULLIF($1, '')::uuid ORDER BY a.id DESC LIMIT $2`, tenantID, most)
+	if err != nil {
+		return nil, err
+	}
+	out := []Entry{}
+	var e Entry
+	_, err = pgx.ForEachRow(rows, []any{&e.At, &e.Actor, &e.Shop, &e.Action, &e.Object, &e.Detail, &e.Reason}, func() error { out = append(out, e); return nil })
+	return out, err
+}
+
+// ShopLine is a shop in the list.
+type ShopLine struct {
+	ID         string     `json:"id"`
+	Slug       string     `json:"slug"`
+	Name       string     `json:"name"`
+	Kind       string     `json:"kind"`
+	Status     string     `json:"status"`
+	Published  bool       `json:"published"`
+	Blocked    bool       `json:"blocked"`
+	Trust      *int       `json:"trust"`
+	Risk       *int       `json:"risk"`
+	Band       string     `json:"band"`
+	Profile    string     `json:"profile"`
+	AssessedAt *time.Time `json:"assessedAt"`
+	OpenCases  int        `json:"openCases"`
+}
+
+// ShopPage is the size of a page of shops.
+const ShopPage = 30
+
+// Shops lists with the latest assessment of each, riskiest first.
+func Shops(ctx context.Context, tx pgx.Tx, search, band string, page int) ([]ShopLine, bool, error) {
+	rows, err := tx.Query(ctx, `SELECT t.id::text, t.slug, t.display_name, t.kind, t.status, t.published, t.blocked,
+		  s.trust, s.risk, coalesce(s.band, ''), coalesce(s.profile, ''), s.at,
+		  (SELECT count(*) FROM trust_case c WHERE c.tenant_id = t.id AND c.status NOT IN ('RESOLVED', 'DISMISSED'))
+		FROM tenant t LEFT JOIN LATERAL (SELECT trust, risk, band, profile, at FROM trust_snapshot WHERE tenant_id = t.id ORDER BY id DESC LIMIT 1) s ON true
+		WHERE ($1 = '' OR t.display_name ILIKE '%' || $1 || '%' OR t.slug ILIKE '%' || $1 || '%') AND ($2 = '' OR s.band = $2)
+		ORDER BY s.risk DESC NULLS LAST, t.created_at DESC, t.id LIMIT $3 + 1 OFFSET $4`, search, band, ShopPage, max(page, 0)*ShopPage)
+	if err != nil {
+		return nil, false, err
+	}
+	out := []ShopLine{}
+	var s ShopLine
+	_, err = pgx.ForEachRow(rows, []any{&s.ID, &s.Slug, &s.Name, &s.Kind, &s.Status, &s.Published, &s.Blocked, &s.Trust, &s.Risk, &s.Band, &s.Profile, &s.AssessedAt, &s.OpenCases},
+		func() error { out = append(out, s); return nil })
+	if len(out) > ShopPage {
+		return out[:ShopPage], true, err
+	}
+	return out, false, err
+}
+
+// Case is something for a person to look at.
+type Case struct {
+	ID        string          `json:"id"`
+	Tenant    string          `json:"tenantId"`
+	Shop      string          `json:"shop"`
+	Kind      string          `json:"kind"`
+	Status    string          `json:"status"`
+	Priority  int             `json:"priority"`
+	Assignee  string          `json:"assignee"`
+	Reason    string          `json:"reason"`
+	Evidence  json.RawMessage `json:"evidence"`
+	Notes     json.RawMessage `json:"notes"`
+	Version   int             `json:"version"`
+	CreatedAt time.Time       `json:"createdAt"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+}
+
+// CaseStatuses in the order of the work.
+var CaseStatuses = []string{"OPEN", "IN_REVIEW", "WAITING", "RESOLVED", "DISMISSED", "CONTESTED"}
+
+var moves = map[string][]string{
+	"OPEN":      {"IN_REVIEW", "WAITING", "RESOLVED", "DISMISSED"},
+	"IN_REVIEW": {"OPEN", "WAITING", "RESOLVED", "DISMISSED"},
+	"WAITING":   {"IN_REVIEW", "RESOLVED", "DISMISSED"},
+	"RESOLVED":  {"CONTESTED"},
+	"DISMISSED": {"CONTESTED"},
+	"CONTESTED": {"IN_REVIEW", "RESOLVED", "DISMISSED"},
+}
+
+// Cases lists: "" means the open ones.
+func Cases(ctx context.Context, tx pgx.Tx, status, kind, tenantID string, most int) ([]Case, error) {
+	rows, err := tx.Query(ctx, `SELECT c.id::text, c.tenant_id::text, t.display_name, c.kind, c.status, c.priority, coalesce(u.email::text, ''),
+		  c.reason, c.evidence, c.notes, c.version, c.created_at, c.updated_at
+		FROM trust_case c JOIN tenant t ON t.id = c.tenant_id LEFT JOIN app_user u ON u.id = c.assignee
+		WHERE CASE WHEN $1 = '' THEN c.status NOT IN ('RESOLVED', 'DISMISSED') ELSE c.status = $1 END
+		  AND ($2 = '' OR c.kind = $2) AND ($3 = '' OR c.tenant_id = NULLIF($3, '')::uuid)
+		ORDER BY c.priority, c.updated_at DESC LIMIT $4`, status, kind, tenantID, most)
+	if err != nil {
+		return nil, err
+	}
+	out := []Case{}
+	var c Case
+	_, err = pgx.ForEachRow(rows, []any{&c.ID, &c.Tenant, &c.Shop, &c.Kind, &c.Status, &c.Priority, &c.Assignee, &c.Reason, &c.Evidence, &c.Notes, &c.Version, &c.CreatedAt, &c.UpdatedAt},
+		func() error {
+			item := c
+			item.Evidence, item.Notes = slices.Clone(c.Evidence), slices.Clone(c.Notes)
+			out = append(out, item)
+			return nil
+		})
+	return out, err
+}
+
+// Change is what a person does with a case.
+type Change struct {
+	Version int    `json:"version"` // as read: refused if it changed since
+	Status  string `json:"status"`  // "" keeps
+	Note    string `json:"note"`
+	Mine    bool   `json:"mine"`
+}
+
+// UpdateCase applies a change, once: a case changed by someone else answers ErrStale.
+func UpdateCase(ctx context.Context, tx pgx.Tx, id, actor, requestID string, ch Change) error {
+	var tenantID, status string
+	var version int
+	err := tx.QueryRow(ctx, `SELECT tenant_id::text, status, version FROM trust_case WHERE id = $1::uuid FOR UPDATE`, id).Scan(&tenantID, &status, &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if version != ch.Version {
+		return ErrStale
+	}
+	next := status
+	if ch.Status != "" && ch.Status != status {
+		if !slices.Contains(moves[status], ch.Status) {
+			return ErrState
+		}
+		next = ch.Status
+	}
+	// Closing asks for the reason.
+	if (next == "RESOLVED" || next == "DISMISSED") && next != status && len([]rune(ch.Note)) < 5 {
+		return ErrState
+	}
+	note := []byte("[]")
+	if ch.Note != "" {
+		if len([]rune(ch.Note)) > 500 {
+			return ErrState
+		}
+		if note, err = json.Marshal([]map[string]any{{"at": time.Now().UTC(), "by": actor, "text": ch.Note}}); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE trust_case SET status = $2, notes = notes || $3::jsonb, assignee = CASE WHEN $4 THEN $5::uuid ELSE assignee END,
+		version = version + 1, updated_at = now() WHERE id = $1::uuid`, id, next, note, ch.Mine, actor); err != nil {
+		return err
+	}
+	return Record(ctx, tx, actor, tenantID, "case.updated", id, ch.Note, requestID, map[string]any{"from": status, "to": next, "assigned": ch.Mine})
+}
+
+// Dashboard is the numbers of the center.
+type Dashboard struct {
+	Shops      map[string]int `json:"shops"`
+	Bands      map[string]int `json:"bands"`
+	OpenCases  map[string]int `json:"openCases"` // by kind
+	Priority   int            `json:"urgent"`
+	Closed     map[string]int `json:"closed30"` // resolved and dismissed: how often an alert was wrong
+	HoursOpen  float64        `json:"hoursToClose"`
+	Events     int            `json:"eventsWaiting"`
+	DeadEvents int            `json:"eventsFailed"`
+}
+
+// Summary counts for the dashboard.
+func Summary(ctx context.Context, tx pgx.Tx) (d Dashboard, err error) {
+	d = Dashboard{Shops: map[string]int{}, Bands: map[string]int{}, OpenCases: map[string]int{}, Closed: map[string]int{}}
+	count := func(into map[string]int, query string) error {
+		rows, err := tx.Query(ctx, query)
+		if err != nil {
+			return err
+		}
+		var k string
+		var n int
+		_, err = pgx.ForEachRow(rows, []any{&k, &n}, func() error { into[k] = n; return nil })
+		return err
+	}
+	for into, query := range map[*map[string]int]string{
+		&d.Shops:     `SELECT CASE WHEN blocked THEN 'BLOCKED' WHEN status <> 'ATIVA' THEN 'SUSPENDED' WHEN published THEN 'PUBLISHED' ELSE 'PRIVATE' END, count(*) FROM tenant GROUP BY 1`,
+		&d.Bands:     `SELECT band, count(*) FROM (SELECT DISTINCT ON (tenant_id) band FROM trust_snapshot ORDER BY tenant_id, id DESC) s GROUP BY 1`,
+		&d.OpenCases: `SELECT kind, count(*) FROM trust_case WHERE status NOT IN ('RESOLVED', 'DISMISSED') GROUP BY 1`,
+		&d.Closed:    `SELECT status, count(*) FROM trust_case WHERE status IN ('RESOLVED', 'DISMISSED') AND updated_at > now() - interval '30 days' GROUP BY 1`,
+	} {
+		if err := count(*into, query); err != nil {
+			return d, err
+		}
+	}
+	err = tx.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM trust_case WHERE priority = 1 AND status NOT IN ('RESOLVED', 'DISMISSED')),
+		(SELECT coalesce(avg(extract(epoch FROM updated_at - created_at)) / 3600, 0)::float8 FROM trust_case WHERE status IN ('RESOLVED', 'DISMISSED') AND updated_at > now() - interval '30 days'),
+		(SELECT count(*) FROM trust_event WHERE processed_at IS NULL AND NOT dead),
+		(SELECT count(*) FROM trust_event WHERE dead)`).Scan(&d.Priority, &d.HoursOpen, &d.Events, &d.DeadEvents)
+	return d, err
+}
+
+// Point is one assessment in the history of a shop.
+type Point struct {
+	At    time.Time `json:"at"`
+	Trust int       `json:"trust"`
+	Risk  int       `json:"risk"`
+	Band  string    `json:"band"`
+}
+
+// Event is one thing that happened, in the timeline.
+type Event struct {
+	At     time.Time       `json:"at"`
+	Type   string          `json:"type"`
+	Origin string          `json:"origin"`
+	Data   json.RawMessage `json:"data"`
+}
+
+// History reads the latest assessment (whole), the ones before and the events of a shop.
+func History(ctx context.Context, tx pgx.Tx, tenantID string) (latest json.RawMessage, points []Point, events []Event, err error) {
+	latest = json.RawMessage("null")
+	err = tx.QueryRow(ctx, `SELECT data FROM trust_snapshot WHERE tenant_id = $1::uuid ORDER BY id DESC LIMIT 1`, tenantID).Scan(&latest)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT at, trust, risk, band FROM trust_snapshot WHERE tenant_id = $1::uuid ORDER BY id DESC LIMIT 30`, tenantID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	points, events = []Point{}, []Event{}
+	var p Point
+	if _, err = pgx.ForEachRow(rows, []any{&p.At, &p.Trust, &p.Risk, &p.Band}, func() error { points = append(points, p); return nil }); err != nil {
+		return nil, nil, nil, err
+	}
+	rows, err = tx.Query(ctx, `SELECT created_at, type, origin, payload FROM trust_event WHERE tenant_id = $1::uuid ORDER BY id DESC LIMIT 100`, tenantID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var e Event
+	_, err = pgx.ForEachRow(rows, []any{&e.At, &e.Type, &e.Origin, &e.Data}, func() error {
+		item := e
+		item.Data = slices.Clone(e.Data)
+		events = append(events, item)
+		return nil
+	})
+	return latest, points, events, err
+}
+
+// Publication actions of the platform on a shop.
+const (
+	Approve   = "approve"
+	Block     = "block"
+	Unblock   = "unblock"
+	Unpublish = "unpublish"
+)
+
+// Decide applies a decision about a shop appearing to the public. It is always a person's, with a reason, and
+// it can be undone.
+func Decide(ctx context.Context, tx pgx.Tx, tenantID, actor, requestID, action, reason string) error {
+	if len([]rune(reason)) < 5 || len([]rune(reason)) > 300 {
+		return ErrState
+	}
+	var query string
+	args := []any{tenantID}
+	switch action {
+	case Approve:
+		query = `UPDATE tenant SET published = true WHERE id = $1::uuid AND NOT blocked`
+	case Block:
+		query, args = `UPDATE tenant SET blocked = true, blocked_reason = $2 WHERE id = $1::uuid`, append(args, reason)
+	case Unblock:
+		query = `UPDATE tenant SET blocked = false, blocked_reason = '' WHERE id = $1::uuid AND blocked`
+	case Unpublish:
+		query = `UPDATE tenant SET published = false WHERE id = $1::uuid AND published`
+	default:
+		return ErrState
+	}
+	tag, err := tx.Exec(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrState
+	}
+	if action == Approve {
+		if _, err := tx.Exec(ctx, `UPDATE trust_case SET status = 'RESOLVED', version = version + 1, updated_at = now()
+			WHERE tenant_id = $1::uuid AND kind = 'PUBLICATION' AND status NOT IN ('RESOLVED', 'DISMISSED')`, tenantID); err != nil {
+			return err
+		}
+	}
+	return Record(ctx, tx, actor, tenantID, "shop."+action, tenantID, reason, requestID, nil)
+}

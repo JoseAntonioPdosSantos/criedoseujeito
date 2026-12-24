@@ -3,6 +3,7 @@ package admin
 
 import (
 	"criedoseujeito/api/internal/httpapi/comum"
+	"criedoseujeito/api/internal/safety"
 )
 
 type server struct {
@@ -48,4 +49,19 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("DELETE /api/v1/admin/shops/{id}/import-key", s.admin(s.adminRevokeImportKey))
 	mux.Handle("POST /api/v1/admin/shops/{id}/payments", s.admin(s.adminPayment))
 	mux.Handle("PUT /api/v1/admin/shops/{id}/subscription", s.admin(s.adminSubscription))
+	// The trust and safety center (decision 0042).
+	view, work, rule := safety.Viewer, safety.Analyst, safety.Admin
+	mux.Handle("GET /api/v1/admin/trust/dashboard", s.role(view, s.trustDashboard))
+	mux.Handle("GET /api/v1/admin/trust/shops", s.role(view, s.trustShops))
+	mux.Handle("GET /api/v1/admin/trust/shops/{id}", s.role(view, s.trustShop))
+	mux.Handle("GET /api/v1/admin/trust/cases", s.role(view, s.trustCases))
+	mux.Handle("GET /api/v1/admin/trust/audit", s.role(view, s.trustAudit))
+	mux.Handle("GET /api/v1/admin/trust/policy", s.role(view, s.trustPolicy))
+	mux.Handle("POST /api/v1/admin/trust/simulate", s.role(view, s.simulateTrust))
+	mux.Handle("PUT /api/v1/admin/trust/cases/{id}", s.role(work, s.trustCase))
+	mux.Handle("POST /api/v1/admin/trust/shops/{id}/reassess", s.role(work, s.reassess))
+	mux.Handle("POST /api/v1/admin/trust/shops/{id}/reviews/{review}", s.role(work, s.moderateReview))
+	mux.Handle("POST /api/v1/admin/trust/shops/{id}/complaints/{complaint}", s.role(work, s.resolveComplaint))
+	mux.Handle("POST /api/v1/admin/trust/shops/{id}/publication", s.role(rule, s.trustDecision))
+	mux.Handle("PUT /api/v1/admin/trust/cnae", s.role(rule, s.saveOverride))
 }

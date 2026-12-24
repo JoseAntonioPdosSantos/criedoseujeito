@@ -251,3 +251,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON trust_event, trust_snapshot TO mc_platfo
 GRANT SELECT, INSERT, UPDATE ON trust_case TO mc_platform;
 GRANT SELECT, INSERT ON trust_audit TO mc_platform;
 GRANT USAGE ON SEQUENCE trust_event_id_seq, trust_snapshot_id_seq, trust_audit_id_seq TO mc_platform;
+
+-- Papéis da equipe da plataforma na central de confiança: VIEWER lê, ANALYST trata casos e modera, ADMIN também
+-- publica, bloqueia e ajusta regras. Quem já era administrador continua com tudo.
+ALTER TABLE platform_admin ADD COLUMN role text NOT NULL DEFAULT 'ADMIN' CHECK (role IN ('ADMIN', 'ANALYST', 'VIEWER'));
+GRANT SELECT ON platform_admin TO mc_platform;

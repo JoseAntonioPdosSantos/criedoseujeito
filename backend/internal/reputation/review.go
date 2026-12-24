@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/safety"
 )
 
@@ -186,6 +187,9 @@ func OrderReview(ctx context.Context, tx pgx.Tx, o Order, item int, text Text) (
 		return out, err
 	}
 	out = Review{ID: id, Scope: scope, Origin: "ORDER", Verified: verified, ProductName: name, Rating: text.Rating, Comment: text.Comment, Name: text.Name, Status: text.status()}
+	if err := queue(ctx, tx, o.Tenant, id, text.status()); err != nil {
+		return out, err
+	}
 	return out, safety.Emit(ctx, tx, o.Tenant, id+":"+time.Now().UTC().Format(time.RFC3339Nano), safety.ReviewSent, "customer", map[string]any{"origin": "ORDER"})
 }
 
@@ -235,5 +239,18 @@ func External(ctx context.Context, tx pgx.Tx, tenantID string, contact []byte, c
 		return out, err
 	}
 	out = Review{ID: id, Scope: "SHOP", Origin: "EXTERNAL", Rating: text.Rating, Comment: text.Comment, Name: text.Name, Status: status}
+	if err := queue(ctx, tx, tenantID, id, status); err != nil {
+		return out, err
+	}
 	return out, safety.Emit(ctx, tx, tenantID, id, safety.ReviewSent, "public", map[string]any{"origin": "EXTERNAL"})
+}
+
+// queue asks for a person to look at a review that is waiting to be shown.
+func queue(ctx context.Context, tx pgx.Tx, tenantID, id, status string) error {
+	if status != Pending {
+		return nil
+	}
+	return db.AsPlatform(ctx, tx, func() error {
+		return safety.OpenCase(ctx, tx, tenantID, "REVIEW", "review:"+id, 3, "Avaliação aguarda moderação", map[string]any{"reviewId": id})
+	})
 }
