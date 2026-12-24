@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {expect} from '@playwright/test';
 
 // O cadastro em duas etapas, como uma pessoa física faz.
-export async function fillSignup(page, {shop, email, password = 'uma-senha-bem-longa', owner = 'Ana Souza', phone = '(67) 99999-1234'}) {
+export async function fillSignup(page, {shop, email, password = 'uma-senha-bem-longa-7', owner = 'Ana Souza', phone = '(67) 99999-1234'}) {
   await page.getByRole('radio', {name: /Pessoa física/}).check();
   await page.getByLabel('Nome da loja').fill(shop);
   await page.getByRole('button', {name: 'Continuar'}).click();

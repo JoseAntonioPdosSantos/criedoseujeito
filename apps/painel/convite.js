@@ -53,13 +53,14 @@
 
   function register(v, head) {
     const name = input('name', {required: true, maxLength: 80, autocomplete: 'name'});
-    const password = input('password', {type: 'password', required: true, autocomplete: 'new-password', minLength: 10});
+    const password = input('password', {type: 'password', required: true, autocomplete: 'new-password', minLength: 6});
     const terms = input('acceptTerms', {type: 'checkbox'});
-    const form = el('form', {}, field('Seu nome completo', name), field('Crie uma senha', password, 'Pelo menos 10 caracteres.'),
+    const form = el('form', {}, field('Seu nome completo', name), field('Crie uma senha', password, 'Misture letras, números e um caractere especial. Evite sequências.'),
       el('label', {}, terms, ' Li e aceito os Termos de Uso e a Política de Privacidade'),
       el('p', {className: 'hint'}, el('a', {href: '/termos', target: '_blank', rel: 'noopener', textContent: 'Termos de Uso'}), ' · ',
         el('a', {href: '/privacidade', target: '_blank', rel: 'noopener', textContent: 'Privacidade'})),
       el('button', {className: 'primary', textContent: 'Criar conta e aceitar'}));
+    Campos.password.meter(password);
     form.onsubmit = guard(async () => {
       const out = await api('POST', '/invitations/register', {token, name: name.value, password: password.value, acceptTerms: terms.checked});
       done(out);

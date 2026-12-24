@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/db"
-	"criedoseujeito/api/internal/identity"
 )
 
 func signupBody(shop, email string) string {
@@ -136,8 +135,7 @@ func adminCookie(t *testing.T, e *env, email string) *http.Cookie {
 
 func TestOnlyAPlatformAdminOpensTheAdminArea(t *testing.T) {
 	e := setup(t)
-	hash, _ := identity.HashPassword(password)
-	e.exec(`INSERT INTO app_user (email, password_hash) VALUES ('chefe@exemplo.test', $1)`, hash)
+	e.newUser("chefe@exemplo.test")
 	e.exec(`INSERT INTO platform_admin (user_id) SELECT id FROM app_user WHERE email = 'chefe@exemplo.test'`)
 
 	// A shop owner is not an admin, and a shop's session does not open it.

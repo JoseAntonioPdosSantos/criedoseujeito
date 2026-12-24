@@ -59,7 +59,7 @@ test('the owner leaves from any page, fills the company data and chooses to show
   await page.getByRole('button', {name: 'Salvar dados da empresa'}).click();
   await expect(page.locator('#message')).toHaveText('Dados da empresa salvos.');
   await expect(page.getByLabel('Estado (UF)')).toHaveValue('MS');
-  await expect(page.getByLabel('CPF ou CNPJ')).toHaveValue('11222333000181');
+  await expect(page.getByLabel('CPF ou CNPJ')).toHaveValue('11.222.333/0001-81');
 
   // Reloading shows what was saved.
   await page.reload();

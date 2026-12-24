@@ -61,25 +61,25 @@ test('a new shop signs up alone and is guided to its first steps', async ({page}
   await expect(page.getByLabel('Nome da loja')).toHaveValue('Doces da Ana');
   await page.getByRole('button', {name: 'Continuar'}).click();
   // The password can be shown, which neither sends the form nor changes it.
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa-7');
   await page.getByRole('button', {name: 'Mostrar senha'}).click();
   await expect(page.getByLabel('Senha', {exact: true})).toHaveAttribute('type', 'text');
   await page.getByRole('button', {name: 'Ocultar senha'}).click();
-  await expect(page.getByLabel('Senha', {exact: true})).toHaveValue('uma-senha-bem-longa');
+  await expect(page.getByLabel('Senha', {exact: true})).toHaveValue('uma-senha-bem-longa-7');
   expect(await serious(page)).toEqual([]);
 
   await signUp(page, `Doces da Ana ${stamp}`, `ana-${stamp}@exemplo.test`);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
-  await expect(page.getByRole('heading', {name: `Primeiros passos, Doces da Ana ${stamp}`})).toBeVisible();
-  await expect(page.locator('#progress-text')).toHaveText('0 de 5 passos concluídos');
+  await expect(page.getByRole('heading', {name: 'Grandes negócios começam com boas escolhas.'})).toBeVisible();
+  await expect(page.locator('#progress-text')).toHaveText('0 de 5 etapas concluídas');
   await expect(page.locator('.step')).toHaveCount(6);
-  await expect(page.locator('.step.next')).toContainText('Escolha o que você vende');
-  await expect(page.locator('.step.next .primary')).toHaveText('Escolher produtos');
+  await expect(page.locator('.step.next')).toContainText('Construa seu catálogo');
+  await expect(page.locator('.step.next .primary')).toHaveText('Configurar produtos');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await serious(page)).toEqual([]);
 
   // The first step leads to the catalogue, already open for this new shop.
-  await page.getByRole('link', {name: 'Escolher produtos'}).click();
+  await page.getByRole('link', {name: 'Configurar produtos'}).click();
   await expect(page).toHaveURL(/\/painel\/catalogo/);
   await expect(page.getByRole('heading', {name: 'Meus produtos'})).toBeVisible();
   // The guide stays one tap away.
@@ -223,7 +223,10 @@ test('a new shop starts with the default intro and the owner edits it in the pan
 
   // Emptied, the page shows no invented phrase.
   await page.getByLabel('Descrição da empresa').fill('');
+  // The note from the first save is still on screen: wait for this save itself before looking at the shop.
+  const emptied = page.waitForResponse(r => r.url().endsWith('/api/v1/shop/settings') && r.request().method() === 'PUT' && r.ok());
   await page.getByRole('button', {name: 'Salvar alterações'}).click();
+  await emptied;
   await expect(page.locator('#about-note')).toContainText('Apresentação salva');
   await visitor.reload();
   await expect(visitor.locator('#lead')).toBeHidden();

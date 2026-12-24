@@ -5,14 +5,11 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-
-	"criedoseujeito/api/internal/identity"
 )
 
 func (e *env) staffOfPlatform(email, role string) *http.Cookie {
 	e.t.Helper()
-	hash, _ := identity.HashPassword(password)
-	e.exec(`INSERT INTO app_user (email, password_hash) VALUES ($1, $2)`, email, hash)
+	e.newUser(email)
 	e.exec(`INSERT INTO platform_admin (user_id, role) SELECT id, $2 FROM app_user WHERE email = $1`, email, role)
 	return adminCookie(e.t, e, email)
 }

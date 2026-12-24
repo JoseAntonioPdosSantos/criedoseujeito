@@ -19,28 +19,42 @@
   <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito"></a>
 </nav>
 <script src="/assets/nav.js"></script>
-<main>
-  <header class="page-head"><div><h1 id="title">Primeiros passos</h1><p class="sub" id="sub">Vamos deixar a sua loja pronta para receber pedidos.</p></div></header>
-  <p id="message" class="message" role="status"></p>
+<main class="guide">
+  <header class="page-head guide-head"><div>
+    <p class="eyebrow">O início de uma nova etapa</p>
+    <h1>Grandes negócios começam com boas escolhas.</h1>
+    <p class="sub">Dê forma à sua loja, configure seus produtos e prepare uma experiência de compra que traduza a identidade do seu negócio.</p>
+  </div></header>
+  <p id="message" class="message" role="status">Carregando a sua configuração…</p>
+  <p><button id="retry" type="button" hidden>Tentar novamente</button></p>
+  <section id="progress" aria-labelledby="progress-title" hidden>
+    <h2 id="progress-title">Configuração da sua loja</h2>
+    <p id="progress-text" class="progress-text"></p>
+    <div class="progress" role="progressbar" aria-labelledby="progress-title" aria-valuemin="0"><span id="progress-bar"></span></div>
+    <p class="hint">Cada etapa aproxima seu negócio de novas possibilidades.</p>
+  </section>
+  <section id="conclusion" class="conclusion" aria-labelledby="conclusion-title" hidden></section>
   <section id="publication" class="publication" aria-labelledby="publication-title" hidden>
-    <div class="group-head"><h2 id="publication-title">Publicação da loja</h2><span id="publication-state" class="badge"></span></div>
+    <div class="group-head"><h2 id="publication-title">Identidade e segurança</h2><span id="publication-state" class="badge"></span></div>
+    <p class="lede">Credibilidade começa pela confiança.</p>
+    <p class="hint">Confirme os dados do seu negócio para disponibilizar sua loja ao público com segurança.</p>
     <p id="publication-text"></p>
     <ul id="requirements" class="requirements"></ul>
     <form id="business-form" class="sub-form" novalidate hidden>
       <label>Como você vende?
         <select id="business-kind"><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica (CNPJ, inclusive MEI)</option></select>
       </label>
-      <label id="business-cnpj-label">CNPJ<input id="business-cnpj" maxlength="18" autocapitalize="characters" autocomplete="off"></label>
+      <label id="business-cnpj-label">CNPJ<input id="business-cnpj" data-mask="cnpj" placeholder="00.000.000/0000-00" maxlength="18" autocapitalize="characters" autocomplete="off"></label>
       <button>Salvar</button>
     </form>
     <p id="company-line" class="hint" hidden></p>
     <form id="cpf-form" class="sub-form" novalidate hidden>
-      <label>CPF de quem responde pela loja<input id="cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00"></label>
-      <p class="hint">Usamos apenas para identificar o responsável e prevenir fraudes. Fica cifrado, não aparece para clientes e só mostramos os últimos números.</p>
-      <button>Salvar CPF</button>
+      <label>CPF do responsável pela loja<input id="cpf" data-mask="cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00" aria-describedby="cpf-privacy"></label>
+      <p class="hint" id="cpf-privacy">Seus dados são protegidos por criptografia e utilizados exclusivamente para identificação e prevenção de fraudes. Essas informações não são exibidas aos seus clientes.</p>
+      <button>Salvar identificação</button>
     </form>
     <form id="phone-form" class="sub-form" novalidate hidden>
-      <label>Celular<input id="owner-phone" type="tel" autocomplete="tel-national" maxlength="20"></label>
+      <label>Celular<input id="owner-phone" type="tel" data-mask="telefone" placeholder="(99) 9 9999-9999" autocomplete="tel-national" maxlength="20"></label>
       <button type="button" id="send-code">Enviar código</button>
       <label>Código recebido<input id="phone-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
       <button>Confirmar celular</button>
@@ -50,26 +64,39 @@
       <button>Enviar contestação</button>
     </form>
     <p id="publication-message" class="message" role="status"></p>
-    <button id="publish-shop" type="button" class="primary" hidden>Publicar minha loja</button>
-    <a id="preview-shop" class="button" hidden>Ver a prévia da loja</a>
+    <p class="actions"><button id="publish-shop" type="button" class="primary" hidden>Publicar loja</button>
+      <a id="preview-shop" class="button" target="_blank" rel="noopener" hidden>Visualizar minha loja</a></p>
   </section>
   <section id="suggested" aria-labelledby="suggested-title" hidden>
-    <h2 id="suggested-title">Comece por um modelo pronto</h2>
-    <p class="hint">Os modelos são um ponto de partida: nada entra na sua loja sem você escolher, e você muda o que quiser.</p>
-    <p><button id="explore" type="button" class="primary" aria-expanded="false" aria-controls="suggested-box">Explorar modelos sugeridos</button>
-      <a class="button" href="/painel/catalogo">Começar do zero</a></p>
+    <p class="eyebrow">Liberdade para criar</p>
+    <h2 id="suggested-title">Sua visão. Seu ponto de partida.</h2>
+    <p class="hint">Explore modelos desenvolvidos para facilitar a configuração dos seus produtos ou construa seu catálogo do zero, respeitando a identidade e as particularidades do seu negócio.</p>
+    <div class="choices">
+      <div class="choice">
+        <h3>Explore possibilidades</h3>
+        <p>Comece com modelos personalizáveis e adapte cada detalhe ao seu negócio.</p>
+        <button id="explore" type="button" class="primary" aria-expanded="false" aria-controls="suggested-box">Explorar modelos</button>
+      </div>
+      <div class="choice">
+        <h3>Crie do seu jeito</h3>
+        <p>Construa seus produtos com total liberdade, desde a primeira escolha.</p>
+        <a class="button" href="/painel/catalogo">Criar do zero</a>
+      </div>
+    </div>
     <div id="suggested-box" hidden>
       <label>O que você vende?<select id="segment"></select></label>
       <ul id="suggested-list" class="review-list"></ul>
     </div>
+    <p class="hint">Nenhum modelo será adicionado ao seu catálogo sem sua confirmação.</p>
   </section>
-  <section id="progress" hidden>
-    <p id="progress-text" class="progress-text"></p>
-    <div class="progress" role="progressbar" aria-label="Passos concluídos" aria-valuemin="0"><span id="progress-bar"></span></div>
+  <section id="journey" aria-labelledby="journey-title" hidden>
+    <h2 id="journey-title">Prepare seu negócio para o próximo passo.</h2>
+    <p class="hint">Uma jornada simples para transformar sua loja em uma experiência completa de compra.</p>
+    <ol id="steps" class="steps"></ol>
   </section>
-  <ol id="steps" class="steps"></ol>
 </main>
 </div>
+<script src="/assets/campos.js"></script>
 <script src="/assets/comecar.js"></script>
 <script src="/assets/publicacao.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>

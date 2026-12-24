@@ -43,34 +43,34 @@ test('a person opens a shop, sees what is missing and publishes it', async ({pag
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   const card = page.locator('#publication');
-  await expect(card.locator('#publication-state')).toHaveText('Privada');
+  await expect(card.locator('#publication-state')).toHaveText('Loja privada');
 
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto('/bolos-da-bia');
   await expect(visitor.getByRole('heading', {name: 'Loja não encontrada'})).toBeVisible();
-  await expect(card.getByRole('button', {name: 'Publicar minha loja'})).toBeDisabled();
+  await expect(card.getByRole('button', {name: 'Publicar loja'})).toBeDisabled();
   await fits(page, 'publicacao-pendente');
   // Ready models are offered, never added by themselves.
-  await page.getByRole('button', {name: 'Explorar modelos sugeridos'}).click();
+  await page.getByRole('button', {name: 'Explorar modelos'}).click();
   await page.getByLabel('O que você vende?').selectOption('confeitaria');
   await expect(page.locator('#suggested-list > li').first()).toBeVisible();
   await page.getByLabel('O que você vende?').selectOption('flores');
   await expect(page.locator('#suggested-list')).toContainText('Ainda não há modelos prontos');
-  await expect(page.getByRole('link', {name: 'Começar do zero'})).toBeVisible();
+  await expect(page.getByRole('link', {name: 'Criar do zero'})).toBeVisible();
   await fits(page, 'onboarding-modelos');
 
-  await card.getByLabel('CPF de quem responde pela loja').fill('111.111.111-11');
-  await card.getByRole('button', {name: 'Salvar CPF'}).click();
+  await card.getByLabel('CPF do responsável pela loja').fill('111.111.111-11');
+  await card.getByRole('button', {name: 'Salvar identificação'}).click();
   await expect(card.locator('#publication-message')).toContainText('CPF');
-  await card.getByLabel('CPF de quem responde pela loja').fill('529.982.247-25');
-  await card.getByRole('button', {name: 'Salvar CPF'}).click();
+  await card.getByLabel('CPF do responsável pela loja').fill('529.982.247-25');
+  await card.getByRole('button', {name: 'Salvar identificação'}).click();
   await expect(card.locator('#company-line')).toContainText('final');
   await card.getByLabel('Celular').fill('67 98111-2222');
   await card.getByRole('button', {name: 'Enviar código'}).click();
   await card.getByLabel('Código recebido').fill(await sent(process.env.MC_SMS_DIR, '5567981112222'));
   await card.getByRole('button', {name: 'Confirmar celular'}).click();
-  await card.getByRole('button', {name: 'Publicar minha loja'}).click();
-  await expect(card.locator('#publication-state')).toHaveText('Publicada');
+  await card.getByRole('button', {name: 'Publicar loja'}).click();
+  await expect(card.locator('#publication-state')).toHaveText('Loja publicada');
   await shot(page, 'publicacao-publicada');
   await visitor.reload();
   await expect(visitor.locator('#shop')).toBeVisible();
@@ -110,7 +110,7 @@ test('each answer of the company register has its own words, and a new company o
   await page.getByLabel('Seu nome completo').fill('Caio Lima');
   await page.getByLabel('E-mail').fill('caio@exemplo.test');
   await page.getByLabel('Celular').fill('67 98222-3333');
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa-7');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
   await expect(page).toHaveURL(/\/painel\/comecar$/);

@@ -28,9 +28,9 @@ const EMAIL = /^[a-z0-9!#$%&'*+/=?^_{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_{|}~-]+)*@([a-
 const CHECKS = {
   shopName: v => !v.trim() ? 'Informe o nome da sua loja.' : !realName(v.trim()) ? 'O nome da loja precisa começar por letra ou número e ter pelo menos duas.' : '',
   ownerName: v => !v.trim() ? 'Informe seu nome completo.' : !realName(v.trim()) || v.trim().split(/\s+/).length < 2 ? 'Informe seu nome completo.' : '',
-  phone: v => ![10, 11, 12, 13].includes(v.replace(/\D/g, '').length) ? 'Informe o celular com DDD, ex.: (67) 99999-1234.' : '',
+  phone: v => ![10, 11, 12, 13].includes(v.replace(/\D/g, '').length) ? 'Informe o celular com DDD, ex.: (99) 9 9999-9999.' : '',
   email: v => !v.trim() ? 'Informe o seu e-mail.' : !EMAIL.test(v.trim()) ? 'Informe um e-mail válido, como nome@provedor.com.' : '',
-  password: v => v.length < 10 ? 'Use uma senha de pelo menos 10 caracteres.' : '',
+  password: v => Campos.password.problem(v),
 };
 // Leaving a field already says what is wrong with it. While something is being pressed the page stays still,
 // otherwise the message would push the button away from under the finger.
@@ -38,6 +38,13 @@ let pressing = false;
 addEventListener('pointerdown', () => { pressing = true; }, true);
 for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => setTimeout(() => { pressing = false; }), true);
 addEventListener('click', () => { pressing = false; }, true); // whatever was pressed has been
+// A message about a field leaves as soon as the field is right.
+$('form').addEventListener('input', e => {
+  const id = e.target.id;
+  if (e.target.getAttribute('aria-invalid') !== 'true') return;
+  const fixed = id === 'cnpj' ? bare(e.target.value).length === 14 : CHECKS[id] && !CHECKS[id](e.target.value);
+  if (fixed) say('');
+});
 for (const [id, check] of Object.entries(CHECKS)) {
   $(id).onblur = () => {
     const before = said;
@@ -131,8 +138,12 @@ function preview() {
   waiting = setTimeout(async () => {
     const name = $('shopName').value.trim(), hint = $('shopName-hint');
     const res = name && await fetch('/api/v1/public/signup/slug?name=' + encodeURIComponent(name)).catch(() => null);
-    const slug = res?.ok ? (await res.json()).slug : '';
-    hint.textContent = slug ? `Endereço previsto: ${location.host}/${slug}` : 'É o nome que seus clientes veem. O endereço da loja será criado a partir dele.';
+    const {slug = '', wanted = ''} = res?.ok ? await res.json() : {};
+    if (name !== $('shopName').value.trim()) return; // an answer about a name that is no longer there
+    hint.textContent = !wanted ? 'É o nome que seus clientes veem. O endereço da loja será criado a partir dele.'
+      : slug === wanted ? `Endereço previsto: ${location.host}/${slug}`
+        : slug ? `O endereço ${location.host}/${wanted} já está em uso. O seu será ${location.host}/${slug}, e você pode mudá-lo antes de publicar.`
+          : `O endereço ${location.host}/${wanted} já está em uso. Vamos completá-lo para ficar só seu.`;
   }, 300);
 }
 $('shopName').addEventListener('input', () => { typedName = $('shopName').value !== ''; preview(); });

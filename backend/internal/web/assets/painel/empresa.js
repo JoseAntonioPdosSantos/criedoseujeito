@@ -23,6 +23,7 @@ async function api(method, path, body) {
 }
 function fill(c) {
   for (const f of FIELDS) form[f].value = c[f] || '';
+  for (const f of ['document', 'contactPhone']) form[f].value = Campos.format(form[f].dataset.mask, form[f].value);
   form.addressPublic.checked = !!c.addressPublic;
 }
 function mark(field) {

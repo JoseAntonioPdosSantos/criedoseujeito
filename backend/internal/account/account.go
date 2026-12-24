@@ -80,7 +80,7 @@ type Service struct {
 }
 
 func New(pool *pgxpool.Pool) (*Service, error) {
-	decoy, err := identity.HashPassword(rand.Text())
+	decoy, err := identity.Decoy()
 	if err != nil {
 		return nil, err
 	}
@@ -168,12 +168,19 @@ func (s *Service) Login(ctx context.Context, email, password string) (string, Ac
 	} else if err != nil {
 		return "", a, err
 	}
-	ok, err := identity.CheckPassword(stored, password)
+	ok, err := identity.CheckPassword(stored, a.ID, password)
 	if err != nil {
 		return "", a, err
 	}
 	if !found || !ok {
 		return "", a, ErrCredentials
+	}
+	if next, err := identity.Upgrade(stored, a.ID, password); err != nil {
+		return "", a, err
+	} else if next != "" {
+		if _, err := s.pool.Exec(ctx, `UPDATE customer_account SET password_hash = $3 WHERE id = $1 AND password_hash = $2`, a.ID, stored, next); err != nil {
+			return "", a, err
+		}
 	}
 	token, err := s.OpenSession(ctx, a.ID, ViaPassword)
 	if err != nil {
@@ -226,7 +233,7 @@ func (s *Service) prove(ctx context.Context, a Account, p Proof) error {
 	if err := s.pool.QueryRow(ctx, `SELECT password_hash FROM customer_account WHERE id = $1`, a.ID).Scan(&stored); err != nil {
 		return err
 	}
-	ok, err := identity.CheckPassword(stored, p.Current)
+	ok, err := identity.CheckPassword(stored, a.ID, p.Current)
 	if err == nil && !ok {
 		return ErrNeedCurrent
 	}
@@ -243,7 +250,7 @@ func (s *Service) SetCredentials(ctx context.Context, a Account, token, email, p
 	if err := s.prove(ctx, a, proof); err != nil {
 		return err
 	}
-	hashed, err := identity.HashPassword(password)
+	hashed, err := identity.HashPassword(a.ID, password)
 	if err != nil {
 		return err
 	}

@@ -458,7 +458,7 @@ func TestOwnShopsAreNotAConflict(t *testing.T) {
 func TestEveryShopRouteChecksTheShopAndTheRole(t *testing.T) {
 	e := setup(t)
 	owner := e.login("a@exemplo.test")
-	e.exec(`INSERT INTO app_user (email, password_hash) SELECT 'producao@exemplo.test', password_hash FROM app_user WHERE email = 'a@exemplo.test'`)
+	e.newUser("producao@exemplo.test")
 	e.exec(`INSERT INTO membership (user_id, tenant_id, role) SELECT id, $1, 'PRODUCTION' FROM app_user WHERE email = 'producao@exemplo.test'`, e.ids["a"])
 	producer := e.login("producao@exemplo.test")
 	raw, err := os.ReadFile("testdata/routes.txt")

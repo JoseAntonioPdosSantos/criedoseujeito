@@ -157,16 +157,16 @@ test('a forgotten password is replaced through the link sent by e-mail', async (
   const chosen = page.getByLabel('Nova senha', {exact: true}), again = page.getByLabel('Confirme a nova senha');
   await chosen.fill('curta');
   await save.click();
-  await expect(page.locator('#new-password-error')).toHaveText('Use pelo menos 10 caracteres.');
+  await expect(page.locator('#new-password-error')).toHaveText('Use pelo menos 6 caracteres, com letras, números e um caractere especial, sem sequências nem repetições.');
   await expect(page.locator('#confirm-password-error')).toHaveText('Confirme a nova senha.');
   await page.getByRole('button', {name: 'Mostrar nova senha'}).click();
   await expect(chosen).toHaveAttribute('type', 'text');
   await expect(again).toHaveAttribute('type', 'password');
-  await chosen.fill('outra-senha-bem-longa');
-  await again.fill('outra-senha-diferente');
+  await chosen.fill('outra-senha-bem-longa-7');
+  await again.fill('outra-senha-diferente-7');
   await save.click();
   await expect(page.locator('#confirm-password-error')).toHaveText('As senhas não coincidem.');
-  await again.fill('outra-senha-bem-longa');
+  await again.fill('outra-senha-bem-longa-7');
   await page.route('**/auth/reset', route => route.fulfill({status: 500, contentType: 'application/json', body: '{}'}));
   await save.click();
   await expect(page.locator('#reset-status')).toHaveText('Não foi possível alterar a senha. Tente novamente.');
@@ -183,7 +183,7 @@ test('a forgotten password is replaced through the link sent by e-mail', async (
   await expect(page.getByRole('heading', {name: 'Recupere sua senha'})).toBeVisible();
 
   await page.goto('/painel');
-  await fill(page, 'esqueci@exemplo.test', 'outra-senha-bem-longa');
+  await fill(page, 'esqueci@exemplo.test', 'outra-senha-bem-longa-7');
   await enter(page).click();
   await expect(page.locator('#panel')).toBeVisible();
 });

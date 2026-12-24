@@ -121,7 +121,7 @@ async function customer(page) {
 test('the customer picks the way of ordering first and only meets what is made', async ({page}) => {
   await page.goto('/painel');
   await page.getByLabel('E-mail').fill(`tabela-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa-7');
   await page.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.locator('#panel')).toBeVisible();
   await customer(page);
@@ -152,7 +152,7 @@ test('the customer picks the way of ordering first and only meets what is made',
 test('many weights keep the − and + next to a size sold by the unit', async ({page}) => {
   await page.goto('/painel');
   await page.getByLabel('E-mail').fill(`tabela-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
+  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa-7');
   await page.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.locator('#panel')).toBeVisible();
   await page.goto('/painel/modelos/editar?id=bolo-tradicional');

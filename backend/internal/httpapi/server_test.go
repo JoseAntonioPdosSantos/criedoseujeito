@@ -24,7 +24,7 @@ import (
 	"criedoseujeito/api/internal/whatsapp"
 )
 
-const password = "senha-de-teste-123"
+const password = "senha-de-teste-7k2"
 
 // fakeWhatsApp records which shop each call was made for.
 type fakeWhatsApp struct {
@@ -117,12 +117,13 @@ func setup(t *testing.T) *env {
 	t.Cleanup(func() { admin.Close(ctx) })
 	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}, wa: wa, bot: chat.New(pool, links), pool: pool, store: store, dir: dir, mail: mail}
 
-	hash, err := identity.HashPassword(password)
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, s := range []string{"a", "b"} {
-		if err := tenant.CreateShop(ctx, d.Owner, "loja-"+s, "Loja "+strings.ToUpper(s), s+"@exemplo.test", hash); err != nil {
+		uid := identity.NewUserID()
+		hash, err := identity.HashPassword(uid, password)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tenant.CreateShop(ctx, d.Owner, "loja-"+s, "Loja "+strings.ToUpper(s), s+"@exemplo.test", uid, hash); err != nil {
 			t.Fatal(err)
 		}
 		var id string
@@ -131,7 +132,7 @@ func setup(t *testing.T) *env {
 		}
 		e.ids[s] = id
 	}
-	e.exec(`INSERT INTO app_user (email, password_hash) VALUES ('atendente@exemplo.test', $1)`, hash)
+	e.newUser("atendente@exemplo.test")
 	e.exec(`INSERT INTO membership (user_id, tenant_id, role)
 		SELECT id, $1, 'ATTENDANT' FROM app_user WHERE email = 'atendente@exemplo.test'`, e.ids["a"])
 	return e
@@ -283,4 +284,15 @@ func TestLoginDefences(t *testing.T) {
 	if w := attempt("B@exemplo.test ", password); w.Code != http.StatusTooManyRequests {
 		t.Errorf("sixth attempt: %d, want 429", w.Code)
 	}
+}
+
+// newUser is an account with the tests' password, and no shop.
+func (e *env) newUser(email string) {
+	e.t.Helper()
+	uid := identity.NewUserID()
+	hash, err := identity.HashPassword(uid, password)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.exec(`INSERT INTO app_user (id, email, password_hash) VALUES ($1, $2, $3)`, uid, email, hash)
 }

@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -76,13 +75,14 @@ func createShop(ctx context.Context, args []string) error {
 	password := os.Getenv("MC_SHOP_PASSWORD")
 	generated := password == ""
 	if generated {
-		password = rand.Text()
+		password = identity.Generate()
 	}
-	hash, err := identity.HashPassword(password)
+	userID := identity.NewUserID()
+	hash, err := identity.HashPassword(userID, password)
 	if err != nil {
 		return err
 	}
-	if err := tenant.CreateShop(ctx, url, *slug, *name, *email, hash); err != nil {
+	if err := tenant.CreateShop(ctx, url, *slug, *name, *email, userID, hash); err != nil {
 		return err
 	}
 	fmt.Printf("loja %q criada; dona: %s\n", *name, *email)
@@ -110,13 +110,14 @@ func createAdmin(ctx context.Context, args []string) error {
 	password := os.Getenv("MC_ADMIN_PASSWORD")
 	generated := password == ""
 	if generated {
-		password = rand.Text()
+		password = identity.Generate()
 	}
-	hash, err := identity.HashPassword(password)
+	userID := identity.NewUserID()
+	hash, err := identity.HashPassword(userID, password)
 	if err != nil {
 		return err
 	}
-	created, err := tenant.CreateAdmin(ctx, url, *email, hash)
+	created, err := tenant.CreateAdmin(ctx, url, *email, userID, hash)
 	if err != nil {
 		return err
 	}

@@ -1,7 +1,6 @@
 package admin
 
 import (
-	"crypto/rand"
 	"errors"
 	"net/http"
 	"strconv"
@@ -201,14 +200,16 @@ func (s *server) adminCreateShop(w http.ResponseWriter, r *http.Request, _ ident
 	if !comum.Decode(w, r, &in) {
 		return
 	}
-	password := rand.Text()
-	hash, err := identity.HashPassword(password)
+	password := identity.Generate()
+	userID := identity.NewUserID()
+	hash, err := identity.HashPassword(userID, password)
 	if err != nil {
 		s.Fail(w, r, err)
 		return
 	}
 	slug, err := tenant.Register(r.Context(), s.Pool, tenant.Signup{
-		ShopName: in.ShopName, OwnerName: in.OwnerName, Email: in.Email, PasswordHash: hash, Source: tenant.SourceAdmin})
+		ShopName: in.ShopName, OwnerName: in.OwnerName, Email: in.Email, PasswordHash: hash, Source: tenant.SourceAdmin,
+		Details: tenant.Details{NewUserID: userID}})
 	var field *tenant.FieldError
 	switch {
 	case errors.As(err, &field):

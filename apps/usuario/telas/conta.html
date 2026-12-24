@@ -85,8 +85,8 @@
         <p id="code-message" class="message" role="status"></p>
       </div>
       <label>Nova senha
-        <input id="creds-password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required>
-        <small class="hint">No mínimo 10 caracteres, sem ser uma senha comum como 123456.</small>
+        <input id="creds-password" type="password" autocomplete="new-password" minlength="6" maxlength="200" required data-strength>
+        <small class="hint">Misture letras, números e um caractere especial. Evite sequências.</small>
       </label>
       <p id="creds-message" class="message" role="alert"></p>
       <button id="creds-submit" class="primary">Salvar e-mail e senha</button>
@@ -112,6 +112,7 @@
 </main>
 <script src="/assets/fuso.js"></script>
 <script src="/assets/foto.js"></script>
+<script src="/assets/campos.js"></script>
 <script src="/assets/conta.js"></script>
 </body>
 </html>

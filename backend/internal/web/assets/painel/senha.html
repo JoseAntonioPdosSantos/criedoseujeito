@@ -50,8 +50,8 @@
           <div class="fields">
         <div class="field">
           <label for="new-password">Nova senha</label>
-          <span class="secret"><input id="new-password" name="password" type="password" autocomplete="new-password" required placeholder="Digite sua nova senha" aria-describedby="new-password-error new-password-hint"><button type="button" class="reveal" aria-label="Mostrar nova senha" data-nome="nova senha" aria-pressed="false" aria-controls="new-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg></button></span>
-          <small id="new-password-hint" class="hint">Use pelo menos 10 caracteres. Evite senhas comuns.</small>
+          <span class="secret"><input id="new-password" name="password" type="password" autocomplete="new-password" required placeholder="Digite sua nova senha" aria-describedby="new-password-error new-password-hint" data-strength><button type="button" class="reveal" aria-label="Mostrar nova senha" data-nome="nova senha" aria-pressed="false" aria-controls="new-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg></button></span>
+          <small id="new-password-hint" class="hint">Misture letras, números e um caractere especial. Evite sequências.</small>
           <p class="error" id="new-password-error" aria-live="polite"></p>
         </div>
         <div class="field">
@@ -83,6 +83,7 @@
 </div>
 <script src="/assets/acesso.js"></script>
 <script src="/assets/monograma.js"></script>
+<script src="/assets/campos.js"></script>
 <script src="/assets/senha.js"></script>
 </body>
 </html>

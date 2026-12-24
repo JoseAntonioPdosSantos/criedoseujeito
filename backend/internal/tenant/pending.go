@@ -77,7 +77,7 @@ func Forget(ctx context.Context, pool *pgxpool.Pool, email string) error {
 
 // Pending gives the signup waiting for this code. samePassword says whether what was typed is the password of
 // the request: without it, someone who asked a code with another person's address would get the shop.
-func Pending(ctx context.Context, pool *pgxpool.Pool, email, code string, samePassword func(hash string) bool) (Signup, error) {
+func Pending(ctx context.Context, pool *pgxpool.Pool, email, code string, samePassword func(userID, hash string) bool) (Signup, error) {
 	in := Signup{Email: email, Source: SourceSelf}
 	var result error
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -96,7 +96,7 @@ func Pending(ctx context.Context, pool *pgxpool.Pool, email, code string, samePa
 		switch {
 		case attempts >= codeAttempts:
 			result = ErrCodeSpent
-		case subtle.ConstantTimeCompare(stored, codeHash(email, code)) != 1 || !samePassword(in.PasswordHash):
+		case subtle.ConstantTimeCompare(stored, codeHash(email, code)) != 1 || !samePassword(in.NewUserID, in.PasswordHash):
 			// Counted, and committed: a wrong try is a result, not an error.
 			result = ErrCode
 			_, err = tx.Exec(ctx, `UPDATE signup_pending SET attempts = attempts + 1 WHERE email = $1`, email)

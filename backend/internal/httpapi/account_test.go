@@ -96,7 +96,7 @@ func TestCustomerAccount(t *testing.T) {
 	}
 
 	// Without e-mail and password there is no entering by the address alone.
-	if w := e.account("POST", "/login", `{"email":"ana@exemplo.test","password":"segredo-longo"}`, nil); w.Code != http.StatusUnauthorized {
+	if w := e.account("POST", "/login", `{"email":"ana@exemplo.test","password":"segredo-longo-7"}`, nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("login before registering: %d", w.Code)
 	}
 	e.wa.online = true
@@ -106,13 +106,13 @@ func TestCustomerAccount(t *testing.T) {
 	if code := set(acct, `{"email":"ana@exemplo.test","password":"123"}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("short password: %d", code)
 	}
-	if code := set(acct, `{"email":"nao-e-email","password":"segredo-longo"}`); code != http.StatusUnprocessableEntity {
+	if code := set(acct, `{"email":"nao-e-email","password":"segredo-longo-7"}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("bad e-mail: %d", code)
 	}
-	if code := set(acct, withCode(acct, `{"email":"ana@exemplo.test","password":"segredo-longo"}`)); code != http.StatusNoContent {
+	if code := set(acct, withCode(acct, `{"email":"ana@exemplo.test","password":"segredo-longo-7"}`)); code != http.StatusNoContent {
 		t.Fatalf("register: %d", code)
 	}
-	if code := set(other, withCode(other, `{"email":"ANA@exemplo.test","password":"outra-senha-longa"}`)); code != http.StatusConflict {
+	if code := set(other, withCode(other, `{"email":"ANA@exemplo.test","password":"outra-senha-longa-7"}`)); code != http.StatusConflict {
 		t.Errorf("an e-mail of another account: %d", code)
 	}
 
@@ -126,7 +126,7 @@ func TestCustomerAccount(t *testing.T) {
 	if w := e.account("POST", "/login", `{"email":"ana@exemplo.test","password":"errada-errada"}`, nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("wrong password: %d", w.Code)
 	}
-	w = e.account("POST", "/login", `{"email":"Ana@Exemplo.test","password":"segredo-longo"}`, nil)
+	w = e.account("POST", "/login", `{"email":"Ana@Exemplo.test","password":"segredo-longo-7"}`, nil)
 	pass := cookieNamed(w.Result().Cookies(), accountCookie)
 	if w.Code != 200 || pass == nil {
 		t.Fatalf("login: %d %s", w.Code, w.Body)
@@ -143,22 +143,22 @@ func TestCustomerAccount(t *testing.T) {
 	}
 
 	// After a password login, changing it needs the current one.
-	if code := set(pass, `{"email":"ana@exemplo.test","password":"nova-senha-longa"}`); code != http.StatusForbidden {
+	if code := set(pass, `{"email":"ana@exemplo.test","password":"nova-senha-longa-7"}`); code != http.StatusForbidden {
 		t.Errorf("change without the current password: %d", code)
 	}
-	if code := set(pass, `{"email":"ana@exemplo.test","password":"nova-senha-longa","currentPassword":"segredo-longo"}`); code != http.StatusNoContent {
+	if code := set(pass, `{"email":"ana@exemplo.test","password":"nova-senha-longa-7","currentPassword":"segredo-longo-7"}`); code != http.StatusNoContent {
 		t.Errorf("change with it: %d", code)
 	}
 	// A forgotten password is recovered with a new link from the phone, and that
 	// ends the other sessions.
 	acct2, _ := e.enter(token)
-	if code := set(acct2, withCode(acct2, `{"email":"ana@exemplo.test","password":"senha-recuperada"}`)); code != http.StatusNoContent {
+	if code := set(acct2, withCode(acct2, `{"email":"ana@exemplo.test","password":"senha-recuperada-7"}`)); code != http.StatusNoContent {
 		t.Fatalf("reset by link: %d", code)
 	}
 	if w := e.account("GET", "/me", "", pass); w.Code != http.StatusUnauthorized {
 		t.Errorf("an old session survived the reset: %d", w.Code)
 	}
-	if w := e.account("POST", "/login", `{"email":"ana@exemplo.test","password":"nova-senha-longa"}`, nil); w.Code != http.StatusUnauthorized {
+	if w := e.account("POST", "/login", `{"email":"ana@exemplo.test","password":"nova-senha-longa-7"}`, nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("the old password still works: %d", w.Code)
 	}
 
@@ -311,7 +311,7 @@ func TestALinkAloneCannotTakeAnAccount(t *testing.T) {
 	e := setup(t)
 	_, token := e.askLink("a", ana)
 	acct, _ := e.enter(token)
-	const thief = `{"email":"ladrao@exemplo.test","password":"segredo-do-ladrao"`
+	const thief = `{"email":"ladrao@exemplo.test","password":"segredo-do-ladrao-7"`
 	for name, body := range map[string]string{"no code": thief + `}`, "wrong code": thief + `,"code":"000000","codeShop":"loja-a"}`} {
 		if w := e.account("PUT", "/credentials", body, acct); w.Code != http.StatusForbidden {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body)

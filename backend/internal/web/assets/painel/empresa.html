@@ -45,13 +45,13 @@
       <p class="hint">O logo e as cores ficam em <a href="/painel/aparencia">Aparência e marca</a>.</p>
       <label>Nome completo ou razão social<input name="legalName" maxlength="120" autocomplete="organization"></label>
       <label>Responsável<input name="responsibleName" maxlength="80" autocomplete="name"></label>
-      <label>CPF ou CNPJ<input name="document" maxlength="18" inputmode="text" autocomplete="off" placeholder="000.000.000-00 ou 00.000.000/0000-00"></label>
+      <label>CPF ou CNPJ<input name="document" data-mask="documento" maxlength="18" inputmode="text" autocomplete="off" placeholder="000.000.000-00 ou 00.000.000/0000-00"></label>
       <p class="hint">Usamos só para identificar a sua empresa. Não aparece para os seus clientes.</p>
     </section>
     <section>
       <h2>Contato</h2>
       <label>E-mail de contato<input name="contactEmail" type="email" maxlength="254" autocomplete="email"></label>
-      <label>Telefone<input name="contactPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="(67) 3321-1234"></label>
+      <label>Telefone<input name="contactPhone" type="tel" data-mask="telefone" maxlength="20" autocomplete="tel" placeholder="(99) 9 9999-9999"></label>
       <p class="hint">O WhatsApp da loja e o Instagram ficam em <a href="/painel">WhatsApp</a>.</p>
     </section>
     <section>
@@ -79,6 +79,7 @@
 </main>
 </div>
 <script src="/assets/fuso.js"></script>
+<script src="/assets/campos.js"></script>
 <script src="/assets/empresa.js"></script>
 <script src="/assets/sair.js" defer></script>
 </body>

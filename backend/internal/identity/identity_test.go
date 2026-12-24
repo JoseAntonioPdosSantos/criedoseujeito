@@ -1,32 +1,59 @@
 package identity
 
 import (
+	"encoding/base64"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestPassword(t *testing.T) {
-	if _, err := HashPassword("curta"); err == nil {
+	owner, other := NewUserID(), NewUserID()
+	if _, err := HashPassword(owner, "a1-b"); err == nil {
 		t.Error("short password accepted")
 	}
-	if _, err := HashPassword("abc123"); err == nil {
-		t.Error("six characters accepted: the minimum is ten")
-	}
-	if _, err := HashPassword("bolo-de-fuba-9"); err != nil {
-		t.Errorf("a fair password refused: %v", err)
-	}
-	hash, err := HashPassword("senha-comprida-1")
+	hash, err := HashPassword(owner, "doce-7lua")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for password, want := range map[string]bool{"senha-comprida-1": true, "senha-comprida-2": false} {
-		got, err := verifyPassword(hash, password)
-		if err != nil || got != want {
-			t.Errorf("verify(%q) = %v, %v", password, got, err)
+	for _, c := range []struct {
+		user, password string
+		want           bool
+	}{{owner, "doce-7lua", true}, {strings.ToUpper(owner), "doce-7lua", true}, {owner, "doce-7luz", false}, {other, "doce-7lua", false}} {
+		got, err := CheckPassword(hash, c.user, c.password)
+		if err != nil || got != c.want {
+			t.Errorf("check(%q, %q) = %v, %v", c.user, c.password, got, err)
 		}
 	}
-	if _, err := verifyPassword("texto-puro", "x"); err == nil {
+	if next, err := Upgrade(hash, owner, "doce-7lua"); err != nil || next != "" {
+		t.Errorf("a current hash was rewritten: %q %v", next, err)
+	}
+	if _, err := CheckPassword("texto-puro", owner, "x"); err == nil {
 		t.Error("unreadable hash accepted")
+	}
+}
+
+// A hash from before the owner's id still opens, and is replaced by one that carries it, even for a password the
+// rules of today would refuse.
+func TestOldHashesAreUpgraded(t *testing.T) {
+	salt := []byte("0123456789abcdef")
+	b64 := base64.RawStdEncoding.EncodeToString
+	old := fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", argonMemory, argonTime, argonThreads, b64(salt),
+		b64(derive("senha-antiga-longa", salt, argonTime, argonMemory, argonThreads, argonKeyLen)))
+	owner := NewUserID()
+	if ok, err := CheckPassword(old, owner, "senha-antiga-longa"); !ok || err != nil {
+		t.Fatalf("old hash: %v %v", ok, err)
+	}
+	next, err := Upgrade(old, owner, "senha-antiga-longa")
+	if err != nil || !strings.HasPrefix(next, "$argon2id-uid$") {
+		t.Fatalf("upgrade: %q %v", next, err)
+	}
+	if ok, _ := CheckPassword(next, owner, "senha-antiga-longa"); !ok {
+		t.Error("the new hash does not open")
+	}
+	if ok, _ := CheckPassword(next, NewUserID(), "senha-antiga-longa"); ok {
+		t.Error("the new hash opens another account")
 	}
 }
 
