@@ -11,7 +11,7 @@ func (s *Server) Handler(register func(*http.ServeMux)) http.Handler {
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		Problem(w, r, http.StatusForbidden, "FORBIDDEN", "Origem não permitida")
 	}))
-	return s.Observe(cop.Handler(mux))
+	return s.Observe(cop.Handler(s.oldAddresses(mux)))
 }
 
 // Health adds the checks of a program: it is up, and it reaches the database.

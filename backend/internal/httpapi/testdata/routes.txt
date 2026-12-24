@@ -101,6 +101,7 @@ painel GET /api/v1/shop/costs/targets
 painel GET /api/v1/shop/deliveries
 painel GET /api/v1/shop/flows
 painel GET /api/v1/shop/flows/{id}
+painel GET /api/v1/shop/identity
 painel GET /api/v1/shop/library
 painel GET /api/v1/shop/library/{key}/changes
 painel GET /api/v1/shop/links
@@ -202,6 +203,7 @@ painel PUT /api/v1/shop/costs/policy
 painel PUT /api/v1/shop/costs/reference
 painel PUT /api/v1/shop/costs/sheets/{id}
 painel PUT /api/v1/shop/flows/{id}
+painel PUT /api/v1/shop/identity
 painel PUT /api/v1/shop/links/{id}/limit
 painel PUT /api/v1/shop/me/context
 painel PUT /api/v1/shop/me/timezone

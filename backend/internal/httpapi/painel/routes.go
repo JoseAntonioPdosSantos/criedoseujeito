@@ -92,6 +92,8 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("GET /api/v1/shop/me", s.staff(s.me))
 	mux.Handle("PUT /api/v1/shop/me/timezone", s.staff(s.staffTimezone))
 	mux.Handle("GET /api/v1/shop/plan", s.staff(s.shopPlan))
+	mux.Handle("GET /api/v1/shop/identity", s.staff(s.getIdentity, identity.RoleOwner))
+	mux.Handle("PUT /api/v1/shop/identity", s.staff(s.putIdentity, identity.RoleOwner))
 	mux.Handle("GET /api/v1/shop/settings", s.staff(s.getSettings))
 	mux.Handle("PUT /api/v1/shop/settings", s.staff(s.putSettings, identity.RoleOwner))
 	mux.Handle("PUT /api/v1/shop/timezone", s.staff(s.putShopTimezone, identity.RoleOwner))

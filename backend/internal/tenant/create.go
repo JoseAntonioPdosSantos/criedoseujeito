@@ -70,6 +70,9 @@ func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (stri
 		}
 	}
 	var tenantID string
+	if err := keptForAnother(ctx, tx, in.Slug, ""); err != nil {
+		return "", err
+	}
 	if err := tx.QueryRow(ctx, `INSERT INTO tenant (slug, display_name, owner_name, status, signup_source, kind, published, company_id, unit_label)
 		VALUES ($1, $2, $3, 'ATIVA', $4, $5, $6, $7, $8) RETURNING id`,
 		in.Slug, in.Name, in.OwnerName, in.Source, in.Kind, !in.Unpublished, companyID, in.Unit).Scan(&tenantID); err != nil {
