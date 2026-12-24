@@ -46,12 +46,8 @@ func (s *Service) StartReset(ctx context.Context, email string) (token, address 
 	return token, address, nil
 }
 
-// FinishReset exchanges a good token for a new password, once, and ends every session of that person.
-func (s *Service) FinishReset(ctx context.Context, token, password string) error {
-	if err := CheckStrength(password); err != nil {
-		return err
-	}
-	// Looked up first, so that guessed links do not cost a password hash each.
+// CheckReset says whether a link still works, without spending it.
+func (s *Service) CheckReset(ctx context.Context, token string) error {
 	var found bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM password_reset WHERE token_hash = $1 AND expires_at > now())`,
 		hashToken(token)).Scan(&found); err != nil {
@@ -59,6 +55,18 @@ func (s *Service) FinishReset(ctx context.Context, token, password string) error
 	}
 	if !found {
 		return ErrResetToken
+	}
+	return nil
+}
+
+// FinishReset exchanges a good token for a new password, once, and ends every session of that person.
+func (s *Service) FinishReset(ctx context.Context, token, password string) error {
+	if err := CheckStrength(password); err != nil {
+		return err
+	}
+	// Looked up first, so that guessed links do not cost a password hash each.
+	if err := s.CheckReset(ctx, token); err != nil {
+		return err
 	}
 	hash, err := HashPassword(password)
 	if err != nil {

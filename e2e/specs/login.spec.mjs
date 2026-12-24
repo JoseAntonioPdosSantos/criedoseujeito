@@ -121,7 +121,7 @@ test('the brand assembles once a session, and only the button replays it', async
 
 test('the sign-in and the recovery fit a small phone', async ({page}) => {
   await page.setViewportSize({width: 320, height: 568});
-  for (const path of ['/painel', '/painel/recuperar', '/painel/redefinir']) {
+  for (const path of ['/painel', '/painel/recuperar', '/painel/redefinir', '/painel/redefinir#qualquer']) {
     await page.goto(path);
     await expect(page.getByRole('heading', {level: 1}).filter({visible: true})).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(320);
@@ -137,7 +137,12 @@ test('a forgotten password is replaced through the link sent by e-mail', async (
   await expect(page.locator('#recover-email-error')).toHaveText('Informe seu e-mail.');
   await page.getByLabel('E-mail').fill('esqueci@exemplo.test');
   await page.getByRole('button', {name: 'Enviar link'}).click();
-  await expect(page.locator('#recover-sent')).toContainText('Se o e-mail estiver cadastrado');
+  await expect(page.getByRole('heading', {name: 'Confira seu e-mail'})).toBeFocused();
+  await expect(page.locator('#sent .result-copy')).toHaveText('Se o e-mail estiver cadastrado, você receberá um link para redefinir sua senha.');
+  await expect(page.getByRole('link', {name: 'Voltar ao login'})).toHaveAttribute('href', '/painel');
+  await page.getByRole('button', {name: 'Usar outro e-mail'}).click();
+  await expect(page.getByLabel('E-mail')).toBeFocused();
+  await expect(page.getByLabel('E-mail')).toHaveValue('');
 
   let link;
   await expect.poll(() => {
@@ -146,19 +151,34 @@ test('a forgotten password is replaced through the link sent by e-mail', async (
   }).toBeTruthy();
   await page.goto(link);
   expect(page.url()).not.toContain('#'); // the token leaves the address bar
-  await page.getByLabel('Nova senha', {exact: true}).fill('outra-senha-bem-longa');
-  await page.getByLabel('Confirme a nova senha').fill('outra-senha-diferente');
-  await page.getByRole('button', {name: 'Salvar nova senha'}).click();
+  await page.reload(); // and reloading does not lose a good link
+  await expect(page.getByRole('heading', {name: 'Crie uma nova senha'})).toBeVisible();
+  const save = page.getByRole('button', {name: 'Salvar nova senha'});
+  const chosen = page.getByLabel('Nova senha', {exact: true}), again = page.getByLabel('Confirme a nova senha');
+  await chosen.fill('curta');
+  await save.click();
+  await expect(page.locator('#new-password-error')).toHaveText('Use pelo menos 10 caracteres.');
+  await expect(page.locator('#confirm-password-error')).toHaveText('Confirme a nova senha.');
+  await page.getByRole('button', {name: 'Mostrar nova senha'}).click();
+  await expect(chosen).toHaveAttribute('type', 'text');
+  await expect(again).toHaveAttribute('type', 'password');
+  await chosen.fill('outra-senha-bem-longa');
+  await again.fill('outra-senha-diferente');
+  await save.click();
   await expect(page.locator('#confirm-password-error')).toHaveText('As senhas não coincidem.');
-  await page.getByLabel('Confirme a nova senha').fill('outra-senha-bem-longa');
-  await page.getByRole('button', {name: 'Salvar nova senha'}).click();
-  await expect(page.getByText('Senha alterada. Entre com sua nova senha.')).toBeVisible();
+  await again.fill('outra-senha-bem-longa');
+  await page.route('**/auth/reset', route => route.fulfill({status: 500, contentType: 'application/json', body: '{}'}));
+  await save.click();
+  await expect(page.locator('#reset-status')).toHaveText('Não foi possível alterar a senha. Tente novamente.');
+  await page.unroute('**/auth/reset');
+  await save.click();
+  await expect(page.getByRole('heading', {name: 'Senha alterada'})).toBeFocused();
+  expect(await axe(page)).toEqual([]);
 
-  await page.goto(link); // used once
-  await page.getByLabel('Nova senha', {exact: true}).fill('mais-uma-senha-longa');
-  await page.getByLabel('Confirme a nova senha').fill('mais-uma-senha-longa');
-  await page.getByRole('button', {name: 'Salvar nova senha'}).click();
-  await expect(page.getByText('Este link não é mais válido. Solicite um novo.')).toBeVisible();
+  await page.goto('/painel');
+  await page.goto(link); // used once: said as soon as it opens
+  await expect(page.getByRole('heading', {name: 'Link inválido'})).toBeVisible();
+  expect(await axe(page)).toEqual([]);
   await page.getByRole('link', {name: 'Solicitar novo link'}).click();
   await expect(page.getByRole('heading', {name: 'Recupere sua senha'})).toBeVisible();
 

@@ -55,8 +55,37 @@ func (s *server) sendReset(ctx context.Context, requestID, email string) {
 				"\n\nEle vale por 30 minutos e só uma vez. Se você não pediu, ignore esta mensagem: sua senha continua a mesma.\n")
 	}
 	if err != nil {
-		s.Log.Error("password reset link not sent", "requestId", requestID, "error", err)
+		// A mail server may repeat the address in what it says: it does not go to the log.
+		s.Log.Error("password reset link not sent", "requestId", requestID, "error", strings.ReplaceAll(err.Error(), email, "…"))
 	}
+}
+
+// checkReset lets the page say at once that a link no longer works. A POST that changes nothing, so that the token
+// stays out of addresses and programs that open links in e-mails do not spend it.
+func (s *server) checkReset(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Token string `json:"token"`
+	}
+	if !comum.Decode(w, r, &body) {
+		return
+	}
+	if !s.byResetCheck.Allow(comum.ClientIP(r)) {
+		w.Header().Set("Retry-After", "900")
+		comum.Problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
+		return
+	}
+	switch err := s.Identity.CheckReset(r.Context(), body.Token); {
+	case errors.Is(err, identity.ErrResetToken):
+		invalidResetLink(w, r)
+	case err != nil:
+		s.Fail(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func invalidResetLink(w http.ResponseWriter, r *http.Request) {
+	comum.Problem(w, r, http.StatusBadRequest, "INVALID_RESET_LINK", "Este link não é mais válido. Solicite um novo.")
 }
 
 func (s *server) resetPassword(w http.ResponseWriter, r *http.Request) {
@@ -77,7 +106,7 @@ func (s *server) resetPassword(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, identity.ErrWeakPassword):
 		s.FieldProblem(w, r, "password", identity.ErrWeakPassword.Error())
 	case errors.Is(err, identity.ErrResetToken):
-		comum.Problem(w, r, http.StatusBadRequest, "INVALID_RESET_LINK", "Este link não é mais válido. Solicite um novo.")
+		invalidResetLink(w, r)
 	case err != nil:
 		s.Fail(w, r, err)
 	default:

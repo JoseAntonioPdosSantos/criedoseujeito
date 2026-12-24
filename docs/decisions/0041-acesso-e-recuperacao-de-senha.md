@@ -15,12 +15,19 @@ O protótipo de login aprovado define a nova tela.
 - Recuperação: `POST /api/v1/shop/auth/recover` e `POST /api/v1/shop/auth/reset`; telas `/painel/recuperar` e
   `/painel/redefinir`.
   - A resposta é a mesma exista ou não a conta, e sai antes de procurar a conta.
+  - A página de redefinição confere o link ao abrir (`POST /api/v1/shop/auth/reset/check`), sem gastá-lo; ausente,
+    vencido, substituído ou usado mostram o mesmo "Link inválido". 60 conferências por IP a cada 15 min.
+  - Aberto o link, o token sai do endereço e do histórico do navegador e fica só na entrada atual da aba
+    (`history.state`), para que recarregar não descarte um link bom. Some ao salvar ou ao se mostrar inválido.
   - Token aleatório; o banco guarda só o hash. Vale 30 minutos, uma vez; um pedido novo encerra os anteriores.
   - O token vai depois do `#`, que o navegador não envia: não aparece em log de servidor nem em `Referer`.
   - O endereço do link vem de `MC_PUBLIC_URL`, nunca do cabeçalho `Host`.
   - Trocar a senha encerra todas as sessões da pessoa, em todas as lojas. Não há entrada automática.
   - Limites: 3 pedidos por e-mail a cada 15 min, 20 por endereço IP por hora; 20 trocas por IP a cada 15 min.
 - Vale só para quem trabalha numa loja. Conta do cliente e administrador da plataforma ficam como estão.
+
+Os estados das telas (pedido, confirmação, nova senha, link inválido, senha alterada) seguem o protótipo de
+recuperação aprovado; evidências em `docs/design/recuperacao`.
 
 ## Configuração
 

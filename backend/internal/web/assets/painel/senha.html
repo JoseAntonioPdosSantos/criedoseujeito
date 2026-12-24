@@ -18,11 +18,11 @@
   <main class="form-panel">
     <header class="top">
       <a class="logo" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito" width="1796" height="764"></a>
-      <p class="have">Lembrou a senha? <a href="/painel">Entrar</a></p>
+      <p class="have back" id="back"><a href="/painel"><span aria-hidden="true">←</span> Voltar ao login</a></p>
     </header>
     <div class="sheet">
       <section id="recover" class="view" hidden>
-        <h1>Recupere sua senha</h1>
+        <h1 tabindex="-1">Recupere sua senha</h1>
         <p class="lead">Informe o e-mail da sua conta.</p>
         <form id="recover-form" method="post" novalidate>
           <div class="fields">
@@ -35,31 +35,46 @@
           <button class="primary wide">Enviar link</button>
           <p id="recover-status" class="general" role="alert"></p>
         </form>
-        <div id="recover-sent" role="status" hidden><p class="done-text"></p></div>
-        <p><a class="plain-link" href="/painel">Voltar para o login</a></p>
+      </section>
+      <section id="sent" class="view" hidden>
+        <div class="result-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></div>
+        <h1 tabindex="-1">Confira seu e-mail</h1>
+        <p class="result-copy" role="status"></p>
+        <a class="primary wide" href="/painel">Voltar ao login</a>
+        <p class="second"><button type="button" id="other-email">Usar outro e-mail</button></p>
       </section>
       <section id="reset" class="view" hidden>
-        <h1>Crie uma nova senha</h1>
-        <p class="lead">Ela passa a valer no lugar da anterior.</p>
+        <h1 tabindex="-1">Crie uma nova senha</h1>
+        <p class="lead">Escolha uma senha para voltar a acessar sua conta.</p>
         <form id="reset-form" method="post" novalidate>
           <div class="fields">
         <div class="field">
           <label for="new-password">Nova senha</label>
-          <span class="secret"><input id="new-password" name="password" type="password" autocomplete="new-password" maxlength="200" required placeholder="Crie uma senha" aria-describedby="new-password-error new-password-hint"><button type="button" class="reveal" aria-label="Mostrar senha" aria-pressed="false" aria-controls="new-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg></button></span>
+          <span class="secret"><input id="new-password" name="password" type="password" autocomplete="new-password" required placeholder="Digite sua nova senha" aria-describedby="new-password-error new-password-hint"><button type="button" class="reveal" aria-label="Mostrar nova senha" data-nome="nova senha" aria-pressed="false" aria-controls="new-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg></button></span>
           <small id="new-password-hint" class="hint">Use pelo menos 10 caracteres. Evite senhas comuns.</small>
           <p class="error" id="new-password-error" aria-live="polite"></p>
         </div>
         <div class="field">
           <label for="confirm-password">Confirme a nova senha</label>
-          <span class="secret"><input id="confirm-password" name="confirm" type="password" autocomplete="new-password" maxlength="200" required placeholder="Repita a senha" aria-describedby="confirm-password-error"><button type="button" class="reveal" aria-label="Mostrar senha" aria-pressed="false" aria-controls="confirm-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg></button></span>
+          <span class="secret"><input id="confirm-password" name="confirm" type="password" autocomplete="new-password" required placeholder="Digite a senha novamente" aria-describedby="confirm-password-error"><button type="button" class="reveal" aria-label="Mostrar confirmação da senha" data-nome="confirmação da senha" aria-pressed="false" aria-controls="confirm-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg></button></span>
           <p class="error" id="confirm-password-error" aria-live="polite"></p>
         </div>
           </div>
           <button class="primary wide">Salvar nova senha</button>
           <p id="reset-status" class="general" role="alert"></p>
         </form>
-        <div id="reset-invalid" hidden><p class="done-text" role="alert">Este link não é mais válido. Solicite um novo.</p><a class="primary wide" href="/painel/recuperar">Solicitar novo link</a></div>
-        <div id="reset-done" hidden><p class="done-text" role="status">Senha alterada. Entre com sua nova senha.</p><a class="primary wide" href="/painel">Entrar</a></div>
+      </section>
+      <section id="expired" class="view" hidden>
+        <div class="result-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <h1 tabindex="-1">Link inválido</h1>
+        <p class="result-copy" role="status">Este link não é mais válido. Solicite um novo.</p>
+        <a class="primary wide" href="/painel/recuperar">Solicitar novo link</a>
+      </section>
+      <section id="done" class="view" hidden>
+        <div class="result-icon success" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></div>
+        <h1 tabindex="-1">Senha alterada</h1>
+        <p class="result-copy" role="status">Entre com sua nova senha.</p>
+        <a class="primary wide" href="/painel">Entrar</a>
       </section>
     </div>
     <footer class="legal-footer"><a href="/termos">Termos de Uso</a><span aria-hidden="true">·</span><a href="/privacidade">Privacidade</a></footer>
