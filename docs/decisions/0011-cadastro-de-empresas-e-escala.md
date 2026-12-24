@@ -122,6 +122,6 @@ Gestão comercial das empresas:
 ## Termos e privacidade (2026-12-23)
 
 `/termos` e `/privacidade` são páginas fixas servidas pelo programa do painel, em versão preliminar. Os
-campos `[a preencher]` (quem opera, contato, encarregado, provedores, prazo de backup, foro) e a revisão
+campos `[a preencher]` (contato, encarregado, provedores, prazo de backup) e a revisão
 jurídica faltam antes do lançamento. O cadastro exige a caixa marcada, mas ainda não guarda a data nem a
 versão aceita. Ao mudar prazos de retenção ou o que se coleta, atualizar a Política.
