@@ -41,7 +41,7 @@ func TestPagesAndTheirFilesReachTheirArea(t *testing.T) {
 	pages := map[string][]string{
 		"usuario": {"/conta", "/doceria/a"},
 		"loja":    {"/doceria"},
-		"painel": {"/cadastro", "/painel", "/painel/agenda", "/painel/aparencia", "/painel/catalogo",
+		"painel": {"/cadastro", "/termos", "/privacidade", "/painel", "/painel/agenda", "/painel/aparencia", "/painel/catalogo",
 			"/painel/comecar", "/painel/custos", "/painel/empresa", "/painel/hoje", "/painel/modelos",
 			"/painel/modelos/editar", "/painel/modelos-predefinidos", "/painel/pedidos", "/painel/simulador"},
 		"admin": {"/admin"},

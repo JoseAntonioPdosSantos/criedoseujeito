@@ -221,3 +221,18 @@ test('with the e-mail confirmation on, the screen asks for the code', async ({pa
   await page.getByRole('button', {name: 'Corrigir os dados'}).click();
   await expect(page.getByLabel('E-mail')).toBeFocused();
 });
+
+test('the signup screen links to the terms and the privacy policy', async ({page}) => {
+  await page.goto('/cadastro');
+  for (const [name, path] of [['Termos de Uso', '/termos'], ['Política de Privacidade', '/privacidade']]) {
+    const [opened] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByRole('link', {name}).click(),
+    ]);
+    await expect(opened.getByRole('heading', {level: 1, name})).toBeVisible();
+    expect(new URL(opened.url()).pathname).toBe(path);
+    await opened.close();
+  }
+  // Opening a document neither ticks the box nor leaves the form.
+  await expect(page.locator('#terms')).not.toBeChecked();
+});
