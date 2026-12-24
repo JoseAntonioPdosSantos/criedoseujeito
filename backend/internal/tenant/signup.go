@@ -101,22 +101,65 @@ func realName(name string) bool {
 
 // Check validates what a person typed; the first problem comes back as a FieldError.
 func (in *Signup) Check() error {
-	in.ShopName, in.OwnerName = strings.Join(strings.Fields(in.ShopName), " "), strings.Join(strings.Fields(in.OwnerName), " ")
-	if n := utf8.RuneCountInString(in.ShopName); n < 2 || n > 80 {
-		return &FieldError{"shopName", "Informe o nome da sua loja (2 a 80 letras)."}
-	}
-	if !realName(in.ShopName) || Slugify(in.ShopName) == "" || strings.ContainsFunc(in.ShopName, unicode.IsControl) {
-		return &FieldError{"shopName", "O nome da loja precisa começar por letra ou número e ter pelo menos duas."}
+	var err error
+	in.OwnerName = strings.Join(strings.Fields(in.OwnerName), " ")
+	if in.ShopName, err = CheckShopName(in.ShopName); err != nil {
+		return err
 	}
 	if utf8.RuneCountInString(in.OwnerName) > 80 || in.OwnerName != "" && !realName(in.OwnerName) || strings.ContainsFunc(in.OwnerName, unicode.IsControl) {
 		return &FieldError{"ownerName", "Confira o seu nome, ou deixe em branco."}
 	}
-	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
-	addr, err := mail.ParseAddress(in.Email)
-	if err != nil || addr.Address != in.Email || len(in.Email) > 254 || !emailShape.MatchString(in.Email) {
-		return &FieldError{"email", "Informe um e-mail válido, como nome@provedor.com."}
+	if in.Email, err = CheckEmail(in.Email); err != nil {
+		return err
 	}
 	return nil
+}
+
+// CheckShopName tidies and validates the name of a shop.
+func CheckShopName(name string) (string, error) {
+	name = strings.Join(strings.Fields(name), " ")
+	if n := utf8.RuneCountInString(name); n < 2 || n > 80 {
+		return name, &FieldError{"shopName", "Informe o nome da sua loja (2 a 80 letras)."}
+	}
+	if !realName(name) || Slugify(name) == "" || strings.ContainsFunc(name, unicode.IsControl) {
+		return name, &FieldError{"shopName", "O nome da loja precisa começar por letra ou número e ter pelo menos duas."}
+	}
+	return name, nil
+}
+
+// CheckEmail tidies and validates an e-mail address.
+func CheckEmail(email string) (string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	addr, err := mail.ParseAddress(email)
+	if err != nil || addr.Address != email || len(email) > 254 || !emailShape.MatchString(email) {
+		return email, &FieldError{"email", "Informe um e-mail válido, como nome@provedor.com."}
+	}
+	return email, nil
+}
+
+// SlugFor is the address a shop of this name starts from.
+func SlugFor(name string) string {
+	base := Slugify(name)
+	if reserved[base] || !slugShape.MatchString(base) {
+		base += "-doces"
+	}
+	return base
+}
+
+// ValidSlug says whether an address may be chosen for a shop.
+func ValidSlug(slug string) bool {
+	return len(slug) >= 2 && len(slug) <= 60 && slugShape.MatchString(slug) && !reserved[slug]
+}
+
+// NthSlug is the address to try on the given attempt, from 0: the base, then base-2 to base-6, then a random ending.
+func NthSlug(base string, attempt int) string {
+	switch {
+	case attempt == 0:
+		return base
+	case attempt < 6:
+		return base + "-" + strconv.Itoa(attempt+1)
+	}
+	return base + "-" + strings.ToLower(rand.Text()[:5])
 }
 
 // Details is what the registration of a person or a company adds to a signup.
@@ -171,23 +214,13 @@ func Register(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error
 	if err := in.Check(); err != nil {
 		return "", err
 	}
-	base := Slugify(in.ShopName)
-	if reserved[base] || !slugShape.MatchString(base) {
-		base += "-doces"
-	}
+	base := SlugFor(in.ShopName)
 	planVersion, err := plans.DefaultVersion(ctx, pool)
 	if err != nil {
 		return "", err
 	}
 	for attempt := 0; attempt < 8; attempt++ {
-		slug := base
-		switch {
-		case attempt == 0:
-		case attempt < 6:
-			slug = base + "-" + strconv.Itoa(attempt+1)
-		default:
-			slug = base + "-" + strings.ToLower(rand.Text()[:5])
-		}
+		slug := NthSlug(base, attempt)
 		err := db.PlatformTx(ctx, pool, func(tx pgx.Tx) error {
 			_, err := OpenShop(ctx, tx, Shop{Slug: slug, Name: in.ShopName, OwnerName: in.OwnerName, Email: in.Email,
 				PasswordHash: in.PasswordHash, Source: in.Source, Details: in.Details}, planVersion)

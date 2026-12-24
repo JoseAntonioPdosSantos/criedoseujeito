@@ -36,23 +36,44 @@ func CreateShop(ctx context.Context, ownerURL, slug, name, email, passwordHash s
 type Shop struct {
 	Slug, Name, OwnerName, Email, PasswordHash, Source string
 	Details
+	// UserID is an account that exists and becomes the owner; empty creates the account of Email.
+	UserID string
+	// CompanyID is the company that operates the shop, already authorized by the caller; empty creates one.
+	CompanyID string
+	// Unit tells apart shops of the same name.
+	Unit string
 }
 
-// OpenShop creates the shop, its owner, the subscription (a trial, on the plan version
+// OpenShop creates the shop, its owner when the account is new, the company when none is given, the subscription (a trial, on the plan version
 // given) and the shop's first profile and chat menu, copied from the platform's defaults.
 // The caller runs it with the platform role (or the schema owner) in one transaction.
 func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (string, error) {
 	if in.Source != "SELF" && in.Source != "ADMIN" && in.Source != "CLI" {
 		return "", errors.New("tenant: unknown signup source")
 	}
-	var tenantID, userID string
-	if err := tx.QueryRow(ctx, `INSERT INTO tenant (slug, display_name, owner_name, status, signup_source, kind, published) VALUES ($1, $2, $3, 'ATIVA', $4, $5, $6) RETURNING id`,
-		in.Slug, in.Name, in.OwnerName, in.Source, in.Kind, !in.Unpublished).Scan(&tenantID); err != nil {
-		return "", fmt.Errorf("create the shop: %w", err)
+	companyID, userID := in.CompanyID, in.UserID
+	if userID == "" {
+		if err := tx.QueryRow(ctx, `INSERT INTO app_user (email, password_hash) VALUES ($1, $2) RETURNING id`,
+			in.Email, in.PasswordHash).Scan(&userID); err != nil {
+			return "", fmt.Errorf("create the owner: %w", err)
+		}
 	}
-	if err := tx.QueryRow(ctx, `INSERT INTO app_user (email, password_hash) VALUES ($1, $2) RETURNING id`,
-		in.Email, in.PasswordHash).Scan(&userID); err != nil {
-		return "", fmt.Errorf("create the owner: %w", err)
+	if companyID == "" {
+		var err error
+		if companyID, err = NewCompany(ctx, tx, userID, in.Kind, companyName(in), in.CNPJ); err != nil {
+			return "", err
+		}
+	}
+	if in.CNPJ != "" {
+		if _, err := tx.Exec(ctx, `INSERT INTO company_establishment (company_id, cnpj) VALUES ($1, $2) ON CONFLICT DO NOTHING`, companyID, in.CNPJ); err != nil {
+			return "", err
+		}
+	}
+	var tenantID string
+	if err := tx.QueryRow(ctx, `INSERT INTO tenant (slug, display_name, owner_name, status, signup_source, kind, published, company_id, unit_label)
+		VALUES ($1, $2, $3, 'ATIVA', $4, $5, $6, $7, $8) RETURNING id`,
+		in.Slug, in.Name, in.OwnerName, in.Source, in.Kind, !in.Unpublished, companyID, in.Unit).Scan(&tenantID); err != nil {
+		return "", fmt.Errorf("create the shop: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO membership (user_id, tenant_id, role) VALUES ($1, $2, 'OWNER')`, userID, tenantID); err != nil {
 		return "", err
@@ -92,7 +113,7 @@ func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (stri
 			return "", err
 		}
 	}
-	if in.Kind != "" { // signed up by the person: who they are and what they accepted
+	if in.Kind != "" && in.UserID == "" { // signed up by the person: who they are and what they accepted
 		if _, err := tx.Exec(ctx, `INSERT INTO account_identity (user_id, full_name, phone, email_verified_at, terms_version, terms_accepted_at)
 			VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END, $5, now())`, userID, in.OwnerName, in.Phone, in.EmailVerified, in.TermsVersion); err != nil {
 			return "", err
@@ -100,6 +121,33 @@ func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (stri
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO chat_menu (tenant_id, enabled, menu) SELECT $1, true, value FROM platform_default WHERE key = 'chat_menu'`, tenantID)
 	return tenantID, err
+}
+
+func companyName(in Shop) string {
+	for _, name := range []string{in.LegalName, in.OwnerName, in.Name} {
+		if in.Kind == "PF" && name == in.LegalName {
+			continue
+		}
+		if name != "" {
+			return name
+		}
+	}
+	return in.Slug
+}
+
+// NewCompany creates a company that userID answers for.
+func NewCompany(ctx context.Context, tx pgx.Tx, userID, kind, name, cnpj string) (string, error) {
+	root := ""
+	if len(cnpj) == 14 {
+		root = cnpj[:8]
+	}
+	var id string
+	if err := tx.QueryRow(ctx, `INSERT INTO company (kind, name, root_cnpj, created_by) VALUES ($1, left($2, 120), $3, $4) RETURNING id`,
+		kind, name, root, userID).Scan(&id); err != nil {
+		return "", fmt.Errorf("create the company: %w", err)
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO company_member (company_id, user_id, role) VALUES ($1, $2, 'OWNER')`, id, userID)
+	return id, err
 }
 
 // CreateAdmin makes someone an administrator of the platform. An email that

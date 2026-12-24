@@ -160,8 +160,14 @@ func (s *server) saveIdentity(w http.ResponseWriter, r *http.Request, p identity
 			p.UserID, s.Vault.Mark("cpf", digits)).Scan(&same); err != nil || same {
 			return err
 		}
-		_, err := tx.Exec(r.Context(), `UPDATE tenant SET identity_proved_at = NULL WHERE id = $1`, p.TenantID)
-		return err
+		if _, err := tx.Exec(r.Context(), `UPDATE tenant SET identity_proved_at = NULL WHERE id = $1`, p.TenantID); err != nil {
+			return err
+		}
+		return db.AsPlatform(r.Context(), tx, func() error {
+			_, err := tx.Exec(r.Context(), `UPDATE tenant SET identity_proved_at = NULL
+				WHERE id IN (SELECT tenant_id FROM membership WHERE user_id = $1 AND role = 'OWNER' AND status = 'ACTIVE')`, p.UserID)
+			return err
+		})
 	}); err != nil {
 		s.Fail(w, r, err)
 		return

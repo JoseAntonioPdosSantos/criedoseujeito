@@ -35,6 +35,11 @@ const (
 // Emit records an event inside the transaction of what happened, once per key, so that either both exist or
 // neither. A shop's role cannot read or write events: this step runs as the platform.
 func Emit(ctx context.Context, tx pgx.Tx, tenantID, key, kind, origin string, payload map[string]any) error {
+	return db.AsPlatform(ctx, tx, func() error { return EmitAsPlatform(ctx, tx, tenantID, key, kind, origin, payload) })
+}
+
+// EmitAsPlatform is Emit inside a transaction that already runs with the platform's role.
+func EmitAsPlatform(ctx context.Context, tx pgx.Tx, tenantID, key, kind, origin string, payload map[string]any) error {
 	if payload == nil {
 		payload = map[string]any{}
 	}
@@ -42,11 +47,9 @@ func Emit(ctx context.Context, tx pgx.Tx, tenantID, key, kind, origin string, pa
 	if err != nil {
 		return err
 	}
-	return db.AsPlatform(ctx, tx, func() error {
-		_, err := tx.Exec(ctx, `INSERT INTO trust_event (key, tenant_id, type, origin, payload) VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (key) DO NOTHING`, tenantID+":"+kind+":"+key, tenantID, kind, origin, raw)
-		return err
-	})
+	_, err = tx.Exec(ctx, `INSERT INTO trust_event (key, tenant_id, type, origin, payload) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (key) DO NOTHING`, tenantID+":"+kind+":"+key, tenantID, kind, origin, raw)
+	return err
 }
 
 // MaxAttempts after which an event is put aside for a person to look at.

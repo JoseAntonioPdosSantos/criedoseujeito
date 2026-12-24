@@ -37,6 +37,10 @@ func Scenarios() []Scenario {
 			i.EligibleOrders, i.ConfirmedDeliveries, i.DistinctConsumers, i.RecurringConsumers, i.OrderReviews, i.OrderRating = 300, 220, 140, 40, 90, 4.8
 		})},
 		{"inativa", "Operação parada", with(func(i *Input) { i.ShopAgeDays = 700 })},
+		{"varias-lojas", "Mesma pessoa com várias lojas legítimas", with(func(i *Input) {
+			i.IdentityProved, i.ShopAgeDays, i.EligibleOrders, i.ConfirmedDeliveries, i.DistinctConsumers = true, 15, 6, 4, 4
+		})},
+		{"ligada-a-bloqueada", "Loja nova de quem responde por outra bloqueada", with(func(i *Input) { i.ShopAgeDays, i.IdentityConflict = 2, true })},
 		{"sazonal", "Empresa sazonal", with(func(i *Input) { i.EligibleOrders, i.ConfirmedDeliveries, i.DistinctConsumers = 90, 40, 30 })},
 	}
 }

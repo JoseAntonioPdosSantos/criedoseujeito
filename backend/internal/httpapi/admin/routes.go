@@ -64,5 +64,14 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/admin/trust/shops/{id}/complaints/{complaint}", s.role(work, s.resolveComplaint))
 	mux.Handle("POST /api/v1/admin/trust/shops/{id}/publication", s.role(rule, s.trustDecision))
 	mux.Handle("PUT /api/v1/admin/trust/cnae", s.role(rule, s.saveOverride))
+	// People, companies, limits and franchise networks (decision 0043), in the same center.
+	mux.Handle("GET /api/v1/admin/trust/people", s.role(view, s.orgSearch))
+	mux.Handle("GET /api/v1/admin/trust/people/{id}", s.role(view, s.orgPerson))
+	mux.Handle("GET /api/v1/admin/trust/organization", s.role(view, s.orgPending))
+	mux.Handle("PUT /api/v1/admin/trust/organization/limits", s.role(rule, s.orgSaveLimits))
+	mux.Handle("PUT /api/v1/admin/trust/organization/discounts", s.role(rule, s.orgSaveDiscounts))
+	mux.Handle("PUT /api/v1/admin/trust/people/{id}/limit", s.role(rule, s.orgGrant))
+	mux.Handle("POST /api/v1/admin/trust/organization/requests/{id}/refuse", s.role(rule, s.orgRefuse))
+	mux.Handle("POST /api/v1/admin/trust/organization/networks/{id}", s.role(rule, s.orgDecideNetwork))
 	mux.Handle("POST /api/v1/admin/trust/shops/{id}/sessions/revoke", s.role(rule, s.revokeSessions))
 }

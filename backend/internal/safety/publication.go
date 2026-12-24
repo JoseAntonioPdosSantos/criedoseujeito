@@ -173,7 +173,11 @@ func Publish(ctx context.Context, pool *pgxpool.Pool, vault *verify.Vault, rules
 			reasons = append(reasons, "cadastro da empresa "+p.Company.Status)
 		}
 		var sameCompany, samePerson bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM company_claim me JOIN company_claim o ON o.cnpj = me.cnpj AND o.tenant_id <> me.tenant_id WHERE me.tenant_id = `+thisShop+`),
+		// The same CNPJ in another shop is expected when the same person answers for both (a second shop, another
+		// brand of the same business); from anyone else it asks for a person to look.
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM company_claim me JOIN company_claim o ON o.cnpj = me.cnpj AND o.tenant_id <> me.tenant_id
+			  WHERE me.tenant_id = `+thisShop+` AND NOT EXISTS (SELECT 1 FROM membership m
+			    WHERE m.tenant_id = o.tenant_id AND m.user_id = $1 AND m.role = 'OWNER' AND m.status = 'ACTIVE')),
 			EXISTS (SELECT 1 FROM account_identity me JOIN account_identity o ON o.cpf_mac = me.cpf_mac AND o.user_id <> me.user_id WHERE me.user_id = $1)`,
 			userID).Scan(&sameCompany, &samePerson); err != nil {
 			return err
@@ -208,8 +212,10 @@ var ErrDocument = errors.New("safety: not a valid CPF")
 
 // SaveCPF keeps the owner's CPF, encrypted. digits are already validated.
 func SaveCPF(ctx context.Context, pool *pgxpool.Pool, vault *verify.Vault, userID, digits string) error {
+	// Another document, another proof: what was proved for the one before does not carry over.
 	_, err := pool.Exec(ctx, `INSERT INTO account_identity AS i (user_id, cpf_cipher, cpf_mac) VALUES ($1, $2, $3)
-		ON CONFLICT (user_id) DO UPDATE SET cpf_cipher = excluded.cpf_cipher, cpf_mac = excluded.cpf_mac, updated_at = now()`,
+		ON CONFLICT (user_id) DO UPDATE SET cpf_cipher = excluded.cpf_cipher, cpf_mac = excluded.cpf_mac, updated_at = now(),
+		  identity_proved_at = CASE WHEN i.cpf_mac = excluded.cpf_mac THEN i.identity_proved_at END`,
 		userID, vault.Seal(digits, userID), vault.Mark("cpf", digits))
 	return err
 }

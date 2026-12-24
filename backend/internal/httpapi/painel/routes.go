@@ -30,6 +30,10 @@ type server struct {
 	byCompany *identity.Limiter
 	byCode    *identity.Limiter
 	byRefresh *identity.Limiter
+
+	// Shops opened and invitations sent, per person.
+	byNewShop *identity.Limiter
+	byInvite  *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -50,13 +54,41 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byCompany:      identity.NewLimiter(20*signupsPerIP(), time.Hour),
 		byCode:         identity.NewLimiter(5, time.Hour),
 		byRefresh:      identity.NewLimiter(5, time.Hour),
+		byNewShop:      identity.NewLimiter(signupsPerIP(), time.Hour),
+		byInvite:       identity.NewLimiter(30, time.Hour),
 	}
 	owner, desk := identity.RoleOwner, identity.RoleAttendant
 	mux.HandleFunc("POST /api/v1/shop/auth/login", s.login)
 	mux.HandleFunc("POST /api/v1/shop/auth/recover", s.recoverPassword)
 	mux.HandleFunc("POST /api/v1/shop/auth/reset", s.resetPassword)
 	mux.HandleFunc("POST /api/v1/shop/auth/reset/check", s.checkReset)
-	mux.Handle("POST /api/v1/shop/auth/logout", s.staff(s.logout))
+	mux.Handle("POST /api/v1/shop/auth/logout", s.person(s.logout))
+	// What is above a shop (decision 0043): the person's shops, companies, teams, invitations and networks.
+	mux.Handle("GET /api/v1/shop/me/contexts", s.person(s.contexts))
+	mux.Handle("PUT /api/v1/shop/me/context", s.staff(s.chooseShop))
+	mux.Handle("GET /api/v1/shop/companies/{id}", s.person(s.companyDetail))
+	mux.Handle("PUT /api/v1/shop/companies/{id}", s.person(s.renameCompany))
+	mux.Handle("POST /api/v1/shop/companies/{id}/invitations", s.person(s.inviteToCompany))
+	mux.Handle("DELETE /api/v1/shop/companies/{id}/members/{user}", s.person(s.removeFromCompany))
+	mux.Handle("GET /api/v1/shop/stores/new", s.person(s.newShopOptions))
+	mux.Handle("POST /api/v1/shop/stores", s.person(s.createShop))
+	mux.Handle("POST /api/v1/shop/limit-requests", s.person(s.askForMore))
+	mux.Handle("GET /api/v1/shop/overview", s.person(s.overview))
+	mux.Handle("GET /api/v1/shop/team", s.shopOwner(s.team))
+	mux.Handle("POST /api/v1/shop/team/invitations", s.shopOwner(s.inviteMember))
+	mux.Handle("POST /api/v1/shop/team/transfer", s.shopOwner(s.transferShop))
+	mux.Handle("PUT /api/v1/shop/team/{user}", s.shopOwner(s.memberRole))
+	mux.Handle("DELETE /api/v1/shop/team/{user}", s.shopOwner(s.removeMember))
+	mux.HandleFunc("POST /api/v1/shop/invitations/look", s.lookInvitation)
+	mux.HandleFunc("POST /api/v1/shop/invitations/register", s.registerInvited)
+	mux.Handle("POST /api/v1/shop/invitations/accept", s.person(s.acceptInvitation))
+	mux.Handle("POST /api/v1/shop/invitations/decline", s.person(s.declineInvitation))
+	mux.Handle("DELETE /api/v1/shop/invitations/{id}", s.person(s.withdrawInvitation))
+	mux.Handle("GET /api/v1/shop/networks", s.person(s.networks))
+	mux.Handle("POST /api/v1/shop/networks", s.person(s.requestNetwork))
+	mux.Handle("POST /api/v1/shop/networks/{id}/invitations", s.person(s.inviteToNetwork))
+	mux.Handle("POST /api/v1/shop/networks/{id}/units", s.person(s.addOwnUnit))
+	mux.Handle("DELETE /api/v1/shop/networks/links/{id}", s.person(s.unlink))
 	mux.Handle("GET /api/v1/shop/me", s.staff(s.me))
 	mux.Handle("PUT /api/v1/shop/me/timezone", s.staff(s.staffTimezone))
 	mux.Handle("GET /api/v1/shop/plan", s.staff(s.shopPlan))

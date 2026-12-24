@@ -65,7 +65,9 @@ func Overrides(ctx context.Context, tx pgx.Tx) ([]cnae.Override, error) {
 // LatestCompany is the last consultation of the shop's company, or nil.
 func LatestCompany(ctx context.Context, tx pgx.Tx) (*registry.Company, error) {
 	var raw []byte
-	err := tx.QueryRow(ctx, `SELECT data FROM company_snapshot ORDER BY fetched_at DESC LIMIT 1`).Scan(&raw)
+	// Only of the CNPJ the shop answers for now: what was consulted before a change of owner stays as history.
+	err := tx.QueryRow(ctx, `SELECT data FROM company_snapshot s WHERE s.cnpj = (SELECT cnpj FROM company_claim c WHERE c.tenant_id = s.tenant_id)
+		ORDER BY fetched_at DESC LIMIT 1`).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -104,7 +106,7 @@ func Collect(ctx context.Context, tx pgx.Tx, now time.Time) (f Facts, err error)
 	var created time.Time
 	var user string
 	if err = tx.QueryRow(ctx, `SELECT t.kind, t.created_at, t.identity_proved_at IS NOT NULL, t.representation_proved_at IS NOT NULL, coalesce((SELECT m.user_id::text FROM membership m
-		WHERE m.tenant_id = t.id AND m.role = 'OWNER' LIMIT 1), '') FROM tenant t WHERE t.id = `+thisShop).Scan(&in.Kind, &created, &in.IdentityProved, &in.Representation, &user); err != nil {
+		WHERE m.tenant_id = t.id AND m.role = 'OWNER' AND m.status = 'ACTIVE' ORDER BY m.created_at LIMIT 1), '') FROM tenant t WHERE t.id = `+thisShop).Scan(&in.Kind, &created, &in.IdentityProved, &in.Representation, &user); err != nil {
 		return f, err
 	}
 	in.ShopAgeDays, in.CompanyAgeDays = int(now.Sub(created).Hours()/24), -1
@@ -114,11 +116,12 @@ func Collect(ctx context.Context, tx pgx.Tx, now time.Time) (f Facts, err error)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return f, err
 	}
-	// The same document behind a shop the platform took down asks for a person to look.
-	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM account_identity me JOIN account_identity other
-		ON other.cpf_mac = me.cpf_mac AND other.user_id <> me.user_id
-		JOIN membership m ON m.user_id = other.user_id JOIN tenant t ON t.id = m.tenant_id AND t.blocked
-		WHERE me.user_id::text = $1)`, user).Scan(&in.IdentityConflict); err != nil {
+	// Another shop the platform took down, answered for by the same person or the same document, asks for a person to
+	// look. Only owners count: working at a shop, or sharing a franchise brand, makes no one answerable for it.
+	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM membership m JOIN tenant t ON t.id = m.tenant_id AND t.blocked
+		WHERE m.role = 'OWNER' AND m.status = 'ACTIVE' AND t.id <> `+thisShop+` AND (m.user_id::text = $1
+		  OR m.user_id IN (SELECT other.user_id FROM account_identity me JOIN account_identity other ON other.cpf_mac = me.cpf_mac
+		                   WHERE me.user_id::text = $1)))`, user).Scan(&in.IdentityConflict); err != nil {
 		return f, err
 	}
 

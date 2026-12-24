@@ -113,8 +113,8 @@ func (s *server) ownShop(r *http.Request, tenantID string) bool {
 	if err != nil {
 		return false
 	}
-	p, err := s.Identity.Authenticate(r.Context(), c.Value)
-	return err == nil && p.TenantID == tenantID
+	_, err = s.Identity.Authenticate(r.Context(), c.Value, tenantID)
+	return err == nil
 }
 
 func assetBase(slug string) string { return "/api/v1/public/shops/" + slug + "/branding/assets/" }
