@@ -223,7 +223,10 @@ test('a new shop starts with the default intro and the owner edits it in the pan
 
   // Emptied, the page shows no invented phrase.
   await page.getByLabel('Descrição da empresa').fill('');
+  // The note from the first save is still on screen: wait for this save itself before looking at the shop.
+  const emptied = page.waitForResponse(r => r.url().endsWith('/api/v1/shop/settings') && r.request().method() === 'PUT' && r.ok());
   await page.getByRole('button', {name: 'Salvar alterações'}).click();
+  await emptied;
   await expect(page.locator('#about-note')).toContainText('Apresentação salva');
   await visitor.reload();
   await expect(visitor.locator('#lead')).toBeHidden();
