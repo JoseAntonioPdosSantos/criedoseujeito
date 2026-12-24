@@ -61,20 +61,19 @@ func Get(ctx context.Context, tx pgx.Tx) (Settings, error) {
 	return s, err
 }
 
-// Update replaces the editable settings. Slug and status are not editable here.
+// Update replaces the editable settings. The address has its own way (Rename) and the status is not editable.
 func Update(ctx context.Context, tx pgx.Tx, s Settings) error {
 	s, err := normalize(s)
 	if err != nil {
 		return err
 	}
-	// The tenant table is global (no row level security), so the filter by the
-	// transaction's tenant is what keeps this update inside the shop.
-	tag, err := tx.Exec(ctx, `UPDATE tenant SET display_name = $1 WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`, s.DisplayName)
-	if err != nil {
+	// A new name here follows the same rule as everywhere (Rename); the same one changes nothing.
+	if _, err := Rename(ctx, tx, s.DisplayName, ""); err != nil {
+		var field *FieldError
+		if errors.As(err, &field) {
+			field.Field = "displayName"
+		}
 		return err
-	}
-	if tag.RowsAffected() != 1 {
-		return errors.New("tenant: shop not found")
 	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO store_profile (tenant_id, city, about_text, whatsapp_e164, instagram_username, instagram_enabled, instagram_label, pickup_note, hours_note, payment_note)

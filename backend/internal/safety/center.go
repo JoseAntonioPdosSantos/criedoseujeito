@@ -418,7 +418,7 @@ func Decide(ctx context.Context, tx pgx.Tx, tenantID, actor, requestID, action, 
 	case Unblock:
 		query = `UPDATE tenant SET blocked = false, blocked_reason = '' WHERE id = $1::uuid AND blocked`
 	case Unpublish:
-		query = `UPDATE tenant SET published = false WHERE id = $1::uuid AND published`
+		query = `UPDATE tenant SET published = false, committed_at = coalesce(committed_at, now()) WHERE id = $1::uuid AND published`
 	default:
 		return ErrState
 	}

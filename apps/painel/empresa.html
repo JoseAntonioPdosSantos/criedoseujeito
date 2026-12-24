@@ -22,10 +22,27 @@
 <main>
   <header class="page-head"><div><h1>Minha empresa</h1><p class="sub">Os dados do seu negócio: quem é, como falar com você e onde fica. O documento e o endereço são só seus; o endereço só aparece na sua página se você escolher.</p></div></header>
   <p id="message" class="message" role="status"></p>
+  <form id="identity-form" novalidate>
+    <section>
+      <h2>Nome e endereço da loja</h2>
+      <p class="hint" id="identity-rule"></p>
+      <label>Nome da loja<input name="name" maxlength="80" autocomplete="off" required></label>
+      <label>Endereço da página<input name="slug" maxlength="60" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+      <p class="hint" id="identity-preview"></p>
+      <p class="hint" id="identity-old" hidden></p>
+      <p id="identity-note" class="message" role="status"></p>
+      <div id="identity-confirm" hidden>
+        <p id="identity-ask"></p>
+        <button type="button" id="identity-yes" class="primary">Confirmar mudança</button>
+        <button type="button" id="identity-no">Voltar</button>
+      </div>
+      <button class="primary" id="identity-save">Salvar nome e endereço</button>
+    </section>
+  </form>
   <form id="company-form" novalidate>
     <section>
       <h2>Quem é</h2>
-      <p class="hint">O nome da loja e o logo ficam em <a href="/painel/aparencia">Aparência e marca</a>.</p>
+      <p class="hint">O logo e as cores ficam em <a href="/painel/aparencia">Aparência e marca</a>.</p>
       <label>Nome completo ou razão social<input name="legalName" maxlength="120" autocomplete="organization"></label>
       <label>Responsável<input name="responsibleName" maxlength="80" autocomplete="name"></label>
       <label>CPF ou CNPJ<input name="document" maxlength="18" inputmode="text" autocomplete="off" placeholder="000.000.000-00 ou 00.000.000/0000-00"></label>

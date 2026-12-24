@@ -17,5 +17,5 @@ Cada loja já tinha um endereço com o seu nome (`/nome-da-loja`, gerado do nome
 ## Limites
 
 - Lojas já cadastradas com um endereço agora reservado continuam funcionando (a reserva vale só para novos cadastros), mas a página `/conta` tem prioridade.
-- Trocar o endereço da loja depois do cadastro não é possível hoje: o endereço sai do nome no cadastro.
+- O endereço sai do nome no cadastro e a dona pode corrigi-lo depois ([0044](0044-nome-e-endereco-da-loja.md)).
 - O número de WhatsApp da loja passa a ser público, por escolha dela ao preenchê-lo.

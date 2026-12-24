@@ -508,7 +508,8 @@ $('about-discard').onclick = () => { fillAbout(); $('about-note').textContent = 
 window.addEventListener('beforeunload', e => { if (aboutDirty()) e.preventDefault(); });
 $('about-form').onsubmit = guard(async e => {
   e.preventDefault();
-  settings = await api('PUT', '/settings', {...settings, city: $('city').value, aboutText: $('about-text').value, pickup: $('pickup').value, hours: $('hours').value, payment: $('payment').value});
+  const current = await api('GET', '/settings'); // the name may have changed in another screen
+  settings = await api('PUT', '/settings', {...current, city: $('city').value, aboutText: $('about-text').value, pickup: $('pickup').value, hours: $('hours').value, payment: $('payment').value});
   aboutSnap = aboutNow(); // saved: this is the new "as it is"
   aboutPreview();
   $('about-note').textContent = 'Apresentação salva. Já aparece na sua página.';
