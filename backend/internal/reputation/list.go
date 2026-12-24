@@ -2,6 +2,7 @@ package reputation
 
 import (
 	"context"
+	"criedoseujeito/api/internal/safety"
 	"encoding/json"
 	"time"
 
@@ -193,8 +194,8 @@ func Seals(ctx context.Context, tx pgx.Tx) ([]string, error) {
 	err := tx.QueryRow(ctx, `SELECT t.identity_proved_at IS NOT NULL,
 		  EXISTS (SELECT 1 FROM membership m JOIN account_identity i ON i.user_id = m.user_id WHERE m.tenant_id = t.id AND m.role = 'OWNER' AND i.phone_verified_at IS NOT NULL),
 		  CASE WHEN t.kind = 'PJ' THEN (SELECT fetched_at FROM (SELECT fetched_at, status FROM company_snapshot ORDER BY fetched_at DESC LIMIT 1) c
-		    WHERE c.status = 'ATIVA' AND c.fetched_at > now() - interval '45 days') END
-		FROM tenant t WHERE t.id = `+thisShop).Scan(&identity, &phone, &checked)
+		    WHERE c.status = 'ATIVA' AND c.fetched_at > $1) END
+		FROM tenant t WHERE t.id = `+thisShop, time.Now().Add(-safety.StaleAfter)).Scan(&identity, &phone, &checked)
 	if err != nil {
 		return out, err
 	}

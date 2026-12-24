@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
@@ -365,7 +366,7 @@ func (c *Cached) Lookup(ctx context.Context, cnpj string) (Company, error) {
 	company, err := c.next.Lookup(ctx, cnpj)
 	if errors.Is(err, ErrUnavailable) { // one more try, a moment later
 		select {
-		case <-time.After(200 * time.Millisecond):
+		case <-time.After(200*time.Millisecond + rand.N(200*time.Millisecond)):
 			company, err = c.next.Lookup(ctx, cnpj)
 		case <-ctx.Done():
 		}

@@ -33,6 +33,9 @@ x-env: &env
   MC_UPLOAD_DIR: /data/uploads
   MC_RUN_DIR: /run/mc
   MC_WORKER_SOCKET: /run/mc/worker.sock
+  # E-mail: signup and password of the shops, and the codes by which customers confirm a contact.
+  MC_SMTP_URL: "${MC_SMTP_URL:-}"
+  MC_MAIL_FROM: "${MC_MAIL_FROM:-}"
   # Trust and safety (docs/trust-safety/provider-setup.md). All optional.
   MC_PUBLICATION_GATE: "${MC_PUBLICATION_GATE:-}"
   MC_REQUIRE_PHONE: "${MC_REQUIRE_PHONE:-}"
@@ -84,12 +87,9 @@ services:
     build: {context: ../backend, args: {PROGRAM: loja}}
   painel:
     <<: *area
-    # Only the area that signs shops up sends e-mail.
     environment:
       <<: *env
       MC_SIGNUP_CONFIRM_EMAIL: "${MC_SIGNUP_CONFIRM_EMAIL:-}"
-      MC_SMTP_URL: "${MC_SMTP_URL:-}"
-      MC_MAIL_FROM: "${MC_MAIL_FROM:-}"
     image: ${COMPOSE_PROJECT_NAME:-meucake}-painel
     build: {context: ../backend, args: {PROGRAM: painel}}
   admin:
