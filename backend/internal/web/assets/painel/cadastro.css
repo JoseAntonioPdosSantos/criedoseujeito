@@ -44,6 +44,8 @@ body.signup{
 .signup details ul{padding-left:20px}
 .signup details li+li{margin-top:6px}
 .signup details strong{color:var(--text-primary)}
+.signup .docs{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;margin:0;padding-left:34px;font-size:14px;color:var(--text-secondary)}
+.signup .docs a{display:inline-flex;align-items:center;min-height:44px;color:var(--brand-primary);font-weight:700;text-underline-offset:4px}
 .signup .message{min-height:0;margin:8px 0 0;font-size:14px}
 .signup .message:empty{margin:0}
 .signup .field .message{margin:6px 0 0}

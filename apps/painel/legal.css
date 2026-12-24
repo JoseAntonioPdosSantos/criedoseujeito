@@ -1,0 +1,18 @@
+/* Termos e privacidade: leitura, nas cores do cadastro. */
+body.legal{margin:0;background:#FAF6F2;color:#2D1530;font:16px/1.65 var(--font-body);overflow-wrap:break-word}
+.legal header,.legal main{box-sizing:border-box;max-width:760px;margin:0 auto;padding-inline:clamp(16px,5vw,32px)}
+.legal header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding-top:16px}
+.legal .logo img{display:block;width:128px;height:auto}
+.legal nav{display:flex;flex-wrap:wrap;gap:0 16px}
+.legal nav a{display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:15px}
+.legal a{color:#3A0C3B;text-underline-offset:4px}
+.legal a:focus-visible{outline:2px solid #804A83;outline-offset:2px}
+.legal main{padding-bottom:64px}
+.legal h1{margin:24px 0 12px;color:#3A0C3B;font:700 clamp(30px,7vw,44px)/1.15 var(--font-heading);letter-spacing:-.02em}
+.legal h2{margin:32px 0 8px;color:#3A0C3B;font:700 20px/1.3 var(--font-heading)}
+.legal p{margin:0 0 12px}
+.legal ul{margin:0 0 12px;padding-left:22px}
+.legal li+li{margin-top:6px}
+.legal .draft{border:1px solid #D79A70;border-radius:12px;background:#fff;padding:12px 16px}
+.legal .updated{color:#655C65;font-size:14px}
+.legal mark{background:#F6E2D3;color:inherit;border-radius:4px;padding:0 3px}

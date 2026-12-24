@@ -42,7 +42,8 @@ var pages = map[string]map[string]string{
 	"usuario": {"/conta": "conta.html", "/{slug}/a": appPage},
 	"loja":    {"/{slug}": "vitrine.html"},
 	"painel": {
-		"/cadastro": "cadastro.html", "/painel": "painel.html", "/painel/agenda": "agenda.html",
+		"/cadastro": "cadastro.html", "/termos": "termos.html", "/privacidade": "privacidade.html",
+		"/painel": "painel.html", "/painel/agenda": "agenda.html",
 		"/painel/aparencia": "aparencia.html", "/painel/catalogo": "catalogo.html", "/painel/comecar": "comecar.html",
 		"/painel/custos": "custos.html", "/painel/empresa": "empresa.html", "/painel/hoje": "hoje.html",
 		"/painel/modelos": "modelos.html", "/painel/modelos/editar": "editar.html",
