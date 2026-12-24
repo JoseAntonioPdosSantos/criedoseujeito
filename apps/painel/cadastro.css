@@ -62,7 +62,7 @@ body.signup{
   .showcase .logo{width:196px;height:auto;align-self:flex-start;flex:none}
   .headline{margin:clamp(20px,3.6vh,40px) 0 0;font:700 clamp(42px,4.4vw,64px)/1.04 var(--font-heading);letter-spacing:-.025em}
   .pitch{margin:14px 0 24px;max-width:30em;font-size:clamp(16px,1.35vw,19px);line-height:1.5}
-  .photo{display:block;box-sizing:border-box;width:100%;height:auto;min-height:180px;aspect-ratio:3/2;flex:0 1 auto;object-fit:cover;border:1px solid var(--brand-accent);border-radius:16px}
+  .art{width:100%;min-height:180px;flex:0 1 auto}
   .how{display:flex;justify-content:space-between;align-items:center;margin:auto 0 0;padding:24px 0 0;list-style:none;font-size:14px}
   .how li{display:flex;align-items:center;gap:10px}
   .how li+li{border-left:1px solid var(--brand-accent);padding-left:clamp(10px,1.6vw,24px)}

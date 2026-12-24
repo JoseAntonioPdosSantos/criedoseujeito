@@ -1,0 +1,20 @@
+/* O monograma animado (monograma.js). Sem fundo próprio: só um brilho que se apaga antes das bordas,
+   sobre a cor de quem o contém. Um ciclo: monta em 2,4 s, fica inteiro por uns 4 s e se desfaz. */
+cs-monograma{display:block;position:relative;aspect-ratio:3/2;isolation:isolate}
+cs-monograma::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(closest-side,#5a2054 0%,#5a205473 50%,transparent 100%);pointer-events:none}
+cs-monograma svg{display:block;width:100%;height:100%}
+cs-monograma .piece{transform-box:view-box;transform-origin:center;animation:mg-assemble 8s cubic-bezier(.4,0,.2,1) var(--delay) infinite backwards}
+cs-monograma .floor{transform-box:fill-box;transform-origin:center;opacity:.66;animation:mg-floor 8s ease-in-out infinite}
+cs-monograma .ctop{--dx:-66px;--dy:-32px;--r:-10deg;--delay:0s}
+cs-monograma .cbottom{--dx:-65px;--dy:25px;--r:9deg;--delay:.12s}
+cs-monograma .jbase{--dx:45px;--dy:37px;--r:-6deg;--delay:.18s}
+cs-monograma .jstem{--dx:70px;--dy:-15px;--r:8deg;--delay:.28s;filter:drop-shadow(0 1px 1px #e3a8bc60)}
+cs-monograma .leaf{--dx:110px;--dy:-18px;--r:12deg;--delay:.48s}
+cs-monograma.paused .piece,cs-monograma.paused .floor{animation-play-state:paused}
+@keyframes mg-assemble{
+  0%,100%{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:.88}
+  30%,77%{transform:translate(0,0) rotate(0deg);opacity:1}
+}
+@keyframes mg-floor{0%,100%{opacity:.3;transform:scale(.86,1)}32%,75%{opacity:.66;transform:scale(1)}}
+/* Quem pede menos movimento vê o símbolo montado e parado. */
+@media (prefers-reduced-motion:reduce){cs-monograma .piece,cs-monograma .floor{animation:none}}
