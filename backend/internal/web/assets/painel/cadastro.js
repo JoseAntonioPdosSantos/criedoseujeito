@@ -126,7 +126,8 @@ heading.addEventListener('click', event => {
   sliding?.cancel();
   terms.open = true;
   terms.classList.toggle('closing', !opening);
-  const to = opening ? terms.offsetHeight : heading.offsetHeight + terms.offsetHeight - terms.clientHeight;
+  let to = terms.offsetHeight;
+  if (!opening) { terms.open = false; to = terms.offsetHeight; terms.open = true; }
   terms.classList.add('moving');
   sliding = terms.animate({height: [`${from}px`, `${to}px`]}, {duration: 380, easing: 'cubic-bezier(.4,0,.2,1)'});
   sliding.onfinish = () => { terms.open = opening; terms.classList.remove('moving', 'closing'); };

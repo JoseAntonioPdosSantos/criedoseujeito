@@ -237,19 +237,47 @@ test('the signup screen links to the terms and the privacy policy', async ({page
   await expect(page.locator('#terms')).not.toBeChecked();
 });
 
-test('the monogram is drawn and moves on wide screens, and keeps still for whoever asks', async ({page}) => {
-  const moving = () => page.locator('cs-monograma').evaluate(el => el.getAnimations({subtree: true}).length);
+test('the monogram plays once, can be paused and played again, and keeps still for whoever asks', async ({page}) => {
   await page.setViewportSize({width: 1280, height: 800});
   await page.goto('/cadastro');
-  await expect(page.locator('cs-monograma .piece')).toHaveCount(5);
-  expect(await moving()).toBeGreaterThan(0);
+  const mark = page.locator('cs-monograma'), control = mark.getByRole('button');
+  const title = page.getByRole('heading', {name: 'Construir é transformar.'});
+  await expect(mark.locator('.piece')).toHaveCount(5);
+  await control.click(); // Pausar
+  await expect(control).toHaveAccessibleName('Continuar animação');
+  const at = () => mark.evaluate(el => el.getAnimations({subtree: true}).filter(a => a instanceof CSSAnimation).map(a => a.currentTime).join());
+  const still = await at();
+  await page.waitForTimeout(300);
+  expect(await at()).toBe(still);
+  await control.click();
+  await expect(control).toHaveAccessibleName('Reproduzir animação novamente', {timeout: 10000});
+  await expect(title).toHaveCSS('opacity', '1');
+  // Using the form does not start it over.
+  const state = () => mark.evaluate(el => el.getAnimations({subtree: true}).filter(a => a instanceof CSSAnimation && a.playState === 'running').length);
+  await page.getByLabel('Nome da loja').fill('x');
+  await page.locator('summary').click();
+  await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await expect(mark.locator('.piece').first()).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+  expect(await state()).toBe(0);
+  await control.click(); // only when asked
+  await expect(control).toHaveAccessibleName('Pausar animação');
+  expect(await state()).toBeGreaterThan(0);
   await page.emulateMedia({reducedMotion: 'reduce'});
-  await expect.poll(moving).toBe(0);
-  // On a phone the showcase is hidden: nothing is drawn at all.
-  await page.setViewportSize({width: 390, height: 844});
   await page.reload();
-  await expect(page.getByRole('button', {name: 'Criar minha loja'})).toBeVisible();
-  await expect(page.locator('cs-monograma svg')).toHaveCount(0);
+  await expect(title).toHaveCSS('opacity', '1');
+  await expect(mark.locator('.mg-control')).toBeHidden();
+  expect(await state()).toBe(0);
+});
+
+test('on a phone the form comes first and the monogram waits to be seen', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 640});
+  await page.goto('/cadastro');
+  const mark = page.locator('cs-monograma');
+  await expect(mark.locator('.piece')).toHaveCount(5);
+  await expect(mark).not.toHaveClass(/seen/);
+  expect((await mark.boundingBox()).y).toBeGreaterThan((await page.getByRole('button', {name: 'Criar minha loja'}).boundingBox()).y);
+  await mark.scrollIntoViewIfNeeded();
+  await expect(mark).toHaveClass(/seen/);
 });
 
 test('the summary of the terms slides open and shut, and can be turned around on the way', async ({page}) => {
