@@ -64,7 +64,8 @@ function card(r) {
 
 async function load(reset) {
   if (reset) page = 0;
-  const query = new URLSearchParams({page, origin: $('origin').value, status: $('status').value});
+  const query = new URLSearchParams({page, origin: $('origin').value, status: $('status').value, days: $('days').value, rating: $('rating').value,
+    product: $('product').value, waiting: $('waiting').checked ? '1' : ''});
   const d = await api('GET', `/reputation?${query}`);
   const s = d.summary;
   $('numbers').replaceChildren(...[['Geral', s], ['Vinculadas a pedidos', s.linked], ['Externas', s.external]].map(([label, n]) =>
@@ -80,6 +81,13 @@ async function load(reset) {
   $('qr').hidden = false;
   $('movement').replaceChildren(...d.movement.map(w => el('tr', {}, el('th', {scope: 'row', textContent: w.days === 1 ? '24 horas' : `${w.days} dias`}),
     ...[w.visitors, w.customized, w.orders, w.received, w.reviews].map(v => el('td', {textContent: String(v)})))));
+  const i = d.insights, decimal = v => v.toLocaleString('pt-BR', {minimumFractionDigits: 1});
+  const rows = (id, list, empty) => $(id).replaceChildren(...(list.length ? list.map(cells => el('tr', {}, el('th', {scope: 'row', textContent: cells[0]}),
+    ...cells.slice(1).map(v => el('td', {textContent: String(v)})))) : [el('tr', {}, el('td', {colSpan: 4, textContent: empty}))]));
+  rows('by-product', i.products.map(x => [x.name, `${decimal(x.average)} ★`, x.count, x.low]), 'Nenhum produto avaliado ainda.');
+  rows('by-month', i.months.map(x => [x.month.split('-').reverse().join('/'), `${decimal(x.average)} ★`, x.count]), 'Sem avaliações ainda.');
+  $('waiting-count').textContent = String(i.waiting);
+  if ($('product').options.length === 1) $('product').append(...i.products.map(x => el('option', {value: x.id, textContent: x.name})));
   const items = d.reviews.map(card);
   if (reset) $('reviews').replaceChildren(...(items.length ? items : [el('li', {textContent: 'Nenhuma avaliação aqui ainda.'})]));
   else $('reviews').append(...items);
@@ -87,7 +95,13 @@ async function load(reset) {
 }
 
 $('copy').onclick = guard(async () => { await navigator.clipboard.writeText($('invite-link').href); say('Link copiado.'); });
-$('origin').onchange = $('status').onchange = guard(() => load(true));
+for (const id of ['origin', 'status', 'days', 'rating', 'product', 'waiting']) $(id).onchange = guard(() => load(true));
+// The poster is the code and the address, nothing else of the page.
+$('print').onclick = () => window.print();
+if (navigator.share) {
+  $('share').hidden = false;
+  $('share').onclick = () => { navigator.share({title: 'Avalie a nossa loja', url: $('invite-link').href}).catch(() => {}); };
+}
 $('more').onclick = guard(async () => { page++; await load(false); });
 
 guard(async () => {

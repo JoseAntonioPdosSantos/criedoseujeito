@@ -113,6 +113,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("PUT /api/v1/shop/catalog", s.staff(s.putCatalog, owner))
 	mux.Handle("POST /api/v1/shop/catalog/publish", s.staff(s.publishCatalog, owner))
 	mux.Handle("GET /api/v1/shop/library", s.staff(s.shopLibrary, owner, desk))
+	mux.Handle("GET /api/v1/shop/onboarding/suggestions", s.staff(s.suggestions, owner))
 	mux.Handle("POST /api/v1/shop/library/{key}/add", s.staff(s.libraryAdd, owner))
 	mux.Handle("GET /api/v1/shop/library/{key}/changes", s.staff(s.libraryChanges, owner, desk))
 	mux.Handle("POST /api/v1/shop/library/{key}/apply", s.staff(s.libraryApply, owner))

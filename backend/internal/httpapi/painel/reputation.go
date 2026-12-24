@@ -66,7 +66,12 @@ func (s *server) shopReputation(w http.ResponseWriter, r *http.Request, p identi
 	if v := q.Get("status"); v == reputation.Published || v == reputation.Pending || v == reputation.Hidden || v == reputation.Rejected {
 		f.Status = v
 	}
+	f.Rating, _ = strconv.Atoi(q.Get("rating"))
+	f.Days, _ = strconv.Atoi(q.Get("days"))
+	f.Rating, f.Days = min(max(f.Rating, 0), 5), min(max(f.Days, 0), 3650)
+	f.Product, f.Waiting = q.Get("product"), q.Get("waiting") == "1"
 	var out struct {
+		Insights reputation.Insights `json:"insights"`
 		Slug     string              `json:"slug"`
 		Summary  reputation.Summary  `json:"summary"`
 		Reviews  []reputation.Review `json:"reviews"`
@@ -87,6 +92,9 @@ func (s *server) shopReputation(w http.ResponseWriter, r *http.Request, p identi
 			return err
 		}
 		if out.Reviews, out.More, err = reputation.List(r.Context(), tx, f); err != nil {
+			return err
+		}
+		if out.Insights, err = reputation.Study(r.Context(), tx); err != nil {
 			return err
 		}
 		out.Movement, err = safety.Movement(r.Context(), tx)

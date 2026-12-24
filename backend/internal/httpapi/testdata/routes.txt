@@ -93,6 +93,7 @@ painel GET /api/v1/shop/links
 painel GET /api/v1/shop/me
 painel GET /api/v1/shop/menu
 painel GET /api/v1/shop/onboarding
+painel GET /api/v1/shop/onboarding/suggestions
 painel GET /api/v1/shop/orders
 painel GET /api/v1/shop/orders/{id}/photos/{photo}
 painel GET /api/v1/shop/plan

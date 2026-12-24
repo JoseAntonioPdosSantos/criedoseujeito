@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"rsc.io/qr"
 	"strings"
 	"testing"
 
@@ -261,5 +262,28 @@ func TestCustomerKeepsOrdersWhenShopIsOff(t *testing.T) {
 	e.want(204, "POST", base+"/complaint", `{"reason":"NAO_ENTREGOU","detail":"Paguei e nada chegou."}`, customer)
 	if got := e.want(200, "GET", base+"/feedback", "", customer); !strings.Contains(got, `"status":"OPEN"`) {
 		t.Fatal(got)
+	}
+}
+
+// The code of the outside review is the real address of the shop, and the panel's filters narrow the list.
+func TestReviewCodeAndPanelFilters(t *testing.T) {
+	t.Setenv("MC_PUBLIC_URL", "https://bolos.example.test")
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	for i, rating := range []int{5, 2} {
+		e.exec(`INSERT INTO review (tenant_id, scope, origin, rating, display_name, status, comment, contact_mac, channel) VALUES ($1, 'SHOP', 'EXTERNAL', $2, 'Ana', 'PUBLISHED', $3, $4, 'OUTRO')`,
+			e.ids["a"], rating, fmt.Sprint("nota", i), []byte{byte(i)})
+	}
+	if got := e.want(200, "GET", "/api/v1/shop/reputation?rating=2", "", a); strings.Contains(got, "nota0") || !strings.Contains(got, "nota1") || !strings.Contains(got, `"waiting":2`) {
+		t.Fatal(got)
+	}
+	want, err := qr.Encode("https://bolos.example.test/loja-a#avaliar", qr.M)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want.Scale = 8
+	got := e.want(200, "GET", "/api/v1/shop/reputation/qr", "", a)
+	if got != string(want.PNG()) {
+		t.Fatal("the code is not of the shop's review address")
 	}
 }

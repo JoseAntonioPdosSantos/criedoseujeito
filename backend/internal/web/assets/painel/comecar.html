@@ -48,6 +48,16 @@
     <button id="publish-shop" type="button" class="primary" hidden>Publicar minha loja</button>
     <a id="preview-shop" class="button" hidden>Ver a prévia da loja</a>
   </section>
+  <section id="suggested" aria-labelledby="suggested-title" hidden>
+    <h2 id="suggested-title">Comece por um modelo pronto</h2>
+    <p class="hint">Os modelos são um ponto de partida: nada entra na sua loja sem você escolher, e você muda o que quiser.</p>
+    <p><button id="explore" type="button" class="primary" aria-expanded="false" aria-controls="suggested-box">Explorar modelos sugeridos</button>
+      <a class="button" href="/painel/catalogo">Começar do zero</a></p>
+    <div id="suggested-box" hidden>
+      <label>O que você vende?<select id="segment"></select></label>
+      <ul id="suggested-list" class="review-list"></ul>
+    </div>
+  </section>
   <section id="progress" hidden>
     <p id="progress-text" class="progress-text"></p>
     <div class="progress" role="progressbar" aria-label="Passos concluídos" aria-valuemin="0"><span id="progress-bar"></span></div>
