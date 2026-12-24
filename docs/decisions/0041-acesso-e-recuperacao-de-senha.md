@@ -7,7 +7,8 @@ O protótipo de login aprovado define a nova tela.
 
 ## Decisão
 
-- A entrada continua em `/painel`, com o mesmo endpoint, cookie e limites. Sem sessão, a moldura do painel some e a
+- A entrada tem o endereço `/login` (com sessão, leva a `/painel`) e continua também em `/painel`, com o mesmo
+  endpoint, cookie e limites. Sem sessão, a moldura do painel some e a
   tela ocupa tudo, com a identidade da plataforma (nunca a de uma loja).
 - Cadastro, acesso e senha dividem uma folha (`institucional.css`) e a marca (`cs-monograma`). No acesso a montagem dura
   2,8 s e toca uma vez por sessão do navegador (chave `cs.marca.v1`, só a preferência visual). O cadastro mantém os 4,8 s
