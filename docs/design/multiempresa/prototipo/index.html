@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crie do Seu Jeito — Gestão de lojas (protótipo)</title>
+<link rel="icon" href="assets/simbolo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/marca.css"><link rel="stylesheet" href="assets/app.css"><link rel="stylesheet" href="prototype.css">
+<script defer src="assets/menu-data.js"></script><script defer src="prototype.js"></script>
+</head>
+<body>
+<div class="shell" id="shell">
+<nav class="side" aria-label="Painel">
+  <div class="brandline"><img src="assets/logo.svg" class="brand-logo" alt="Crie do Seu Jeito"><span class="preview-mark">Protótipo</span></div>
+  <div class="workspace-bar">
+    <button class="workspace-button" id="switch" aria-haspopup="dialog"><span id="avatar" class="shop-avatar">CB</span><span class="shop-context"><strong id="active-name">Casa de Bolos</strong><small id="active-unit">Unidade Centro</small></span><span class="switch-symbol" aria-hidden="true">↕</span></button>
+    <button class="mn-toggle" id="mobile-menu" aria-controls="navigation" aria-expanded="false">☰ <span class="sr">Menu</span></button>
+  </div>
+  <div id="scrim" class="mn-scrim" hidden></div><div class="mn-panel" id="navigation" aria-label="Menu"></div>
+</nav>
+<main id="main" tabindex="-1" aria-live="polite"></main>
+</div>
+<dialog id="modal" aria-labelledby="modal-title"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+</body></html>
