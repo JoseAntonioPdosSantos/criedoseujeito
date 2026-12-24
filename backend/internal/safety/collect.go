@@ -144,9 +144,10 @@ func Collect(ctx context.Context, tx pgx.Tx, now time.Time) (f Facts, err error)
 	}
 	// Orders count once their day passed; a confirmation by the customer is what says it happened.
 	if err = tx.QueryRow(ctx, `WITH eligible AS (
-		  SELECT o.id, o.link_id, d.answer FROM customer_order o LEFT JOIN order_delivery d ON d.order_id = o.id
+		  SELECT o.id, o.link_id, d.answer, d.evidence, d.contact_mac FROM customer_order o LEFT JOIN order_delivery d ON d.order_id = o.id
 		  WHERE o.status = 'CONFIRMADO' AND (o.day < $1::date OR d.declared_at IS NOT NULL OR d.answer <> '')),
-		received AS (SELECT link_id, count(*) AS n FROM eligible WHERE answer = 'RECEIVED' GROUP BY link_id)
+		-- Only what was confirmed by a contact of the customer counts: a link alone the shop could open too.
+		received AS (SELECT contact_mac, count(*) AS n FROM eligible WHERE answer = 'RECEIVED' AND evidence IN ('EMAIL', 'PHONE') GROUP BY contact_mac)
 		SELECT (SELECT count(*) FROM eligible), (SELECT coalesce(sum(n), 0) FROM received), (SELECT count(*) FROM received),
 		  (SELECT count(*) FROM received WHERE n > 1), (SELECT count(*) FROM eligible WHERE answer = 'NOT_RECEIVED')`,
 		now).Scan(&in.EligibleOrders, &in.ConfirmedDeliveries, &in.DistinctConsumers, &in.RecurringConsumers, &in.NotReceivedReports); err != nil {
@@ -214,6 +215,10 @@ func keep(ctx context.Context, tx pgx.Tx, tenantID string, a trust.Assessment, f
 	if err != nil {
 		return err
 	}
+	// Visits are only needed for the last 90 days.
+	if _, err := tx.Exec(ctx, `DELETE FROM shop_visitor WHERE day < current_date - 100`); err != nil {
+		return err
+	}
 	return db.AsPlatform(ctx, tx, func() error {
 		if _, err := tx.Exec(ctx, `INSERT INTO trust_snapshot (tenant_id, policy, trust, risk, band, profile, data)
 			SELECT $1, $2, $3, $4, $5, $6, $7 WHERE NOT EXISTS (SELECT 1 FROM trust_snapshot s
@@ -229,12 +234,12 @@ func keep(ctx context.Context, tx pgx.Tx, tenantID string, a trust.Assessment, f
 		if a.Band == trust.Priority {
 			priority = 1
 		}
-		return openCase(ctx, tx, tenantID, "RISK", "risk", priority, "Sinais de risco pedem análise", map[string]any{"signals": a.Concerns, "alerts": a.Alerts})
+		return OpenCase(ctx, tx, tenantID, "RISK", "risk", priority, "Sinais de risco pedem análise", map[string]any{"signals": a.Concerns, "alerts": a.Alerts})
 	})
 }
 
-// openCase adds a case, unless one of the same subject is open. tx has the platform role.
-func openCase(ctx context.Context, tx pgx.Tx, tenantID, kind, dedupe string, priority int, reason string, evidence map[string]any) error {
+// OpenCase adds a case, unless one of the same subject is open. tx has the platform role.
+func OpenCase(ctx context.Context, tx pgx.Tx, tenantID, kind, dedupe string, priority int, reason string, evidence map[string]any) error {
 	raw, err := json.Marshal(evidence)
 	if err != nil {
 		return err

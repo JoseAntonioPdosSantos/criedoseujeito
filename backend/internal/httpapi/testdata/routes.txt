@@ -40,7 +40,13 @@ loja GET /api/v1/public/shops/{slug}
 loja GET /api/v1/public/shops/{slug}/branding/assets/{id}
 loja GET /api/v1/public/shops/{slug}/products
 loja GET /api/v1/public/shops/{slug}/products/{id}/photo
+loja GET /api/v1/public/shops/{slug}/reputation
 loja POST /api/v1/public/shops/{slug}/code
+loja POST /api/v1/public/shops/{slug}/complaints
+loja POST /api/v1/public/shops/{slug}/complaints/status
+loja POST /api/v1/public/shops/{slug}/reviews
+loja POST /api/v1/public/shops/{slug}/reviews/code
+loja POST /api/v1/public/shops/{slug}/reviews/{id}/report
 loja POST /api/v1/public/shops/{slug}/session
 painel DELETE /api/v1/shop/flows/{id}
 painel DELETE /api/v1/shop/products/{id}/photo
@@ -65,6 +71,7 @@ painel GET /api/v1/shop/costs/refs
 painel GET /api/v1/shop/costs/sheets
 painel GET /api/v1/shop/costs/sheets/{id}
 painel GET /api/v1/shop/costs/targets
+painel GET /api/v1/shop/deliveries
 painel GET /api/v1/shop/flows
 painel GET /api/v1/shop/flows/{id}
 painel GET /api/v1/shop/library
@@ -79,6 +86,8 @@ painel GET /api/v1/shop/plan
 painel GET /api/v1/shop/products/{id}/photo
 painel GET /api/v1/shop/publication
 painel GET /api/v1/shop/ready
+painel GET /api/v1/shop/reputation
+painel GET /api/v1/shop/reputation/qr
 painel GET /api/v1/shop/schedule
 painel GET /api/v1/shop/settings
 painel GET /api/v1/shop/storefront-edit
@@ -122,6 +131,7 @@ painel POST /api/v1/shop/links
 painel POST /api/v1/shop/links/{id}/erase
 painel POST /api/v1/shop/links/{id}/revoke
 painel POST /api/v1/shop/orders/{id}/decision
+painel POST /api/v1/shop/orders/{id}/delivered
 painel POST /api/v1/shop/preview
 painel POST /api/v1/shop/publication/company/refresh
 painel POST /api/v1/shop/publication/phone/code
@@ -130,6 +140,7 @@ painel POST /api/v1/shop/publication/request
 painel POST /api/v1/shop/ready/items
 painel POST /api/v1/shop/ready/repeat
 painel POST /api/v1/shop/ready/stock
+painel POST /api/v1/shop/reputation/{id}/report
 painel POST /api/v1/shop/whatsapp/connections
 painel PUT /api/v1/import/products
 painel PUT /api/v1/import/profile
@@ -152,6 +163,7 @@ painel PUT /api/v1/shop/publication/business
 painel PUT /api/v1/shop/publication/identity
 painel PUT /api/v1/shop/ready/day
 painel PUT /api/v1/shop/ready/items/{id}
+painel PUT /api/v1/shop/reputation/{id}/reply
 painel PUT /api/v1/shop/schedule
 painel PUT /api/v1/shop/settings
 painel PUT /api/v1/shop/timezone
@@ -165,6 +177,7 @@ usuario GET /api/v1/account/shops
 usuario GET /api/v1/public/catalog
 usuario GET /api/v1/public/me
 usuario GET /api/v1/public/orders
+usuario GET /api/v1/public/orders/{protocol}/feedback
 usuario GET /api/v1/public/ready
 usuario POST /api/v1/account/code
 usuario POST /api/v1/account/login
@@ -173,6 +186,9 @@ usuario POST /api/v1/account/photo
 usuario POST /api/v1/account/shops/{slug}/open
 usuario POST /api/v1/public/availability
 usuario POST /api/v1/public/orders
+usuario POST /api/v1/public/orders/{protocol}/delivery
+usuario POST /api/v1/public/orders/{protocol}/delivery/code
+usuario POST /api/v1/public/orders/{protocol}/reviews
 usuario POST /api/v1/public/photos
 usuario POST /api/v1/public/price-preview
 usuario POST /api/v1/public/ready/orders

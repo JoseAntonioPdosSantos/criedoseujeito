@@ -191,7 +191,7 @@ func Publish(ctx context.Context, pool *pgxpool.Pool, vault *verify.Vault, rules
 		if len(reasons) > 0 {
 			p.State = InReview
 			return db.AsPlatform(ctx, tx, func() error {
-				return openCase(ctx, tx, tenantID, "PUBLICATION", "publication", 2, "Publicação aguarda análise", map[string]any{"reasons": reasons, "samePerson": samePerson})
+				return OpenCase(ctx, tx, tenantID, "PUBLICATION", "publication", 2, "Publicação aguarda análise", map[string]any{"reasons": reasons, "samePerson": samePerson})
 			})
 		}
 		p.State = Published

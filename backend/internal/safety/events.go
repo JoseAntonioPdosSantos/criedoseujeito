@@ -145,3 +145,44 @@ func Purge(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
 
 // timeNow is the clock of the assessments.
 var timeNow = time.Now
+
+// Visit counts a visit to a shop for the day, by a mark that says nothing after it: no address is kept.
+func Visit(ctx context.Context, tx pgx.Tx, tenantID string, mark []byte, customized bool) error {
+	_, err := tx.Exec(ctx, `INSERT INTO shop_visitor AS v (tenant_id, day, mac, customized) VALUES ($1, current_date, $2, $3)
+		ON CONFLICT (tenant_id, day, mac) DO UPDATE SET visits = v.visits + 1, customized = v.customized OR excluded.customized`,
+		tenantID, mark, customized)
+	return err
+}
+
+// Window is what happened in a shop in the last days.
+type Window struct {
+	Days       int `json:"days"`
+	Visitors   int `json:"visitors"` // different people a day, added
+	Customized int `json:"customized"`
+	Orders     int `json:"orders"`
+	Consumers  int `json:"consumers"`
+	Received   int `json:"received"`
+	Complaints int `json:"complaints"`
+	Reviews    int `json:"reviews"`
+}
+
+// Movement reads the last 24 hours, 7, 30 and 90 days. tx is of db.WithTenant.
+func Movement(ctx context.Context, tx pgx.Tx) ([]Window, error) {
+	var out []Window
+	for _, days := range []int{1, 7, 30, 90} {
+		w := Window{Days: days}
+		if err := tx.QueryRow(ctx, `WITH since AS (SELECT now() - make_interval(days => $1) AS t)
+			SELECT (SELECT count(*) FROM shop_visitor, since WHERE day > t::date),
+			  (SELECT count(*) FROM shop_visitor, since WHERE day > t::date AND customized),
+			  (SELECT count(*) FROM customer_order, since WHERE created_at > t),
+			  (SELECT count(DISTINCT link_id) FROM customer_order, since WHERE created_at > t),
+			  (SELECT count(*) FROM order_delivery, since WHERE answered_at > t AND answer = 'RECEIVED'),
+			  (SELECT count(*) FROM shop_complaint, since WHERE created_at > t),
+			  (SELECT count(*) FROM review, since WHERE created_at > t)`, days).
+			Scan(&w.Visitors, &w.Customized, &w.Orders, &w.Consumers, &w.Received, &w.Complaints, &w.Reviews); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, nil
+}

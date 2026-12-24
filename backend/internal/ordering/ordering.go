@@ -21,6 +21,7 @@ import (
 	platform "criedoseujeito/api/internal/clock"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/pricing"
+	"criedoseujeito/api/internal/safety"
 	"criedoseujeito/api/internal/scheduling"
 )
 
@@ -414,6 +415,11 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 		linkID, day.AddDate(0, 0, 7)); err != nil {
 		return o, false, err
 	}
+	if !preview {
+		if err := emit(ctx, tx, id, safety.OrderCreated, "customer", nil); err != nil {
+			return o, false, err
+		}
+	}
 	o, err = Get(ctx, tx, id, now)
 	return o, true, err
 }
@@ -632,7 +638,20 @@ func Decide(ctx context.Context, tx pgx.Tx, id, userID string, d Decision, now t
 	if err != nil {
 		return Order{}, err
 	}
+	if err := emit(ctx, tx, id, safety.OrderDecided, "panel", map[string]any{"status": next}); err != nil {
+		return Order{}, err
+	}
 	return Get(ctx, tx, id, now)
+}
+
+// emit records an event of an order for the platform's trust and safety.
+func emit(ctx context.Context, tx pgx.Tx, id, kind, origin string, payload map[string]any) error {
+	var tenantID string
+	if err := tx.QueryRow(ctx, `SELECT nullif(current_setting('app.tenant_id', true), '')`).Scan(&tenantID); err != nil {
+		return err
+	}
+	status, _ := payload["status"].(string)
+	return safety.Emit(ctx, tx, tenantID, id+":"+status, kind, origin, payload)
 }
 
 // Message is what the customer reads on WhatsApp about an order.

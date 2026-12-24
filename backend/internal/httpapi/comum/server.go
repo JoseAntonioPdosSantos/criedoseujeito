@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -53,6 +54,7 @@ type Server struct {
 	Companies *safety.Companies
 	Phone     verify.PhoneSender   // nil: phones cannot be confirmed
 	Turnstile *antiabuse.Turnstile // nil: not configured
+	PublicURL string               // where the system is reached, for links and QR codes
 }
 
 // StaffCookie carries the session of a shop's staff.
@@ -70,6 +72,7 @@ func (s *Server) trustFromEnv() error {
 	if s.Turnstile, err = antiabuse.FromEnv(os.Getenv("MC_PUBLIC_URL")); err != nil {
 		return err
 	}
+	s.PublicURL = strings.TrimRight(os.Getenv("MC_PUBLIC_URL"), "/")
 	s.Companies = &safety.Companies{Pool: s.Pool, Registry: provider}
 	s.Rules = safety.Rules{
 		Gate:         os.Getenv("MC_PUBLICATION_GATE") != "off",

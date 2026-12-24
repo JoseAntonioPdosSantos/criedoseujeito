@@ -84,8 +84,9 @@ CREATE TABLE order_delivery (
   declared_by uuid REFERENCES app_user (id),
   answer      text NOT NULL DEFAULT '' CHECK (answer IN ('', 'RECEIVED', 'PROBLEM', 'NOT_RECEIVED')),
   answered_at timestamptz,
-  -- LINK: só o endereço do pedido; EMAIL: código recebido por canal da plataforma.
-  evidence    text NOT NULL DEFAULT '' CHECK (evidence IN ('', 'LINK', 'EMAIL')),
+  -- LINK: só o endereço do pedido, que a loja também pode ter; EMAIL e PHONE: código recebido por um canal
+  -- da plataforma, em um contato que não é o da loja.
+  evidence    text NOT NULL DEFAULT '' CHECK (evidence IN ('', 'LINK', 'EMAIL', 'PHONE')),
   contact_mac bytea,
   comment     text NOT NULL DEFAULT '' CHECK (length(comment) <= 500),
   PRIMARY KEY (tenant_id, order_id),
@@ -109,6 +110,7 @@ CREATE TABLE review (
   channel      text NOT NULL DEFAULT '' CHECK (channel IN ('', 'PRESENCIAL', 'WHATSAPP', 'REDES', 'OUTRO')),
   contact_mac  bytea,
   status       text NOT NULL CHECK (status IN ('PENDING', 'PUBLISHED', 'HIDDEN', 'REJECTED')),
+  verified     boolean NOT NULL DEFAULT false,
   moderation_note text NOT NULL DEFAULT '' CHECK (length(moderation_note) <= 300),
   reply        text NOT NULL DEFAULT '' CHECK (length(reply) <= 1000),
   replied_at   timestamptz,

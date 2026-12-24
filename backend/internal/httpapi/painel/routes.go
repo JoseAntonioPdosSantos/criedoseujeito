@@ -143,6 +143,13 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/shop/branding/restore", s.staff(s.restoreBranding, owner))
 	mux.Handle("POST /api/v1/shop/branding/reset", s.staff(s.resetBranding, owner))
 	mux.Handle("GET /api/v1/shop/onboarding", s.staff(s.onboarding, identity.RoleOwner))
+	// What customers say (decision 0042).
+	mux.Handle("GET /api/v1/shop/reputation", s.staff(s.shopReputation, owner, desk))
+	mux.Handle("GET /api/v1/shop/reputation/qr", s.staff(s.reviewQR, owner, desk))
+	mux.Handle("PUT /api/v1/shop/reputation/{id}/reply", s.staff(s.replyReview, owner))
+	mux.Handle("POST /api/v1/shop/reputation/{id}/report", s.staff(s.contestReview, owner))
+	mux.Handle("GET /api/v1/shop/deliveries", s.staff(s.deliveries, owner, desk))
+	mux.Handle("POST /api/v1/shop/orders/{id}/delivered", s.staff(s.declareDelivered, owner, desk))
 	mux.HandleFunc("POST /api/v1/public/signup", s.signup)
 	mux.HandleFunc("POST /api/v1/public/signup/confirm", s.signupConfirm)
 	mux.HandleFunc("GET /api/v1/public/signup/options", s.signupOptions)

@@ -124,6 +124,7 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.visit(r, id, false)
 	out := storefrontView{Categories: []storefrontCategory{}, Featured: []storefrontProduct{}, Online: s.WhatsApp.Status(r.Context(), id).State == whatsapp.StateConnected}
 	err := db.WithTenant(r.Context(), s.Pool, id, func(tx pgx.Tx) error {
 		cfg, err := tenant.Get(r.Context(), tx)
