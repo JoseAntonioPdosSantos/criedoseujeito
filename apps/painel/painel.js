@@ -516,6 +516,8 @@ $('about-form').onsubmit = guard(async e => {
 
 async function start() {
   const me = await api('GET', '/me');
+  // /login is only the way in: with a session, the panel is at its own address.
+  if (location.pathname === '/login') return location.replace('/painel');
   role = me.role;
   show(true);
   overview.store = 'loading'; overview.wa = 'loading'; overview.enabled = null;

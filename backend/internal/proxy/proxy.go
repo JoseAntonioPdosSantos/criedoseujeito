@@ -28,7 +28,7 @@ func Area(path string) string {
 	case under(path, "/api/v1/admin"), under(path, "/admin"):
 		return "admin"
 	case under(path, "/api/v1/shop"), under(path, "/api/v1/import"), under(path, "/api/v1/public/signup"),
-		under(path, "/api/v1/public/branding"), under(path, "/painel"), path == "/cadastro",
+		under(path, "/api/v1/public/branding"), under(path, "/painel"), path == "/cadastro", path == "/login",
 		path == "/termos", path == "/privacidade":
 		return "painel"
 	case under(path, "/api/v1/public/shops"):

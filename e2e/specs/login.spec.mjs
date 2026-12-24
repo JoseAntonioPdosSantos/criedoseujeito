@@ -139,7 +139,7 @@ test('a forgotten password is replaced through the link sent by e-mail', async (
   await page.getByRole('button', {name: 'Enviar link'}).click();
   await expect(page.getByRole('heading', {name: 'Confira seu e-mail'})).toBeFocused();
   await expect(page.locator('#sent .result-copy')).toHaveText('Se o e-mail estiver cadastrado, você receberá um link para redefinir sua senha.');
-  await expect(page.getByRole('link', {name: 'Voltar ao login'})).toHaveAttribute('href', '/painel');
+  await expect(page.getByRole('link', {name: 'Voltar ao login'})).toHaveAttribute('href', '/login');
   await page.getByRole('button', {name: 'Usar outro e-mail'}).click();
   await expect(page.getByLabel('E-mail')).toBeFocused();
   await expect(page.getByLabel('E-mail')).toHaveValue('');
@@ -185,5 +185,19 @@ test('a forgotten password is replaced through the link sent by e-mail', async (
   await page.goto('/painel');
   await fill(page, 'esqueci@exemplo.test', 'outra-senha-bem-longa');
   await enter(page).click();
+  await expect(page.locator('#panel')).toBeVisible();
+});
+
+test('the sign-in has its own address, which leads to the panel', async ({page}) => {
+  await page.goto('/cadastro');
+  await page.getByRole('link', {name: 'Entrar'}).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading', {name: 'Acesse sua conta'})).toBeVisible();
+  await fill(page, 'tela@exemplo.test', password);
+  await enter(page).click();
+  await expect(page).toHaveURL(/\/painel$/);
+  await expect(page.locator('#panel')).toBeVisible();
+  await page.goto('/login'); // already signed in
+  await expect(page).toHaveURL(/\/painel$/);
   await expect(page.locator('#panel')).toBeVisible();
 });
