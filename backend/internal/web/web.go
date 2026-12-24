@@ -52,7 +52,7 @@ var pages = map[string]map[string]string{
 		"/painel/reputacao": "reputacao.html",
 		"/painel/simulador": "simulador.html",
 	},
-	"admin": {"/admin": "admin.html"},
+	"admin": {"/admin": "admin.html", "/admin/confianca": "central.html"},
 }
 
 // Register adds the pages and supporting files of the given areas to the mux.

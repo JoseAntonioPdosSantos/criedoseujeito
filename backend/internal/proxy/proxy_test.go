@@ -44,7 +44,7 @@ func TestPagesAndTheirFilesReachTheirArea(t *testing.T) {
 		"painel": {"/cadastro", "/login", "/painel/recuperar", "/painel/redefinir", "/termos", "/privacidade", "/painel", "/painel/agenda", "/painel/aparencia", "/painel/catalogo",
 			"/painel/comecar", "/painel/custos", "/painel/empresa", "/painel/hoje", "/painel/modelos",
 			"/painel/modelos/editar", "/painel/modelos-predefinidos", "/painel/pedidos", "/painel/reputacao", "/painel/simulador"},
-		"admin": {"/admin"},
+		"admin": {"/admin", "/admin/confianca"},
 	}
 	ref := regexp.MustCompile("[\"'`(](/assets/[A-Za-z0-9_./-]+\\.[a-z0-9]+)")
 	relative := regexp.MustCompile(`(?:from|import)\s*\(?\s*["']\./([A-Za-z0-9_.-]+\.js)["']`)

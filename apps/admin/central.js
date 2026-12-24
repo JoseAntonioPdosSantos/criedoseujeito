@@ -1,0 +1,249 @@
+'use strict';
+// The trust and safety center. The server checks the role of each call; hiding a button is only courtesy.
+const $ = id => document.getElementById(id);
+function say(text, error) {
+  $('message').textContent = text;
+  $('message').classList.toggle('error', !!error);
+  if (text) $('message').scrollIntoView({block: 'nearest'});
+}
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(c => c !== null && c !== undefined && c !== false));
+  return node;
+}
+async function api(method, path, body) {
+  const res = await fetch('/api/v1/admin/trust' + path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body && JSON.stringify(body)});
+  const data = res.status === 204 ? null : await res.json();
+  if (res.status === 401) location.assign('/admin');
+  if (!res.ok) throw new Error(data.errors?.[0]?.message || data.title);
+  return data;
+}
+const guard = fn => async event => {
+  event?.preventDefault();
+  say('');
+  try { await fn(event); } catch (e) { say(e.message, true); }
+};
+
+const KINDS = {PUBLICATION: 'Publicação', REVIEW: 'Avaliação', COMPLAINT: 'Denúncia', RISK: 'Risco', ACCOUNT: 'Conta'};
+const STATUS = {OPEN: 'Aberto', IN_REVIEW: 'Em análise', WAITING: 'Aguardando informação', RESOLVED: 'Resolvido', DISMISSED: 'Arquivado', CONTESTED: 'Contestado'};
+const MOVES = {OPEN: ['IN_REVIEW', 'WAITING', 'RESOLVED', 'DISMISSED'], IN_REVIEW: ['OPEN', 'WAITING', 'RESOLVED', 'DISMISSED'], WAITING: ['IN_REVIEW', 'RESOLVED', 'DISMISSED'],
+  RESOLVED: ['CONTESTED'], DISMISSED: ['CONTESTED'], CONTESTED: ['IN_REVIEW', 'RESOLVED', 'DISMISSED']};
+const BANDS = {NORMAL: 'Normal', MONITORAR: 'Monitorar', REVISAR: 'Revisar', PRIORIDADE: 'Prioridade', '': 'Sem avaliação'};
+const PROFILES = {NOVA: 'Nova', EM_EVOLUCAO: 'Em evolução', CONSOLIDADA: 'Consolidada', HISTORICO_LIMITADO: 'Histórico limitado'};
+const SHOPS = {PUBLISHED: 'Publicadas', PRIVATE: 'Privadas', BLOCKED: 'Fora do ar', SUSPENDED: 'Suspensas'};
+const PUBLISHED = {PUBLISHED: 'Publicada', PENDING: 'Em moderação', HIDDEN: 'Ocultada', REJECTED: 'Recusada'};
+const when = iso => Fuso.dateTime(iso, {dateStyle: 'short', timeStyle: 'short'});
+let role = 'VIEWER';
+const can = min => ({VIEWER: 1, ANALYST: 2, ADMIN: 3}[role] >= {VIEWER: 1, ANALYST: 2, ADMIN: 3}[min]);
+const cell = (label, value) => el('li', {}, el('small', {textContent: label}), el('strong', {textContent: String(value)}));
+const badge = (text, off) => el('span', {className: off ? 'badge off' : 'badge', textContent: text});
+
+async function overview() {
+  const d = await api('GET', '/dashboard');
+  role = d.role;
+  $('mode').textContent = `Seu perfil: ${{ADMIN: 'administrador', ANALYST: 'analista', VIEWER: 'leitura'}[role]}. ` + (d.mode === 'shadow'
+    ? 'Modo sombra: a pontuação é registrada, mas não segura publicação nem bloqueia ninguém.'
+    : 'Modo análise: pontuação alta envia o pedido de publicação para uma pessoa conferir. Nada é bloqueado sozinho.');
+  const fill = (id, names, values) => $(id).replaceChildren(...Object.entries(names).map(([k, label]) => cell(label, values[k] || 0)));
+  fill('n-shops', SHOPS, d.shops);
+  fill('n-bands', {NORMAL: 'Normal', MONITORAR: 'Monitorar', REVISAR: 'Revisar', PRIORIDADE: 'Prioridade'}, d.bands);
+  fill('n-cases', KINDS, d.openCases);
+  $('n-work').replaceChildren(cell('Urgentes abertos', d.urgent), cell('Resolvidos', d.closed30.RESOLVED || 0), cell('Arquivados', d.closed30.DISMISSED || 0),
+    cell('Horas até fechar (média)', d.hoursToClose.toFixed(1).replace('.', ',')), cell('Eventos na fila', d.eventsWaiting), cell('Eventos com falha', d.eventsFailed));
+}
+
+// ---- cases ----
+function caseItem(c) {
+  const box = el('li', {className: 'shop'},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: c.reason}),
+      el('small', {textContent: `${c.shop} · ${KINDS[c.kind] || c.kind} · prioridade ${c.priority} · ${when(c.updatedAt)}${c.assignee ? ` · com ${c.assignee}` : ''}`})),
+    badge(STATUS[c.status], c.status === 'RESOLVED' || c.status === 'DISMISSED'),
+    el('button', {type: 'button', textContent: 'Ver a loja', onclick: guard(() => openShop(c.tenantId))}));
+  const more = el('details', {className: 'shop-more'}, el('summary', {textContent: 'Histórico e ações'}),
+    el('ul', {className: 'plain'}, ...c.notes.map(n => el('li', {textContent: `${when(n.at)}: ${n.text}`}))));
+  if (can('ANALYST')) {
+    const to = el('select', {}, el('option', {value: '', textContent: 'Manter a situação'}), ...MOVES[c.status].map(s => el('option', {value: s, textContent: STATUS[s]})));
+    const note = el('input', {maxLength: 500});
+    const mine = el('input', {type: 'checkbox'});
+    more.append(el('form', {className: 'sub-form', onsubmit: guard(async () => {
+      await api('PUT', `/cases/${c.id}`, {version: c.version, status: to.value, note: note.value, mine: mine.checked});
+      await loadCases();
+      say('Caso atualizado.');
+    })}, el('label', {}, 'Nova situação', to), el('label', {}, 'Anotação (obrigatória para fechar)', note), el('label', {className: 'check'}, mine, 'Ficar responsável'), el('button', {textContent: 'Salvar'})));
+  }
+  box.append(more);
+  return box;
+}
+async function loadCases() {
+  const list = await api('GET', `/cases?${new URLSearchParams({status: $('case-status').value, kind: $('case-kind').value})}`);
+  $('case-list').replaceChildren(...(list.length ? list.map(caseItem) : [el('li', {textContent: 'Nenhum caso aqui.'})]));
+}
+
+// ---- shops ----
+let page = 0;
+async function loadShops(reset) {
+  if (reset) page = 0;
+  const d = await api('GET', `/shops?${new URLSearchParams({q: $('shop-q').value, band: $('shop-band').value, page})}`);
+  const items = d.shops.map(s => el('li', {className: 'shop'},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: s.name}),
+      el('small', {textContent: `/${s.slug} · ${s.blocked ? 'fora do ar' : s.published ? 'publicada' : 'privada'} · ${s.assessedAt ? `confiança ${s.trust}, risco ${s.risk}` : 'sem avaliação'}${s.openCases ? ` · ${s.openCases} caso(s)` : ''}`})),
+    badge(BANDS[s.band], !s.band || s.band === 'NORMAL'),
+    el('button', {type: 'button', textContent: 'Abrir', 'ariaLabel': `Abrir ${s.name}`, onclick: guard(() => openShop(s.id))})));
+  if (reset) $('shop-list').replaceChildren(...(items.length ? items : [el('li', {textContent: 'Nenhuma loja.'})]));
+  else $('shop-list').append(...items);
+  $('shop-more').hidden = !d.more;
+}
+
+const signals = (title, list) => [el('h4', {textContent: title}), el('ul', {className: 'plain'},
+  ...(list.length ? list.map(s => el('li', {textContent: `${s.points > 0 ? '+' : ''}${s.points} · ${s.reason} (${s.id})`})) : [el('li', {textContent: 'Nenhum.'})]))];
+function assessment(a) {
+  if (!a) return [el('p', {textContent: 'Ainda não avaliada.'})];
+  return [el('ul', {className: 'facts'}, cell('Confiança', a.trust), cell('Risco', a.risk), cell('Faixa', BANDS[a.band]), cell('Perfil', PROFILES[a.profile] || a.profile), cell('Amostra', a.sample)),
+    el('p', {textContent: `Sugestão: ${a.suggested}`}),
+    ...(a.alerts?.length ? [el('ul', {className: 'plain'}, ...a.alerts.map(t => el('li', {textContent: `Alerta: ${t}`})))] : []),
+    ...signals('Sinais de confiança', a.trustSignals || []), ...signals('Sinais de atenção', a.riskSignals || []),
+    ...(a.missing?.length ? [el('p', {className: 'hint', textContent: `Não sabemos: ${a.missing.join(', ')}.`})] : [])];
+}
+
+async function openShop(id) {
+  select('shops');
+  const d = await api('GET', `/shops/${id}`);
+  const s = d.shop, box = $('shop-detail'), again = () => openShop(id);
+  box.replaceChildren(el('h3', {textContent: s.name}),
+    el('p', {}, badge(s.blocked ? 'Fora do ar' : s.published ? 'Publicada' : 'Privada', s.blocked || !s.published),
+      ` /${s.slug} · ${s.kind === 'PJ' ? 'Pessoa jurídica' : s.kind === 'PF' ? 'Pessoa física' : 'Tipo não informado'}${d.blockedReason ? ` · motivo: ${d.blockedReason}` : ''}`));
+
+  if (can('ADMIN')) {
+    const action = el('select', {}, ...(s.blocked ? [['unblock', 'Liberar (voltar ao ar)']] : s.published ? [['unpublish', 'Despublicar'], ['block', 'Tirar do ar']] : [['approve', 'Aprovar e publicar'], ['block', 'Tirar do ar']])
+      .map(([value, textContent]) => el('option', {value, textContent})));
+    const reason = el('input', {maxLength: 300, required: true});
+    box.append(el('form', {className: 'sub-form', onsubmit: guard(async () => {
+      await api('POST', `/shops/${id}/publication`, {action: action.value, reason: reason.value});
+      await again();
+      say('Decisão registrada.');
+    })}, el('label', {}, 'Decisão sobre a publicação', action), el('label', {}, 'Motivo (fica na auditoria)', reason), el('button', {textContent: 'Aplicar'})));
+  }
+  if (can('ANALYST')) box.append(el('button', {type: 'button', textContent: 'Reavaliar agora', onclick: guard(async () => { await api('POST', `/shops/${id}/reassess`); await again(); say('Avaliação atualizada.'); })}));
+
+  box.append(el('h3', {textContent: 'Avaliação explicada'}), ...assessment(d.assessment),
+    el('h3', {textContent: 'Movimento'}),
+    el('div', {className: 'table-scroll'}, el('table', {className: 'movement'}, el('thead', {}, el('tr', {}, ...['Dias', 'Visitas', 'Pedidos', 'Entregas confirmadas', 'Avaliações'].map(t => el('th', {textContent: t})))),
+      el('tbody', {}, ...d.movement.map(w => el('tr', {}, ...[w.days, w.visitors, w.orders, w.received, w.reviews].map(v => el('td', {textContent: String(v)}))))))),
+    el('h3', {textContent: 'Casos em aberto'}),
+    el('ul', {className: 'plain'}, ...(d.cases.length ? d.cases.map(c => el('li', {textContent: `${KINDS[c.kind] || c.kind}: ${c.reason} (${STATUS[c.status]})`})) : [el('li', {textContent: 'Nenhum.'})])));
+
+  box.append(el('h3', {textContent: 'Denúncias sobre a loja'}), el('ul', {className: 'shops'}, ...(d.complaints.length ? d.complaints.map(c => {
+    const li = el('li', {className: 'shop'}, el('div', {className: 'shop-main'}, el('strong', {textContent: c.reason}), el('small', {textContent: `${when(c.createdAt)} · ${c.detail}`}),
+      c.resolution ? el('small', {textContent: `Resposta: ${c.resolution}`}) : null), badge(STATUS[c.status], c.status !== 'OPEN'));
+    if (can('ANALYST')) {
+      const to = el('select', {}, ...['IN_REVIEW', 'RESOLVED', 'DISMISSED'].map(v => el('option', {value: v, textContent: STATUS[v]})));
+      const text = el('input', {maxLength: 500, required: true});
+      li.append(el('form', {className: 'sub-form shop-more', onsubmit: guard(async () => {
+        await api('POST', `/shops/${id}/complaints/${c.id}`, {status: to.value, resolution: text.value});
+        await again();
+        say('Denúncia atualizada.');
+      })}, el('label', {}, 'Situação', to), el('label', {}, 'O que foi feito (o denunciante lê)', text), el('button', {textContent: 'Salvar'})));
+    }
+    return li;
+  }) : [el('li', {textContent: 'Nenhuma.'})])));
+
+  box.append(el('h3', {textContent: 'Avaliações de clientes'}), el('ul', {className: 'shops'}, ...(d.reviews.length ? d.reviews.map(r => {
+    const li = el('li', {className: 'shop'}, el('div', {className: 'shop-main'}, el('strong', {textContent: `${r.rating} ★ · ${r.name}`}),
+      el('small', {textContent: `${r.origin === 'EXTERNAL' ? 'Externa' : 'De pedido'} · ${when(r.createdAt)}${r.reports ? ` · ${r.reports} denúncia(s)` : ''}`}), el('small', {textContent: r.comment})),
+      badge(PUBLISHED[r.status], r.status !== 'PUBLISHED'));
+    if (can('ANALYST')) {
+      const to = el('select', {}, ...['PUBLISHED', 'HIDDEN', 'REJECTED'].map(v => el('option', {value: v, textContent: PUBLISHED[v]})));
+      const note = el('input', {maxLength: 300, required: true});
+      const fraud = el('input', {type: 'checkbox'});
+      li.append(el('form', {className: 'sub-form shop-more', onsubmit: guard(async () => {
+        await api('POST', `/shops/${id}/reviews/${r.id}`, {status: to.value, note: note.value, fraud: fraud.checked});
+        await again();
+        say('Avaliação moderada.');
+      })}, el('label', {}, 'Situação', to), el('label', {}, 'Motivo', note), el('label', {className: 'check'}, fraud, 'Fraude comprovada'), el('button', {textContent: 'Moderar'})));
+    }
+    return li;
+  }) : [el('li', {textContent: 'Nenhuma.'})])));
+
+  box.append(el('h3', {textContent: 'Linha do tempo'}), el('ul', {className: 'plain'},
+    ...[...d.events.map(e => [e.at, `${e.type} (${e.origin})`]), ...d.history.map(p => [p.at, `Avaliação: confiança ${p.trust}, risco ${p.risk}, ${BANDS[p.band]}`]), ...d.audit.map(a => [a.at, `${a.actor}: ${a.action}${a.reason ? ` — ${a.reason}` : ''}`])]
+      .sort((a, b) => b[0].localeCompare(a[0])).slice(0, 100).map(([at, text]) => el('li', {textContent: `${when(at)} · ${text}`}))));
+  box.hidden = false;
+  box.focus();
+}
+
+// ---- simulator ----
+const FIELDS = [['kind', 'Tipo', ['PF', 'PJ', '']], ['shopAgeDays', 'Idade da loja (dias)'], ['companyAgeDays', 'Idade da empresa (dias, -1 desconhecida)'],
+  ['registryStatus', 'Situação do CNPJ', ['', 'ATIVA', 'SUSPENSA', 'INAPTA', 'BAIXADA', 'NULA']], ['compatibility', 'Compatibilidade do CNAE', ['', 'DIRETA', 'SECUNDARIA_COMPATIVEL', 'RELACIONADA', 'INDETERMINADA', 'DIVERGENTE']],
+  ['emailVerified', 'E-mail confirmado', true], ['phoneVerified', 'Celular confirmado', true], ['identityProved', 'Identidade comprovada', true], ['representationProved', 'Representação comprovada', true],
+  ['configured', 'Etapas configuradas (0 a 5)'], ['eligibleOrders', 'Pedidos com data passada'], ['confirmedDeliveries', 'Entregas confirmadas'], ['distinctConsumers', 'Clientes distintos'], ['recurringConsumers', 'Clientes que voltaram'],
+  ['orderReviews', 'Avaliações de pedidos'], ['orderRating', 'Nota média (0 a 5)'], ['externalReviews', 'Avaliações externas'], ['resolvedComplaints', 'Denúncias resolvidas'], ['openComplaints', 'Denúncias abertas (pessoas distintas)'],
+  ['notReceivedReports', 'Relatos de não recebimento'], ['manipulationProved', 'Manipulações comprovadas'], ['identityConflict', 'Conflito de identidade', true], ['accountCompromise', 'Sinais de conta invadida', true],
+  ['reviewBurst', 'Pico de avaliações', true], ['orderBurstWithComplaints', 'Pico de pedidos com denúncias', true], ['abruptChange', 'Mudança brusca de dados', true], ['providerUnavailable', 'Consulta externa fora do ar', true]];
+let scenarios = [], simulation;
+function buildSimulator() {
+  $('sim-form').replaceChildren(...FIELDS.map(([id, label, type]) => {
+    if (type === true) return el('label', {className: 'check'}, el('input', {type: 'checkbox', name: id}), label);
+    const input = Array.isArray(type) ? el('select', {name: id}, ...type.map(v => el('option', {value: v, textContent: v || 'Não informado'}))) : el('input', {name: id, type: 'number', step: id === 'orderRating' ? '0.1' : '1', value: '0'});
+    return el('label', {}, label, input);
+  }));
+  $('sim-form').oninput = () => { clearTimeout(simulation); simulation = setTimeout(guard(simulate), 250); };
+  $('sim-form').onsubmit = guard(simulate);
+}
+async function simulate() {
+  const input = {};
+  for (const [id, , type] of FIELDS) {
+    const control = $('sim-form').elements[id];
+    input[id] = type === true ? control.checked : Array.isArray(type) ? control.value : Number(control.value) || 0;
+  }
+  $('sim-result').replaceChildren(el('h3', {textContent: 'Resultado'}), ...assessment(await api('POST', '/simulate', input)));
+}
+$('scenario').onchange = guard(async () => {
+  const chosen = scenarios.find(s => s.id === $('scenario').value);
+  for (const [id, , type] of FIELDS) {
+    const control = $('sim-form').elements[id], value = chosen.input[id];
+    if (type === true) control.checked = !!value; else control.value = value ?? (Array.isArray(type) ? '' : 0);
+  }
+  await simulate();
+});
+
+// ---- policy and audit ----
+async function policy() {
+  const p = await api('GET', '/policy');
+  scenarios = p.scenarios;
+  $('versions').textContent = `Regras de risco versão ${p.policyVersion} · classificação comercial versão ${p.taxonomyVersion} · catálogo CNAE ${p.cnaeCatalog}.`;
+  $('o-category').replaceChildren(...p.categories.map(c => el('option', {value: c.ID, textContent: c.Name})));
+  $('overrides').replaceChildren(...(p.overrides.length ? p.overrides.map(o => el('li', {textContent: `${o.code} ${o.description} → ${o.category}: ${o.allow ? 'compatível' : 'não compatível'}`})) : [el('li', {textContent: 'Nenhum ajuste.'})]));
+  $('override-form').hidden = !can('ADMIN');
+  if (!$('scenario').options.length) $('scenario').replaceChildren(...scenarios.map(s => el('option', {value: s.id, textContent: s.name})));
+}
+$('override-form').onsubmit = guard(async () => {
+  await api('PUT', '/cnae', {code: $('o-code').value, category: $('o-category').value, allow: $('o-allow').value === '' ? null : $('o-allow').value === 'true', reason: $('o-reason').value});
+  await policy();
+  say('Ajuste salvo.');
+});
+async function audit() {
+  const list = await api('GET', '/audit');
+  $('audit-list').replaceChildren(...(list.length ? list.map(a => el('li', {textContent: `${when(a.at)} · ${a.actor} · ${a.action}${a.shop ? ` · ${a.shop}` : ''}${a.reason ? ` — ${a.reason}` : ''}`})) : [el('li', {textContent: 'Nada ainda.'})]));
+}
+
+// ---- tabs ----
+const PANELS = {overview: ['overview', overview], cases: ['cases', loadCases], shops: ['shops-panel', () => loadShops(true)], simulator: ['simulator', async () => { await policy(); if (!$('sim-result').childElementCount) $('scenario').onchange(); }], policy: ['policy', policy], audit: ['audit', audit]};
+function select(name) {
+  for (const [key, [panel]] of Object.entries(PANELS)) {
+    $(panel).hidden = key !== name;
+    $('tab-' + key).setAttribute('aria-selected', String(key === name));
+  }
+}
+for (const key of Object.keys(PANELS)) $('tab-' + key).onclick = guard(async () => { select(key); await PANELS[key][1](); });
+$('case-status').onchange = $('case-kind').onchange = guard(loadCases);
+$('shop-band').onchange = guard(() => loadShops(true));
+$('shop-filter').onsubmit = guard(() => loadShops(true));
+let typing;
+$('shop-q').oninput = () => { clearTimeout(typing); typing = setTimeout(guard(() => loadShops(true)), 300); };
+$('shop-more').onclick = guard(async () => { page++; await loadShops(false); });
+
+guard(async () => {
+  buildSimulator();
+  await overview();
+  $('center').hidden = false;
+})();
