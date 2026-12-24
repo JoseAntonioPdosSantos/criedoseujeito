@@ -54,7 +54,7 @@ $('reset-form').onsubmit = event => {
   event.preventDefault();
   Acesso.say('reset-status', '');
   const fine = Acesso.check({
-    'new-password': v => v.length < 10 ? 'Use pelo menos 10 caracteres.' : '',
+    'new-password': v => Campos.password.problem(v),
     'confirm-password': v => !v ? 'Confirme a nova senha.' : v !== $('new-password').value ? 'As senhas não coincidem.' : '',
   });
   if (!fine) return;

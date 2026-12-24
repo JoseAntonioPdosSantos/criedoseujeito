@@ -37,12 +37,15 @@ func (s *Service) AdminLogin(ctx context.Context, email, password string) (strin
 	} else if err != nil {
 		return "", Admin{}, err
 	}
-	ok, err := verifyPassword(hash, password)
+	ok, err := verifyPassword(hash, a.UserID, password)
 	if err != nil {
 		return "", Admin{}, err
 	}
 	if !found || !ok {
 		return "", Admin{}, ErrCredentials
+	}
+	if _, err := s.upgrade(ctx, a.UserID, hash, password); err != nil {
+		return "", Admin{}, err
 	}
 	token := newToken()
 	if _, err := s.pool.Exec(ctx, `DELETE FROM admin_session WHERE user_id = $1 AND expires_at <= now()`, a.UserID); err != nil {

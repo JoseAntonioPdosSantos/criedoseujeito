@@ -18,10 +18,6 @@ import (
 func twoShops(t *testing.T, d testdb.DB) (a, b string) {
 	t.Helper()
 	ctx := context.Background()
-	hash, err := identity.HashPassword("senha-de-teste-123")
-	if err != nil {
-		t.Fatal(err)
-	}
 	conn, err := pgx.Connect(ctx, d.Admin)
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +25,12 @@ func twoShops(t *testing.T, d testdb.DB) (a, b string) {
 	defer conn.Close(ctx)
 	ids := map[string]string{}
 	for _, slug := range []string{"loja-a", "loja-b"} {
-		if err := tenant.CreateShop(ctx, d.Owner, slug, slug, slug+"@exemplo.test", hash); err != nil {
+		uid := identity.NewUserID()
+		hash, err := identity.HashPassword(uid, "senha-de-teste-7k2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tenant.CreateShop(ctx, d.Owner, slug, slug, slug+"@exemplo.test", uid, hash); err != nil {
 			t.Fatal(err)
 		}
 		var id string

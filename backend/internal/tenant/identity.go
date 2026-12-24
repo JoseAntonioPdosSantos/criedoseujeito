@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // ChangeInterval is how often a shop already out in the world may change its name or address (decision 0044).
@@ -169,4 +171,30 @@ func renameTheme(ctx context.Context, tx pgx.Tx, was, name string) error {
 		FROM (SELECT * FROM brand_revision WHERE tenant_id = `+thisTenant+` ORDER BY version DESC LIMIT 1) latest
 		WHERE config #>> '{identity,displayName}' = $1`, was, name)
 	return err
+}
+
+// FreeSlug is the address a new shop of this name would get: wanted is the one from the name, free the first of the
+// numbered ones nobody has or keeps, empty when they are all taken (the signup then adds letters).
+func FreeSlug(ctx context.Context, pool *pgxpool.Pool, name string) (free, wanted string, err error) {
+	if Slugify(name) == "" {
+		return "", "", nil
+	}
+	var all []string
+	for attempt := range 6 {
+		all = append(all, NthSlug(SlugFor(name), attempt))
+	}
+	rows, err := pool.Query(ctx, `SELECT slug FROM tenant WHERE slug = ANY($1) UNION SELECT slug FROM tenant_old_slug WHERE slug = ANY($1)`, all)
+	if err != nil {
+		return "", "", err
+	}
+	taken, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return "", "", err
+	}
+	for _, s := range all {
+		if !slices.Contains(taken, s) {
+			return s, all[0], nil
+		}
+	}
+	return "", all[0], nil
 }

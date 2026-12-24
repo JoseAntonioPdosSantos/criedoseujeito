@@ -226,7 +226,7 @@ func Accept(ctx context.Context, pool *pgxpool.Pool, a Actor, token string, answ
 
 // Register creates the account of an invitation the system e-mailed and accepts it: holding the link is the proof of
 // the address. hash is of the password chosen.
-func Register(ctx context.Context, pool *pgxpool.Pool, token, name, hash, requestID string) (email string, out Accepted, err error) {
+func Register(ctx context.Context, pool *pgxpool.Pool, token, name, userID, hash, requestID string) (email string, out Accepted, err error) {
 	err = db.PlatformTx(ctx, pool, func(tx pgx.Tx) error {
 		v, err := find(ctx, tx, token)
 		if err != nil {
@@ -237,7 +237,7 @@ func Register(ctx context.Context, pool *pgxpool.Pool, token, name, hash, reques
 		}
 		email = v.Email
 		a := Actor{Email: v.Email, RequestID: requestID}
-		if err := tx.QueryRow(ctx, `INSERT INTO app_user (email, password_hash) VALUES ($1, $2) RETURNING id::text`, v.Email, hash).Scan(&a.UserID); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO app_user (id, email, password_hash) VALUES ($1, $2, $3) RETURNING id::text`, userID, v.Email, hash).Scan(&a.UserID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO account_identity (user_id, full_name, email_verified_at, terms_version, terms_accepted_at)

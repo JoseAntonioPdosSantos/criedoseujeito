@@ -4,7 +4,7 @@ import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp} from './cadastro-helper.mjs';
 
-const PASSWORD = 'uma-senha-bem-longa';
+const PASSWORD = 'uma-senha-bem-longa-7';
 const ADMIN_PASSWORD = 'senha-de-teste-e2e';
 const WIDTHS = [320, 360, 390, 768, 1024, 1280, 1440, 1920];
 const SHOTS = process.env.SHOTS_DEPOIS;

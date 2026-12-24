@@ -72,7 +72,14 @@ func (s *Service) FinishReset(ctx context.Context, token, password string) error
 	if err := s.CheckReset(ctx, token); err != nil {
 		return err
 	}
-	hash, err := HashPassword(password)
+	var owner string
+	if err := s.pool.QueryRow(ctx, `SELECT user_id::text FROM password_reset WHERE token_hash = $1 AND expires_at > now()`, hashToken(token)).Scan(&owner); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrResetToken
+		}
+		return err
+	}
+	hash, err := HashPassword(owner, password)
 	if err != nil {
 		return err
 	}

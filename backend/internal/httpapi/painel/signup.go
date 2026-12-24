@@ -66,7 +66,8 @@ func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 		}
 		// The register being down does not stop a signup: the company is consulted again later.
 	}
-	hash, err := identity.HashPassword(in.Password)
+	pending.NewUserID = identity.NewUserID()
+	hash, err := identity.HashPassword(pending.NewUserID, in.Password)
 	if err != nil {
 		s.FieldProblem(w, r, "password", identity.ErrWeakPassword.Error())
 		return
@@ -118,8 +119,8 @@ func (s *server) signupConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
-	pending, err := tenant.Pending(r.Context(), s.Pool, email, strings.TrimSpace(in.Code), func(hash string) bool {
-		ok, err := identity.CheckPassword(hash, in.Password)
+	pending, err := tenant.Pending(r.Context(), s.Pool, email, strings.TrimSpace(in.Code), func(userID, hash string) bool {
+		ok, err := identity.CheckPassword(hash, userID, in.Password)
 		return ok && err == nil
 	})
 	switch {

@@ -398,9 +398,8 @@ dialog.review::backdrop{background:rgba(20,10,25,.5)}
 /* Publicação da loja (Primeiros passos). */
 .publication{margin-bottom:22px}
 .publication .requirements{display:grid;gap:6px;margin:0 0 14px;padding:0;list-style:none}
-.publication .requirements li.done{opacity:.75}
 .publication .requirements li.missing{font-weight:650}
-.publication .requirements small{display:block;font-weight:400;opacity:.8}
+.publication .requirements small{display:block;font-weight:400}
 .publication .sub-form{margin:0 0 14px}
 
 /* Entrega declarada e resposta do cliente, no pedido. */
@@ -472,3 +471,46 @@ button.mn-shop-item .mn-shop-text{flex:1}
   .side.com-seletor .brand.marca img{max-width:72px}
 }
 .mn-shops-foot .button{flex:1 1 140px;justify-content:center}
+
+/* Força da senha (campos.js). */
+.strength{display:grid;gap:6px;margin:8px 0 0;font-size:13px;line-height:1.35;text-align:left;font-weight:400}
+.strength-bar{display:block;height:6px;border-radius:999px;background:var(--border);overflow:hidden}
+.strength-bar span{display:block;height:100%;width:0;border-radius:999px;background:var(--error);transition:width .35s ease,background-color .35s ease}
+.strength[data-level=almost] .strength-bar span{background:var(--warning)}
+.strength[data-level=good] .strength-bar span,.strength[data-level=strong] .strength-bar span{background:var(--success)}
+.strength-label{margin:0;font-weight:650;min-height:1.35em}
+.strength-rules{list-style:none;margin:0;padding:0;display:grid;gap:2px;color:var(--muted)}
+.strength-rules li.done{color:var(--success-ink)}
+@media (prefers-reduced-motion:reduce){.strength-bar span{transition:none}}
+
+/* Primeiros passos: a jornada de configuração da loja. */
+.guide section{margin:0 0 22px}
+.page-head.guide-head{position:static}
+.guide-head h1{max-width:22ch;text-wrap:balance}
+.guide-head .sub{max-width:62ch}
+.eyebrow{margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent-text)}
+.lede{margin:0 0 4px;font-weight:650}
+.guide .actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 0}
+.guide .actions>*{margin:0}
+.guide #progress h2{font-size:16px;margin:0 0 6px}
+.conclusion{background:var(--chosen);border:1px solid var(--line);border-radius:var(--radius-lg);padding:22px}
+.conclusion h2{margin:0 0 8px}
+.choices{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin:14px 0}
+.choice{display:flex;flex-direction:column;gap:8px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:16px}
+.choice h3{margin:0;font-size:17px}
+.choice p{margin:0;color:var(--muted);font-size:15px;flex:1}
+.choice .button,.choice button{margin:0}
+.publication .requirements li{display:flex;gap:10px;align-items:flex-start;opacity:1}
+.publication .req-mark{flex:none;width:20px;text-align:center;font-weight:700}
+.publication .requirements small{opacity:1;color:var(--muted)}
+.step-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 4px!important}
+.step-head .eyebrow{margin:0}
+.step-body .step-head .badge{margin:0}
+.step-body h3{font-size:19px;margin:0 0 4px}
+.step-body .step-note{color:var(--ink);font-size:14px;font-weight:600}
+.step-body .step-group{margin:0 0 6px;font-size:14px;font-weight:700;color:var(--ink)}
+.step .badge.locked,.step .badge.optional,.step .badge.open{background:var(--cream);color:var(--muted)}
+.step .badge.doing{background:var(--warning-bg);color:var(--warning-ink)}
+.step.extra{border-style:dashed}
+.step .mark .mn-ico{width:18px;height:18px}
+.step.locked .mark{opacity:.65}

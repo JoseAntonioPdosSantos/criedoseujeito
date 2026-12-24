@@ -38,9 +38,14 @@ func (s *server) signupOptions(w http.ResponseWriter, r *http.Request) {
 	comum.WriteJSON(w, http.StatusOK, map[string]any{"turnstileSiteKey": site, "companyLookup": s.Companies.Registry != nil, "termsVersion": tenant.TermsVersion})
 }
 
-// signupSlug previews the address a shop of this name would get, if free.
+// signupSlug previews the address a shop of this name would get: the one asked for and the first free one.
 func (s *server) signupSlug(w http.ResponseWriter, r *http.Request) {
-	comum.WriteJSON(w, http.StatusOK, map[string]string{"slug": tenant.Slugify(r.URL.Query().Get("name"))})
+	free, wanted, err := tenant.FreeSlug(r.Context(), s.Pool, r.URL.Query().Get("name"))
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	comum.WriteJSON(w, http.StatusOK, map[string]string{"slug": free, "wanted": wanted})
 }
 
 type companyView struct {

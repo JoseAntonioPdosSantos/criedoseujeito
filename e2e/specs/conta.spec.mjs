@@ -39,7 +39,7 @@ test('the link opens the shop and the account; the address alone asks for e-mail
   });
   expect(sent).toEqual([1600, 1200]);
   await page.locator('#creds-email').fill('rita@exemplo.test');
-  await page.locator('#creds-password').fill('uma-senha-bem-longa');
+  await page.locator('#creds-password').fill('uma-senha-bem-longa-7');
   // The link alone does not register a password: it takes the code sent to the phone. There is no WhatsApp
   // here, so the sending is stood in for and a known code is written where the server keeps them.
   await page.getByRole('button', {name: 'Salvar e-mail e senha'}).click();
@@ -77,7 +77,7 @@ test('the link opens the shop and the account; the address alone asks for e-mail
   await expect(stranger.locator('#login-message')).toContainText('E-mail ou senha incorretos');
 
   // With the e-mail and password, and the shop they came from opens by itself.
-  await stranger.locator('#login-password').fill('uma-senha-bem-longa');
+  await stranger.locator('#login-password').fill('uma-senha-bem-longa-7');
   await stranger.getByRole('button', {name: 'Entrar'}).click();
   await expect(stranger).toHaveURL(/\/conta1\/a$/);
   await expect(stranger.locator('#shop')).toHaveText('Doceria 1');

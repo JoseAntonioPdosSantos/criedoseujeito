@@ -94,7 +94,7 @@ func TestANewPasswordByEmail(t *testing.T) {
 		t.Fatal("checking a link")
 	}
 	second := e.token("a@exemplo.test") // a new one ends the one before
-	const fresh = "outra-senha-bem-longa"
+	const fresh = "outra-senha-bem-longa-7"
 	if got := e.reset(first, fresh); got != http.StatusBadRequest {
 		t.Fatalf("an older link: %d", got)
 	}
@@ -135,7 +135,7 @@ func TestAnOldResetLinkIsRefused(t *testing.T) {
 	e := setup(t)
 	token := e.token("a@exemplo.test")
 	e.exec(`UPDATE password_reset SET expires_at = now() - interval '1 second'`)
-	if got := e.reset(token, "outra-senha-bem-longa"); got != http.StatusBadRequest {
+	if got := e.reset(token, "outra-senha-bem-longa-7"); got != http.StatusBadRequest {
 		t.Fatalf("expired: %d", got)
 	}
 }

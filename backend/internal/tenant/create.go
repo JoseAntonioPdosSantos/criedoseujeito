@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,7 +16,7 @@ import (
 // CreateShop registers an active shop and its owner. It runs as the schema
 // owner, from the command line: the API role cannot create shops or users. An
 // existing email is never reused, so the command cannot take over an account.
-func CreateShop(ctx context.Context, ownerURL, slug, name, email, passwordHash string) error {
+func CreateShop(ctx context.Context, ownerURL, slug, name, email, userID, passwordHash string) error {
 	conn, err := pgx.Connect(ctx, ownerURL)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
@@ -27,7 +28,7 @@ func CreateShop(ctx context.Context, ownerURL, slug, name, email, passwordHash s
 		if err != nil {
 			return err
 		}
-		_, err = OpenShop(ctx, tx, Shop{Slug: slug, Name: name, Email: email, PasswordHash: passwordHash, Source: "CLI"}, planVersion)
+		_, err = OpenShop(ctx, tx, Shop{Slug: slug, Name: name, Email: email, PasswordHash: passwordHash, Source: "CLI", Details: Details{NewUserID: userID}}, planVersion)
 		return err
 	})
 }
@@ -53,8 +54,13 @@ func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (stri
 	}
 	companyID, userID := in.CompanyID, in.UserID
 	if userID == "" {
-		if err := tx.QueryRow(ctx, `INSERT INTO app_user (email, password_hash) VALUES ($1, $2) RETURNING id`,
-			in.Email, in.PasswordHash).Scan(&userID); err != nil {
+		// A request that waited for its code since before has no id, and a hash that needs none.
+		if in.NewUserID == "" && strings.HasPrefix(in.PasswordHash, "$argon2id-uid$") {
+			return "", errors.New("tenant: a new owner needs the id their password was hashed with")
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO app_user (id, email, password_hash)
+			VALUES (coalesce(nullif($1, '')::uuid, gen_random_uuid()), $2, $3) RETURNING id`,
+			in.NewUserID, in.Email, in.PasswordHash).Scan(&userID); err != nil {
 			return "", fmt.Errorf("create the owner: %w", err)
 		}
 	}
@@ -156,7 +162,7 @@ func NewCompany(ctx context.Context, tx pgx.Tx, userID, kind, name, cnpj string)
 // CreateAdmin makes someone an administrator of the platform. An email that
 // already has an account keeps its password; a new one gets the hash given.
 // It runs as the schema owner, from the command line, never from the API.
-func CreateAdmin(ctx context.Context, ownerURL, email, passwordHash string) (created bool, err error) {
+func CreateAdmin(ctx context.Context, ownerURL, email, newUserID, passwordHash string) (created bool, err error) {
 	conn, err := pgx.Connect(ctx, ownerURL)
 	if err != nil {
 		return false, fmt.Errorf("connect: %w", err)
@@ -167,7 +173,7 @@ func CreateAdmin(ctx context.Context, ownerURL, email, passwordHash string) (cre
 		err := tx.QueryRow(ctx, `SELECT id FROM app_user WHERE email = $1`, email).Scan(&userID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			created = true
-			err = tx.QueryRow(ctx, `INSERT INTO app_user (email, password_hash) VALUES ($1, $2) RETURNING id`, email, passwordHash).Scan(&userID)
+			err = tx.QueryRow(ctx, `INSERT INTO app_user (id, email, password_hash) VALUES ($1, $2, $3) RETURNING id`, newUserID, email, passwordHash).Scan(&userID)
 		}
 		if err != nil {
 			return err

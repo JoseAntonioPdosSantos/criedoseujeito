@@ -1,8 +1,10 @@
 package identity
 
 import (
+	"crypto/rand"
 	"errors"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -10,7 +12,7 @@ import (
 // platform's staff, the command line). The rules are few and certain, not a score.
 
 // ErrWeakPassword is a password that cannot be used. Its text is for the person.
-var ErrWeakPassword = errors.New("Use uma senha de 10 a 200 caracteres, sem ser uma senha comum (como 123456 ou senha123) nem sequência ou repetição.")
+var ErrWeakPassword = errors.New("Use pelo menos 6 caracteres, com letras, números e um caractere especial (como ! @ # -), sem sequências (123, abc) nem repetições (aaa).")
 
 // common are passwords everybody tries first. Compared without case and without anything
 // but letters and digits, so "Senha-123" and "senha123" count as the same.
@@ -37,42 +39,60 @@ func squash(s string) string {
 	return b.String()
 }
 
-// CheckStrength refuses short, long, common, repeated and sequential passwords.
+// CheckStrength asks for letters, digits and a special character, and refuses the short, the common and the
+// predictable. The screens say the same rules (packages/comum/campos.js); this is what decides.
 func CheckStrength(password string) error {
 	n := utf8.RuneCountInString(password)
 	if n < MinPasswordLen || len(password) > MaxPasswordLen {
 		return ErrWeakPassword
 	}
-	if common[squash(password)] {
-		return ErrWeakPassword
-	}
-	distinct := map[rune]bool{}
+	var letter, digit, special bool
 	for _, r := range password {
-		distinct[r] = true
+		switch {
+		case unicode.IsLetter(r):
+			letter = true
+		case unicode.IsDigit(r):
+			digit = true
+		case !unicode.IsSpace(r):
+			special = true
+		}
 	}
-	if len(distinct) < 4 {
-		return ErrWeakPassword // "aaaaaaaaaa", "1212121212"
-	}
-	if sequence(password) {
-		return ErrWeakPassword // "abcdefghijk", "9876543210"
+	if !letter || !digit || !special || common[squash(password)] || predictable(password) {
+		return ErrWeakPassword
 	}
 	return nil
 }
 
-// sequence: every character follows the one before by +1 or by -1.
-func sequence(p string) bool {
+var keyboardRows = []string{"qwertyuiop", "asdfghjkl", "zxcvbnm"}
+
+// predictable: three in a row going up or down (123, cba), three the same (aaa), or four neighbours of a keyboard row.
+func predictable(p string) bool {
 	rs := []rune(strings.ToLower(p))
-	for _, step := range []rune{1, -1} {
-		ok := true
-		for i := 1; i < len(rs); i++ {
-			if rs[i]-rs[i-1] != step {
-				ok = false
-				break
-			}
-		}
-		if ok {
+	plain := func(r rune) bool { return r >= '0' && r <= '9' || r >= 'a' && r <= 'z' }
+	for i := 2; i < len(rs); i++ {
+		a, b, c := rs[i-2], rs[i-1], rs[i]
+		if a == b && b == c || plain(a) && plain(b) && plain(c) && (b-a == 1 && c-b == 1 || a-b == 1 && b-c == 1) {
 			return true
 		}
 	}
+	for i := 3; i < len(rs); i++ {
+		four := string(rs[i-3 : i+1])
+		for _, row := range keyboardRows {
+			if strings.Contains(row, four) {
+				return true
+			}
+		}
+	}
 	return false
+}
+
+// Generate makes a password for someone who will change it: random, and within the rules.
+func Generate() string {
+	for {
+		t := rand.Text()
+		p := strings.ToLower(t[:5]) + "-" + t[5:10] + "-" + t[10:15] + "!7"
+		if CheckStrength(p) == nil {
+			return p
+		}
+	}
 }

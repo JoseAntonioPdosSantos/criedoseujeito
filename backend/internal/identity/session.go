@@ -62,7 +62,7 @@ type Service struct {
 }
 
 func New(pool *pgxpool.Pool) (*Service, error) {
-	decoy, err := HashPassword(rand.Text())
+	decoy, err := Decoy()
 	if err != nil {
 		return nil, err
 	}
@@ -107,12 +107,15 @@ func (s *Service) Login(ctx context.Context, email, password string) (string, Pr
 	} else if err != nil {
 		return "", Principal{}, err
 	}
-	ok, err := verifyPassword(hash, password)
+	ok, err := verifyPassword(hash, userID, password)
 	if err != nil {
 		return "", Principal{}, err
 	}
 	if !found || !ok {
 		return "", Principal{}, ErrCredentials
+	}
+	if hash, err = s.upgrade(ctx, userID, hash, password); err != nil {
+		return "", Principal{}, err
 	}
 	shops, err := s.activeShops(ctx, userID)
 	if err != nil {
@@ -213,7 +216,7 @@ func (s *Service) CheckPasswordOf(ctx context.Context, userID, password string) 
 	if err := s.pool.QueryRow(ctx, `SELECT password_hash FROM app_user WHERE id = $1 AND status = 'ACTIVE'`, userID).Scan(&hash); err != nil {
 		return false, err
 	}
-	return CheckPassword(hash, password)
+	return CheckPassword(hash, userID, password)
 }
 
 // Choose remembers the shop a person asked to work on, to enter it next time.
@@ -236,4 +239,17 @@ func newToken() string {
 func hashToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
+}
+
+// upgrade rewrites a hash from before with the owner's id in it, and gives the one now in force.
+func (s *Service) upgrade(ctx context.Context, userID, hash, password string) (string, error) {
+	next, err := Upgrade(hash, userID, password)
+	if err != nil || next == "" {
+		return hash, err
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE app_user SET password_hash = $3 WHERE id = $1 AND password_hash = $2`, userID, hash, next)
+	if err != nil || tag.RowsAffected() != 1 {
+		return hash, err // changed meanwhile: the caller's own check decides
+	}
+	return next, nil
 }

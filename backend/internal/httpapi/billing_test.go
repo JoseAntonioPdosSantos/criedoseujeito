@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"criedoseujeito/api/internal/identity"
 )
 
 type billingShop struct {
@@ -32,8 +30,7 @@ func (e *env) adminShops(c *http.Cookie, query string) map[string]billingShop {
 
 func TestBillingAndSalesForThePlatform(t *testing.T) {
 	e := setup(t)
-	hash, _ := identity.HashPassword(password)
-	e.exec(`INSERT INTO app_user (email, password_hash) VALUES ('chefe@exemplo.test', $1)`, hash)
+	e.newUser("chefe@exemplo.test")
 	e.exec(`INSERT INTO platform_admin (user_id) SELECT id FROM app_user WHERE email = 'chefe@exemplo.test'`)
 	c := adminCookie(t, e, "chefe@exemplo.test")
 	id := e.ids["a"]

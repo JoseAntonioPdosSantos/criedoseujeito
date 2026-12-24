@@ -477,12 +477,13 @@ func (s *server) registerInvited(w http.ResponseWriter, r *http.Request) {
 		s.orgError(w, r, err)
 		return
 	}
-	hash, err := identity.HashPassword(in.Password)
+	userID := identity.NewUserID()
+	hash, err := identity.HashPassword(userID, in.Password)
 	if err != nil {
 		s.FieldProblem(w, r, "password", identity.ErrWeakPassword.Error())
 		return
 	}
-	email, out, err := org.Register(r.Context(), s.Pool, in.Token, in.Name, hash, comum.Info(r).ID)
+	email, out, err := org.Register(r.Context(), s.Pool, in.Token, in.Name, userID, hash, comum.Info(r).ID)
 	if err != nil {
 		s.orgError(w, r, err)
 		return

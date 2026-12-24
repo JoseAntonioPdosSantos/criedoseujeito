@@ -106,7 +106,7 @@ func NormalizeCompany(c Company) (Company, error) {
 		}
 	}
 	if c.ContactPhone, err = NormalizeWhatsapp(c.ContactPhone); err != nil {
-		return c, &FieldError{"contactPhone", "informe DDD e número, ex.: (67) 3321-1234"}
+		return c, &FieldError{"contactPhone", "informe DDD e número, ex.: (99) 9999-9999"}
 	}
 	if c.AddressZip != "" {
 		c.AddressZip = nonDigits.ReplaceAllString(c.AddressZip, "")

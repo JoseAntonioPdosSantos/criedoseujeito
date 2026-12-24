@@ -40,7 +40,7 @@
         <div id="company-choice" hidden><label>Empresa que opera a loja<select name="companyId"></select></label></div>
         <div id="other-company" hidden><p class="hint">Cada empresa responde pelas próprias lojas e assinaturas.</p></div>
         <div id="kind-box" hidden><label>Tipo<select name="kind"><option value="">Escolha</option><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option></select></label></div>
-        <div id="cnpj-box" hidden><label>CNPJ<input name="cnpj" maxlength="18" autocomplete="off" placeholder="00.000.000/0000-00"></label><p id="cnpj-hint" class="hint"></p></div>
+        <div id="cnpj-box" hidden><label>CNPJ<input name="cnpj" data-mask="cnpj" maxlength="18" autocomplete="off" placeholder="00.000.000/0000-00"></label><p id="cnpj-hint" class="hint"></p></div>
       </section>
       <section>
         <h2>A loja</h2>
@@ -71,6 +71,7 @@
 </div>
 <script src="/assets/fuso.js"></script>
 <script src="/assets/org.js"></script>
+<script src="/assets/campos.js"></script>
 <script src="/assets/nova-loja.js"></script>
 <script src="/assets/sair.js" defer></script>
 </body>

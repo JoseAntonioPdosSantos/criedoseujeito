@@ -44,7 +44,7 @@ test('link de pedido: abre em janela, o erro mantém o que foi digitado, o resul
   await dialog.getByLabel('Nome do cliente (opcional)').fill('Maria');
   await dialog.getByRole('button', {name: 'Gerar link de pedido'}).click();
   await expect(dialog.getByRole('alert')).toContainText('Informe um WhatsApp com DDD');
-  await expect(dialog.getByLabel('WhatsApp do cliente')).toHaveValue('(81) 91234-5678');
+  await expect(dialog.getByLabel('WhatsApp do cliente')).toHaveValue('(81) 9 1234-5678');
   await expect(dialog.getByLabel('Nome do cliente (opcional)')).toHaveValue('Maria');
   await expect(dialog.getByRole('button', {name: 'Gerar link de pedido'})).toBeEnabled();
 

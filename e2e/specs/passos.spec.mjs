@@ -8,9 +8,9 @@ test('the second step opens each product on sale, never the list again', async (
 
   // Step 2 never repeats step 1: it has one button for each product on sale.
   const second = page.locator('.step').nth(1);
-  await expect(second).toContainText('Primeiro ligue no passo 1');
+  await expect(second).toContainText('Disponível após a configuração dos produtos.');
   await expect(second.getByRole('link')).toHaveCount(0);
-  await page.getByRole('link', {name: 'Escolher produtos'}).click();
+  await page.getByRole('link', {name: 'Configurar produtos'}).click();
   await page.locator('#kind-bolo-tradicional input[type=checkbox]').check();
   await expect(page.locator('#kind-bolo-tradicional')).toContainText('a resolver');
   await page.locator('#kind-bolo-mini input[type=checkbox]').check();

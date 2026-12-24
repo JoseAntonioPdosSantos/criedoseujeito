@@ -5,8 +5,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-
-	"criedoseujeito/api/internal/identity"
 )
 
 type templateDoc struct {
@@ -21,8 +19,7 @@ type templateDoc struct {
 
 func (e *env) templateAdmin(t *testing.T) *http.Cookie {
 	t.Helper()
-	hash, _ := identity.HashPassword(password)
-	e.exec(`INSERT INTO app_user (email, password_hash) VALUES ('chefe@exemplo.test', $1)`, hash)
+	e.newUser("chefe@exemplo.test")
 	e.exec(`INSERT INTO platform_admin (user_id) SELECT id FROM app_user WHERE email = 'chefe@exemplo.test'`)
 	return adminCookie(t, e, "chefe@exemplo.test")
 }

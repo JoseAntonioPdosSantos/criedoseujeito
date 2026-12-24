@@ -138,7 +138,7 @@ func NormalizeWhatsapp(input string) (string, error) {
 	if input == "" {
 		return "", nil
 	}
-	bad := &FieldError{"whatsapp", "informe DDD e número, ex.: (11) 91234-5678"}
+	bad := &FieldError{"whatsapp", "informe DDD e número, ex.: (99) 9 9999-9999"}
 	var digits strings.Builder
 	for _, r := range input {
 		switch {

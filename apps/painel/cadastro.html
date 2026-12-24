@@ -37,7 +37,7 @@
       </fieldset>
       <div class="field" id="company" hidden>
         <label for="cnpj">CNPJ</label>
-        <input id="cnpj" name="cnpj" autocomplete="off" maxlength="18" autocapitalize="characters" placeholder="00.000.000/0000-00" aria-describedby="company-state">
+        <input id="cnpj" name="cnpj" data-mask="cnpj" autocomplete="off" maxlength="18" autocapitalize="characters" placeholder="00.000.000/0000-00" aria-describedby="company-state">
         <p id="company-state" class="company-state" role="status"></p>
         <dl id="company-data" class="company-data" hidden>
           <div><dt>Razão social</dt><dd id="company-legal"></dd></div>
@@ -67,17 +67,17 @@
       </div>
       <div class="field">
         <label for="phone">Celular</label>
-        <input id="phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" maxlength="20" required placeholder="(67) 99999-1234">
+        <input id="phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" maxlength="20" data-mask="telefone" required placeholder="(99) 9 9999-9999">
       </div>
       <div class="field">
         <label for="password">Senha</label>
         <span class="secret">
-          <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required placeholder="Crie uma senha" aria-describedby="password-hint">
+          <input id="password" name="password" type="password" autocomplete="new-password" minlength="6" data-strength maxlength="200" required placeholder="Crie uma senha" aria-describedby="password-hint">
           <button id="reveal" type="button" aria-label="Mostrar senha" aria-pressed="false" aria-controls="password">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg>
           </button>
         </span>
-        <small id="password-hint" class="hint">Use pelo menos 10 caracteres. Evite senhas comuns.</small>
+        <small id="password-hint" class="hint">Misture letras, números e um caractere especial. Evite sequências.</small>
       </div>
       </div>
       <div class="legal">
@@ -128,6 +128,7 @@
     <li><span>3</span> Compartilhe seu link</li>
   </ol>
 </aside>
+<script src="/assets/campos.js"></script>
 <script src="/assets/cadastro.js"></script>
 <script src="/assets/monograma.js"></script>
 </body>

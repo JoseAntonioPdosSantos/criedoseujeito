@@ -175,7 +175,7 @@
   <h2 id="link-heading">Gerar link de pedido</h2>
   <p class="hint">Gere um link exclusivo e seguro para o cliente montar o pedido. Ele fica vinculado ao WhatsApp informado e pode ser enviado por qualquer canal.</p>
   <form id="link-form">
-    <label>WhatsApp do cliente<input name="phone" type="tel" placeholder="(11) 91234-5678" required></label>
+    <label>WhatsApp do cliente<input name="phone" type="tel" data-mask="telefone" maxlength="20" placeholder="(99) 9 9999-9999" required></label>
     <label>Nome do cliente (opcional)<input name="name" maxlength="80"></label>
     <p id="link-error" class="message error" role="alert"></p>
     <div class="flow-actions">
@@ -225,6 +225,7 @@
 </dialog>
 <script src="/assets/acesso.js"></script>
 <script src="/assets/monograma.js"></script>
+<script src="/assets/campos.js"></script>
 <script src="/assets/painel.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
 <script src="/assets/sair.js" defer></script>

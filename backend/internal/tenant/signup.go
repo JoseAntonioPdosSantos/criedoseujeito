@@ -164,9 +164,11 @@ func NthSlug(base string, attempt int) string {
 
 // Details is what the registration of a person or a company adds to a signup.
 type Details struct {
-	Kind  string `json:"kind,omitempty"` // PF or PJ
-	CNPJ  string `json:"cnpj,omitempty"`
-	Phone string `json:"phone,omitempty"` // E.164
+	// NewUserID is the id the new owner will have: their password was hashed with it (decision 0045).
+	NewUserID string `json:"newUserId,omitempty"`
+	Kind      string `json:"kind,omitempty"` // PF or PJ
+	CNPJ      string `json:"cnpj,omitempty"`
+	Phone     string `json:"phone,omitempty"` // E.164
 	// LegalName is what the public register answered, never what was typed.
 	LegalName     string `json:"legalName,omitempty"`
 	TermsVersion  string `json:"termsVersion,omitempty"`
@@ -191,7 +193,7 @@ func (in *Signup) CheckSelf() error {
 	}
 	phone, err := NormalizeWhatsapp(in.Phone)
 	if err != nil || phone == "" {
-		return &FieldError{"phone", "Informe o celular com DDD, ex.: (67) 99999-1234."}
+		return &FieldError{"phone", "Informe o celular com DDD, ex.: (99) 9 9999-9999."}
 	}
 	in.Phone = phone
 	if in.Kind == "PF" {
