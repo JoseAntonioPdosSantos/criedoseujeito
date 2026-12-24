@@ -7,7 +7,7 @@
       <cs-monograma class="hero" once="cs.marca.v1">
         <div class="stage-copy">
           <h2 class="reveal-title"><span class="title-first">Construir é</span> <span class="title-second">transformar.</span></h2>
-          <p class="reveal-subtitle">Uma identidade que ganha forma a partir de escolhas.</p>
+          <p class="reveal-subtitle">Uma identidade que ganha forma<br> a partir de escolhas.</p>
         </div>
       </cs-monograma>`;
     panel.querySelector('cs-monograma').style.setProperty('--motion', '2.8s');
