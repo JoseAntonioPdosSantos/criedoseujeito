@@ -7,41 +7,31 @@
 <link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
-<meta name="description" content="Monte a loja de encomendas da sua confeitaria ou padaria: o cliente escolhe, vê o preço e envia o pedido.">
+<meta name="description" content="Monte a sua loja de encomendas: o cliente personaliza, vê o preço e envia o pedido.">
 <link rel="stylesheet" href="/assets/marca.css">
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/cadastro.css">
 <link rel="stylesheet" href="/assets/monograma.css">
 </head>
 <body class="signup escopo">
-<aside class="showcase" aria-label="Sobre a Crie do Seu Jeito">
-  <img class="logo" src="/assets/brand/logo-reversa.svg" alt="Crie do Seu Jeito" width="1796" height="764">
-  <p class="headline">Seu negócio.<br>Seu jeito.</p>
-  <p class="pitch">Ofereça experiências personalizadas, simplifique seus pedidos e gerencie seu negócio em um só lugar.</p>
-  <cs-monograma class="art" aria-hidden="true"></cs-monograma>
-  <ol class="how">
-    <li><span>1</span> Crie sua loja</li>
-    <li><span>2</span> Monte seu cardápio</li>
-    <li><span>3</span> Compartilhe seu link</li>
-  </ol>
-</aside>
-<main>
+<main class="form-panel">
   <header class="top">
     <a class="logo" href="/cadastro"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito" width="1796" height="764"></a>
-    <p class="have"><span>Já tem conta?</span> <a href="/painel">Entrar</a></p>
+    <p class="have">Já tem conta? <a href="/painel">Entrar</a></p>
   </header>
   <div class="sheet">
     <h1>Crie sua loja</h1>
-    <p class="lead">Transforme escolhas em pedidos. <span>Do seu jeito.</span></p>
+    <p class="lead">Transforme escolhas em pedidos. Do seu jeito.</p>
     <p class="note">Comece agora, sem precisar cadastrar um cartão de crédito.</p>
     <form id="form" novalidate>
+      <div class="fields">
       <div class="field">
         <label for="shopName">Nome da loja</label>
-        <input id="shopName" name="shopName" autocomplete="organization" maxlength="80" required placeholder="Ex.: Bella Confeitaria" aria-describedby="shopName-hint">
+        <input id="shopName" name="shopName" autocomplete="organization" maxlength="80" required placeholder="Ex.: Minha Loja" aria-describedby="shopName-hint">
         <small id="shopName-hint" class="hint">O endereço da loja será criado a partir deste nome.</small>
       </div>
       <div class="field">
-        <label for="ownerName">Seu nome (opcional)</label>
+        <label for="ownerName">Seu nome <span class="optional">(opcional)</span></label>
         <input id="ownerName" name="ownerName" autocomplete="name" maxlength="80" placeholder="Como podemos chamar você?">
       </div>
       <div class="field">
@@ -58,8 +48,10 @@
         </span>
         <small id="password-hint" class="hint">Use pelo menos 10 caracteres. Evite senhas comuns.</small>
       </div>
+      </div>
+      <div class="legal">
       <details>
-        <summary>Transparência e segurança para o seu negócio</summary>
+        <summary>Transparência e segurança para o seu negócio <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary>
         <p>Ao criar sua conta na Crie do Seu Jeito, você concorda com as seguintes condições:</p>
         <ul>
           <li><strong>Autonomia comercial:</strong> você é responsável pelos produtos, serviços, preços, informações, prazos e condições comerciais disponibilizados em sua loja.</li>
@@ -72,6 +64,7 @@
       </details>
       <label class="check"><input id="terms" name="terms" type="checkbox"> <span>Li e aceito os <strong>Termos de Uso</strong> e declaro estar ciente da <strong>Política de Privacidade</strong>.</span></label>
       <p class="docs">Ler: <a href="/termos" target="_blank" rel="noopener">Termos de Uso</a> <a href="/privacidade" target="_blank" rel="noopener">Política de Privacidade</a></p>
+      </div>
       <p id="message" class="message" role="alert"></p>
       <button id="submit" class="primary wide">Criar minha loja</button>
     </form>
@@ -87,6 +80,20 @@
     </form>
   </div>
 </main>
+<aside class="showcase" aria-label="Sobre a Crie do Seu Jeito">
+  <img class="logo" src="/assets/brand/logo-reversa.svg" alt="Crie do Seu Jeito" width="1796" height="764">
+  <cs-monograma class="hero">
+    <div class="stage-copy">
+      <h2 class="reveal-title">Construir é transformar.</h2>
+      <p class="reveal-subtitle">Uma identidade que ganha forma a partir de escolhas.</p>
+    </div>
+  </cs-monograma>
+  <ol class="how" aria-label="Como começar">
+    <li><span>1</span> Crie sua loja</li>
+    <li><span>2</span> Configure seus produtos</li>
+    <li><span>3</span> Compartilhe seu link</li>
+  </ol>
+</aside>
 <script src="/assets/cadastro.js"></script>
 <script src="/assets/monograma.js"></script>
 </body>
