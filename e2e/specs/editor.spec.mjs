@@ -1,6 +1,7 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {openMenu, closeMenu} from './menu-helper.mjs';
+import {signUp} from './cadastro-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -18,13 +19,7 @@ const stepOf = (page, name) => page.locator('.pstep').filter({has: page.locator(
 const noSideScroll = async page => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
 test('a shop edits its copy of a model in the visual editor and creates a product from scratch', async ({page}) => {
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Editora ${stamp}`);
-  await page.getByLabel('E-mail').fill(`editora-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Editora ${stamp}`, email: `editora-${stamp}@exemplo.test`});
 
   await page.goto('/painel/modelos');
   const caseiro = page.locator('.model', {hasText: 'Bolo Caseiro'});

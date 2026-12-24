@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 // O menu do painel é um só: grupos, itens e ícones iguais em todas as páginas, barra lateral no
 // computador e gaveta no celular.
@@ -28,13 +29,7 @@ test.afterEach(() => expect(problems).toEqual([]));
 
 async function shop(page) {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Menu ${stamp}`);
-  await page.getByLabel('E-mail').fill(`menu-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Menu ${stamp}`, email: `menu-${stamp}@exemplo.test`});
 }
 
 test('computador: grupos na ordem, ícones, item ativo em cada página e subrotas', async ({page}) => {

@@ -195,9 +195,10 @@ test('the sign-in has its own address, which leads to the panel', async ({page})
   await expect(page.getByRole('heading', {name: 'Acesse sua conta'})).toBeVisible();
   await fill(page, 'tela@exemplo.test', password);
   await enter(page).click();
-  await expect(page).toHaveURL(/\/painel$/);
+  // O painel acrescenta a aba em que abre ao endereço.
+  await expect(page).toHaveURL(/\/painel(#visao-geral)?$/);
   await expect(page.locator('#panel')).toBeVisible();
   await page.goto('/login'); // already signed in
-  await expect(page).toHaveURL(/\/painel$/);
+  await expect(page).toHaveURL(/\/painel(#visao-geral)?$/);
   await expect(page.locator('#panel')).toBeVisible();
 });

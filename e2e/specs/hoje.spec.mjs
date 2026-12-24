@@ -1,19 +1,14 @@
 // The shop says what is ready today and the customer reserves it by their link.
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 test('what is ready today is registered, reserved and answered', async ({page, browser}) => {
   const problems = [];
   page.on('pageerror', e => problems.push(e.message));
   const stamp = Date.now().toString(36);
   await page.setViewportSize({width: 390, height: 844});
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Vitrine ${stamp}`);
-  await page.getByLabel('E-mail').fill(`hoje-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Vitrine ${stamp}`, email: `hoje-${stamp}@exemplo.test`});
 
   // On a phone: add an item, say how many, open the sales.
   await page.goto('/painel/hoje');

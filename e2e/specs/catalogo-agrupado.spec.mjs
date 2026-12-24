@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 // O catálogo da empresa: um cartão por produto, os modelos prontos dentro dele (decisão 0031).
 const serious = async page => (await new AxeBuilder({page}).analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
@@ -19,13 +20,7 @@ const view = async page => (await page.request.get('/api/v1/shop/catalog')).json
 // A shop with "Bolo Confeitado" and two ready-made models of it, kept in the draft.
 async function shop(page) {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Agrupa ${stamp}`);
-  await page.getByLabel('E-mail').fill(`agrupa-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Agrupa ${stamp}`, email: `agrupa-${stamp}@exemplo.test`});
   await page.goto('/painel/catalogo');
   await page.locator('.kind', {hasText: 'Bolo Confeitado'}).first().getByRole('checkbox').check();
   await expect(page.locator('#message')).toContainText('Salvo no rascunho');

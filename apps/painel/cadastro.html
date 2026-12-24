@@ -24,19 +24,50 @@
     <p class="lead">Transforme escolhas em pedidos. Do seu jeito.</p>
     <p class="note">Comece agora, sem precisar cadastrar um cartão de crédito.</p>
     <form id="form" novalidate>
+      <ol class="steps-mark" aria-label="Etapas do cadastro">
+        <li id="mark-1" aria-current="step">Seu negócio</li>
+        <li id="mark-2">Seu acesso</li>
+      </ol>
+      <section id="step-1" aria-label="Seu negócio">
       <div class="fields">
+      <fieldset class="field kinds" id="kind">
+        <legend>Como você vende?</legend>
+        <label class="kind"><input type="radio" name="kind" value="PF"><span><strong>Pessoa física</strong><small>Vendo no meu nome.</small></span></label>
+        <label class="kind"><input type="radio" name="kind" value="PJ"><span><strong>Pessoa jurídica</strong><small>Tenho CNPJ, inclusive MEI.</small></span></label>
+      </fieldset>
+      <div class="field" id="company" hidden>
+        <label for="cnpj">CNPJ</label>
+        <input id="cnpj" name="cnpj" autocomplete="off" maxlength="18" autocapitalize="characters" placeholder="00.000.000/0000-00" aria-describedby="company-state">
+        <p id="company-state" class="company-state" role="status"></p>
+        <dl id="company-data" class="company-data" hidden>
+          <div><dt>Razão social</dt><dd id="company-legal"></dd></div>
+          <div><dt>Nome fantasia</dt><dd id="company-trade"></dd></div>
+          <div><dt>Situação</dt><dd id="company-status"></dd></div>
+          <div><dt>Cidade</dt><dd id="company-city"></dd></div>
+        </dl>
+        <small id="company-source" class="hint"></small>
+      </div>
       <div class="field">
         <label for="shopName">Nome da loja</label>
         <input id="shopName" name="shopName" autocomplete="organization" maxlength="80" required placeholder="Ex.: Minha Loja" aria-describedby="shopName-hint">
-        <small id="shopName-hint" class="hint">O endereço da loja será criado a partir deste nome.</small>
+        <small id="shopName-hint" class="hint">É o nome que seus clientes veem. O endereço da loja será criado a partir dele.</small>
       </div>
+      </div>
+      <button id="next" type="button" class="primary wide">Continuar</button>
+      </section>
+      <section id="step-2" aria-label="Seu acesso" hidden>
+      <div class="fields">
       <div class="field">
-        <label for="ownerName">Seu nome <span class="optional">(opcional)</span></label>
-        <input id="ownerName" name="ownerName" autocomplete="name" maxlength="80" placeholder="Como podemos chamar você?">
+        <label for="ownerName">Seu nome completo</label>
+        <input id="ownerName" name="ownerName" autocomplete="name" maxlength="80" required placeholder="Nome e sobrenome">
       </div>
       <div class="field">
         <label for="email">E-mail</label>
         <input id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required placeholder="seu@email.com">
+      </div>
+      <div class="field">
+        <label for="phone">Celular</label>
+        <input id="phone" name="phone" type="tel" autocomplete="tel-national" inputmode="tel" maxlength="20" required placeholder="(67) 99999-1234">
       </div>
       <div class="field">
         <label for="password">Senha</label>
@@ -65,8 +96,11 @@
       <label class="check"><input id="terms" name="terms" type="checkbox"> <span>Li e aceito os <strong>Termos de Uso</strong> e declaro estar ciente da <strong>Política de Privacidade</strong>.</span></label>
       <p class="docs">Ler: <a href="/termos" target="_blank" rel="noopener">Termos de Uso</a> <a href="/privacidade" target="_blank" rel="noopener">Política de Privacidade</a></p>
       </div>
+      <div id="captcha"></div>
       <p id="message" class="message" role="alert"></p>
       <button id="submit" class="primary wide">Criar minha loja</button>
+      <p class="again"><button id="previous" type="button" class="link">Voltar para Seu negócio</button></p>
+      </section>
     </form>
     <form id="confirm" novalidate hidden>
       <p>Enviamos um código de 6 números para <strong id="code-email"></strong>. Confira também a caixa de spam.</p>

@@ -125,7 +125,12 @@ for (const width of [320, 390]) {
     await page.goto('/cadastro');
     await expect(page.getByRole('heading', {name: 'Crie sua loja'})).toBeVisible();
     findings.push(...await audit(page, 'cadastro', width));
-    await page.getByRole('button', {name: 'Criar minha loja'}).click(); // the message of what is missing
+    await page.getByRole('button', {name: 'Continuar'}).click(); // the message of what is missing
+    findings.push(...await audit(page, 'cadastro sem escolha', width));
+    await page.getByRole('radio', {name: /Pessoa física/}).check();
+    await page.getByLabel('Nome da loja').fill('Loja');
+    await page.getByRole('button', {name: 'Continuar'}).click();
+    await page.getByRole('button', {name: 'Criar minha loja'}).click();
     await page.locator('summary').click();
     findings.push(...await audit(page, 'cadastro com aviso', width));
 

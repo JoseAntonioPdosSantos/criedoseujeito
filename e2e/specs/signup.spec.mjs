@@ -1,6 +1,7 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {openMenu} from './menu-helper.mjs';
+import {fillSignup, publishShop} from './cadastro-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -17,12 +18,15 @@ const serious = async page => (await new AxeBuilder({page}).analyze()).violation
 
 async function signUp(page, shop, email) {
   await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(shop);
-  await page.getByLabel('Seu nome (opcional)').fill('Ana');
-  await page.getByLabel('E-mail').fill(email);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
+  await fillSignup(page, {shop, email});
   await page.getByRole('checkbox').check();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
+}
+// Leva o formulário à segunda etapa, onde estão a conta, o resumo dos termos e o botão de criar.
+async function secondStep(page) {
+  await page.getByRole('radio', {name: /Pessoa física/}).check();
+  await page.getByLabel('Nome da loja').fill('Loja');
+  await page.getByRole('button', {name: 'Continuar'}).click();
 }
 
 test('a new shop signs up alone and is guided to its first steps', async ({page}) => {
@@ -31,20 +35,31 @@ test('a new shop signs up alone and is guided to its first steps', async ({page}
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await serious(page)).toEqual([]);
   // What is missing is said, and the focus goes there.
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
+  await page.getByRole('button', {name: 'Continuar'}).click();
+  await expect(page.getByRole('alert')).toHaveText('Escolha se o negócio é de pessoa física ou jurídica.');
+  await page.getByRole('radio', {name: /Pessoa física/}).check();
+  await page.getByRole('button', {name: 'Continuar'}).click();
   await expect(page.getByRole('alert')).toHaveText('Informe o nome da sua loja.');
   await expect(page.getByLabel('Nome da loja')).toBeFocused();
   // Nonsense is refused on the screen, as soon as the field is left.
   await page.getByLabel('Nome da loja').fill('     .');
   await page.getByLabel('Nome da loja').blur();
   await expect(page.getByRole('alert')).toContainText('precisa começar por letra ou número');
+  await page.getByLabel('Nome da loja').fill('Doces da Ana');
+  await expect(page.locator('#shopName-hint')).toContainText('/doces-da-ana');
+  await page.getByRole('button', {name: 'Continuar'}).click();
+  await expect(page.getByLabel('Seu nome completo')).toBeFocused();
   await page.getByLabel('E-mail').fill('  mm');
   await page.getByLabel('E-mail').blur();
   await expect(page.getByRole('alert')).toContainText('Informe um e-mail válido');
   // Sending says what is wrong with the first field, even with the cursor on another one.
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page.getByLabel('Nome da loja')).toBeFocused();
-  await expect(page.getByRole('alert')).toContainText('precisa começar por letra ou número');
+  await expect(page.getByLabel('Seu nome completo')).toBeFocused();
+  await expect(page.getByRole('alert')).toContainText('Informe seu nome completo');
+  // Going back keeps what was typed.
+  await page.getByRole('button', {name: 'Voltar para Seu negócio'}).click();
+  await expect(page.getByLabel('Nome da loja')).toHaveValue('Doces da Ana');
+  await page.getByRole('button', {name: 'Continuar'}).click();
   // The password can be shown, which neither sends the form nor changes it.
   await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
   await page.getByRole('button', {name: 'Mostrar senha'}).click();
@@ -187,6 +202,9 @@ test('a new shop starts with the default intro and the owner edits it in the pan
   await signUp(page, `Casa Lia ${stamp}`, `lia-${stamp}@exemplo.test`);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
   const slug = `casa-lia-${stamp}`;
+  // Private until published: a visitor does not find it.
+  expect((await (await browser.newContext()).request.get(`/api/v1/public/shops/${slug}`)).status()).toBe(404);
+  await publishShop(page);
   const visitor = await (await browser.newContext()).newPage();
   // The platform's default text is the shop's own copy from the start.
   await visitor.goto(`/${slug}`);
@@ -224,6 +242,7 @@ test('with the e-mail confirmation on, the screen asks for the code', async ({pa
 
 test('the signup screen links to the terms and the privacy policy', async ({page}) => {
   await page.goto('/cadastro');
+  await secondStep(page);
   for (const [name, path] of [['Termos de Uso', '/termos'], ['Política de Privacidade', '/privacidade']]) {
     const [opened] = await Promise.all([
       page.waitForEvent('popup'),
@@ -246,6 +265,7 @@ test('the monogram plays once, can be paused and played again, and keeps still f
   await control.click(); // Pausar
   await expect(control).toHaveAccessibleName('Continuar animação');
   const at = () => mark.evaluate(el => el.getAnimations({subtree: true}).filter(a => a instanceof CSSAnimation).map(a => a.currentTime).join());
+  await page.waitForTimeout(100); // a pausa vale a partir do próximo quadro
   const still = await at();
   await page.waitForTimeout(300);
   expect(await at()).toBe(still);
@@ -254,7 +274,7 @@ test('the monogram plays once, can be paused and played again, and keeps still f
   await expect(title).toHaveCSS('opacity', '1');
   // Using the form does not start it over.
   const state = () => mark.evaluate(el => el.getAnimations({subtree: true}).filter(a => a instanceof CSSAnimation && a.playState === 'running').length);
-  await page.getByLabel('Nome da loja').fill('x');
+  await secondStep(page);
   await page.locator('summary').click();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
   await expect(mark.locator('.piece').first()).toHaveCSS('transform', 'none');
@@ -275,13 +295,14 @@ test('on a phone the form comes first and the monogram waits to be seen', async 
   const mark = page.locator('cs-monograma');
   await expect(mark.locator('.piece')).toHaveCount(5);
   await expect(mark).not.toHaveClass(/seen/);
-  expect((await mark.boundingBox()).y).toBeGreaterThan((await page.getByRole('button', {name: 'Criar minha loja'}).boundingBox()).y);
+  expect((await mark.boundingBox()).y).toBeGreaterThan((await page.getByRole('button', {name: 'Continuar'}).boundingBox()).y);
   await mark.scrollIntoViewIfNeeded();
   await expect(mark).toHaveClass(/seen/);
 });
 
 test('the summary of the terms slides open and shut, and can be turned around on the way', async ({page}) => {
   await page.goto('/cadastro');
+  await secondStep(page);
   const box = page.locator('details'), heading = box.locator('summary');
   const height = () => box.evaluate(el => el.offsetHeight);
   const closed = await height();

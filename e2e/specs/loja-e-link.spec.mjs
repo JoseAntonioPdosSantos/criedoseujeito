@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 // Gerar link de pedido (janela no computador, folha no celular) e Loja virtual (formulário com prévia local).
 const serious = async page => (await new AxeBuilder({page}).analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
@@ -15,13 +16,7 @@ test.afterEach(() => expect(problems).toEqual([]));
 
 async function shop(page, name = 'Loja') {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`${name} ${stamp}`);
-  await page.getByLabel('E-mail').fill(`loja-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `${name} ${stamp}`, email: `loja-${stamp}@exemplo.test`});
 }
 
 test('link de pedido: abre em janela, o erro mantém o que foi digitado, o resultado fica na janela e fechar esquece tudo', async ({page, context}) => {

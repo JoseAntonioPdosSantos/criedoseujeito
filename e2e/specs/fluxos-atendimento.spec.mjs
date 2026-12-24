@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 // Aba Atendimento automatizado: escolher o fluxo em edição, criar, duplicar, renomear, remover e não perder alterações.
 // Aqui a API é a de verdade (a loja é criada no teste); só o que depende de uma conexão pareada é simulado.
@@ -16,13 +17,7 @@ test.afterEach(() => expect(problems).toEqual([]));
 
 async function shop(page) {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Atende ${stamp}`);
-  await page.getByLabel('E-mail').fill(`atende-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Atende ${stamp}`, email: `atende-${stamp}@exemplo.test`});
 }
 const flows = async page => (await (await page.request.get('/api/v1/shop/flows')).json());
 

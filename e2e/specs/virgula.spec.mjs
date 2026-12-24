@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {signUp} from './cadastro-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -10,13 +11,7 @@ test.afterEach(() => expect(problems).toEqual([]));
 
 test('weights and percentages of a product are written and shown with a comma', async ({page}) => {
   const stamp = Date.now().toString(36);
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Virgula ${stamp}`);
-  await page.getByLabel('E-mail').fill(`virgula-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Virgula ${stamp}`, email: `virgula-${stamp}@exemplo.test`});
 
   await page.goto('/painel/modelos/editar?id=bolo-confeitado');
   await page.getByRole('tab', {name: 'Preços'}).click();
