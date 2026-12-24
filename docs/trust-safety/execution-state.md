@@ -8,5 +8,5 @@
 - **Pendências sem bloqueio externo, de menor porte:** ver os itens `PARCIAL` na [matriz](acceptance-matrix.md)
   (sazonalidade por segmento, rotação de chave, exportação de dados, concorrência entre `workers`, comando para criar
   analistas).
-- **Próxima ação:** abrir o pull request, configurar os provedores ([provider-setup.md](provider-setup.md)) e
+- **Próxima ação:** revisar o pull request #65, configurar os provedores ([provider-setup.md](provider-setup.md)) e
   validar cada um.
