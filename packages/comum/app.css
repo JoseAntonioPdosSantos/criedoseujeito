@@ -150,8 +150,8 @@ button.chip.off{background:transparent;border:1px dashed var(--control);color:va
 .editor legend{padding:0 6px;color:var(--muted);font-size:14px}
 
 /* orders as cards */
-.orders-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
-fieldset.order{margin:0;padding:14px 16px 16px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-lg)}
+.orders-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr))}
+fieldset.order{min-width:0;overflow-wrap:anywhere;margin:0;padding:14px 16px 16px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-lg)}
 fieldset.order legend{font:600 18px var(--serif);padding:0 8px;color:var(--ink)}
 fieldset.order p{margin:6px 0}
 fieldset.order>p:first-of-type strong{display:inline-block;background:var(--cream);border-radius:999px;padding:2px 12px;font-size:13px}
