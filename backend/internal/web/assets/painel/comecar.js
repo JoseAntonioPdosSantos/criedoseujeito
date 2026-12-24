@@ -40,7 +40,8 @@ function draw(s) {
   const required = steps.filter(x => !x.optional), done = required.filter(x => x.done).length;
   const next = steps.find(x => !x.done && !x.optional);
   $('title').textContent = s.name ? `Primeiros passos, ${s.name}` : 'Primeiros passos';
-  $('sub').textContent = next ? 'Vamos deixar a sua loja pronta para receber pedidos. Faça um passo de cada vez.' : 'Tudo pronto. A sua loja já pode receber pedidos.';
+  $('sub').textContent = next ? 'Vamos deixar a sua loja pronta para receber pedidos. Faça um passo de cada vez.' : s.visible ? 'Tudo pronto. A sua loja já pode receber pedidos.'
+    : 'Os passos estão feitos. A loja ainda não aparece para o público: veja a situação da publicação.';
   $('progress').hidden = false;
   $('progress-text').textContent = `${done} de ${required.length} passos concluídos`;
   $('progress-bar').style.width = `${done / required.length * 100}%`;
@@ -56,12 +57,38 @@ function draw(s) {
       ...(x.done ? [el('span', {className: 'badge', textContent: 'Concluído'})] : []))))); 
 }
 
+// Ready models for what the shop sells: offered to who has not chosen products yet, never added by itself.
+async function suggest() {
+  const res = await fetch('/api/v1/shop/onboarding/suggestions');
+  if (!res.ok) return; // only the owner sets the shop up
+  const d = await res.json();
+  const segment = $('segment');
+  segment.replaceChildren(...d.segments.map(s => el('option', {value: s.id, textContent: s.name})), el('option', {value: '', textContent: 'Outra coisa / ver todos'}));
+  segment.value = d.chosen[0] || '';
+  const list = () => {
+    const found = d.models.filter(m => !segment.value || m.segments.includes(segment.value));
+    $('suggested-list').replaceChildren(...(found.length ? found.map(m => el('li', {className: 'review'},
+      el('strong', {textContent: m.name}), el('p', {textContent: m.summary || ''}),
+      el('a', {className: 'button', href: '/painel/modelos', textContent: `Ver o modelo ${m.name}`})))
+      : [el('li', {textContent: 'Ainda não há modelos prontos para este segmento. Você pode começar do zero ou escolher outro segmento.'})]));
+  };
+  segment.onchange = list;
+  list();
+  $('explore').onclick = () => {
+    $('suggested-box').hidden = !$('suggested-box').hidden;
+    $('explore').setAttribute('aria-expanded', String(!$('suggested-box').hidden));
+  };
+  $('suggested').hidden = false;
+}
+
 (async () => {
   try {
     const res = await fetch('/api/v1/shop/onboarding');
     if (res.status === 401) { location.assign('/painel'); return; }
     if (!res.ok) throw new Error();
-    draw(await res.json());
+    const shop = await res.json();
+    draw(shop);
+    if (!shop.products) void suggest();
   } catch {
     $('message').textContent = 'Não foi possível carregar os passos. Recarregue a página.';
     $('message').classList.add('error');

@@ -178,7 +178,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 	var out []string
 	err := db.WithTenant(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		var status string
-		if err := tx.QueryRow(ctx, `SELECT status FROM tenant WHERE id = `+thisTenant).Scan(&status); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT CASE WHEN published AND NOT blocked THEN status ELSE '' END FROM tenant WHERE id = `+thisTenant).Scan(&status); err != nil {
 			return err
 		}
 		menu, enabled, contact, err := s.route(ctx, tx, in)

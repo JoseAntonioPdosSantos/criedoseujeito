@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 // O menu do painel é um só: grupos, itens e ícones iguais em todas as páginas, barra lateral no
 // computador e gaveta no celular.
@@ -7,13 +8,13 @@ const serious = async page => (await new AxeBuilder({page}).analyze()).violation
 const sideways = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
 const GROUPS = [
-  ['Operação', ['Primeiros passos', 'Pedidos', 'Pronta entrega', 'Agenda']],
+  ['Operação', ['Primeiros passos', 'Pedidos', 'Pronta entrega', 'Agenda', 'Reputação e avaliações']],
   ['Produtos & gestão', ['Catálogo e preços', 'Modelos de produto', 'Custos e rentabilidade', 'Ver como cliente']],
   ['Configurações', ['Aparência e marca', 'Minha empresa', 'Canais e atendimento']],
 ];
 const PAGES = [
   ['/painel/comecar', 'Primeiros passos'], ['/painel/pedidos', 'Pedidos'], ['/painel/hoje', 'Pronta entrega'],
-  ['/painel/agenda', 'Agenda'], ['/painel/catalogo', 'Catálogo e preços'], ['/painel/modelos-predefinidos', 'Catálogo e preços'],
+  ['/painel/agenda', 'Agenda'], ['/painel/reputacao', 'Reputação e avaliações'], ['/painel/catalogo', 'Catálogo e preços'], ['/painel/modelos-predefinidos', 'Catálogo e preços'],
   ['/painel/modelos', 'Modelos de produto'], ['/painel/custos', 'Custos e rentabilidade'], ['/painel/simulador', 'Ver como cliente'],
   ['/painel/aparencia', 'Aparência e marca'], ['/painel/empresa', 'Minha empresa'], ['/painel', 'Canais e atendimento'],
 ];
@@ -28,13 +29,7 @@ test.afterEach(() => expect(problems).toEqual([]));
 
 async function shop(page) {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Menu ${stamp}`);
-  await page.getByLabel('E-mail').fill(`menu-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Menu ${stamp}`, email: `menu-${stamp}@exemplo.test`});
 }
 
 test('computador: grupos na ordem, ícones, item ativo em cada página e subrotas', async ({page}) => {

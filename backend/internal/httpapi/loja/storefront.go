@@ -95,12 +95,26 @@ func (s *server) storefrontTenantWith(w http.ResponseWriter, r *http.Request, li
 		return "", false
 	}
 	var id string
-	err := s.Pool.QueryRow(r.Context(), `SELECT id FROM tenant WHERE slug = $1 AND status = 'ATIVA'`, r.PathValue("slug")).Scan(&id)
+	var public bool
+	err := s.Pool.QueryRow(r.Context(), `SELECT id::text, published AND NOT blocked FROM tenant WHERE slug = $1 AND status = 'ATIVA'`, r.PathValue("slug")).Scan(&id, &public)
+	if err == nil && !public && !s.ownShop(r, id) {
+		err = pgx.ErrNoRows // a shop not published looks like none, but to its own staff
+	}
 	if err != nil {
 		comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Loja não encontrada")
 		return "", false
 	}
 	return id, true
+}
+
+// ownShop says whether the request comes from the staff of this shop: the private preview before publishing.
+func (s *server) ownShop(r *http.Request, tenantID string) bool {
+	c, err := r.Cookie(comum.StaffCookie)
+	if err != nil {
+		return false
+	}
+	p, err := s.Identity.Authenticate(r.Context(), c.Value)
+	return err == nil && p.TenantID == tenantID
 }
 
 func assetBase(slug string) string { return "/api/v1/public/shops/" + slug + "/branding/assets/" }
@@ -110,6 +124,7 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.visit(r, id, false)
 	out := storefrontView{Categories: []storefrontCategory{}, Featured: []storefrontProduct{}, Online: s.WhatsApp.Status(r.Context(), id).State == whatsapp.StateConnected}
 	err := db.WithTenant(r.Context(), s.Pool, id, func(tx pgx.Tx) error {
 		cfg, err := tenant.Get(r.Context(), tx)

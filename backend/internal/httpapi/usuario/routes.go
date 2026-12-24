@@ -16,6 +16,8 @@ type server struct {
 	byOrder *identity.Limiter
 	// pictures sent by customers
 	byPhoto *identity.Limiter
+	// reviews and delivery codes, per address
+	byFeedback *identity.Limiter
 	// codes that confirm a change in an account
 	byCode *identity.Limiter
 }
@@ -28,7 +30,14 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byOrder: identity.NewLimiter(20, 15*time.Minute),
 		byPhoto: identity.NewLimiter(12, 15*time.Minute),
 		byCode:  identity.NewLimiter(5, time.Hour),
+
+		byFeedback: identity.NewLimiter(30, 15*time.Minute),
 	}
+	mux.HandleFunc("GET /api/v1/public/orders/{protocol}/feedback", s.orderFeedback)
+	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/delivery/code", s.deliveryCode)
+	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/delivery", s.answerDelivery)
+	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/reviews", s.orderReview)
+	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/complaint", s.orderComplaint)
 	mux.HandleFunc("POST /api/v1/public/photos", s.uploadPhoto)
 	mux.HandleFunc("DELETE /api/v1/public/photos/{id}", s.deletePhoto)
 	mux.HandleFunc("POST /api/v1/public/availability", s.availability)

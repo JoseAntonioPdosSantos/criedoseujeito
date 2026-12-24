@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -15,13 +16,7 @@ const stamp = Date.now().toString(36);
 const serious = async page => (await new AxeBuilder({page}).analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
 
 test('the product list is searchable, duplicates a product, and allergens are confirmed on purpose', async ({page}) => {
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Lista ${stamp}`);
-  await page.getByLabel('E-mail').fill(`lista-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Lista ${stamp}`, email: `lista-${stamp}@exemplo.test`});
 
   await page.goto('/painel/catalogo');
   const cards = page.locator('#pane-produtos .kind[id^="kind-"]:not(#kind-modelos):not(#kind-general)');
@@ -75,13 +70,7 @@ test('the product list is searchable, duplicates a product, and allergens are co
 });
 
 test('how the shop serves (pickup, hours, payment) is edited in the panel and shown on the shop page', async ({page, browser}) => {
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Atende ${stamp}`);
-  await page.getByLabel('E-mail').fill(`atende-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Atende ${stamp}`, email: `atende-${stamp}@exemplo.test`});
   await page.goto('/painel#loja');
   await page.getByLabel('Entrega e retirada').fill('Retirada na Rua das Flores, 10. Não fazemos entregas.');
   await page.getByLabel('Horário de atendimento').fill('Segunda a sábado, das 9h às 17h');

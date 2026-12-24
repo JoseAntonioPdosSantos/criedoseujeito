@@ -150,8 +150,8 @@ button.chip.off{background:transparent;border:1px dashed var(--control);color:va
 .editor legend{padding:0 6px;color:var(--muted);font-size:14px}
 
 /* orders as cards */
-.orders-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
-fieldset.order{margin:0;padding:14px 16px 16px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-lg)}
+.orders-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr))}
+fieldset.order{min-width:0;overflow-wrap:anywhere;margin:0;padding:14px 16px 16px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-lg)}
 fieldset.order legend{font:600 18px var(--serif);padding:0 8px;color:var(--ink)}
 fieldset.order p{margin:6px 0}
 fieldset.order>p:first-of-type strong{display:inline-block;background:var(--cream);border-radius:999px;padding:2px 12px;font-size:13px}
@@ -394,3 +394,41 @@ dialog.review::backdrop{background:rgba(20,10,25,.5)}
 .wa-actions{display:flex;flex-wrap:wrap;gap:8px}
 .wa-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:12px}
 .wa-form label{margin:0;flex:1 1 220px}
+
+/* Publicação da loja (Primeiros passos). */
+.publication{margin-bottom:22px}
+.publication .requirements{display:grid;gap:6px;margin:0 0 14px;padding:0;list-style:none}
+.publication .requirements li.done{opacity:.75}
+.publication .requirements li.missing{font-weight:650}
+.publication .requirements small{display:block;font-weight:400;opacity:.8}
+.publication .sub-form{margin:0 0 14px}
+
+/* Entrega declarada e resposta do cliente, no pedido. */
+.delivery{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line)}
+.delivery p{margin:2px 0;font-size:14px}
+
+/* Reputação e avaliações (painel). */
+.numbers{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 12px;padding:0;list-style:none}
+.numbers li{display:grid;gap:2px;min-width:160px;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
+.distribution{display:grid;gap:4px;max-width:360px;margin:0;padding:0;list-style:none}
+.distribution li{display:grid;grid-template-columns:36px 1fr 36px;align-items:center;gap:8px;font-size:14px}
+.distribution meter{width:100%}
+.invite{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.invite img{border:1px solid var(--line);border-radius:8px;background:#fff}
+.invite a{overflow-wrap:anywhere}
+.table-scroll{overflow-x:auto}
+.movement{width:100%;border-collapse:collapse;font-size:14px}
+.movement th,.movement td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+.movement{min-width:540px}
+.movement tbody th{white-space:nowrap}
+.publication .group-head .badge{align-self:flex-start}
+.distribution meter::-webkit-meter-optimum-value{background:var(--action)}
+.review-list{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.review-list .review{padding:12px 14px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+.review-list .review p{margin:4px 0}
+.review-list .tags{display:flex;flex-wrap:wrap;gap:6px}
+.review-list .reply{padding-left:10px;border-left:3px solid var(--line)}
+
+@media print{body:has(.invite) .side,body:has(.invite) .page-head,body:has(.invite) section:not([aria-labelledby=invite-title]),body:has(.invite) footer,body:has(.invite) .message,.invite button,.invite .button{display:none!important}}
+.publication[data-state=BLOCKED] .badge{background:#f8e3df;color:#8a2a1c}.publication[data-state=PENDING] .badge,.publication[data-state=IN_REVIEW] .badge{background:#f3ead9;color:#6b4d12}
+.sf-seals{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;padding:0;list-style:none}.sf-seals li{border:1px solid currentColor;border-radius:999px;padding:4px 12px;font-size:13px}

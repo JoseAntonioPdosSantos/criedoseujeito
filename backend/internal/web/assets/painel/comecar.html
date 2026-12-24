@@ -21,6 +21,47 @@
 <main>
   <header class="page-head"><div><h1 id="title">Primeiros passos</h1><p class="sub" id="sub">Vamos deixar a sua loja pronta para receber pedidos.</p></div></header>
   <p id="message" class="message" role="status"></p>
+  <section id="publication" class="publication" aria-labelledby="publication-title" hidden>
+    <div class="group-head"><h2 id="publication-title">Publicação da loja</h2><span id="publication-state" class="badge"></span></div>
+    <p id="publication-text"></p>
+    <ul id="requirements" class="requirements"></ul>
+    <form id="business-form" class="sub-form" novalidate hidden>
+      <label>Como você vende?
+        <select id="business-kind"><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica (CNPJ, inclusive MEI)</option></select>
+      </label>
+      <label id="business-cnpj-label">CNPJ<input id="business-cnpj" maxlength="18" autocapitalize="characters" autocomplete="off"></label>
+      <button>Salvar</button>
+    </form>
+    <p id="company-line" class="hint" hidden></p>
+    <form id="cpf-form" class="sub-form" novalidate hidden>
+      <label>CPF de quem responde pela loja<input id="cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00"></label>
+      <p class="hint">Usamos apenas para identificar o responsável e prevenir fraudes. Fica cifrado, não aparece para clientes e só mostramos os últimos números.</p>
+      <button>Salvar CPF</button>
+    </form>
+    <form id="phone-form" class="sub-form" novalidate hidden>
+      <label>Celular<input id="owner-phone" type="tel" autocomplete="tel-national" maxlength="20"></label>
+      <button type="button" id="send-code">Enviar código</button>
+      <label>Código recebido<input id="phone-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+      <button>Confirmar celular</button>
+    </form>
+    <form id="contest-form" class="sub-form" novalidate hidden>
+      <label>Contestar: explique o que aconteceu<textarea id="contest-message" maxlength="500" rows="3"></textarea></label>
+      <button>Enviar contestação</button>
+    </form>
+    <p id="publication-message" class="message" role="status"></p>
+    <button id="publish-shop" type="button" class="primary" hidden>Publicar minha loja</button>
+    <a id="preview-shop" class="button" hidden>Ver a prévia da loja</a>
+  </section>
+  <section id="suggested" aria-labelledby="suggested-title" hidden>
+    <h2 id="suggested-title">Comece por um modelo pronto</h2>
+    <p class="hint">Os modelos são um ponto de partida: nada entra na sua loja sem você escolher, e você muda o que quiser.</p>
+    <p><button id="explore" type="button" class="primary" aria-expanded="false" aria-controls="suggested-box">Explorar modelos sugeridos</button>
+      <a class="button" href="/painel/catalogo">Começar do zero</a></p>
+    <div id="suggested-box" hidden>
+      <label>O que você vende?<select id="segment"></select></label>
+      <ul id="suggested-list" class="review-list"></ul>
+    </div>
+  </section>
   <section id="progress" hidden>
     <p id="progress-text" class="progress-text"></p>
     <div class="progress" role="progressbar" aria-label="Passos concluídos" aria-valuemin="0"><span id="progress-bar"></span></div>
@@ -29,6 +70,7 @@
 </main>
 </div>
 <script src="/assets/comecar.js"></script>
+<script src="/assets/publicacao.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
 <script src="/assets/sair.js" defer></script>
 </body>

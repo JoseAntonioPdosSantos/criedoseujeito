@@ -1,18 +1,13 @@
 // Building a product on a small phone: the views that make sense, and the
 // drawing following each choice without being cut off.
 import {test, expect} from '@playwright/test';
+import {signUp} from './cadastro-helper.mjs';
 
 test('the drawing on a small phone', async ({page, browser}) => {
   test.setTimeout(90_000);
   const problems = [];
   const stamp = Date.now().toString(36);
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Miúda ${stamp}`);
-  await page.getByLabel('E-mail').fill(`montagem-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Miúda ${stamp}`, email: `montagem-${stamp}@exemplo.test`});
   const url = await page.evaluate(async () => {
     const keys = ['bolo-tradicional', 'bolo-caseiro', 'bolo-confeitado', 'bolo-baby'];
     for (const key of keys) await fetch(`/api/v1/shop/library/${key}/add`, {method: 'POST'});

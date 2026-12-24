@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 // Aba WhatsApp: o fluxo de cada conexão. A API é simulada aqui (os fluxos reais, o isolamento e a resposta por conexão
 // estão nos testes do servidor); o que se confere é a tela: o que mostra, o que pede confirmação e o que só muda
@@ -17,13 +18,7 @@ test.afterEach(() => expect(problems).toEqual([]));
 
 async function shop(page) {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Fluxos ${stamp}`);
-  await page.getByLabel('E-mail').fill(`fluxos-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Fluxos ${stamp}`, email: `fluxos-${stamp}@exemplo.test`});
 }
 
 function fake(page) {

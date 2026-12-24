@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Reputação e avaliações</title>
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/tema.js"></script>
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div><h1>Reputação e avaliações</h1><p class="sub">O que seus clientes dizem. Você pode responder e contestar; apagar ou mudar uma avaliação, não.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+
+  <div id="panel" hidden>
+    <section aria-labelledby="numbers-title">
+      <h2 id="numbers-title">Resumo</h2>
+      <ul id="numbers" class="numbers"></ul>
+      <ol id="distribution" class="distribution" aria-label="Avaliações por número de estrelas"></ol>
+    </section>
+
+    <section aria-labelledby="insights-title">
+      <h2 id="insights-title">Onde melhorar</h2>
+      <h3>Por produto</h3>
+      <div class="table-scroll"><table class="movement"><thead><tr><th scope="col">Produto</th><th scope="col">Média</th><th scope="col">Avaliações</th><th scope="col">Com 3 estrelas ou menos</th></tr></thead><tbody id="by-product"></tbody></table></div>
+      <p class="hint">Média simples das avaliações publicadas de cada produto, do melhor para o pior.</p>
+      <h3>Mês a mês</h3>
+      <div class="table-scroll"><table class="movement"><thead><tr><th scope="col">Mês</th><th scope="col">Média da loja</th><th scope="col">Avaliações</th></tr></thead><tbody id="by-month"></tbody></table></div>
+    </section>
+
+    <section aria-labelledby="invite-title">
+      <h2 id="invite-title">Peça avaliações de quem comprou fora da plataforma</h2>
+      <p>Mostre o código ou envie o link. A pessoa confirma o próprio contato, e a avaliação aparece como <strong>Experiência externa</strong>.</p>
+      <div class="invite">
+        <img id="qr" width="180" height="180" alt="Código QR da página de avaliação da sua loja" hidden>
+        <div>
+          <p><a id="invite-link" target="_blank" rel="noopener"></a></p>
+          <button id="copy" type="button">Copiar link</button>
+          <a id="download" class="button" download>Baixar o código QR</a>
+          <button id="print" type="button">Imprimir</button>
+          <button id="share" type="button" hidden>Compartilhar</button>
+          <p id="invite-note" class="hint"></p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="movement-title">
+      <h2 id="movement-title">Movimento da loja</h2>
+      <div class="table-scroll"><table class="movement"><thead><tr><th scope="col">Período</th><th scope="col">Visitas</th><th scope="col">Montaram um pedido</th><th scope="col">Pedidos</th><th scope="col">Entregas confirmadas</th><th scope="col">Avaliações</th></tr></thead><tbody id="movement"></tbody></table></div>
+      <p class="hint">Visitas contam pessoas diferentes por dia, sem guardar endereço nem identificar ninguém.</p>
+    </section>
+
+    <section aria-labelledby="list-title">
+      <div class="group-head"><h2 id="list-title">Avaliações</h2></div>
+      <div class="filter-row">
+        <label>Origem<select id="origin"><option value="">Todas</option><option value="ORDER">Vinculadas a pedidos</option><option value="EXTERNAL">Externas</option></select></label>
+        <label>Situação<select id="status"><option value="">Todas</option><option value="PUBLISHED">Publicadas</option><option value="PENDING">Em moderação</option><option value="HIDDEN">Ocultadas</option><option value="REJECTED">Recusadas</option></select></label>
+      </div>
+      <div class="filter-row">
+        <label>Período<select id="days"><option value="">Sempre</option><option value="30">30 dias</option><option value="90">90 dias</option><option value="365">12 meses</option></select></label>
+        <label>Nota<select id="rating"><option value="">Todas</option><option value="5">5 estrelas</option><option value="4">4 estrelas</option><option value="3">3 estrelas</option><option value="2">2 estrelas</option><option value="1">1 estrela</option></select></label>
+        <label>Produto<select id="product"><option value="">Todos</option></select></label>
+      </div>
+      <label class="check"><input id="waiting" type="checkbox"> Só as que esperam resposta (<span id="waiting-count">0</span>)</label>
+      <ul id="reviews" class="review-list"></ul>
+      <button id="more" type="button" hidden>Mostrar mais</button>
+    </section>
+  </div>
+</main>
+</div>
+<script src="/assets/fuso.js"></script>
+<script src="/assets/reputacao.js"></script>
+<footer class="assinatura" id="assinatura" hidden></footer>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

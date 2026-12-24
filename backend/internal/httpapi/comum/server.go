@@ -7,15 +7,20 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"criedoseujeito/api/internal/account"
+	"criedoseujeito/api/internal/antiabuse"
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/mailer"
 	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/registry"
+	"criedoseujeito/api/internal/safety"
+	"criedoseujeito/api/internal/verify"
 )
 
 // Mux is where an area registers its routes.
@@ -42,6 +47,40 @@ type Server struct {
 	// Failed logins are limited per address, and per address and email.
 	ByIP    *identity.Limiter
 	ByLogin *identity.Limiter
+
+	// Trust and safety (decision 0042). Vault keeps private values; Rules say what publishing asks for.
+	Vault     *verify.Vault
+	Rules     safety.Rules
+	Companies *safety.Companies
+	Phone     verify.PhoneSender   // nil: phones cannot be confirmed
+	Turnstile *antiabuse.Turnstile // nil: not configured
+	PublicURL string               // where the system is reached, for links and QR codes
+}
+
+// StaffCookie carries the session of a shop's staff.
+const StaffCookie = "__Host-mc_shop"
+
+// trustFromEnv sets up what depends on outside services: none is needed for the system to run.
+func (s *Server) trustFromEnv() error {
+	provider, err := registry.FromEnv()
+	if err != nil {
+		return err
+	}
+	if s.Phone, err = verify.PhoneSenderFromEnv(); err != nil {
+		return err
+	}
+	if s.Turnstile, err = antiabuse.FromEnv(os.Getenv("MC_PUBLIC_URL")); err != nil {
+		return err
+	}
+	s.PublicURL = strings.TrimRight(os.Getenv("MC_PUBLIC_URL"), "/")
+	s.Companies = &safety.Companies{Pool: s.Pool, Registry: provider}
+	s.Rules = safety.Rules{
+		Gate:         os.Getenv("MC_PUBLICATION_GATE") != "off",
+		RequireEmail: s.ConfirmEmail,
+		RequirePhone: s.Phone != nil || os.Getenv("MC_REQUIRE_PHONE") == "on",
+		ScoreBlocks:  os.Getenv("MC_TRUST_MODE") == "review",
+	}
+	return nil
 }
 
 // NewServer builds what the areas share.
@@ -62,10 +101,11 @@ func NewServer(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *
 	if err != nil {
 		return nil, err
 	}
-	return &Server{Mail: mail, ConfirmEmail: confirm,
+	s := &Server{Vault: links.Vault, Mail: mail, ConfirmEmail: confirm,
 		Pool: pool, Links: links, WhatsApp: wa, Store: store, Identity: ids, Accounts: accounts, Log: log,
 		ByLink:  identity.NewLimiter(60, 15*time.Minute),
 		ByIP:    identity.NewLimiter(loginsPerIP(), 15*time.Minute),
 		ByLogin: identity.NewLimiter(5, 15*time.Minute),
-	}, nil
+	}
+	return s, s.trustFromEnv()
 }

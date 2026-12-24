@@ -10,6 +10,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -48,9 +49,10 @@ var pages = map[string]map[string]string{
 		"/painel/custos": "custos.html", "/painel/empresa": "empresa.html", "/painel/hoje": "hoje.html",
 		"/painel/modelos": "modelos.html", "/painel/modelos/editar": "editar.html",
 		"/painel/modelos-predefinidos": "predefinidos.html", "/painel/pedidos": "pedidos.html",
+		"/painel/reputacao": "reputacao.html",
 		"/painel/simulador": "simulador.html",
 	},
-	"admin": {"/admin": "admin.html"},
+	"admin": {"/admin": "admin.html", "/admin/confianca": "central.html"},
 }
 
 // Register adds the pages and supporting files of the given areas to the mux.
@@ -87,10 +89,16 @@ func Register(mux *http.ServeMux, areas ...string) {
 		if strings.HasSuffix(source, "/"+appPage) {
 			framedBy = "'self'"
 		}
+		// The signup and the public forms of the storefront ask Cloudflare's challenge when it is set up; only those
+		// pages may load it.
+		policy := "default-src 'self'; img-src 'self' data:; "
+		if (strings.HasSuffix(source, "/cadastro.html") || strings.HasSuffix(source, "/vitrine.html")) && os.Getenv("MC_TURNSTILE_SITE_KEY") != "" {
+			policy += "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; "
+		}
 		return func(w http.ResponseWriter, r *http.Request) {
 			h := w.Header()
 			h.Set("Content-Type", contentType)
-			h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors "+framedBy+"; base-uri 'none'; form-action 'self'")
+			h.Set("Content-Security-Policy", policy+"frame-ancestors "+framedBy+"; base-uri 'none'; form-action 'self'")
 			h.Set("Referrer-Policy", "no-referrer")
 			h.Set("X-Robots-Tag", "noindex, nofollow")
 			if cache != "" {

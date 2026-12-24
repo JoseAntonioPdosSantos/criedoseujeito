@@ -127,3 +127,30 @@
 }
 @media (min-width:1024px) and (min-height:1000px){.inst .sheet{max-width:535px}}
 @media (prefers-reduced-motion:reduce){.inst summary svg,.inst details>:not(summary),.inst details[open]>:not(summary),.inst .wide{transition:none;animation:none}}
+
+/* The two steps of the signup and the choice of PF or PJ. */
+.inst .steps-mark{display:flex;gap:18px;margin:0 0 18px;padding:0;list-style:none;counter-reset:passo;font-size:13px;color:#6B5F68}
+.inst .steps-mark li{counter-increment:passo;display:flex;align-items:center;gap:7px}
+.inst .steps-mark li::before{content:counter(passo);display:grid;place-items:center;width:22px;height:22px;border:1px solid var(--control-border);border-radius:50%;font-weight:650}
+.inst .steps-mark li[aria-current]{color:var(--ink-signup);font-weight:650}
+.inst .steps-mark li[aria-current]::before{border-color:var(--plum);background:var(--plum);color:#fff}
+.inst fieldset.kinds{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0;padding:0;border:0}
+.inst fieldset.kinds legend{margin-bottom:6px;padding:0;color:var(--ink-signup);font-size:14px;font-weight:650}
+.inst .field .kind{display:flex;align-items:flex-start;gap:9px;min-height:64px;padding:11px 12px;border:1px solid var(--control-border);border-radius:11px;background:#FFFDFB;justify-self:stretch;width:100%;box-sizing:border-box;cursor:pointer;font-weight:400}
+.inst .field .kind input{width:18px;height:18px;flex:0 0 18px;margin:1px 0 0;padding:0;accent-color:var(--plum)}
+.inst .kind span{display:grid;gap:3px}
+.inst .kind strong{font-size:14px}
+.inst .kind small{color:#6B5F68;font-size:12px;line-height:1.35}
+.inst .kind:has(input:checked){border-color:var(--plum);box-shadow:0 0 0 1px var(--plum)}
+.inst .kind:focus-within{box-shadow:0 0 0 3px #6D286B33}
+.inst fieldset.kinds .message{grid-column:1/-1}
+.inst .company-state{margin:0;min-height:0;font-size:13px;color:#5C4F59}
+.inst .company-state:empty{display:none}
+.inst .company-state[data-state=invalid],.inst .company-state[data-state=not_found]{color:var(--alert)}
+.inst .company-data{display:grid;gap:6px;margin:0;padding:11px 13px;border:1px solid var(--control-border);border-radius:9px;background:#F7F1EA;font-size:13px}
+.inst .company-data div{display:flex;gap:10px;justify-content:space-between}
+.inst .company-data dt{color:#6B5F68}
+.inst .company-data dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+.inst #step-1>.primary{margin-top:22px}
+.inst #captcha:not(:empty){margin-top:14px}
+@media (max-width:420px){.inst fieldset.kinds{grid-template-columns:1fr}}

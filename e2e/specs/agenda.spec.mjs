@@ -1,18 +1,13 @@
 // A shop sets its agenda on a phone: with no limit first, then one for each production.
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 test('the agenda takes any quantity until the shop limits each production', async ({page}) => {
   const problems = [];
   page.on('pageerror', e => problems.push(e.message));
   const stamp = Date.now().toString(36);
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Agenda ${stamp}`);
-  await page.getByLabel('E-mail').fill(`agenda-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Agenda ${stamp}`, email: `agenda-${stamp}@exemplo.test`});
   for (const id of ['bolo-tradicional', 'bolo-mini']) {
     await page.goto('/painel/catalogo');
     await page.locator(`#kind-${id} input[type=checkbox]`).check();

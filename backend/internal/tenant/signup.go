@@ -31,6 +31,7 @@ var ErrEmailTaken = errors.New("tenant: email already has an account")
 
 // Signup is what it takes to open a shop. The password arrives hashed.
 type Signup struct {
+	Details
 	ShopName, OwnerName, Email, PasswordHash, Source string
 }
 
@@ -118,6 +119,50 @@ func (in *Signup) Check() error {
 	return nil
 }
 
+// Details is what the registration of a person or a company adds to a signup.
+type Details struct {
+	Kind  string `json:"kind,omitempty"` // PF or PJ
+	CNPJ  string `json:"cnpj,omitempty"`
+	Phone string `json:"phone,omitempty"` // E.164
+	// LegalName is what the public register answered, never what was typed.
+	LegalName     string `json:"legalName,omitempty"`
+	TermsVersion  string `json:"termsVersion,omitempty"`
+	EmailVerified bool   `json:"emailVerified,omitempty"`
+	// Unpublished keeps the shop private until its owner asks to publish it.
+	Unpublished bool `json:"unpublished,omitempty"`
+}
+
+// TermsVersion is the date of the terms and privacy policy in force; it goes with each acceptance.
+const TermsVersion = "2026-12-24"
+
+// CheckSelf validates what a person signing up must give beyond the shop's name and e-mail.
+func (in *Signup) CheckSelf() error {
+	if in.Kind != "PF" && in.Kind != "PJ" {
+		return &FieldError{"kind", "Escolha se o negócio é de pessoa física ou jurídica."}
+	}
+	if err := in.Check(); err != nil {
+		return err
+	}
+	if len(strings.Fields(in.OwnerName)) < 2 {
+		return &FieldError{"ownerName", "Informe seu nome completo."}
+	}
+	phone, err := NormalizeWhatsapp(in.Phone)
+	if err != nil || phone == "" {
+		return &FieldError{"phone", "Informe o celular com DDD, ex.: (67) 99999-1234."}
+	}
+	in.Phone = phone
+	if in.Kind == "PF" {
+		in.CNPJ, in.LegalName = "", ""
+		return nil
+	}
+	doc, err := NormalizeDocument(in.CNPJ)
+	if err != nil || len(doc) != 14 {
+		return &FieldError{"cnpj", "Confira o CNPJ: ele tem 14 posições e os dois últimos números conferem os demais."}
+	}
+	in.CNPJ = doc
+	return nil
+}
+
 // Register opens a shop and its owner in one step, choosing a free address from
 // the name ("Doces da Ana" becomes doces-da-ana, then doces-da-ana-2…). It
 // returns the address. The writing runs with the platform role, so the shop's
@@ -145,7 +190,7 @@ func Register(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error
 		}
 		err := db.PlatformTx(ctx, pool, func(tx pgx.Tx) error {
 			_, err := OpenShop(ctx, tx, Shop{Slug: slug, Name: in.ShopName, OwnerName: in.OwnerName, Email: in.Email,
-				PasswordHash: in.PasswordHash, Source: in.Source}, planVersion)
+				PasswordHash: in.PasswordHash, Source: in.Source, Details: in.Details}, planVersion)
 			return err
 		})
 		var pg *pgconn.PgError

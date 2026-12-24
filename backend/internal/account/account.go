@@ -288,7 +288,7 @@ func (s *Service) Shops(ctx context.Context, id string) ([]Shop, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT t.id::text, t.slug, t.display_name, x.link_id::text
 		FROM account_shop x JOIN tenant t ON t.id = x.tenant_id
-		WHERE x.account_id = $1 AND t.status = 'ATIVA' ORDER BY lower(t.display_name) LIMIT $2`, id, maxShops)
+		WHERE x.account_id = $1 AND t.status = 'ATIVA' AND t.published AND NOT t.blocked ORDER BY lower(t.display_name) LIMIT $2`, id, maxShops)
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +334,7 @@ func (s *Service) Shops(ctx context.Context, id string) ([]Shop, error) {
 func (s *Service) ShopLink(ctx context.Context, id, slug string) (tenantID, linkID string, err error) {
 	err = s.pool.QueryRow(ctx, `
 		SELECT t.id::text, x.link_id::text FROM account_shop x JOIN tenant t ON t.id = x.tenant_id
-		WHERE x.account_id = $1 AND t.slug = $2 AND t.status = 'ATIVA'`, id, slug).Scan(&tenantID, &linkID)
+		WHERE x.account_id = $1 AND t.slug = $2 AND t.status = 'ATIVA' AND t.published AND NOT t.blocked`, id, slug).Scan(&tenantID, &linkID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", ErrNoShop
 	}

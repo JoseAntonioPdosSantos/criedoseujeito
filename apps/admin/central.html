@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Central de confiança e segurança</title>
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/entrada.css">
+<link rel="stylesheet" href="/assets/admin.css">
+</head>
+<body class="entry admin">
+<main>
+  <a class="brand-top" href="/admin"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito" width="1796" height="764"><small>Administração da plataforma</small></a>
+  <header class="bar-top"><h1>Central de confiança e segurança</h1><a class="button" href="/admin">Voltar às empresas</a></header>
+  <p id="message" class="message" role="status"></p>
+
+  <div id="center" hidden>
+    <p id="mode" class="hint"></p>
+    <nav class="tabs" role="tablist" aria-label="Seções da central">
+      <button type="button" role="tab" id="tab-overview" aria-controls="overview" aria-selected="true">Visão geral</button>
+      <button type="button" role="tab" id="tab-cases" aria-controls="cases" aria-selected="false">Casos</button>
+      <button type="button" role="tab" id="tab-shops" aria-controls="shops-panel" aria-selected="false">Lojas</button>
+      <button type="button" role="tab" id="tab-simulator" aria-controls="simulator" aria-selected="false">Simulador</button>
+      <button type="button" role="tab" id="tab-policy" aria-controls="policy" aria-selected="false">Regras</button>
+      <button type="button" role="tab" id="tab-audit" aria-controls="audit" aria-selected="false">Auditoria</button>
+    </nav>
+
+    <section id="overview" role="tabpanel" aria-labelledby="tab-overview">
+      <h2>Visão geral</h2>
+      <h3>Lojas</h3><ul id="n-shops" class="facts"></ul>
+      <h3>Última avaliação de cada loja</h3><ul id="n-bands" class="facts"></ul>
+      <h3>Casos abertos</h3><ul id="n-cases" class="facts"></ul>
+      <h3>Casos abertos por tipo de vendedor</h3><ul id="n-kind" class="facts"></ul>
+      <h3>Acompanhamento (30 dias)</h3><ul id="n-work" class="facts"></ul>
+      <p class="hint">"Arquivados" são alertas que não se confirmaram: se forem muitos, as regras estão exigentes demais.</p>
+      <h3>Casos por semana</h3>
+      <div class="table-scroll"><table class="movement"><thead><tr><th scope="col">Semana de</th><th scope="col">Abertos (suspeitas)</th><th scope="col">Confirmados</th><th scope="col">Arquivados</th></tr></thead><tbody id="n-trend"></tbody></table></div>
+    </section>
+
+    <section id="cases" role="tabpanel" aria-labelledby="tab-cases" hidden>
+      <h2>Casos</h2>
+      <div class="filter-row">
+        <label>Situação<select id="case-status"><option value="">Em aberto</option><option value="RESOLVED">Resolvidos</option><option value="DISMISSED">Arquivados</option><option value="CONTESTED">Contestados</option></select></label>
+        <label>Tipo<select id="case-kind"><option value="">Todos</option><option value="PUBLICATION">Publicação</option><option value="REVIEW">Avaliação</option><option value="COMPLAINT">Denúncia</option><option value="RISK">Risco</option></select></label>
+      </div>
+      <ul id="case-list" class="shops"></ul>
+    </section>
+
+    <section id="shops-panel" role="tabpanel" aria-labelledby="tab-shops" hidden>
+      <h2>Lojas</h2>
+      <form id="shop-filter" class="filter-row" role="search">
+        <label class="grow">Buscar<input id="shop-q" type="search" placeholder="Nome ou endereço"></label>
+        <label>Faixa<select id="shop-band"><option value="">Todas</option><option value="NORMAL">Normal</option><option value="MONITORAR">Monitorar</option><option value="REVISAR">Revisar</option><option value="PRIORIDADE">Prioridade</option></select></label>
+        <label>Situação<select id="shop-state"><option value="">Todas</option><option value="PUBLISHED">Publicadas</option><option value="PRIVATE">Privadas</option><option value="BLOCKED">Fora do ar</option><option value="SUSPENDED">Suspensas</option></select></label>
+        <label>Tipo<select id="shop-kind"><option value="">Todos</option><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option></select></label>
+        <label>Ordem<select id="shop-sort"><option value="">Maior risco</option><option value="trust">Maior confiança</option><option value="new">Mais novas</option><option value="old">Mais antigas</option><option value="name">Nome</option></select></label>
+      </form>
+      <ul id="shop-list" class="shops"></ul>
+      <button id="shop-more" type="button" hidden>Mostrar mais</button>
+      <div id="shop-detail" class="detail" tabindex="-1" hidden></div>
+    </section>
+
+    <section id="simulator" role="tabpanel" aria-labelledby="tab-simulator" hidden>
+      <h2>Simulador</h2>
+      <p class="hint">Usa exatamente as mesmas regras, com números inventados. Não lê nem grava dados de nenhuma loja.</p>
+      <label>Cenário<select id="scenario"></select></label>
+      <p><button id="sim-reset" type="button">Voltar ao cenário</button> <button id="sim-clear" type="button">Limpar tudo</button></p>
+      <form id="sim-form" class="sim-grid"></form>
+      <div id="sim-required" aria-live="polite"></div>
+      <div id="sim-result" aria-live="polite"></div>
+    </section>
+
+    <section id="policy" role="tabpanel" aria-labelledby="tab-policy" hidden>
+      <h2>Regras em vigor</h2>
+      <p id="versions" class="hint"></p>
+      <h3>Ajustes de CNAE por categoria</h3>
+      <p class="hint">A divergência de CNAE nunca bloqueia: só entra na análise. Ajuste quando um caso real mostrar que a classificação está errada.</p>
+      <ul id="overrides" class="plain"></ul>
+      <form id="override-form" class="sub-form">
+        <label>CNAE<input id="o-code" required maxlength="12" placeholder="0000-0/00"></label>
+        <label>Categoria<select id="o-category"></select></label>
+        <label>Efeito<select id="o-allow"><option value="true">Compatível</option><option value="false">Não compatível</option><option value="">Remover o ajuste</option></select></label>
+        <label>Motivo<input id="o-reason" required maxlength="300"></label>
+        <button>Salvar ajuste</button>
+      </form>
+    </section>
+
+    <section id="audit" role="tabpanel" aria-labelledby="tab-audit" hidden>
+      <h2>Auditoria</h2>
+      <p class="hint">Quem fez o quê. Estas linhas não podem ser alteradas nem apagadas pela aplicação.</p>
+      <ul id="audit-list" class="plain"></ul>
+    </section>
+  </div>
+</main>
+<script src="/assets/fuso.js"></script>
+<script src="/assets/central.js"></script>
+</body>
+</html>

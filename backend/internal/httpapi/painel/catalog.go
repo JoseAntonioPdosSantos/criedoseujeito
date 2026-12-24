@@ -13,6 +13,7 @@ import (
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/product"
+	"criedoseujeito/api/internal/safety"
 )
 
 type catalogView struct {
@@ -261,6 +262,9 @@ func (s *server) publishCatalog(w http.ResponseWriter, r *http.Request, p identi
 			return err
 		}
 		if err := promotePhotos(r, tx); err != nil {
+			return err
+		}
+		if err := safety.Emit(r.Context(), tx, p.TenantID, comum.Info(r).ID, safety.CatalogPublished, "panel", nil); err != nil {
 			return err
 		}
 		live, err := catalog.Published(r.Context(), tx)

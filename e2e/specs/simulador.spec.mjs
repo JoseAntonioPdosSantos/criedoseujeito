@@ -2,19 +2,14 @@
 // customer will, with what it is still editing.
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 test('the drawings and the phone simulator', async ({page}) => {
   const problems = [];
   page.on('pageerror', e => problems.push(e.message));
   const stamp = Date.now().toString(36);
   await page.setViewportSize({width: 1100, height: 900});
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Moldura ${stamp}`);
-  await page.getByLabel('E-mail').fill(`sim-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Moldura ${stamp}`, email: `sim-${stamp}@exemplo.test`});
 
   // Two models of different kinds, turned on and only saved: never published.
   await page.evaluate(async () => {

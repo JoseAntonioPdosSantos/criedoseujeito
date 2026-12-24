@@ -2,6 +2,7 @@ package usuario
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -9,6 +10,7 @@ import (
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/pricing"
+	"criedoseujeito/api/internal/safety"
 )
 
 func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
@@ -66,6 +68,17 @@ func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
 		}
 		out.CatalogVersion = v.Version
 		out.Cart, err = pricing.ComputeCart(&v.Document, cart)
+		if err == nil && !c.Preview {
+			// One customer, one mark a day: that they built something is all that is kept.
+			var tenantID string
+			if err := tx.QueryRow(r.Context(), `SELECT nullif(current_setting('app.tenant_id', true), '')`).Scan(&tenantID); err != nil {
+				return err
+			}
+			mark := s.Vault.Mark("visitor", time.Now().UTC().Format("2006-01-02")+"|"+tenantID+"|"+c.LinkID)
+			if err := safety.Visit(r.Context(), tx, tenantID, mark[:16], true); err != nil {
+				return err
+			}
+		}
 		for i := range out.Cart.Extras {
 			out.Cart.Extras[i].Snapshot = nil // the frozen copy, with prices and points, is the order's
 		}

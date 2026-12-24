@@ -21,6 +21,7 @@ import (
 	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/phone"
+	"criedoseujeito/api/internal/verify"
 )
 
 const (
@@ -40,6 +41,8 @@ type Links struct {
 	pool      *pgxpool.Pool
 	aead      cipher.AEAD
 	publicURL string
+	// Vault protects the other private values of the system, with keys of its own made from the same one.
+	Vault *verify.Vault
 }
 
 // New takes the 32 byte key, in hex, that encrypts the tokens.
@@ -56,7 +59,11 @@ func New(pool *pgxpool.Pool, hexKey, publicURL string) (*Links, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Links{pool: pool, aead: aead, publicURL: strings.TrimRight(publicURL, "/")}, nil
+	vault, err := verify.NewVault(hexKey)
+	if err != nil {
+		return nil, err
+	}
+	return &Links{pool: pool, aead: aead, publicURL: strings.TrimRight(publicURL, "/"), Vault: vault}, nil
 }
 
 // Ensure returns the person's link in the shop of the transaction, creating a
@@ -199,6 +206,8 @@ func (l *Links) Revoke(ctx context.Context, tx pgx.Tx, id string) error {
 
 // Customer is what a session may see.
 type Customer struct {
+	// Closed: the shop is off; only the orders already made can be seen.
+	Closed         bool   `json:"closed,omitempty"`
 	Name           string `json:"name"`
 	ShopName       string `json:"shopName"`
 	InstagramURL   string `json:"instagramUrl"`
@@ -249,7 +258,20 @@ func (l *Links) open(ctx context.Context, tenantID, linkID string, lapsedOK bool
 		if tag.RowsAffected() == 0 {
 			return ErrUnavailable
 		}
-		if c, err = customer(ctx, tx, linkID); err != nil {
+		c, err = customer(ctx, tx, linkID)
+		if errors.Is(err, ErrUnavailable) {
+			// The shop is off, but who already ordered still gets in to see their orders.
+			var ordered bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM customer_order WHERE link_id = $1)`, linkID).Scan(&ordered); err != nil {
+				return err
+			}
+			if ordered {
+				if c, err = lookup(ctx, tx, linkID, true); err == nil {
+					c.Closed = true
+				}
+			}
+		}
+		if err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `
@@ -293,8 +315,34 @@ func (l *Links) Within(ctx context.Context, session string, fn func(pgx.Tx, Cust
 	})
 }
 
+// Records runs fn for what the customer already has in the shop: their orders, and what they can say about
+// them. It asks for the session and the link, not for the shop to be open: a shop taken down or suspended
+// does not take the customer's orders, nor their right to report it, with it. Nothing is sold through here.
+func (l *Links) Records(ctx context.Context, session string, fn func(pgx.Tx, Customer) error) error {
+	var tenantID, linkID string
+	err := l.pool.QueryRow(ctx, `SELECT tenant_id, link_id FROM customer_session WHERE token_hash = $1 AND expires_at > now()`,
+		hash(session)).Scan(&tenantID, &linkID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrUnavailable
+	}
+	if err != nil {
+		return err
+	}
+	return db.WithTenant(ctx, l.pool, tenantID, func(tx pgx.Tx) error {
+		c, err := lookup(ctx, tx, linkID, true)
+		if err != nil {
+			return err
+		}
+		return fn(tx, c)
+	})
+}
+
 // customer loads the view of a link, only while the link and the shop are on.
 func customer(ctx context.Context, tx pgx.Tx, linkID string) (Customer, error) {
+	return lookup(ctx, tx, linkID, false)
+}
+
+func lookup(ctx context.Context, tx pgx.Tx, linkID string, records bool) (Customer, error) {
 	var c Customer
 	var instagram string
 	var enabled bool
@@ -304,7 +352,8 @@ func customer(ctx context.Context, tx pgx.Tx, linkID string) (Customer, error) {
 		FROM customer_link l
 		JOIN tenant t ON t.id = l.tenant_id
 		LEFT JOIN store_profile p ON p.tenant_id = l.tenant_id
-		WHERE l.id = $1 AND l.revoked_at IS NULL AND l.expires_at > now() AND t.status = 'ATIVA'`, linkID).
+		WHERE l.id = $1 AND l.revoked_at IS NULL AND l.expires_at > now()
+		  AND ($2 AND NOT l.preview OR t.status = 'ATIVA' AND (l.preview OR t.published AND NOT t.blocked))`, linkID, records).
 		Scan(&c.LinkID, &c.Phone, &c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel, &c.Preview, &c.AccountID, &c.Verified)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrUnavailable

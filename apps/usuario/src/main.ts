@@ -7,7 +7,7 @@ import {isDrawn} from './cake';
 import {icon} from './icons';
 import {productsOf, typeOf, type ConfiguredLine} from './configured';
 import {$, el} from './dom';
-import {again as restoreOrder} from './again';
+import {again as restoreOrder, pastOrders} from './again';
 import {lines, loadLines, setLines} from './extras';
 import {myOrders, type SentOrder} from './order';
 import {readyMade} from './ready';
@@ -53,7 +53,20 @@ function stop(code: string) {
     site.className = 'account-link';
     site.textContent = 'Ver a loja e pedir';
     account.after(site);
+    void records();
   }
+}
+
+// With the shop off the air (or the link's page no longer open), who already ordered still sees the orders,
+// answers about the delivery and can complain.
+async function records() {
+  const orders = await myOrders();
+  if (!orders.length || document.getElementById('records')) return;
+  $('shop').textContent = 'Seus pedidos';
+  $('message').textContent = 'A loja não está recebendo pedidos por aqui. Os seus pedidos continuam disponíveis.';
+  $('account-link').hidden = true;
+  document.querySelector('a.account-link:not(#account-link)')?.remove();
+  $('message').after(el('div', {id: 'records'}, ...pastOrders(orders, () => {}, undefined, true)));
 }
 
 async function json(url: string, init?: RequestInit) {
@@ -73,6 +86,7 @@ async function open() {
       ? await json('/api/v1/public/sessions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token})})
       : await json('/api/v1/public/me');
     setViewerZone(customer.timezone);
+    if (customer.closed) { stop('LINK_UNAVAILABLE'); return; }
     if (customer.preview) {
       // The shop looking at its own page: what is picked here is kept apart.
       slug += '~previa';

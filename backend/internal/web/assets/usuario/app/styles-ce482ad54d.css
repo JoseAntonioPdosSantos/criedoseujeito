@@ -588,3 +588,11 @@ button.primary:disabled{box-shadow:none}
 .preset-price{font-size:14px;font-weight:600}
 .preset .product-go{grid-area:go;justify-self:end;font-weight:600}
 @media (min-width:720px){.presets{grid-template-columns:repeat(2,1fr)}}
+
+/* recebimento e avaliação de um pedido */
+.feedback{margin:8px 0;min-width:0}
+.feedback-answers{display:flex;flex-wrap:wrap;gap:8px}
+.feedback button{min-height:44px}
+.feedback details{margin:6px 0}
+.feedback summary{min-height:44px;cursor:pointer;display:flex;align-items:center}
+.past-items li>span:last-child{white-space:nowrap;flex:none}

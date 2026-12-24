@@ -35,6 +35,7 @@ func CreateShop(ctx context.Context, ownerURL, slug, name, email, passwordHash s
 // Shop is what it takes to open one.
 type Shop struct {
 	Slug, Name, OwnerName, Email, PasswordHash, Source string
+	Details
 }
 
 // OpenShop creates the shop, its owner, the subscription (a trial, on the plan version
@@ -45,8 +46,8 @@ func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (stri
 		return "", errors.New("tenant: unknown signup source")
 	}
 	var tenantID, userID string
-	if err := tx.QueryRow(ctx, `INSERT INTO tenant (slug, display_name, owner_name, status, signup_source) VALUES ($1, $2, $3, 'ATIVA', $4) RETURNING id`,
-		in.Slug, in.Name, in.OwnerName, in.Source).Scan(&tenantID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO tenant (slug, display_name, owner_name, status, signup_source, kind, published) VALUES ($1, $2, $3, 'ATIVA', $4, $5, $6) RETURNING id`,
+		in.Slug, in.Name, in.OwnerName, in.Source, in.Kind, !in.Unpublished).Scan(&tenantID); err != nil {
 		return "", fmt.Errorf("create the shop: %w", err)
 	}
 	if err := tx.QueryRow(ctx, `INSERT INTO app_user (email, password_hash) VALUES ($1, $2) RETURNING id`,
@@ -55,6 +56,11 @@ func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (stri
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO membership (user_id, tenant_id, role) VALUES ($1, $2, 'OWNER')`, userID, tenantID); err != nil {
 		return "", err
+	}
+	// The company data page starts with what the signup gave; a shop made by the staff starts empty.
+	responsible, contact := "", ""
+	if in.Kind != "" {
+		responsible, contact = in.OwnerName, in.Email
 	}
 	var trial int
 	if err := tx.QueryRow(ctx, `SELECT (value->>'trialDays')::int FROM platform_default WHERE key = 'shop'`).Scan(&trial); err != nil {
@@ -76,8 +82,21 @@ func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (stri
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenantID); err != nil {
 		return "", err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO store_profile (tenant_id, about_text) SELECT $1, coalesce(value->>'aboutText', '') FROM platform_default WHERE key = 'shop'`, tenantID); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO store_profile (tenant_id, about_text, legal_name, responsible_name, document, contact_email, contact_phone)
+		SELECT $1, coalesce(value->>'aboutText', ''), $2, $3, $4, $5, $6 FROM platform_default WHERE key = 'shop'`,
+		tenantID, in.LegalName, responsible, in.CNPJ, contact, in.Phone); err != nil {
 		return "", err
+	}
+	if in.CNPJ != "" {
+		if _, err := tx.Exec(ctx, `INSERT INTO company_claim (tenant_id, cnpj) VALUES ($1, $2)`, tenantID, in.CNPJ); err != nil {
+			return "", err
+		}
+	}
+	if in.Kind != "" { // signed up by the person: who they are and what they accepted
+		if _, err := tx.Exec(ctx, `INSERT INTO account_identity (user_id, full_name, phone, email_verified_at, terms_version, terms_accepted_at)
+			VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END, $5, now())`, userID, in.OwnerName, in.Phone, in.EmailVerified, in.TermsVersion); err != nil {
+			return "", err
+		}
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO chat_menu (tenant_id, enabled, menu) SELECT $1, true, value FROM platform_default WHERE key = 'chat_menu'`, tenantID)
 	return tenantID, err

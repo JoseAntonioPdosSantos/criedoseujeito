@@ -15,7 +15,7 @@ import (
 	"criedoseujeito/api/internal/tenant"
 )
 
-const sessionCookie = "__Host-mc_shop"
+const sessionCookie = comum.StaffCookie
 
 const maxCatalog = 2 << 20 // a full catalogue: many groups of up to 200 options
 

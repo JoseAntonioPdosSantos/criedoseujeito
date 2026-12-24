@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {signUp} from './cadastro-helper.mjs';
 
 // A biblioteca de temas (decisão 0035): a plataforma cria, publica e arquiva; a loja escolhe e recebe uma cópia.
 const serious = async page => (await new AxeBuilder({page}).analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
@@ -92,13 +93,7 @@ test('a administração vê os temas, cria, bloqueia cores ruins, publica, edita
 test('a loja escolhe um tema, recebe uma cópia das cores e pode voltar ao padrão', async ({page}) => {
   const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   await page.setViewportSize({width: 390, height: 800});
-  await page.goto('/cadastro');
-  await page.getByLabel('Nome da loja').fill(`Temas ${stamp}`);
-  await page.getByLabel('E-mail').fill(`temas-${stamp}@exemplo.test`);
-  await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa');
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page).toHaveURL(/\/painel\/comecar$/);
+  await signUp(page, {shop: `Temas ${stamp}`, email: `temas-${stamp}@exemplo.test`});
 
   await page.goto('/painel/aparencia');
   const gallery = page.locator('#theme-pick');

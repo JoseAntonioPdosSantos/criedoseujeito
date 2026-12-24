@@ -9,6 +9,7 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/safety"
 	"criedoseujeito/api/internal/tenant"
 )
 
@@ -34,8 +35,17 @@ func (s *server) putCompany(w http.ResponseWriter, r *http.Request, p identity.P
 		return
 	}
 	err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) (err error) {
+		before, err := tenant.GetCompany(r.Context(), tx)
+		if err != nil {
+			return err
+		}
 		if out, err = tenant.SaveCompany(r.Context(), tx, in); err != nil {
 			return err
+		}
+		if before.ContactEmail != out.ContactEmail || before.ContactPhone != out.ContactPhone {
+			if err := safety.Emit(r.Context(), tx, p.TenantID, comum.Info(r).ID, safety.ContactChanged, "panel", nil); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(r.Context(), `
 			INSERT INTO audit_log (tenant_id, actor_id, action, request_id)

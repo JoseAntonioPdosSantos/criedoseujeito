@@ -53,13 +53,13 @@ func Request(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error)
 		return "", err
 	}
 	tag, err := pool.Exec(ctx, `
-		INSERT INTO signup_pending AS p (email, shop_name, owner_name, password_hash, code_hash, expires_at)
-		VALUES ($1, $2, $3, $4, $5, now() + make_interval(mins => $6))
+		INSERT INTO signup_pending AS p (email, shop_name, owner_name, password_hash, code_hash, expires_at, details)
+		VALUES ($1, $2, $3, $4, $5, now() + make_interval(mins => $6), $8)
 		ON CONFLICT (email) DO UPDATE SET shop_name = excluded.shop_name, owner_name = excluded.owner_name,
 		  password_hash = excluded.password_hash, code_hash = excluded.code_hash, attempts = 0, created_at = now(),
-		  expires_at = excluded.expires_at
+		  expires_at = excluded.expires_at, details = excluded.details
 		WHERE p.created_at <= now() - make_interval(secs => $7)`,
-		in.Email, in.ShopName, in.OwnerName, in.PasswordHash, codeHash(in.Email, code), CodeMinutes, resendSeconds)
+		in.Email, in.ShopName, in.OwnerName, in.PasswordHash, codeHash(in.Email, code), CodeMinutes, resendSeconds, in.Details)
 	if err != nil {
 		return "", err
 	}
@@ -83,9 +83,9 @@ func Pending(ctx context.Context, pool *pgxpool.Pool, email, code string, samePa
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var stored []byte
 		var attempts int
-		err := tx.QueryRow(ctx, `SELECT shop_name, owner_name, password_hash, code_hash, attempts FROM signup_pending
+		err := tx.QueryRow(ctx, `SELECT shop_name, owner_name, password_hash, code_hash, attempts, details FROM signup_pending
 			WHERE email = $1 AND expires_at > now() FOR UPDATE`, email).
-			Scan(&in.ShopName, &in.OwnerName, &in.PasswordHash, &stored, &attempts)
+			Scan(&in.ShopName, &in.OwnerName, &in.PasswordHash, &stored, &attempts, &in.Details)
 		if errors.Is(err, pgx.ErrNoRows) {
 			result = ErrCode
 			return nil
@@ -106,5 +106,6 @@ func Pending(ctx context.Context, pool *pgxpool.Pool, email, code string, samePa
 	if err == nil {
 		err = result
 	}
+	in.EmailVerified = true // the code came back from that address
 	return in, err
 }

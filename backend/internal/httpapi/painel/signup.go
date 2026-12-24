@@ -12,6 +12,7 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/registry"
 	"criedoseujeito/api/internal/tenant"
 	"criedoseujeito/api/internal/whatsapp"
 )
@@ -22,6 +23,10 @@ type signupRequest struct {
 	Email       string `json:"email"`
 	Password    string `json:"password"`
 	AcceptTerms bool   `json:"acceptTerms"`
+	Kind        string `json:"kind"` // PF or PJ
+	CNPJ        string `json:"cnpj"`
+	Phone       string `json:"phone"`
+	Captcha     string `json:"captcha"`
 }
 
 // signup takes the request of the public page. With the e-mail confirmation on, it sends a code and creates nothing
@@ -40,11 +45,26 @@ func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 		s.FieldProblem(w, r, "acceptTerms", "Para criar a loja, aceite os termos de uso.")
 		return
 	}
-	pending := tenant.Signup{ShopName: in.ShopName, OwnerName: in.OwnerName, Email: in.Email, Source: tenant.SourceSelf}
+	pending := tenant.Signup{ShopName: in.ShopName, OwnerName: in.OwnerName, Email: in.Email, Source: tenant.SourceSelf,
+		Details: tenant.Details{Kind: in.Kind, CNPJ: in.CNPJ, Phone: in.Phone, TermsVersion: tenant.TermsVersion, Unpublished: s.Rules.Gate}}
 	var field *tenant.FieldError
-	if err := pending.Check(); errors.As(err, &field) {
+	if err := pending.CheckSelf(); errors.As(err, &field) {
 		s.FieldProblem(w, r, field.Field, field.Message)
 		return
+	}
+	if !s.human(w, r, in.Captcha, "signup") {
+		return
+	}
+	if pending.Kind == "PJ" && s.Companies.Registry != nil {
+		company, err := s.Companies.Registry.Lookup(r.Context(), pending.CNPJ)
+		switch {
+		case errors.Is(err, registry.ErrNotFound):
+			s.FieldProblem(w, r, "cnpj", "Não encontramos esse CNPJ no cadastro. Confira os números.")
+			return
+		case err == nil:
+			pending.LegalName = company.LegalName
+		}
+		// The register being down does not stop a signup: the company is consulted again later.
 	}
 	hash, err := identity.HashPassword(in.Password)
 	if err != nil {
@@ -132,6 +152,7 @@ func (s *server) openShop(w http.ResponseWriter, r *http.Request, in tenant.Sign
 		return false
 	}
 	s.SeedShop(r, slug)
+	s.afterSignup(r, slug, in)
 	token, _, err := s.Identity.Login(r.Context(), in.Email, password)
 	if err != nil {
 		s.Fail(w, r, err)
@@ -152,6 +173,7 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 		Products    bool               `json:"products"`  // the shop saved its catalogue (the first draft, with the models, does not count)
 		Ready       bool               `json:"ready"`     // nothing blocks publishing
 		Published   bool               `json:"published"` // customers can order
+		Visible     bool               `json:"visible"`   // the shop appears to the public
 		Schedule    bool               `json:"schedule"`  // days and capacity set
 		Link        bool               `json:"link"`      // a customer link was made
 		WhatsappOn  bool               `json:"whatsapp"`  // paired
@@ -163,9 +185,9 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 			SELECT t.slug, t.display_name,
 			  coalesce(p.city <> '' OR p.whatsapp_e164 IS NOT NULL, false),
 			  EXISTS (SELECT 1 FROM catalog WHERE revision > 1 OR status <> 'DRAFT'), EXISTS (SELECT 1 FROM catalog WHERE status = 'PUBLISHED'),
-			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link WHERE NOT preview)
+			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link WHERE NOT preview), t.published AND NOT t.blocked
 			FROM tenant t LEFT JOIN store_profile p ON p.tenant_id = t.id WHERE t.id = nullif(current_setting('app.tenant_id', true), '')::uuid`).
-			Scan(&out.Slug, &out.Name, &out.Profile, &out.Products, &out.Published, &out.Schedule, &out.Link); err != nil {
+			Scan(&out.Slug, &out.Name, &out.Profile, &out.Products, &out.Published, &out.Schedule, &out.Link, &out.Visible); err != nil {
 			return err
 		}
 		view, err := viewCatalog(r, tx)

@@ -19,7 +19,9 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/process"
+	"criedoseujeito/api/internal/registry"
 	"criedoseujeito/api/internal/retention"
+	"criedoseujeito/api/internal/safety"
 	"criedoseujeito/api/internal/whatsapp/rpc"
 	"criedoseujeito/api/internal/whatsapp/sessions"
 )
@@ -104,6 +106,12 @@ func run(ctx context.Context) error {
 	}
 	// Time limits on personal data: now, and every few hours.
 	go retention.Run(ctx, pool, store, log, 6*time.Hour)
+	// Trust and safety: what happened is weighed again, and old company consultations are redone.
+	provider, err := registry.FromEnv()
+	if err != nil {
+		return err
+	}
+	go safety.Run(ctx, pool, &safety.Companies{Pool: pool, Registry: provider}, log, 30*time.Second)
 
 	socket := process.WorkerSocket()
 	listener, err := process.Listen(socket)

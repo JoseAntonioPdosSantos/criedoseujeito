@@ -96,6 +96,26 @@
       <div id="state" class="sf-state" role="status"></div>
       <p class="sf-more-row"><button id="more" type="button" class="sf-btn sf-more" hidden>Mostrar mais</button></p>
     </section>
+
+    <section id="reputacao" class="sf-rep" aria-labelledby="rep-title" hidden>
+      <div class="sf-head">
+        <h2 id="rep-title" class="sf-h2">Avaliações</h2>
+        <button id="rep-write" type="button" class="sf-btn" hidden>Avaliar a loja</button>
+      </div>
+      <ul id="rep-seals" class="sf-seals" aria-label="O que a plataforma conferiu" hidden></ul>
+      <div id="rep-summary" class="sf-rep-summary"></div>
+      <div id="rep-filters" class="sf-presets" role="group" aria-label="Mostrar avaliações" hidden>
+        <button type="button" class="sf-preset" data-filter="" aria-pressed="true">Todas</button>
+        <button type="button" class="sf-preset" data-filter="linked" aria-pressed="false">Vinculadas</button>
+        <button type="button" class="sf-preset" data-filter="external" aria-pressed="false">Externas</button>
+      </div>
+      <ul id="rep-list" class="sf-rep-list"></ul>
+      <p class="sf-more-row"><button id="rep-more" type="button" class="sf-btn" hidden>Mais avaliações</button></p>
+      <p class="sf-rep-links">
+        <button id="complain-open" type="button" class="sf-text">Denunciar esta loja</button>
+        <button id="follow-open" type="button" class="sf-text">Acompanhar uma denúncia</button>
+      </p>
+    </section>
   </main>
 
   <footer class="sf-footer">
@@ -174,6 +194,80 @@
   </form>
 </dialog>
 
+<dialog id="product-reviews" class="sf-dialog" aria-labelledby="pr-title">
+  <h2 id="pr-title">O que os clientes dizem</h2>
+  <p id="pr-summary" class="sf-hint"></p>
+  <ul id="pr-list" class="sf-rep-list"></ul>
+  <p class="sf-more-row"><button id="pr-more" type="button" class="sf-btn" hidden>Mais avaliações</button></p>
+  <form method="dialog" class="sf-actions-row"><button class="sf-btn sf-ghost">Fechar</button></form>
+</dialog>
+
+<dialog id="review-dialog" class="sf-dialog" aria-labelledby="review-title">
+  <form id="review-contact" method="dialog" novalidate>
+    <h2 id="review-title">Avaliar a loja</h2>
+    <p class="sf-hint">Para quem comprou direto com a loja. Sua avaliação aparece como <strong>Experiência externa</strong>, porque a compra não foi feita pela plataforma. Comprou por aqui? Avalie pelo link do seu pedido.</p>
+    <p id="review-closed" class="sf-msg" hidden>Ainda não é possível confirmar contatos nesta loja. Tente mais tarde.</p>
+    <label id="review-contact-label">Seu contato
+      <input id="review-to" autocomplete="email" maxlength="254" required>
+    </label>
+    <p class="sf-hint">Usado só para confirmar que é você. Não aparece para ninguém.</p>
+    <div id="review-captcha"></div>
+    <p id="review-contact-message" class="sf-msg" role="alert"></p>
+    <div class="sf-actions-row">
+      <button id="review-send" type="submit" class="sf-btn sf-primary">Enviar código</button>
+      <button type="button" class="sf-btn sf-ghost" data-close>Cancelar</button>
+    </div>
+  </form>
+  <form id="review-form" method="dialog" novalidate hidden>
+    <h2>Sua avaliação</h2>
+    <label>Código recebido<input id="review-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+    <label>Como você comprou?
+      <select id="review-channel"><option value="PRESENCIAL">Pessoalmente</option><option value="WHATSAPP">Pelo WhatsApp</option><option value="REDES">Pelas redes sociais</option><option value="OUTRO">De outro jeito</option></select>
+    </label>
+    <fieldset><legend>Sua nota</legend><div id="review-stars" class="sf-stars-input"></div></fieldset>
+    <div class="sf-two">
+      <label>Qualidade (opcional)<select id="review-quality"></select></label>
+      <label>Atendimento (opcional)<select id="review-service"></select></label>
+    </div>
+    <label>Prazo (opcional)<select id="review-deadline"></select></label>
+    <label>Comentário (opcional)<textarea id="review-comment" rows="4" maxlength="1000"></textarea></label>
+    <label>Como quer aparecer<input id="review-name" maxlength="40" autocomplete="given-name" required></label>
+    <p id="review-message" class="sf-msg" role="alert"></p>
+    <div class="sf-actions-row">
+      <button type="submit" class="sf-btn sf-primary">Publicar avaliação</button>
+      <button type="button" class="sf-btn sf-ghost" data-close>Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="report-dialog" class="sf-dialog" aria-labelledby="report-title">
+  <form id="report-form" method="dialog" novalidate>
+    <h2 id="report-title">Denunciar</h2>
+    <p id="report-help" class="sf-hint"></p>
+    <label>Motivo<select id="report-reason" required></select></label>
+    <label>O que aconteceu?<textarea id="report-detail" rows="4" maxlength="1000"></textarea></label>
+    <label id="report-contact-label">Seu contato (opcional, só a plataforma vê)<input id="report-contact" maxlength="254"></label>
+    <div id="report-captcha"></div>
+    <p id="report-message" class="sf-msg" role="alert"></p>
+    <div class="sf-actions-row">
+      <button id="report-send" type="submit" class="sf-btn sf-primary">Enviar denúncia</button>
+      <button type="button" class="sf-btn sf-ghost" data-close>Fechar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="follow-dialog" class="sf-dialog" aria-labelledby="follow-title">
+  <form id="follow-form" method="dialog" novalidate>
+    <h2 id="follow-title">Acompanhar denúncia</h2>
+    <label>Código da denúncia<input id="follow-code" maxlength="20" autocapitalize="none" autocomplete="off"></label>
+    <p id="follow-message" class="sf-msg" role="status"></p>
+    <div class="sf-actions-row">
+      <button type="submit" class="sf-btn sf-primary">Consultar</button>
+      <button type="button" class="sf-btn sf-ghost" data-close>Fechar</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="verify" class="sf-dialog" aria-labelledby="verify-title">
   <form id="phone-form" method="dialog" novalidate>
     <h2 id="verify-title">Para pedir, confirme o seu WhatsApp</h2>
@@ -206,5 +300,6 @@
   </form>
 </dialog>
 <script src="/assets/vitrine.js"></script>
+<script src="/assets/avaliacoes.js"></script>
 </body>
 </html>
