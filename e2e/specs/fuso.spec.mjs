@@ -6,7 +6,7 @@ test.use({timezoneId: 'America/Manaus'});
 test('the person chooses the zone and the screens follow it', async ({page}) => {
   await page.goto('/painel');
   await page.getByLabel('E-mail').fill('tela@exemplo.test');
-  await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.locator('#panel')).toBeVisible();
 

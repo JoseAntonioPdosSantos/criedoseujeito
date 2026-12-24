@@ -91,6 +91,8 @@ painel POST /api/v1/public/signup
 painel POST /api/v1/public/signup/confirm
 painel POST /api/v1/shop/auth/login
 painel POST /api/v1/shop/auth/logout
+painel POST /api/v1/shop/auth/recover
+painel POST /api/v1/shop/auth/reset
 painel POST /api/v1/shop/branding/assets
 painel POST /api/v1/shop/branding/publish
 painel POST /api/v1/shop/branding/reset

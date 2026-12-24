@@ -1,0 +1,129 @@
+/* A identidade institucional das telas de entrada (cadastro, acesso e senha): formulário em uma coluna e painel da
+   marca. Tudo sob .inst, para conviver com os estilos do painel. No HTML o formulário vem primeiro (ordem de
+   leitura no celular); em telas largas a grade leva o painel para a esquerda. */
+.inst{
+  --plum:#3A0C3B;--copper:#D79A70;--ivory:#FAF6F2;--ink-signup:#321435;--quiet:#74676E;--rule:#D8CFD4;--alert:#A12E45;
+  --brand-primary:var(--plum);--background:var(--ivory);--text-primary:var(--ink-signup);--text-secondary:var(--quiet);
+  --border:var(--rule);--control-border:#B4A7B0;--primary-action:var(--plum);--on-primary:#FFFFFF;--primary-hover:#502052;--danger-foreground:var(--alert);
+  --font-body:system-ui,-apple-system,"Segoe UI",sans-serif;--font-heading:system-ui,-apple-system,"Segoe UI",sans-serif;
+  display:flex;flex-direction:column;margin:0;min-height:100vh;min-height:100svh;background:var(--ivory);color:var(--ink-signup);
+  font:400 15px/1.45 var(--font-body);overflow-wrap:break-word;-webkit-font-smoothing:antialiased;
+}
+.inst a{color:var(--plum);text-underline-offset:3px}
+.inst a:hover{text-decoration-thickness:2px}
+.inst a:focus-visible,.inst button:focus-visible,.inst summary:focus-visible,.inst input:focus-visible{outline:3px solid #B87B61;outline-offset:3px}
+
+/* ---- formulário ---- */
+.inst .form-panel{display:flex;flex-direction:column;box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:0;padding:20px 24px 32px}
+.inst .top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;font-size:14px;line-height:1.4}
+.inst .top .logo{display:block}
+.inst .top .logo img{display:block;width:127px;height:auto;margin:2px 0 2px 3px}
+.inst .have{margin:0;white-space:nowrap;color:#5A475A}
+.inst .have a{display:inline-flex;align-items:center;justify-content:flex-end;min-height:44px;font-weight:650}
+.inst .sheet{width:100%;max-width:515px;margin:auto;align-self:center;padding:32px 0 0}
+.inst h1{margin:0 0 13px;padding:0;color:var(--ink-signup);font:720 38px/1.06 var(--font-heading);letter-spacing:-.052em}
+.inst h1::after{display:none}
+.inst .lead{margin:0;color:#4E314E;font-size:18px;line-height:1.4;letter-spacing:-.2px}
+.inst .note{margin:5px 0 22px;color:var(--quiet);font-size:14px;line-height:1.5}
+.inst .fields{display:grid;gap:17px}
+.inst .field{display:grid;gap:6px;margin:0}
+.inst .field label{margin:0;color:var(--ink-signup);font-size:14px;font-weight:650;line-height:1.3}
+.inst .optional{font-weight:450;color:var(--quiet)}
+.inst .field input{width:100%;height:48px;min-height:0;padding:0 13px;border:1px solid var(--control-border);border-radius:9px;background:#FFFDFB;color:var(--ink-signup);font:16px var(--font-body);transition:box-shadow .15s,border-color .15s}
+.inst input::placeholder{color:#80757C;opacity:1}
+.inst .field input:focus{outline:0;border-color:#7F3C79;box-shadow:0 0 0 3px #6D286B17}
+.inst input[aria-invalid=true]{border-color:var(--alert)}
+.inst .hint{display:block;margin:0;font-size:12.5px;line-height:1.4;color:var(--quiet)}
+.inst .secret{display:block;position:relative}
+.inst .secret input{padding-right:51px}
+.inst .secret button{position:absolute;top:2px;right:2px;display:grid;place-items:center;width:44px;height:44px;min-height:0;margin:0;padding:0;border:0;border-radius:7px;color:var(--plum)}
+.inst .secret button:hover{background:#F0E7EB}
+.inst .secret svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.inst .secret button[aria-pressed=false] .slash{display:none}
+
+.inst .legal{margin-top:22px}
+.inst details{box-sizing:border-box;margin:0;padding:0 0 12px;border:0;border-bottom:1px solid var(--rule)}
+.inst summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px 0;list-style:none;color:var(--plum);font-size:14px;font-weight:650}
+.inst summary::-webkit-details-marker{display:none}
+.inst summary svg{flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;transition:transform .2s}
+.inst details[open]:not(.closing) summary svg{transform:rotate(180deg)}
+.inst details p,.inst details ul{margin:6px 0 4px;font-size:13px;line-height:1.5;color:var(--quiet)}
+.inst details ul{padding-left:20px}
+.inst details li+li{margin-top:6px}
+.inst details strong{color:var(--ink-signup)}
+.inst label.check{display:flex;align-items:flex-start;gap:11px;width:fit-content;max-width:100%;min-height:44px;margin:14px 0 0;color:var(--ink-signup);font-size:14px;line-height:1.5}
+.inst .check input{flex:0 0 20px;width:20px;height:20px;margin:2px 0 0;accent-color:var(--plum);cursor:pointer}
+.inst .docs{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;margin:0 0 0 31px;font-size:13px}
+.inst .docs{color:var(--quiet)}
+.inst .docs a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.inst .message{min-height:0;margin:11px 0 0;font-size:13px;line-height:1.4}
+.inst .message:empty{margin:0}
+.inst .field .message{margin:0;font-size:12px}
+.inst .wide{display:block;width:100%;height:51px;margin:23px 0 0;padding:0 18px;border:1px solid var(--plum);border-radius:9px;background:var(--plum);color:#FFFFFF;font:650 15px var(--font-body);box-shadow:0 3px 7px #3A0C3B15;transition:background .2s,transform .15s}
+.inst .wide:hover:not(:disabled){background:var(--primary-hover)}
+.inst .wide:active:not(:disabled){transform:translateY(1px)}
+.inst .wide:disabled{opacity:.65;cursor:progress}
+.inst .again{display:flex;flex-wrap:wrap;justify-content:center;gap:0 16px;margin:12px 0 0}
+.inst .again .link{margin:0;padding:0 4px;border:0;color:var(--plum);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
+/* O resumo abre e fecha deslizando (cadastro.js anima a altura); o texto aparece e some junto. */
+.inst details.moving{overflow:hidden}
+.inst details>:not(summary){transition:opacity .25s ease}
+.inst details[open]>:not(summary){animation:reveal .4s ease}
+.inst details.closing>:not(summary){opacity:0}
+@keyframes reveal{from{opacity:0}}
+
+/* ---- painel da marca ---- */
+.inst .showcase{position:relative;isolation:isolate;display:flex;flex-direction:column;box-sizing:border-box;min-width:0;padding:24px 24px 22px;background:var(--plum);color:var(--ivory)}
+.inst .showcase::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,#71386C30 0%,transparent 62%)}
+.inst .showcase .logo{display:none}
+.inst .showcase .hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;min-height:300px;padding:0 0 35px}
+.inst .showcase .mg-art{height:205px;max-width:420px}
+.inst .stage-copy{position:relative;z-index:1;max-width:100%;padding:0 10px;text-align:center}
+.inst .stage-copy h2{margin:0;color:var(--ivory);font:620 29px/1.13 var(--font-heading);letter-spacing:-.045em;text-wrap:balance}
+.inst .stage-copy p{max-width:360px;margin:12px auto 0;color:#DFCBDC;font-size:14px;line-height:1.5;text-wrap:balance}
+.inst .how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;padding:16px 0 0 40px;border-top:1px solid #FFFFFF18;list-style:none}
+.inst .how li{display:flex;align-items:center;justify-content:center;gap:6px;color:#E8D6E5;font-size:11px;font-weight:450;line-height:1.35}
+.inst .how span{color:var(--copper);font-size:13px;font-weight:600;line-height:1.2}
+
+@media (max-width:370px){
+  .inst .form-panel{padding:16px 17px 28px}
+  .inst .have{font-size:12px}
+  .inst .top .logo img{width:108px}
+  .inst h1{font-size:34px}
+  .inst .fields{gap:15px}
+  .inst .showcase{padding-inline:16px}
+  .inst .how{gap:7px}
+  .inst .how li{font-size:10px}
+}
+
+@media (min-width:901px){
+  .inst{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr)}
+  .inst .form-panel{grid-area:1/2;padding:28px clamp(28px,4.5vw,74px) 32px}
+  .inst .showcase{grid-area:1/1;padding:clamp(32px,4vw,56px) clamp(32px,4.5vw,68px) 38px}
+  .inst .top{justify-content:flex-end;min-height:44px}
+  .inst .top .logo{display:none}
+  .inst .sheet{padding:30px 0 24px}
+  .inst h1{font-size:clamp(37px,3.5vw,53px)}
+  .inst .showcase .logo{display:block;width:150px;height:auto;align-self:flex-start;margin:4px 0 1px 4px}
+  .inst .showcase .hero{gap:14px;min-height:380px;padding:18px 0 44px}
+  .inst .showcase .mg-art{max-width:545px;height:clamp(210px,34vh,326px)}
+  .inst .stage-copy h2{font-size:clamp(28px,2.65vw,43px)}
+  .inst .stage-copy p{font-size:clamp(14px,1.15vw,16px)}
+  .inst .how{gap:15px;padding-top:19px}
+  .inst .how li{gap:8px;font-size:12px}
+  .inst .how span{font-size:15px}
+  /* Com mouse, as medidas do protótipo; no toque, os alvos seguem com 44 px. */
+  .inst summary,.inst label.check,.inst .docs a{min-height:0}
+  .inst .docs{margin-top:10px}
+  .inst .secret button{top:4px;right:4px;width:40px;height:40px}
+}
+@media (min-width:901px) and (max-width:1150px){
+  .inst .showcase{padding:35px 32px 28px}
+  .inst .form-panel{padding-inline:35px}
+  .inst .showcase .mg-art{height:280px}
+  .inst .how{gap:8px}
+  .inst .how li{gap:7px;font-size:11px}
+}
+@media (min-width:1024px) and (min-height:1000px){.inst .sheet{max-width:535px}}
+@media (prefers-reduced-motion:reduce){.inst summary svg,.inst details>:not(summary),.inst details[open]>:not(summary),.inst .wide{transition:none;animation:none}}

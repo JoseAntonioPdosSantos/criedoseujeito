@@ -13,7 +13,7 @@ const sideways = frame => frame.evaluate(() => document.documentElement.scrollWi
 async function enter(page) {
   await page.goto('/painel');
   await page.getByLabel('E-mail').fill('estudio@exemplo.test');
-  await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.locator('#panel')).toBeVisible();
   await page.evaluate(async () => {

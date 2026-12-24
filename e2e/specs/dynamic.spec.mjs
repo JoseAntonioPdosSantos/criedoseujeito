@@ -75,7 +75,7 @@ test('a product the shop built is asked step by step, priced by the server and s
   // The shop sees what was chosen, in words.
   await page.goto('/painel');
   await page.getByLabel('E-mail').fill('padaria@exemplo.test');
-  await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
   await openMenu(page);
   await page.getByRole('link', {name: 'Pedidos', exact: true}).click();

@@ -340,3 +340,6 @@ func clip(s string, max int) string {
 	}
 	return string([]rune(s)[:max])
 }
+
+// PublicURL is the address of the system, as the settings give it: what goes inside links sent to people.
+func (l *Links) PublicURL() string { return l.publicURL }

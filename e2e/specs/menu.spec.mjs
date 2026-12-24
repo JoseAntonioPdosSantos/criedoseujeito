@@ -150,7 +150,7 @@ test('larguras: nada passa para o lado; 1024 já tem barra lateral e 1023 ainda 
 test('a tela de entrada não mostra menu', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.goto('/painel');
-  await expect(page.getByRole('heading', {name: 'Entrar'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Acesse sua conta'})).toBeVisible();
   await expect(page.locator('#mn-toggle')).toBeHidden();
   await expect(page.locator('#menu')).toBeHidden();
   await page.setViewportSize({width: 1280, height: 800});

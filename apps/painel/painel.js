@@ -24,8 +24,18 @@ const guard = fn => async event => {
   try { await fn(event); } catch (e) { say(e.message, true); }
 };
 
+// Only that there was a session, to tell its end from a first visit. Nothing of the account is kept.
+const SESSION = 'cs.sessao';
+const remember = on => { try { on ? sessionStorage.setItem(SESSION, '1') : sessionStorage.removeItem(SESSION); } catch { /* no storage */ } };
 function show(logged) {
+  if (!logged && $('login').hidden) {
+    let ended = false;
+    try { ended = !!sessionStorage.getItem(SESSION); } catch { /* no storage */ }
+    if (ended) Acesso.say('login-status', 'Entre novamente para continuar.', false); // until signing in again or leaving
+  }
+  if (logged) remember(true);
   $('login').hidden = logged;
+  document.querySelector('.shell').hidden = !logged; // the sign-in takes the whole screen
   $('panel').hidden = !logged;
   $('link-cta').hidden = !logged;
   window.PainelNav?.show(logged); // the other pages need the session
@@ -537,14 +547,30 @@ async function start() {
   }
 }
 
-$('login-form').onsubmit = guard(async e => {
-  const form = e.target;
-  await api('POST', '/auth/login', {email: form.email.value, password: form.password.value});
-  form.reset();
-  say('');
-  await start();
-  window.Tema?.load();
-});
+$('login-form').onsubmit = event => {
+  event.preventDefault();
+  Acesso.say('login-status', '');
+  // No rule for the password here: whatever already works keeps working. It is sent as typed.
+  if (!Acesso.check({'login-email': Acesso.email, 'login-password': v => v ? '' : 'Informe sua senha.'})) return;
+  const form = event.target;
+  Acesso.busy(form, 'Entrando…', async () => {
+    const answer = await Acesso.post('/auth/login', {email: form.email.value.trim(), password: form.password.value});
+    if (answer?.status === 200) {
+      form.reset();
+      say('');
+      try {
+        await start();
+        window.Tema?.load();
+      } catch (e) { say(e.message, true); }
+      return;
+    }
+    Acesso.say('login-status', !answer ? 'Não foi possível conectar. Tente novamente.'
+      : answer.status === 401 ? 'E-mail ou senha incorretos.'
+      : answer.status === 429 ? 'Muitas tentativas. Aguarde alguns minutos.'
+      : 'Não foi possível entrar. Tente novamente.');
+    $('login-password').focus();
+  });
+};
 $('wa-form').onsubmit = guard(async e => {
   e.preventDefault();
   await api('POST', '/whatsapp/connections', {label: $('wa-label').value});

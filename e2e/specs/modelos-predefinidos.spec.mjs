@@ -22,7 +22,7 @@ async function owner(page) {
   await page.goto('/painel');
   const login = page.locator('#login-form');
   await login.getByLabel('E-mail').fill('modelos@exemplo.test');
-  await login.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await login.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await login.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.locator('#panel')).toBeVisible();
 }

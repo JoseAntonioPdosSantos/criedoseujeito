@@ -53,11 +53,22 @@
       this.control.onclick = () => this.press();
       this.append(this.control);
       this.show('playing');
+      // With once="a key", it plays one time per browsing session; after that it is shown already assembled.
+      // What is kept is only that it was seen.
+      const key = this.getAttribute('once');
+      try {
+        if (key && sessionStorage.getItem(key)) {
+          this.classList.add('seen', 'done');
+          this.show('finished');
+          return;
+        }
+      } catch { /* no storage: it just plays */ }
       // It starts when first seen (on a phone it is below the form), and only that once.
       this.watch = new IntersectionObserver(([entry]) => {
         if (!entry.isIntersecting) return;
         this.watch.disconnect();
         this.classList.add('seen');
+        try { if (key) sessionStorage.setItem(key, '1'); } catch { /* no storage */ }
         this.follow();
       }, {threshold: 0.35});
       this.watch.observe(art);
@@ -75,14 +86,13 @@
       const running = this.getAnimations({subtree: true}).filter(a => a instanceof CSSAnimation);
       Promise.all(running.map(a => a.finished)).then(() => {
         this.classList.remove('paused');
+        this.classList.add('done');
         this.show('finished');
       }, () => {}); // cancelled: it was started over
     }
     press() {
       if (this.state === 'finished') {
-        this.classList.add('reset');
-        void this.offsetWidth;
-        this.classList.remove('reset');
+        this.classList.remove('done'); // the animations are made again, from the start
         this.show('playing');
         this.follow();
         return;

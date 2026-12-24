@@ -92,12 +92,16 @@ func (s *Service) Login(ctx context.Context, email, password string) (string, Pr
 	if _, err := s.pool.Exec(ctx, `DELETE FROM staff_session WHERE user_id = $1 AND expires_at <= now()`, p.UserID); err != nil {
 		return "", Principal{}, err
 	}
-	_, err = s.pool.Exec(ctx, `
+	// Only while the password is still the one just checked: a login racing a password change opens nothing.
+	opened, err := s.pool.Exec(ctx, `
 		INSERT INTO staff_session (token_hash, user_id, tenant_id, expires_at)
-		VALUES ($1, $2, $3, now() + $4::interval)`,
-		hashToken(token), p.UserID, p.TenantID, SessionTTL)
+		SELECT $1, $2, $3, now() + $4::interval FROM app_user WHERE id = $2 AND password_hash = $5`,
+		hashToken(token), p.UserID, p.TenantID, SessionTTL, hash)
 	if err != nil {
 		return "", Principal{}, err
+	}
+	if opened.RowsAffected() != 1 {
+		return "", Principal{}, ErrCredentials
 	}
 	return token, p, nil
 }

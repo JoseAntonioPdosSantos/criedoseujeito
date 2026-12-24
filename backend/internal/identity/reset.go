@@ -1,0 +1,87 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// ResetTTL is how long the link to choose a new password is good for.
+const ResetTTL = 30 * time.Minute
+
+// ErrResetToken is a link that was never given, is too old or was already used.
+var ErrResetToken = errors.New("identity: the reset link is not valid")
+
+// StartReset makes the token of a new password for the person of an e-mail who can sign in today. With no such
+// person it returns an empty token and no error: the caller must answer both the same way. A new request ends
+// the links given before.
+func (s *Service) StartReset(ctx context.Context, email string) (token, address string, err error) {
+	var userID string
+	err = s.pool.QueryRow(ctx, `
+		SELECT u.id, u.email FROM app_user u
+		JOIN membership m ON m.user_id = u.id
+		JOIN tenant t ON t.id = m.tenant_id
+		WHERE u.email = $1 AND `+activeMember+` LIMIT 1`, strings.TrimSpace(email)).Scan(&userID, &address)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	token = newToken()
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM password_reset WHERE user_id = $1 OR expires_at <= now()`, userID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO password_reset (token_hash, user_id, expires_at) VALUES ($1, $2, now() + $3::interval)`,
+			hashToken(token), userID, ResetTTL)
+		return err
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return token, address, nil
+}
+
+// FinishReset exchanges a good token for a new password, once, and ends every session of that person.
+func (s *Service) FinishReset(ctx context.Context, token, password string) error {
+	if err := CheckStrength(password); err != nil {
+		return err
+	}
+	// Looked up first, so that guessed links do not cost a password hash each.
+	var found bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM password_reset WHERE token_hash = $1 AND expires_at > now())`,
+		hashToken(token)).Scan(&found); err != nil {
+		return err
+	}
+	if !found {
+		return ErrResetToken
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Deleting is what spends the token: of two requests at once, only one finds the row.
+		var userID string
+		err := tx.QueryRow(ctx, `DELETE FROM password_reset WHERE token_hash = $1 AND expires_at > now() RETURNING user_id`,
+			hashToken(token)).Scan(&userID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrResetToken
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE app_user SET password_hash = $2 WHERE id = $1`, userID, hash); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM staff_session WHERE user_id = $1`, userID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM password_reset WHERE user_id = $1`, userID)
+		return err
+	})
+}

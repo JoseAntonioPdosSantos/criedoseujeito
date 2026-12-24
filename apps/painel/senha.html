@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Sua senha</title>
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/institucional.css">
+<link rel="stylesheet" href="/assets/monograma.css">
+<link rel="stylesheet" href="/assets/acesso.css">
+</head>
+<body>
+<div class="inst auth escopo">
+  <main class="form-panel">
+    <header class="top">
+      <a class="logo" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito" width="1796" height="764"></a>
+      <p class="have">Lembrou a senha? <a href="/painel">Entrar</a></p>
+    </header>
+    <div class="sheet">
+      <section id="recover" class="view" hidden>
+        <h1>Recupere sua senha</h1>
+        <p class="lead">Informe o e-mail da sua conta.</p>
+        <form id="recover-form" method="post" novalidate>
+          <div class="fields">
+        <div class="field">
+          <label for="recover-email">E-mail</label>
+          <input id="recover-email" name="email" type="email" autocomplete="username" inputmode="email" maxlength="254" required placeholder="seu@email.com" aria-describedby="recover-email-error">
+          <p class="error" id="recover-email-error" aria-live="polite"></p>
+        </div>
+          </div>
+          <button class="primary wide">Enviar link</button>
+          <p id="recover-status" class="general" role="alert"></p>
+        </form>
+        <div id="recover-sent" role="status" hidden><p class="done-text"></p></div>
+        <p><a class="plain-link" href="/painel">Voltar para o login</a></p>
+      </section>
+      <section id="reset" class="view" hidden>
+        <h1>Crie uma nova senha</h1>
+        <p class="lead">Ela passa a valer no lugar da anterior.</p>
+        <form id="reset-form" method="post" novalidate>
+          <div class="fields">
+        <div class="field">
+          <label for="new-password">Nova senha</label>
+          <span class="secret"><input id="new-password" name="password" type="password" autocomplete="new-password" maxlength="200" required placeholder="Crie uma senha" aria-describedby="new-password-error new-password-hint"><button type="button" class="reveal" aria-label="Mostrar senha" aria-pressed="false" aria-controls="new-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg></button></span>
+          <small id="new-password-hint" class="hint">Use pelo menos 10 caracteres. Evite senhas comuns.</small>
+          <p class="error" id="new-password-error" aria-live="polite"></p>
+        </div>
+        <div class="field">
+          <label for="confirm-password">Confirme a nova senha</label>
+          <span class="secret"><input id="confirm-password" name="confirm" type="password" autocomplete="new-password" maxlength="200" required placeholder="Repita a senha" aria-describedby="confirm-password-error"><button type="button" class="reveal" aria-label="Mostrar senha" aria-pressed="false" aria-controls="confirm-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg></button></span>
+          <p class="error" id="confirm-password-error" aria-live="polite"></p>
+        </div>
+          </div>
+          <button class="primary wide">Salvar nova senha</button>
+          <p id="reset-status" class="general" role="alert"></p>
+        </form>
+        <div id="reset-invalid" hidden><p class="done-text" role="alert">Este link não é mais válido. Solicite um novo.</p><a class="primary wide" href="/painel/recuperar">Solicitar novo link</a></div>
+        <div id="reset-done" hidden><p class="done-text" role="status">Senha alterada. Entre com sua nova senha.</p><a class="primary wide" href="/painel">Entrar</a></div>
+      </section>
+    </div>
+    <footer class="legal-footer"><a href="/termos">Termos de Uso</a><span aria-hidden="true">·</span><a href="/privacidade">Privacidade</a></footer>
+  </main>
+  <aside class="showcase" aria-label="Crie do Seu Jeito" data-marca></aside>
+</div>
+<script src="/assets/acesso.js"></script>
+<script src="/assets/monograma.js"></script>
+<script src="/assets/senha.js"></script>
+</body>
+</html>

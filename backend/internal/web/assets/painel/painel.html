@@ -10,10 +10,44 @@
 <link rel="stylesheet" href="/assets/marca.css">
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/canais.css">
+<link rel="stylesheet" href="/assets/institucional.css">
+<link rel="stylesheet" href="/assets/monograma.css">
+<link rel="stylesheet" href="/assets/acesso.css">
 <script src="/assets/tema.js"></script>
 </head>
 <body>
-<div class="shell">
+<div id="login" class="inst auth escopo" hidden>
+  <main class="form-panel">
+    <header class="top">
+      <a class="logo" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito" width="1796" height="764"></a>
+      <p class="have">Ainda não tem conta? <a href="/cadastro">Crie sua loja</a></p>
+    </header>
+    <div class="sheet">
+      <h1>Acesse sua conta</h1>
+      <p class="lead">Entre para gerenciar sua loja.</p>
+      <form id="login-form" method="post" novalidate>
+        <div class="fields">
+        <div class="field">
+          <label for="login-email">E-mail</label>
+          <input id="login-email" name="email" type="email" autocomplete="username" inputmode="email" maxlength="254" required placeholder="seu@email.com" aria-describedby="login-email-error">
+          <p class="error" id="login-email-error" aria-live="polite"></p>
+        </div>
+        <div class="field">
+          <label for="login-password">Senha</label>
+          <span class="secret"><input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="Digite sua senha" aria-describedby="login-password-error"><button type="button" class="reveal" aria-label="Mostrar senha" aria-pressed="false" aria-controls="login-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 20 20 4"/></svg></button></span>
+          <p class="error" id="login-password-error" aria-live="polite"></p>
+        </div>
+        </div>
+        <p class="forgot"><a href="/painel/recuperar">Esqueci minha senha</a></p>
+        <button class="primary wide">Entrar</button>
+        <p id="login-status" class="general" role="alert"></p>
+      </form>
+    </div>
+    <footer class="legal-footer"><a href="/termos">Termos de Uso</a><span aria-hidden="true">·</span><a href="/privacidade">Privacidade</a></footer>
+  </main>
+  <aside class="showcase" aria-label="Crie do Seu Jeito" data-marca></aside>
+</div>
+<div class="shell" hidden>
 <nav class="side" aria-label="Painel">
   <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito"></a>
 </nav>
@@ -23,14 +57,6 @@
     <div class="head-actions"><button id="link-cta" type="button" class="primary" hidden>Gerar link de pedido</button></div></header>
   <p id="message" class="message" role="status"></p>
 
-  <section id="login" hidden>
-    <h2>Entrar</h2>
-    <form id="login-form">
-      <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
-      <label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
-      <button class="primary">Entrar</button>
-    </form>
-  </section>
 
   <div id="panel" hidden>
     <div id="tabs" class="canais-tabs" role="tablist" aria-label="Seções de Canais e atendimento">
@@ -196,6 +222,8 @@
     </div>
   </form>
 </dialog>
+<script src="/assets/acesso.js"></script>
+<script src="/assets/monograma.js"></script>
 <script src="/assets/painel.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
 <script src="/assets/sair.js" defer></script>

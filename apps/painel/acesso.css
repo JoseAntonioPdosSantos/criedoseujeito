@@ -1,0 +1,56 @@
+/* Acesso e senha: o que muda em relação ao cadastro, como no protótipo de login aprovado. */
+.inst.auth{min-height:100vh;min-height:100svh}
+.inst.auth .top{gap:14px}
+.inst.auth .sheet{max-width:450px;padding:46px 0}
+/* The panel dresses every section as a card; here there is none. */
+.inst.auth .view{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.inst.auth h1{margin:0 0 10px;font-size:clamp(32px,8vw,38px)}
+.inst.auth .lead{margin-bottom:28px;color:var(--quiet);font-size:16px}
+.inst.auth .fields{gap:22px}
+.inst.auth .field{gap:8px}
+.inst.auth .field input{height:52px;border-color:#C7BBC3}
+.inst.auth .field input[aria-invalid=true]{border-color:var(--alert)}
+.inst.auth .secret button{top:4px}
+.inst.auth .error{margin:0;color:var(--alert);font-size:12px}
+.inst.auth .error:empty{display:none}
+.inst.auth .forgot{display:flex;justify-content:flex-end;margin:6px 0 0}
+.inst.auth .forgot a,.inst.auth .plain-link{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600}
+.inst.auth .wide{display:flex;align-items:center;justify-content:center;gap:10px;height:52px;margin-top:18px}
+.inst.auth .wide[aria-busy=true]{opacity:.85}
+.inst.auth .wide[aria-busy=true]::before{content:"";width:15px;height:15px;border:2px solid #FFFFFF55;border-top-color:#FFFFFF;border-radius:50%;animation:spin .8s linear infinite}
+.inst.auth .wide+.message,.inst.auth .general{margin:11px 0 0;font-size:13px;line-height:1.4;color:var(--quiet)}
+.inst.auth .general.error{color:var(--alert)}
+.inst.auth .done-text{margin:0 0 4px;font-size:16px;line-height:1.5}
+.inst.auth a.wide{text-decoration:none;color:#FFFFFF}
+.inst.auth .legal-footer{display:flex;justify-content:center;align-items:center;gap:12px;min-height:34px;color:var(--quiet);font-size:12px}
+.inst.auth .legal-footer a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;color:inherit}
+@keyframes spin{to{transform:rotate(360deg)}}
+.inst.auth .form-panel{min-height:clamp(530px,75svh,680px);padding:20px 24px}
+.inst.auth .have{max-width:70%;white-space:normal;text-align:right;font-size:12px;line-height:1.45}
+.inst.auth .have a{display:flex;justify-content:flex-end;margin-block:-13px -14px}
+.inst.auth .showcase .hero{min-height:260px;padding:0 0 32px}
+.inst.auth .showcase .mg-art{height:178px}
+.inst.auth .stage-copy h2{font-size:26px}
+@media (max-width:370px){
+  .inst.auth .form-panel{padding-inline:17px}
+  .inst.auth .have{font-size:11px}
+  .inst.auth .sheet{padding:30px 0}
+}
+@media (min-width:901px){
+  .inst.auth .form-panel{min-height:100svh;padding:28px clamp(28px,4.5vw,74px) 32px}
+  .inst.auth .have{max-width:none;white-space:nowrap;font-size:14px}
+  .inst.auth .have a{display:inline-flex;margin-block:0}
+  .inst.auth .sheet{margin-block:auto}
+  .inst.auth h1{font-size:clamp(36px,3.15vw,49px)}
+  .inst.auth .lead{margin-bottom:35px;font-size:17px}
+  .inst.auth .showcase .hero{min-height:380px;padding:18px 0 48px}
+  .inst.auth .showcase .mg-art{height:clamp(210px,34vh,326px)}
+  .inst.auth .stage-copy h2{font-size:clamp(28px,2.65vw,43px)}
+  .inst.auth .forgot a,.inst.auth .legal-footer a{min-height:0}
+  .inst.auth .secret button{top:6px}
+}
+@media (min-width:901px) and (max-width:1150px){
+  .inst.auth .form-panel{padding-inline:35px}
+  .inst.auth .showcase .mg-art{height:280px}
+}
+@media (prefers-reduced-motion:reduce){.inst.auth .wide[aria-busy=true]::before{animation:none}}
