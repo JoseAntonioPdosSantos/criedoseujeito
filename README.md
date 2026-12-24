@@ -156,4 +156,5 @@ Veja `docs/decisions/0008-retencao-e-apagamento.md`.
 - Definir o proxy: o limite de tentativas de login usa o IP da conexão.
 - HTTPS obrigatório (o cookie de sessão é `Secure`).
 - Backup do banco com restauração testada (o esquema `wa` guarda credenciais do
-  WhatsApp) e da chave `MC_LINK_KEY`, guardada à parte.
+  WhatsApp) e das chaves `MC_LINK_KEY` e `MC_PASSWORD_PEPPER`, guardadas à parte.
+  Sem a `MC_PASSWORD_PEPPER` certa ninguém entra com a senha (decisão 0046).

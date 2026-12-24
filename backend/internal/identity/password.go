@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"hash"
 	"strings"
 
 	"golang.org/x/crypto/argon2"
@@ -35,18 +36,54 @@ func derive(password string, salt []byte, time, memory uint32, threads uint8, le
 	return argon2.IDKey([]byte(password), salt, time, memory, threads, length)
 }
 
-// A password is hashed together with the id of its owner (decision 0045): the same password gives unrelated hashes
-// for two people, and a hash moved to another account does not open it. The id is data that never changes and that
-// every account has; the salt is still random. Hashes from before say "argon2id" and are replaced at the next sign in.
+// A password is hashed together with the id of its owner and a secret of the server, the pepper (decision 0046): the
+// same password gives unrelated hashes for two people, a hash moved to another account does not open it, and the
+// database alone is not enough to try passwords against it. The salt is still random. Hashes from before say
+// "argon2id" or "argon2id-uid" and are replaced at the next sign in.
 const (
+	scheme       = "argon2id-pep"
 	boundScheme  = "argon2id-uid"
 	legacyScheme = "argon2id"
+
+	// MinPepperLen is the shortest secret accepted; infra/gen-env.sh makes one of 64.
+	MinPepperLen = 32
 )
 
-func bind(userID, password string) string {
-	m := hmac.New(sha256.New, []byte(strings.ToLower(userID)))
+// pepper is set once, when a program starts, and only read afterwards.
+var pepper []byte
+
+// UsePepper gives the secret of the server. A program that handles passwords calls it before anything else.
+func UsePepper(secret string) error {
+	if len(secret) < MinPepperLen {
+		return fmt.Errorf("identity: MC_PASSWORD_PEPPER needs at least %d characters", MinPepperLen)
+	}
+	pepper = []byte(secret)
+	return nil
+}
+
+var errNoPepper = errors.New("identity: MC_PASSWORD_PEPPER was not given")
+
+// bind is what goes into argon2id in place of the password, for each kind of hash.
+func bind(kind, userID, password string) (string, error) {
+	id := strings.ToLower(userID)
+	var m hash.Hash
+	switch kind {
+	case legacyScheme:
+		return password, nil
+	case boundScheme:
+		m = hmac.New(sha256.New, []byte(id))
+	case scheme:
+		if pepper == nil {
+			return "", errNoPepper
+		}
+		m = hmac.New(sha256.New, pepper)
+		m.Write([]byte(id))
+		m.Write([]byte{0})
+	default:
+		return "", errBadHash
+	}
 	m.Write([]byte(password))
-	return string(m.Sum(nil))
+	return string(m.Sum(nil)), nil
 }
 
 // NewUserID is the id of an account about to be created: it must be known before its password is hashed.
@@ -71,20 +108,29 @@ func hashBound(userID, password string) (string, error) {
 	if userID == "" {
 		return "", errors.New("identity: a password hash needs its owner")
 	}
+	input, err := bind(scheme, userID, password)
+	if err != nil {
+		return "", err
+	}
 	salt := make([]byte, 16)
 	rand.Read(salt)
-	key := derive(bind(userID, password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	key := derive(input, salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 	b64 := base64.RawStdEncoding.EncodeToString
-	return fmt.Sprintf("$%s$v=%d$m=%d,t=%d,p=%d$%s$%s", boundScheme,
+	return fmt.Sprintf("$%s$v=%d$m=%d,t=%d,p=%d$%s$%s", scheme,
 		argon2.Version, argonMemory, argonTime, argonThreads, b64(salt), b64(key)), nil
 }
 
 // Upgrade gives the hash that should replace encoded, for a password just verified against it; empty when it is current.
 func Upgrade(encoded, userID, password string) (string, error) {
-	if !strings.HasPrefix(encoded, "$"+legacyScheme+"$") {
+	if strings.HasPrefix(encoded, "$"+scheme+"$") {
 		return "", nil
 	}
 	return hashBound(userID, password)
+}
+
+// NeedsOwner tells whether encoded opens only for the id it was made with.
+func NeedsOwner(encoded string) bool {
+	return strings.HasPrefix(encoded, "$"+scheme+"$") || strings.HasPrefix(encoded, "$"+boundScheme+"$")
 }
 
 // Decoy is a hash nobody's password opens, to spend the same time when there is no account.
@@ -94,11 +140,12 @@ var errBadHash = errors.New("identity: unreadable password hash")
 
 func verifyPassword(encoded, userID, password string) (bool, error) {
 	parts := strings.Split(encoded, "$")
-	if len(parts) != 6 || parts[1] != legacyScheme && parts[1] != boundScheme {
+	if len(parts) != 6 {
 		return false, errBadHash
 	}
-	if parts[1] == boundScheme {
-		password = bind(userID, password)
+	password, err := bind(parts[1], userID, password)
+	if err != nil {
+		return false, err
 	}
 	var memory, time uint32
 	var threads uint8

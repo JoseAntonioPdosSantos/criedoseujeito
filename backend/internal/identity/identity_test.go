@@ -46,7 +46,7 @@ func TestOldHashesAreUpgraded(t *testing.T) {
 		t.Fatalf("old hash: %v %v", ok, err)
 	}
 	next, err := Upgrade(old, owner, "senha-antiga-longa")
-	if err != nil || !strings.HasPrefix(next, "$argon2id-uid$") {
+	if err != nil || !strings.HasPrefix(next, "$argon2id-pep$") {
 		t.Fatalf("upgrade: %q %v", next, err)
 	}
 	if ok, _ := CheckPassword(next, owner, "senha-antiga-longa"); !ok {
@@ -54,6 +54,46 @@ func TestOldHashesAreUpgraded(t *testing.T) {
 	}
 	if ok, _ := CheckPassword(next, NewUserID(), "senha-antiga-longa"); ok {
 		t.Error("the new hash opens another account")
+	}
+}
+
+// The hashes of the version before this one (id only) open and are replaced; without the secret, or with another, a
+// current hash does not open.
+func TestThePepper(t *testing.T) {
+	owner := NewUserID()
+	salt := []byte("0123456789abcdef")
+	b64 := base64.RawStdEncoding.EncodeToString
+	input, err := bind(boundScheme, owner, "doce-7lua")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := fmt.Sprintf("$argon2id-uid$v=19$m=%d,t=%d,p=%d$%s$%s", argonMemory, argonTime, argonThreads, b64(salt),
+		b64(derive(input, salt, argonTime, argonMemory, argonThreads, argonKeyLen)))
+	if ok, err := CheckPassword(old, owner, "doce-7lua"); !ok || err != nil {
+		t.Fatalf("hash with the id only: %v %v", ok, err)
+	}
+	next, err := Upgrade(old, owner, "doce-7lua")
+	if err != nil || !strings.HasPrefix(next, "$argon2id-pep$") {
+		t.Fatalf("upgrade: %q %v", next, err)
+	}
+
+	right := pepper
+	defer func() { pepper = right }()
+	if err := UsePepper("curto"); err == nil {
+		t.Error("a short secret was accepted")
+	}
+	if err := UsePepper("outro-segredo-0123456789-0123456789"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := CheckPassword(next, owner, "doce-7lua"); ok {
+		t.Error("opened with another secret")
+	}
+	pepper = nil
+	if ok, err := CheckPassword(next, owner, "doce-7lua"); ok || err == nil {
+		t.Error("opened without the secret")
+	}
+	if _, err := HashPassword(owner, "doce-7lua"); err == nil {
+		t.Error("hashed without the secret")
 	}
 }
 

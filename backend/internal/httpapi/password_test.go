@@ -11,7 +11,7 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// An account from before keeps entering, and its hash becomes one that carries the owner's id (decision 0045).
+// An account from before keeps entering, and its hash becomes one that carries the owner's id (decisions 0045 and 0046).
 func TestAnOldPasswordHashIsReplacedAtSignIn(t *testing.T) {
 	e := setup(t)
 	salt := make([]byte, 16)
@@ -31,7 +31,7 @@ func TestAnOldPasswordHashIsReplacedAtSignIn(t *testing.T) {
 			t.Fatalf("sign in %d: %d", i, code)
 		}
 	}
-	if e.count(`SELECT count(*) FROM app_user WHERE email = 'a@exemplo.test' AND password_hash LIKE '$argon2id-uid$%'`) != 1 {
+	if e.count(`SELECT count(*) FROM app_user WHERE email = 'a@exemplo.test' AND password_hash LIKE '$argon2id-pep$%'`) != 1 {
 		t.Fatal("the hash was not replaced")
 	}
 	// Moved to another account, it opens nothing.

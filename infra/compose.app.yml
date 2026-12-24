@@ -29,6 +29,7 @@ x-uploads: &uploads
 x-env: &env
   MC_DATABASE_URL: "postgres://mc_app:${MC_PG_APP_PASSWORD:?}@db:5432/${MC_DB:-criedoseujeito}?sslmode=disable"
   MC_LINK_KEY: "${MC_LINK_KEY:?}"
+  MC_PASSWORD_PEPPER: "${MC_PASSWORD_PEPPER:?falta no .env: rode sh infra/gen-env.sh .env}"
   MC_PUBLIC_URL: "${MC_PUBLIC_URL:?}"
   MC_UPLOAD_DIR: /data/uploads
   MC_RUN_DIR: /run/mc
@@ -65,6 +66,8 @@ services:
     user: "${MC_UID:?}:${MC_GID:?}"
     environment:
       MC_MIGRATE_DATABASE_URL: "postgres://mc_owner:${MC_PG_OWNER_PASSWORD:?}@db:5432/${MC_DB:-criedoseujeito}?sslmode=disable"
+      # For create-shop and create-admin, which choose a password.
+      MC_PASSWORD_PEPPER: "${MC_PASSWORD_PEPPER:?}"
     depends_on:
       db: {condition: service_healthy}
 
