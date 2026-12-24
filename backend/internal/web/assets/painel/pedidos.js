@@ -70,6 +70,7 @@ function card(o) {
     ...(o.erased ? [] : [el('a', {className: 'button', href: `https://wa.me/${o.contact.phone.replace(/\D/g, '')}`,
       target: '_blank', rel: 'noopener noreferrer', textContent: 'Conversar no WhatsApp'})]));
   if (o.note) box.append(el('p', {textContent: `Seu recado: ${o.note}`}));
+  if (o.status === 'CONFIRMADO') box.append(delivery(o));
   if (o.status !== 'ENVIADO' && o.status !== 'CONFIRMADO') return box;
 
   const note = el('input', {maxLength: 300});
@@ -104,8 +105,28 @@ function card(o) {
   return box;
 }
 
+// What the shop declared and what the customer said are two things, shown apart.
+let deliveries = {};
+const ANSWERS = {RECEIVED: 'recebeu', PROBLEM: 'recebeu, mas teve um problema', NOT_RECEIVED: 'ainda não recebeu'};
+function delivery(o) {
+  const d = deliveries[o.id] || {};
+  const box = el('div', {className: 'delivery'},
+    el('p', {textContent: d.declaredAt ? `Você marcou como entregue em ${instant(d.declaredAt)}.` : 'Entrega ainda não marcada por você.'}),
+    el('p', {textContent: d.answer
+      ? `Cliente respondeu que ${ANSWERS[d.answer]} (${d.evidence === 'LINK' ? 'pelo link do pedido, sem confirmação de contato' : 'com contato confirmado'}).`
+      : 'O cliente ainda não respondeu.'}));
+  if (!d.declaredAt) box.append(el('button', {type: 'button', textContent: 'Marcar como entregue', onclick: guard(async e => {
+    e.target.disabled = true;
+    await api('POST', `/orders/${o.id}/delivered`);
+    await loadOrders();
+    say('Marcado como entregue. O cliente confirma pelo link do pedido.');
+  })}));
+  return box;
+}
+
 async function loadOrders() {
-  const {orders} = await api('GET', '/orders');
+  const [{orders}, said] = await Promise.all([api('GET', '/orders'), api('GET', '/deliveries')]);
+  deliveries = said;
   $('orders').replaceChildren(...(orders.length ? orders.map(card) : [el('p', {textContent: 'Nenhum pedido ainda.'})]));
 }
 

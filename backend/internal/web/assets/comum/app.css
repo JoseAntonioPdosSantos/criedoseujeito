@@ -394,3 +394,33 @@ dialog.review::backdrop{background:rgba(20,10,25,.5)}
 .wa-actions{display:flex;flex-wrap:wrap;gap:8px}
 .wa-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-top:12px}
 .wa-form label{margin:0;flex:1 1 220px}
+
+/* Publicação da loja (Primeiros passos). */
+.publication{margin-bottom:22px}
+.publication .requirements{display:grid;gap:6px;margin:0 0 14px;padding:0;list-style:none}
+.publication .requirements li.done{opacity:.75}
+.publication .requirements li.missing{font-weight:650}
+.publication .requirements small{display:block;font-weight:400;opacity:.8}
+.publication .sub-form{margin:0 0 14px}
+
+/* Entrega declarada e resposta do cliente, no pedido. */
+.delivery{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line)}
+.delivery p{margin:2px 0;font-size:14px}
+
+/* Reputação e avaliações (painel). */
+.numbers{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 12px;padding:0;list-style:none}
+.numbers li{display:grid;gap:2px;min-width:160px;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
+.distribution{display:grid;gap:4px;max-width:360px;margin:0;padding:0;list-style:none}
+.distribution li{display:grid;grid-template-columns:36px 1fr 36px;align-items:center;gap:8px;font-size:14px}
+.distribution meter{width:100%}
+.invite{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.invite img{border:1px solid var(--line);border-radius:8px;background:#fff}
+.invite a{overflow-wrap:anywhere}
+.table-scroll{overflow-x:auto}
+.movement{width:100%;border-collapse:collapse;font-size:14px}
+.movement th,.movement td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+.review-list{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.review-list .review{padding:12px 14px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+.review-list .review p{margin:4px 0}
+.review-list .tags{display:flex;flex-wrap:wrap;gap:6px}
+.review-list .reply{padding-left:10px;border-left:3px solid var(--line)}

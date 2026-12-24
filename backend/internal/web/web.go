@@ -49,6 +49,7 @@ var pages = map[string]map[string]string{
 		"/painel/custos": "custos.html", "/painel/empresa": "empresa.html", "/painel/hoje": "hoje.html",
 		"/painel/modelos": "modelos.html", "/painel/modelos/editar": "editar.html",
 		"/painel/modelos-predefinidos": "predefinidos.html", "/painel/pedidos": "pedidos.html",
+		"/painel/reputacao": "reputacao.html",
 		"/painel/simulador": "simulador.html",
 	},
 	"admin": {"/admin": "admin.html"},
@@ -88,9 +89,10 @@ func Register(mux *http.ServeMux, areas ...string) {
 		if strings.HasSuffix(source, "/"+appPage) {
 			framedBy = "'self'"
 		}
-		// The signup asks Cloudflare's challenge when it is set up; only that page may load it.
+		// The signup and the public forms of the storefront ask Cloudflare's challenge when it is set up; only those
+		// pages may load it.
 		policy := "default-src 'self'; img-src 'self' data:; "
-		if strings.HasSuffix(source, "/cadastro.html") && os.Getenv("MC_TURNSTILE_SITE_KEY") != "" {
+		if (strings.HasSuffix(source, "/cadastro.html") || strings.HasSuffix(source, "/vitrine.html")) && os.Getenv("MC_TURNSTILE_SITE_KEY") != "" {
 			policy += "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; "
 		}
 		return func(w http.ResponseWriter, r *http.Request) {
