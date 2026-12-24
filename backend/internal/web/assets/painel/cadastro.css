@@ -35,11 +35,11 @@ body.signup{
 .secret button[aria-pressed=false] .slash{display:none}
 .signup label.check{display:flex;align-items:center;gap:12px;min-height:44px;width:fit-content;max-width:100%;margin:10px 0 0;color:var(--text-primary);font-size:14.5px}
 .signup .check input{flex:none;width:22px;height:22px;margin:0}
-.signup details{border:0;border-bottom:1px solid var(--border);margin:4px 0 0;padding:0}
+.signup details{box-sizing:border-box;border:0;border-bottom:1px solid var(--border);margin:4px 0 0;padding:0}
 .signup summary{justify-content:space-between;gap:12px;list-style:none;color:var(--brand-primary);font-size:14.5px}
 .signup summary::-webkit-details-marker{display:none}
 .signup summary::after{content:"";flex:none;width:8px;height:8px;margin-right:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s}
-.signup details[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.signup details[open]:not(.closing) summary::after{transform:rotate(225deg) translate(-2px,-2px)}
 .signup details p,.signup details ul{margin:0 0 12px;font-size:14px;line-height:1.5;color:var(--text-secondary)}
 .signup details ul{padding-left:20px}
 .signup details li+li{margin-top:6px}
@@ -54,7 +54,13 @@ body.signup{
 .signup .wide:disabled{opacity:.65;cursor:progress}
 .again{display:flex;flex-wrap:wrap;justify-content:center;gap:0 16px;margin:12px 0 0}
 .signup .again .link{margin:0;padding:0 4px;border:0;color:var(--brand-primary);font-weight:700;text-decoration:underline;text-underline-offset:4px}
-@media (prefers-reduced-motion:reduce){.signup summary::after{transition:none}}
+/* O resumo abre e fecha deslizando (cadastro.js anima a altura); o texto aparece e some junto. */
+.signup details.moving{overflow:hidden}
+.signup details>:not(summary){transition:opacity .25s ease}
+.signup details[open]>:not(summary){animation:reveal .4s ease}
+.signup details.closing>:not(summary){opacity:0}
+@keyframes reveal{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.signup summary::after,.signup details>:not(summary){transition:none;animation:none}}
 
 @media (min-width:1024px){
   body.signup{display:grid;grid-template-columns:48% minmax(0,1fr)}

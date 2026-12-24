@@ -114,3 +114,20 @@ $('confirm').onsubmit = async event => {
 
 $('resend').onclick = () => request('confirm-message');
 $('back').onclick = () => { step(false); $('email').focus(); };
+
+// The summary of the terms slides open and shut instead of jumping. Without motion, it is left to the browser.
+const terms = document.querySelector('details'), heading = terms.querySelector('summary');
+let sliding;
+heading.addEventListener('click', event => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  event.preventDefault();
+  // Pressed again on the way, it turns around from where it is.
+  const from = terms.offsetHeight, opening = !terms.open || terms.classList.contains('closing');
+  sliding?.cancel();
+  terms.open = true;
+  terms.classList.toggle('closing', !opening);
+  const to = opening ? terms.offsetHeight : heading.offsetHeight + terms.offsetHeight - terms.clientHeight;
+  terms.classList.add('moving');
+  sliding = terms.animate({height: [`${from}px`, `${to}px`]}, {duration: 380, easing: 'cubic-bezier(.4,0,.2,1)'});
+  sliding.onfinish = () => { terms.open = opening; terms.classList.remove('moving', 'closing'); };
+});

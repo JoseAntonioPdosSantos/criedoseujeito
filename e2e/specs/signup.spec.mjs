@@ -251,3 +251,26 @@ test('the monogram is drawn and moves on wide screens, and keeps still for whoev
   await expect(page.getByRole('button', {name: 'Criar minha loja'})).toBeVisible();
   await expect(page.locator('cs-monograma svg')).toHaveCount(0);
 });
+
+test('the summary of the terms slides open and shut, and can be turned around on the way', async ({page}) => {
+  await page.goto('/cadastro');
+  const box = page.locator('details'), heading = box.locator('summary');
+  const height = () => box.evaluate(el => el.offsetHeight);
+  const closed = await height();
+  await heading.click();
+  expect(await box.evaluate(el => el.getAnimations().length)).toBe(1);
+  await expect(box).not.toHaveClass(/moving/);
+  await expect(box).toHaveAttribute('open', '');
+  expect(await height()).toBeGreaterThan(closed + 100);
+  await heading.click();
+  await expect(box).not.toHaveAttribute('open');
+  expect(await height()).toBe(closed);
+  // Twice in a row ends shut; the keyboard works the same.
+  await heading.click(); await heading.click();
+  await expect(box).not.toHaveAttribute('open');
+  await heading.press('Enter');
+  await expect(box).toHaveAttribute('open', '');
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await heading.click();
+  await expect(box).not.toHaveAttribute('open');
+});
