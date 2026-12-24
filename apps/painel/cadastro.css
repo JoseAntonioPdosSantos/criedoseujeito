@@ -33,14 +33,17 @@ body.signup{
 .signup .secret button{position:absolute;top:1px;right:1px;width:44px;height:44px;margin:0;padding:0;justify-content:center;border:0;border-radius:7px;color:var(--brand-primary)}
 .secret svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .secret button[aria-pressed=false] .slash{display:none}
-.signup label.check{display:flex;align-items:center;gap:12px;min-height:44px;width:fit-content;max-width:100%;margin:0;color:var(--text-primary);font-size:14.5px}
+.signup label.check{display:flex;align-items:center;gap:12px;min-height:44px;width:fit-content;max-width:100%;margin:10px 0 0;color:var(--text-primary);font-size:14.5px}
 .signup .check input{flex:none;width:22px;height:22px;margin:0}
 .signup details{border:0;border-bottom:1px solid var(--border);margin:4px 0 0;padding:0}
 .signup summary{justify-content:space-between;gap:12px;list-style:none;color:var(--brand-primary);font-size:14.5px}
 .signup summary::-webkit-details-marker{display:none}
 .signup summary::after{content:"";flex:none;width:8px;height:8px;margin-right:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s}
 .signup details[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}
-.signup details ul{margin:0 0 12px;padding-left:20px;font-size:14px;line-height:1.5;color:var(--text-secondary)}
+.signup details p,.signup details ul{margin:0 0 12px;font-size:14px;line-height:1.5;color:var(--text-secondary)}
+.signup details ul{padding-left:20px}
+.signup details li+li{margin-top:6px}
+.signup details strong{color:var(--text-primary)}
 .signup .message{min-height:0;margin:8px 0 0;font-size:14px}
 .signup .message:empty{margin:0}
 .signup .field .message{margin:6px 0 0}
