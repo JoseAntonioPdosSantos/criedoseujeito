@@ -20,6 +20,7 @@ body.signup{
 .signup h1{margin:20px 0 4px;color:var(--brand-primary);font:700 clamp(30px,8.6vw,36px)/1.15 var(--font-heading);letter-spacing:-.02em}
 .signup h1::after{display:none}
 .lead{margin:0;color:var(--brand-primary);font-size:16px}
+.lead span{white-space:nowrap}
 .note{margin:4px 0 16px;color:var(--text-secondary);font-size:14px}
 .field{margin:0 0 14px}
 .signup .field label{margin:0 0 6px;color:var(--brand-primary);font-weight:700;font-size:15px}
