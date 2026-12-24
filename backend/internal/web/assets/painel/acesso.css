@@ -5,6 +5,8 @@
 /* The panel dresses every section as a card; here there is none. */
 .inst.auth .view{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
 .inst.auth h1{margin:0 0 10px;font-size:clamp(32px,8vw,38px)}
+.inst.auth h1{text-wrap:balance}
+.inst.auth h1:focus{outline:none}
 .inst.auth .lead{margin-bottom:28px;color:var(--quiet);font-size:16px}
 .inst.auth .fields{gap:22px}
 .inst.auth .field{gap:8px}
@@ -20,10 +22,19 @@
 .inst.auth .wide[aria-busy=true]::before{content:"";width:15px;height:15px;border:2px solid #FFFFFF55;border-top-color:#FFFFFF;border-radius:50%;animation:spin .8s linear infinite}
 .inst.auth .wide+.message,.inst.auth .general{margin:11px 0 0;font-size:13px;line-height:1.4;color:var(--quiet)}
 .inst.auth .general.error{color:var(--alert)}
-.inst.auth .done-text{margin:0 0 4px;font-size:16px;line-height:1.5}
 .inst.auth a.wide{text-decoration:none;color:#FFFFFF}
 .inst.auth .legal-footer{display:flex;justify-content:center;align-items:center;gap:12px;min-height:34px;color:var(--quiet);font-size:12px}
 .inst.auth .legal-footer a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;color:inherit}
+/* The states after sending: an icon, the title, a sentence and where to go. */
+.inst.auth .result-icon{display:grid;place-items:center;width:58px;height:58px;margin-bottom:24px;border:1px solid #D9C5D4;border-radius:15px;background:#F2E8EF;color:var(--plum)}
+.inst.auth .result-icon.success{border-color:#C9DBCF;background:#E9F0EA;color:#38634B}
+.inst.auth .result-icon svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.inst.auth .result-copy{max-width:420px;margin:0 0 32px;color:var(--quiet);font-size:16px;line-height:1.55}
+.inst.auth .second{margin:8px 0 0;text-align:center}
+.inst.auth .second button{min-height:44px;width:auto;margin:0;padding:0 8px;border:0;background:none;box-shadow:none;color:var(--plum);font-family:inherit;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.inst.auth .back a{display:inline-flex;justify-content:flex-end;align-items:center;gap:8px;min-height:44px;margin:0;text-decoration:none}
+.inst.auth .back a:hover{text-decoration:underline}
+.inst.auth .back a span{font-size:18px;line-height:1}
 @keyframes spin{to{transform:rotate(360deg)}}
 .inst.auth .form-panel{min-height:clamp(530px,75svh,680px);padding:20px 24px}
 .inst.auth .have{max-width:70%;white-space:normal;text-align:right;font-size:12px;line-height:1.45}
@@ -43,6 +54,7 @@
   .inst.auth .sheet{margin-block:auto}
   .inst.auth h1{font-size:clamp(36px,3.15vw,49px)}
   .inst.auth .lead{margin-bottom:35px;font-size:17px}
+  .inst.auth .result-copy{font-size:17px}
   .inst.auth .showcase .hero{min-height:380px;padding:18px 0 48px}
   .inst.auth .showcase .mg-art{height:clamp(210px,34vh,326px)}
   .inst.auth .stage-copy h2{font-size:clamp(28px,2.65vw,43px)}

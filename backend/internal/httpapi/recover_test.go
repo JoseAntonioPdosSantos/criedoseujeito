@@ -86,10 +86,20 @@ func TestANewPasswordByEmail(t *testing.T) {
 	}
 
 	first := e.token("a@exemplo.test")
+	check := func(token string) int {
+		return e.do("POST", "/api/v1/shop/auth/reset/check", `{"token":"`+token+`"}`, nil).Code
+	}
+	// Looking a link up does not spend it, however often.
+	if check(first) != http.StatusNoContent || check(first) != http.StatusNoContent || check("inventado") != http.StatusBadRequest || check("") != http.StatusBadRequest {
+		t.Fatal("checking a link")
+	}
 	second := e.token("a@exemplo.test") // a new one ends the one before
 	const fresh = "outra-senha-bem-longa"
 	if got := e.reset(first, fresh); got != http.StatusBadRequest {
 		t.Fatalf("an older link: %d", got)
+	}
+	if got := e.reset(second, strings.Repeat("abcd-", 41)); got != http.StatusBadRequest {
+		t.Fatalf("a password over the limit: %d", got)
 	}
 	if got := e.reset(second, "curta"); got != http.StatusBadRequest {
 		t.Fatalf("a weak password: %d", got)

@@ -24,6 +24,7 @@ type server struct {
 	byRecoverIP    *identity.Limiter
 	byRecoverEmail *identity.Limiter
 	byReset        *identity.Limiter
+	byResetCheck   *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -40,11 +41,13 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byRecoverIP:    identity.NewLimiter(20, time.Hour),
 		byRecoverEmail: identity.NewLimiter(3, 15*time.Minute),
 		byReset:        identity.NewLimiter(20, 15*time.Minute),
+		byResetCheck:   identity.NewLimiter(60, 15*time.Minute),
 	}
 	owner, desk := identity.RoleOwner, identity.RoleAttendant
 	mux.HandleFunc("POST /api/v1/shop/auth/login", s.login)
 	mux.HandleFunc("POST /api/v1/shop/auth/recover", s.recoverPassword)
 	mux.HandleFunc("POST /api/v1/shop/auth/reset", s.resetPassword)
+	mux.HandleFunc("POST /api/v1/shop/auth/reset/check", s.checkReset)
 	mux.Handle("POST /api/v1/shop/auth/logout", s.staff(s.logout))
 	mux.Handle("GET /api/v1/shop/me", s.staff(s.me))
 	mux.Handle("PUT /api/v1/shop/me/timezone", s.staff(s.staffTimezone))

@@ -20,7 +20,7 @@
       const show = input.type === 'password';
       input.type = show ? 'text' : 'password';
       button.setAttribute('aria-pressed', String(show));
-      button.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
+      button.setAttribute('aria-label', `${show ? 'Ocultar' : 'Mostrar'} ${button.dataset.nome || 'senha'}`);
     };
   }
 
