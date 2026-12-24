@@ -23,6 +23,10 @@ MC_CHAT_DATABASE_URL=$(db "$MC_CHAT_DATABASE_URL")
 export MC_DATABASE_URL MC_MIGRATE_DATABASE_URL MC_CHAT_DATABASE_URL
 rm -rf "$work/mail"
 export MC_MAIL_DIR=$work/mail
+# Outside services have stand-ins of the tests only: codes to phones are written to a folder and the
+# company register is a small server of made-up companies.
+rm -rf "$work/sms"
+export MC_SMS_DIR=$work/sms MC_CNPJ_PROVIDER=brasilapi MC_CNPJ_URL=http://127.0.0.1:8098
 export MC_UPLOAD_DIR=$work/uploads MC_WORKER_SOCKET=$work/run/worker.sock MC_RUN_DIR=$work/run
 export MC_LOGIN_IP_LIMIT=300 MC_SIGNUP_IP_LIMIT=300 MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWORD=senha-de-teste-e2e
 
@@ -48,11 +52,14 @@ done
 "$work/bin/ferramentas" create-shop -slug esqueci -name "Loja do Esquecido" -email esqueci@exemplo.test >/dev/null
 "$work/bin/ferramentas" create-shop -slug modelos -name "Casa dos Modelos" -email modelos@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug modelos -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+"$work/bin/ferramentas" create-shop -slug confianca -name "Confeitaria Confiança" -email confianca@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug confianca -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/bin/ferramentas" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug mosaico -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/bin/ferramentas" create-admin -email chefe@exemplo.test >/dev/null
 # As in service: the worker, one program for each area and the proxy in front.
-pids=
+node e2e/specs/cnpj-stub.mjs &
+pids=$!
 trap 'kill $pids; wait || true; sql -c "DROP DATABASE mc_e2e WITH (FORCE)"' EXIT
 for p in worker usuario loja painel admin proxy; do
   "$work/bin/$p" > "$work/$p.log" 2>&1 &

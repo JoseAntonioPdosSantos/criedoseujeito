@@ -97,7 +97,7 @@ function company(state, data) {
   $('company-state').textContent = STATES[state] || '';
   $('company-state').dataset.state = state;
   $('company-data').hidden = !data;
-  $('company-source').textContent = data ? `Dados oficiais não são editáveis. Fonte: ${data.source}.` : '';
+  $('company-source').textContent = data ? `Estes dados vêm da consulta e não podem ser editados. Fonte: ${data.source}.` : '';
   if (!data) return;
   $('company-legal').textContent = data.legalName;
   $('company-trade').textContent = data.tradeName || 'Não informado';

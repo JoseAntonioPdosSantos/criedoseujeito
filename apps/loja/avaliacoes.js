@@ -197,7 +197,11 @@
     if (Object.keys(numbers).length && shop) repaint();
     if (asked) {
       // The storefront may still be loading; the form waits for it.
-      const wait = () => node('shop').hidden ? setTimeout(wait, 100) : openReview();
+      const wait = () => {
+        if (node('shop').hidden) { setTimeout(wait, 100); return; }
+        history.replaceState(history.state, '', location.pathname + location.search); // a reload does not ask again
+        openReview();
+      };
       wait();
     }
   })();

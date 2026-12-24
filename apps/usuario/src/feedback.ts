@@ -92,16 +92,17 @@ function reviews(protocol: string, box: HTMLElement, f: Feedback): Node[] {
     const rating = el('select', {}, el('option', {value: '', textContent: 'Escolha'}),
       ...[5, 4, 3, 2, 1].map(n => el('option', {value: String(n), textContent: `${n} ★`})));
     const comment = el('textarea', {maxLength: 1000, rows: 3});
-    const name = el('input', {maxLength: 60, autocomplete: 'given-name'});
+    const name = el('input', {maxLength: 40, autocomplete: 'given-name'});
     const message = el('p', {className: 'hint', role: 'alert'});
     return el('details', {},
       el('summary', {textContent: `Avaliar ${t.name}`}),
       el('label', {className: 'field'}, 'Sua nota', rating),
       el('label', {className: 'field'}, 'Comentário público (opcional)', comment),
-      el('label', {className: 'field'}, 'Como quer aparecer (opcional)', name),
+      el('label', {className: 'field'}, 'Como quer aparecer (nome que todos veem)', name),
       message,
       el('button', {type: 'button', textContent: 'Publicar avaliação', onclick: async () => {
         if (!rating.value) { message.textContent = 'Escolha a sua nota.'; return; }
+        if (!name.value.trim()) { message.textContent = 'Diga como quer aparecer.'; return; }
         try {
           const out = await api(protocol, 'POST', '/reviews', {...(t.item < 0 ? {} : {item: t.item}), rating: Number(rating.value), comment: comment.value, name: name.value});
           await load(protocol, box, out.status === 'PENDING' ? 'Recebemos a avaliação. Ela aparece depois de uma conferência.' : 'Avaliação publicada. Obrigado!');
