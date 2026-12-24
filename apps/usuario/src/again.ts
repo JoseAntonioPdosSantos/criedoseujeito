@@ -3,6 +3,7 @@
 // a date and sends it like any other order. The server prices it anew.
 import {pending, restore, typeOf, type ConfiguredLine} from './configured';
 import {brl, el} from './dom';
+import {feedbackBlock} from './feedback';
 import {longDay, orderDay} from './agenda';
 import {STATUS, type SentOrder} from './order';
 import type {Availability} from './ready';
@@ -59,6 +60,7 @@ export function pastOrders(orders: SentOrder[], repeat: (order: SentOrder) => vo
         el('span', {}, el('strong', {textContent: i.title}), el('small', {textContent: i.details.map(d => d.value).filter(Boolean).join(' · ')})),
         el('span', {textContent: brl(i.totalCents)}))))] : []),
       ...stockNote(x, ready),
+      ...feedbackBlock(x),
       el('div', {className: 'past-foot'},
         el('span', {textContent: `Total ${brl(x.totalCents)}${x.partial ? ' + itens a calcular' : ''}`}),
         ...(canRepeat(x) ? [el('button', {type: 'button', className: 'again', textContent: 'Pedir de novo',
