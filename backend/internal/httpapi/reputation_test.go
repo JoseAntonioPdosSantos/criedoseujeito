@@ -254,6 +254,10 @@ func TestCustomerKeepsOrdersWhenShopIsOff(t *testing.T) {
 	e.want(204, "POST", "/api/v1/shop/orders/"+id+"/delivered", "", a)
 	e.exec(`UPDATE tenant SET blocked = true WHERE id = $1`, e.ids["a"])
 	e.want(404, "GET", "/api/v1/public/catalog", "", customer) // nothing is sold
+	// The shop still manages what it has, and can contest.
+	e.want(200, "GET", "/api/v1/shop/orders", "", a)
+	e.want(400, "POST", "/api/v1/shop/publication/contest", `{"message":"curta"}`, a)
+	e.want(204, "POST", "/api/v1/shop/publication/contest", `{"message":"A entrega foi feita, tenho o comprovante."}`, a)
 	base := "/api/v1/public/orders/" + protocol
 	if got := e.want(200, "GET", "/api/v1/public/orders", "", customer); !strings.Contains(got, protocol) {
 		t.Fatal(got)

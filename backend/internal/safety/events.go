@@ -191,6 +191,11 @@ type Window struct {
 	Received   int `json:"received"`
 	Complaints int `json:"complaints"`
 	Reviews    int `json:"reviews"`
+	Accepted   int `json:"accepted"`
+	Declined   int `json:"declined"` // refused or cancelled
+	Overdue    int `json:"overdue"`  // accepted, the day passed and nothing was said about delivering
+	// ResponseHours: how long the shop took, on average, to accept or refuse.
+	ResponseHours float64 `json:"responseHours"`
 }
 
 // Movement reads the last 24 hours, 7, 30 and 90 days. tx is of db.WithTenant.
@@ -205,8 +210,15 @@ func Movement(ctx context.Context, tx pgx.Tx) ([]Window, error) {
 			  (SELECT count(DISTINCT link_id) FROM customer_order, since WHERE created_at > t),
 			  (SELECT count(*) FROM order_delivery, since WHERE answered_at > t AND answer = 'RECEIVED'),
 			  (SELECT count(*) FROM shop_complaint, since WHERE created_at > t),
-			  (SELECT count(*) FROM review, since WHERE created_at > t)`, days).
-			Scan(&w.Visitors, &w.Customized, &w.Orders, &w.Consumers, &w.Received, &w.Complaints, &w.Reviews); err != nil {
+			  (SELECT count(*) FROM review, since WHERE created_at > t),
+			  (SELECT count(*) FROM customer_order, since WHERE created_at > t AND status = 'CONFIRMADO'),
+			  (SELECT count(*) FROM customer_order, since WHERE created_at > t AND status IN ('RECUSADO', 'CANCELADO')),
+			  (SELECT count(*) FROM customer_order o, since WHERE o.created_at > t AND o.status = 'CONFIRMADO' AND o.day < current_date
+			     AND NOT EXISTS (SELECT 1 FROM order_delivery d WHERE d.order_id = o.id)),
+			  (SELECT coalesce(round((avg(extract(epoch FROM decided_at - created_at)) / 3600)::numeric, 1), 0)::float8
+			     FROM customer_order, since WHERE created_at > t AND decided_at IS NOT NULL)`, days).
+			Scan(&w.Visitors, &w.Customized, &w.Orders, &w.Consumers, &w.Received, &w.Complaints, &w.Reviews,
+				&w.Accepted, &w.Declined, &w.Overdue, &w.ResponseHours); err != nil {
 			return nil, err
 		}
 		out = append(out, w)

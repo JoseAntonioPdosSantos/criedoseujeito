@@ -24,7 +24,7 @@ const guard = fn => async event => {
   try { await fn(event); } catch (e) { say(e.message, true); }
 };
 
-const KINDS = {PUBLICATION: 'Publicação', REVIEW: 'Avaliação', COMPLAINT: 'Denúncia', RISK: 'Risco', ACCOUNT: 'Conta'};
+const KINDS = {PUBLICATION: 'Publicação', REVIEW: 'Avaliação', COMPLAINT: 'Denúncia', RISK: 'Risco', ACCOUNT_COMPROMISE: 'Conta invadida', CONTEST: 'Contestação da loja'};
 const STATUS = {OPEN: 'Aberto', IN_REVIEW: 'Em análise', WAITING: 'Aguardando informação', RESOLVED: 'Resolvido', DISMISSED: 'Arquivado', CONTESTED: 'Contestado'};
 const MOVES = {OPEN: ['IN_REVIEW', 'WAITING', 'RESOLVED', 'DISMISSED'], IN_REVIEW: ['OPEN', 'WAITING', 'RESOLVED', 'DISMISSED'], WAITING: ['IN_REVIEW', 'RESOLVED', 'DISMISSED'],
   RESOLVED: ['CONTESTED'], DISMISSED: ['CONTESTED'], CONTESTED: ['IN_REVIEW', 'RESOLVED', 'DISMISSED']};
@@ -68,11 +68,12 @@ function caseItem(c) {
     const to = el('select', {}, el('option', {value: '', textContent: 'Manter a situação'}), ...MOVES[c.status].map(s => el('option', {value: s, textContent: STATUS[s]})));
     const note = el('input', {maxLength: 500});
     const mine = el('input', {type: 'checkbox'});
+    const priority = el('select', {}, ...[[0, 'Manter'], [1, '1 (urgente)'], [2, '2'], [3, '3']].map(([value, textContent]) => el('option', {value, textContent})));
     more.append(el('form', {className: 'sub-form', onsubmit: guard(async () => {
-      await api('PUT', `/cases/${c.id}`, {version: c.version, status: to.value, note: note.value, mine: mine.checked});
+      await api('PUT', `/cases/${c.id}`, {version: c.version, status: to.value, note: note.value, mine: mine.checked, priority: Number(priority.value)});
       await loadCases();
       say('Caso atualizado.');
-    })}, el('label', {}, 'Nova situação', to), el('label', {}, 'Anotação (obrigatória para fechar)', note), el('label', {className: 'check'}, mine, 'Ficar responsável'), el('button', {textContent: 'Salvar'})));
+    })}, el('label', {}, 'Nova situação', to), el('label', {}, 'Anotação (obrigatória para fechar)', note), el('label', {}, 'Prioridade', priority), el('label', {className: 'check'}, mine, 'Ficar responsável'), el('button', {textContent: 'Salvar'})));
   }
   box.append(more);
   return box;
@@ -142,8 +143,8 @@ async function openShop(id) {
 
   box.append(el('h3', {textContent: 'Avaliação explicada'}), ...assessment(d.assessment),
     el('h3', {textContent: 'Movimento'}),
-    el('div', {className: 'table-scroll'}, el('table', {className: 'movement'}, el('thead', {}, el('tr', {}, ...['Dias', 'Visitas', 'Pedidos', 'Entregas confirmadas', 'Avaliações'].map(t => el('th', {textContent: t})))),
-      el('tbody', {}, ...d.movement.map(w => el('tr', {}, ...[w.days, w.visitors, w.orders, w.received, w.reviews].map(v => el('td', {textContent: String(v)}))))))),
+    el('div', {className: 'table-scroll'}, el('table', {className: 'movement'}, el('thead', {}, el('tr', {}, ...['Dias', 'Visitas', 'Pedidos', 'Aceitos', 'Recusados', 'Vencidos', 'Resposta (h)', 'Entregas confirmadas', 'Avaliações'].map(t => el('th', {textContent: t})))),
+      el('tbody', {}, ...d.movement.map(w => el('tr', {}, ...[w.days, w.visitors, w.orders, w.accepted, w.declined, w.overdue, w.responseHours, w.received, w.reviews].map(v => el('td', {textContent: String(v)}))))))),
     el('h3', {textContent: 'Casos em aberto'}),
     el('ul', {className: 'plain'}, ...(d.cases.length ? d.cases.map(c => el('li', {textContent: `${KINDS[c.kind] || c.kind}: ${c.reason} (${STATUS[c.status]})`})) : [el('li', {textContent: 'Nenhum.'})])));
 
@@ -180,7 +181,7 @@ async function openShop(id) {
   }) : [el('li', {textContent: 'Nenhuma.'})])));
 
   box.append(el('h3', {textContent: 'Linha do tempo'}), el('ul', {className: 'plain'},
-    ...[...d.events.map(e => [e.at, `${e.type} (${e.origin})`]), ...d.history.map(p => [p.at, `Avaliação: confiança ${p.trust}, risco ${p.risk}, ${BANDS[p.band]}`]), ...d.audit.map(a => [a.at, `${a.actor}: ${a.action}${a.reason ? ` — ${a.reason}` : ''}`])]
+    ...[...d.companies.map(c => [c.at, `CNPJ ${c.cnpj} consultado: ${c.status}, CNAE ${c.mainCnae} (${c.source})`]), ...d.events.map(e => [e.at, `${e.type} (${e.origin})`]), ...d.history.map(p => [p.at, `Avaliação: confiança ${p.trust}, risco ${p.risk}, ${BANDS[p.band]}`]), ...d.audit.map(a => [a.at, `${a.actor}: ${a.action}${a.reason ? ` — ${a.reason}` : ''}`])]
       .sort((a, b) => b[0].localeCompare(a[0])).slice(0, 100).map(([at, text]) => el('li', {textContent: `${when(at)} · ${text}`}))));
   box.hidden = false;
   box.focus();

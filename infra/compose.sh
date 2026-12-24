@@ -11,12 +11,18 @@
 #   MC_SIGNUP_CONFIRM_EMAIL=on   a shop is only opened after the code sent by e-mail (off by default)
 #   MC_SMTP_URL=smtp://user:password@host:587   to send the activation codes (smtps:// for 465)
 #   MC_MAIL_FROM=Nome <endereco@dominio>        who they come from
+#   MC_CNPJ_PROVIDER=brasilapi  company lookup (or serpro, with MC_SERPRO_KEY/SECRET and MC_CNPJ_URL); empty: none
+#   MC_WABA_PHONE_ID, MC_WABA_TOKEN, MC_WABA_TEMPLATE   codes by official WhatsApp
+#   MC_TURNSTILE_SITE_KEY, MC_TURNSTILE_SECRET          anti-bot on public forms
+#   MC_PUBLICATION_GATE=off     turns off the requirements to publish a shop (on by default)
+#   MC_TRUST_MODE=review        opens cases from the scores (default: only records them)
+#                               See docs/trust-safety/provider-setup.md.
 #   MC_PORT=8090                port on this machine (optional)
 #   MC_DB=criedoseujeito        database, created if missing (optional)
 #   MC_CLIENT_IP_HEADER=...     behind a tunnel or web server, the header with the visitor's address
 #                               (Cloudflare: CF-Connecting-IP). Without it, the limits see one visitor.
 set -eu
-[ $# -ge 2 ] || { sed -n '2,18p' "$0"; exit 2; }
+[ $# -ge 2 ] || { sed -n '2,24p' "$0"; exit 2; }
 repo=$(cd "$(dirname "$0")/.." && pwd)
 D=$(cd "$1" && pwd)
 shift

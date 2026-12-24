@@ -224,6 +224,8 @@ type Change struct {
 	Status  string `json:"status"`  // "" keeps
 	Note    string `json:"note"`
 	Mine    bool   `json:"mine"`
+	// Priority from 1 (urgent) to 3; 0 keeps.
+	Priority int `json:"priority"`
 }
 
 // UpdateCase applies a change, once: a case changed by someone else answers ErrStale.
@@ -236,6 +238,9 @@ func UpdateCase(ctx context.Context, tx pgx.Tx, id, actor, requestID string, ch 
 	}
 	if err != nil {
 		return err
+	}
+	if ch.Priority < 0 || ch.Priority > 3 {
+		return ErrState
 	}
 	if version != ch.Version {
 		return ErrStale
@@ -261,7 +266,7 @@ func UpdateCase(ctx context.Context, tx pgx.Tx, id, actor, requestID string, ch 
 		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE trust_case SET status = $2, notes = notes || $3::jsonb, assignee = CASE WHEN $4 THEN $5::uuid ELSE assignee END,
-		version = version + 1, updated_at = now() WHERE id = $1::uuid`, id, next, note, ch.Mine, actor); err != nil {
+		priority = coalesce(nullif($6, 0), priority), version = version + 1, updated_at = now() WHERE id = $1::uuid`, id, next, note, ch.Mine, actor, ch.Priority); err != nil {
 		return err
 	}
 	return Record(ctx, tx, actor, tenantID, "case.updated", id, ch.Note, requestID, map[string]any{"from": status, "to": next, "assigned": ch.Mine})
@@ -424,4 +429,38 @@ func Decide(ctx context.Context, tx pgx.Tx, tenantID, actor, requestID, action, 
 		return err
 	}
 	return Record(ctx, tx, actor, tenantID, "shop."+action, tenantID, reason, requestID, map[string]any{"before": before, "after": after})
+}
+
+// Consulted is one consultation of a company, in the timeline.
+type Consulted struct {
+	At       time.Time `json:"at"`
+	Status   string    `json:"status"`
+	CNPJ     string    `json:"cnpj"`
+	MainCNAE string    `json:"mainCnae"`
+	Source   string    `json:"source"`
+}
+
+// Consultations reads the consultations of a shop's company, latest first. tx is of db.WithTenant.
+func Consultations(ctx context.Context, tx pgx.Tx) ([]Consulted, error) {
+	rows, err := tx.Query(ctx, `SELECT fetched_at, status, cnpj, coalesce(data->'mainCnae'->>'code', ''), source FROM company_snapshot ORDER BY fetched_at DESC LIMIT 50`)
+	if err != nil {
+		return nil, err
+	}
+	out := []Consulted{}
+	var c Consulted
+	_, err = pgx.ForEachRow(rows, []any{&c.At, &c.Status, &c.CNPJ, &c.MainCNAE, &c.Source}, func() error { out = append(out, c); return nil })
+	return out, err
+}
+
+// Contest is a shop off the air asking to be looked at again. Asking again adds to the same case.
+func Contest(ctx context.Context, tx pgx.Tx, tenantID, text string) error {
+	note, err := json.Marshal([]map[string]any{{"at": time.Now().UTC(), "by": "shop", "text": text}})
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO trust_case AS c (tenant_id, kind, dedupe, status, priority, reason, notes)
+		VALUES ($1, 'CONTEST', 'contest', 'CONTESTED', 2, 'A loja contesta estar fora do ar', $2)
+		ON CONFLICT (tenant_id, dedupe) WHERE status NOT IN ('RESOLVED', 'DISMISSED')
+		DO UPDATE SET notes = c.notes || excluded.notes, version = c.version + 1, updated_at = now()`, tenantID, note)
+	return err
 }

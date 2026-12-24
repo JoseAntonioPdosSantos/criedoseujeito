@@ -149,6 +149,7 @@ painel POST /api/v1/shop/orders/{id}/decision
 painel POST /api/v1/shop/orders/{id}/delivered
 painel POST /api/v1/shop/preview
 painel POST /api/v1/shop/publication/company/refresh
+painel POST /api/v1/shop/publication/contest
 painel POST /api/v1/shop/publication/phone/code
 painel POST /api/v1/shop/publication/phone/confirm
 painel POST /api/v1/shop/publication/request

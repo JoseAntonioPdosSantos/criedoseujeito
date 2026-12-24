@@ -302,3 +302,37 @@ func (s *server) phoneConfirm(w http.ResponseWriter, r *http.Request, p identity
 		s.publicationView(w, r, p, http.StatusOK)
 	}
 }
+
+// contest is a shop off the air asking the platform to look again.
+func (s *server) contest(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Message string `json:"message"`
+	}
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	in.Message = strings.TrimSpace(in.Message)
+	if n := len([]rune(in.Message)); n < 10 || n > 500 {
+		s.FieldProblem(w, r, "message", "Escreva de 10 a 500 letras.")
+		return
+	}
+	if !s.byRefresh.Allow("contest:" + p.TenantID) {
+		comum.TooMany(w, r, "Já recebemos a sua contestação. Aguarde a análise.")
+		return
+	}
+	var blocked bool
+	err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `SELECT blocked FROM tenant WHERE id = $1`, p.TenantID).Scan(&blocked); err != nil || !blocked {
+			return err
+		}
+		return db.AsPlatform(r.Context(), tx, func() error { return safety.Contest(r.Context(), tx, p.TenantID, in.Message) })
+	})
+	switch {
+	case err != nil:
+		s.Fail(w, r, err)
+	case !blocked:
+		s.FieldProblem(w, r, "message", "A sua loja não está fora do ar.")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}

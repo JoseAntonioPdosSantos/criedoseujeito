@@ -26,7 +26,8 @@
     $('publication').hidden = false;
     $('publication').dataset.state = p.state;
     $('publication-state').textContent = label;
-    $('publication-text').textContent = p.state === 'BLOCKED' && p.blockedReason ? `${text} Motivo: ${p.blockedReason}. Para contestar, fale com o suporte.` : text;
+    $('publication-text').textContent = p.state === 'BLOCKED' && p.blockedReason ? `${text} Motivo: ${p.blockedReason}. Você pode contestar abaixo.` : text;
+    $('contest-form').hidden = p.state !== 'BLOCKED';
     if (p.note) $('publication-text').textContent += ` A plataforma pede que você confira: ${p.note}`;
     const open = p.state === 'PENDING' || p.state === 'READY' || p.state === 'IN_REVIEW';
     $('requirements').hidden = !open;
@@ -71,6 +72,10 @@
   $('business-form').onsubmit = e => { e.preventDefault(); run(() => call('PUT', '/business', {kind: $('business-kind').value, cnpj: $('business-cnpj').value}), 'Dados salvos.'); };
   $('send-code').onclick = () => run(async () => { await call('POST', '/phone/code', {phone: $('owner-phone').value}); }, 'Enviamos um código para o seu celular.');
   $('phone-form').onsubmit = e => { e.preventDefault(); run(() => call('POST', '/phone/confirm', {phone: $('owner-phone').value, code: $('phone-code').value}), 'Celular confirmado.'); };
+  $('contest-form').onsubmit = e => {
+    e.preventDefault();
+    run(async () => { await call('POST', '/contest', {message: $('contest-message').value}); $('contest-message').value = ''; }, 'Contestação enviada. Uma pessoa vai analisar.');
+  };
   $('publish-shop').onclick = () => run(() => call('POST', '/request', {}));
 
   (async () => {

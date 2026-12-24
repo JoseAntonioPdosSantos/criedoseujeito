@@ -33,6 +33,20 @@ x-env: &env
   MC_UPLOAD_DIR: /data/uploads
   MC_RUN_DIR: /run/mc
   MC_WORKER_SOCKET: /run/mc/worker.sock
+  # Trust and safety (docs/trust-safety/provider-setup.md). All optional.
+  MC_PUBLICATION_GATE: "${MC_PUBLICATION_GATE:-}"
+  MC_REQUIRE_PHONE: "${MC_REQUIRE_PHONE:-}"
+  MC_TRUST_MODE: "${MC_TRUST_MODE:-}"
+  MC_CNPJ_PROVIDER: "${MC_CNPJ_PROVIDER:-}"
+  MC_CNPJ_URL: "${MC_CNPJ_URL:-}"
+  MC_SERPRO_KEY: "${MC_SERPRO_KEY:-}"
+  MC_SERPRO_SECRET: "${MC_SERPRO_SECRET:-}"
+  MC_SERPRO_TOKEN_URL: "${MC_SERPRO_TOKEN_URL:-}"
+  MC_WABA_PHONE_ID: "${MC_WABA_PHONE_ID:-}"
+  MC_WABA_TOKEN: "${MC_WABA_TOKEN:-}"
+  MC_WABA_TEMPLATE: "${MC_WABA_TEMPLATE:-}"
+  MC_TURNSTILE_SITE_KEY: "${MC_TURNSTILE_SITE_KEY:-}"
+  MC_TURNSTILE_SECRET: "${MC_TURNSTILE_SECRET:-}"
 
 x-area: &area
   <<: *program

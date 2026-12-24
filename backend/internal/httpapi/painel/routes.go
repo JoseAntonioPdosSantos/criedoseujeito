@@ -159,6 +159,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	// Publication: who may appear to the public (decision 0042).
 	mux.Handle("GET /api/v1/shop/publication", s.staff(s.publication, owner))
 	mux.Handle("POST /api/v1/shop/publication/request", s.staff(s.publish, owner))
+	mux.Handle("POST /api/v1/shop/publication/contest", s.staff(s.contest, owner))
 	mux.Handle("PUT /api/v1/shop/publication/identity", s.staff(s.saveIdentity, owner))
 	mux.Handle("PUT /api/v1/shop/publication/business", s.staff(s.saveBusiness, owner))
 	mux.Handle("POST /api/v1/shop/publication/company/refresh", s.staff(s.refreshCompany, owner))

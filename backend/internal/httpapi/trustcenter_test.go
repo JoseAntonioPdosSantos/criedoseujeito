@@ -83,6 +83,9 @@ func TestTrustCenter(t *testing.T) {
 	e.want(403, "POST", api+"/shops/"+a+"/sessions/revoke", `{"reason":"conta invadida"}`, analyst)
 	e.want(204, "POST", api+"/shops/"+a+"/sessions/revoke", `{"reason":"conta invadida"}`, boss)
 	e.want(401, "GET", "/api/v1/shop/publication", "", shopOwner)
+	if got := e.want(200, "GET", api+"/shops/"+a, "", viewer); !strings.Contains(got, `"kind":"ACCOUNT_COMPROMISE"`) || !strings.Contains(got, `"companies":[`) || !strings.Contains(got, `"responseHours"`) {
+		t.Fatal(got)
+	}
 	if got := e.want(200, "GET", api+"/shops?state=PUBLISHED&sort=name&q=loja", "", viewer); !strings.Contains(got, `"slug":"loja-a"`) || !strings.Contains(got, `"lastEvent"`) {
 		t.Fatal(got)
 	}

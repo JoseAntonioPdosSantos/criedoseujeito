@@ -129,6 +129,7 @@ func (s *server) trustShop(w http.ResponseWriter, r *http.Request, a identity.Ad
 		Reviews    []reputation.Review `json:"reviews"`
 		Complaints []complaintView     `json:"complaints"`
 		Movement   []safety.Window     `json:"movement"`
+		Companies  []safety.Consulted  `json:"companies"`
 		// Owner says what was confirmed about who answers for the shop, without the numbers themselves.
 		Owner struct {
 			EmailConfirmed bool   `json:"emailConfirmed"`
@@ -177,6 +178,9 @@ func (s *server) trustShop(w http.ResponseWriter, r *http.Request, a identity.Ad
 				FROM membership m JOIN account_identity i ON i.user_id = m.user_id WHERE m.tenant_id = $1 AND m.role = 'OWNER' LIMIT 1`, id).
 				Scan(&out.Owner.EmailConfirmed, &out.Owner.PhoneConfirmed, &out.Owner.CPFGiven, &out.Owner.Terms)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if out.Companies, err = safety.Consultations(ctx, tx); err != nil {
 				return err
 			}
 			out.Movement, err = safety.Movement(ctx, tx)
@@ -461,6 +465,10 @@ func (s *server) revokeSessions(w http.ResponseWriter, r *http.Request, a identi
 			return err
 		}
 		return db.AsPlatform(r.Context(), tx, func() error {
+			// An account in doubt is a signal of its own, until a person closes the case.
+			if err := safety.OpenCase(r.Context(), tx, id, "ACCOUNT_COMPROMISE", "account", 1, "Conta possivelmente invadida", map[string]any{}); err != nil {
+				return err
+			}
 			return safety.Record(r.Context(), tx, a.UserID, id, "shop.sessions_revoked", id, in.Reason, comum.Info(r).ID, map[string]any{"sessions": tag.RowsAffected()})
 		})
 	}); err != nil {
