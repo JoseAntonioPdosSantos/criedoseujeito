@@ -82,30 +82,88 @@ type ShopLine struct {
 	Profile    string     `json:"profile"`
 	AssessedAt *time.Time `json:"assessedAt"`
 	OpenCases  int        `json:"openCases"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	Registry   string     `json:"registryStatus"` // of the company, as last assessed
+	Deliveries int        `json:"deliveries"`     // confirmed by customers
+	Complaints int        `json:"complaints"`     // open
+	LastEvent  string     `json:"lastEvent"`
+	LastAt     *time.Time `json:"lastEventAt"`
+	Reason     string     `json:"reason"` // of the most urgent open case
+}
+
+// Filter of the list of shops.
+type ShopFilter struct {
+	Search, Band, State, Kind, Sort string
+	Page                            int
+}
+
+var sorts = map[string]string{
+	"":      "s.risk DESC NULLS LAST, t.created_at DESC",
+	"trust": "s.trust DESC NULLS LAST, t.created_at DESC",
+	"new":   "t.created_at DESC",
+	"old":   "t.created_at",
+	"name":  "lower(t.display_name)",
 }
 
 // ShopPage is the size of a page of shops.
 const ShopPage = 30
 
-// Shops lists with the latest assessment of each, riskiest first.
-func Shops(ctx context.Context, tx pgx.Tx, search, band string, page int) ([]ShopLine, bool, error) {
+// Shops lists with the latest assessment of each, riskiest first unless asked otherwise.
+func Shops(ctx context.Context, tx pgx.Tx, f ShopFilter) ([]ShopLine, bool, error) {
+	order, ok := sorts[f.Sort]
+	if !ok {
+		order = sorts[""]
+	}
 	rows, err := tx.Query(ctx, `SELECT t.id::text, t.slug, t.display_name, t.kind, t.status, t.published, t.blocked,
 		  s.trust, s.risk, coalesce(s.band, ''), coalesce(s.profile, ''), s.at,
-		  (SELECT count(*) FROM trust_case c WHERE c.tenant_id = t.id AND c.status NOT IN ('RESOLVED', 'DISMISSED'))
-		FROM tenant t LEFT JOIN LATERAL (SELECT trust, risk, band, profile, at FROM trust_snapshot WHERE tenant_id = t.id ORDER BY id DESC LIMIT 1) s ON true
+		  (SELECT count(*) FROM trust_case c WHERE c.tenant_id = t.id AND c.status NOT IN ('RESOLVED', 'DISMISSED')),
+		  t.created_at, coalesce(s.data->'facts'->'input'->>'registryStatus', ''),
+		  coalesce((s.data->'facts'->'input'->>'confirmedDeliveries')::int, 0), coalesce((s.data->'facts'->'input'->>'openComplaints')::int, 0),
+		  coalesce(e.type, ''), e.created_at,
+		  coalesce((SELECT reason FROM trust_case c WHERE c.tenant_id = t.id AND c.status NOT IN ('RESOLVED', 'DISMISSED') ORDER BY priority, updated_at DESC LIMIT 1), '')
+		FROM tenant t
+		LEFT JOIN LATERAL (SELECT trust, risk, band, profile, at, data FROM trust_snapshot WHERE tenant_id = t.id ORDER BY id DESC LIMIT 1) s ON true
+		LEFT JOIN LATERAL (SELECT type, created_at FROM trust_event WHERE tenant_id = t.id ORDER BY id DESC LIMIT 1) e ON true
 		WHERE ($1 = '' OR t.display_name ILIKE '%' || $1 || '%' OR t.slug ILIKE '%' || $1 || '%') AND ($2 = '' OR s.band = $2)
-		ORDER BY s.risk DESC NULLS LAST, t.created_at DESC, t.id LIMIT $3 + 1 OFFSET $4`, search, band, ShopPage, max(page, 0)*ShopPage)
+		  AND ($3 = '' OR $3 = CASE WHEN t.blocked THEN 'BLOCKED' WHEN t.status <> 'ATIVA' THEN 'SUSPENDED' WHEN t.published THEN 'PUBLISHED' ELSE 'PRIVATE' END)
+		  AND ($4 = '' OR t.kind = $4)
+		ORDER BY `+order+`, t.id LIMIT $5 + 1 OFFSET $6`, f.Search, f.Band, f.State, f.Kind, ShopPage, max(f.Page, 0)*ShopPage)
 	if err != nil {
 		return nil, false, err
 	}
 	out := []ShopLine{}
 	var s ShopLine
-	_, err = pgx.ForEachRow(rows, []any{&s.ID, &s.Slug, &s.Name, &s.Kind, &s.Status, &s.Published, &s.Blocked, &s.Trust, &s.Risk, &s.Band, &s.Profile, &s.AssessedAt, &s.OpenCases},
+	_, err = pgx.ForEachRow(rows, []any{&s.ID, &s.Slug, &s.Name, &s.Kind, &s.Status, &s.Published, &s.Blocked, &s.Trust, &s.Risk, &s.Band, &s.Profile, &s.AssessedAt, &s.OpenCases,
+		&s.CreatedAt, &s.Registry, &s.Deliveries, &s.Complaints, &s.LastEvent, &s.LastAt, &s.Reason},
 		func() error { out = append(out, s); return nil })
 	if len(out) > ShopPage {
 		return out[:ShopPage], true, err
 	}
 	return out, false, err
+}
+
+// Week counts the cases of one week: opened, confirmed (resolved) and not confirmed (dismissed).
+type Week struct {
+	Week      string `json:"week"`
+	Opened    int    `json:"opened"`
+	Confirmed int    `json:"confirmed"`
+	Dismissed int    `json:"dismissed"`
+}
+
+// Trend reads the last weeks. A case is a suspicion; only a resolved one confirmed it.
+func Trend(ctx context.Context, tx pgx.Tx, weeks int) ([]Week, error) {
+	rows, err := tx.Query(ctx, `SELECT to_char(w, 'YYYY-MM-DD'),
+		  (SELECT count(*) FROM trust_case WHERE created_at >= w AND created_at < w + interval '7 days'),
+		  (SELECT count(*) FROM trust_case WHERE status = 'RESOLVED' AND updated_at >= w AND updated_at < w + interval '7 days'),
+		  (SELECT count(*) FROM trust_case WHERE status = 'DISMISSED' AND updated_at >= w AND updated_at < w + interval '7 days')
+		FROM generate_series(date_trunc('week', now()) - make_interval(weeks => $1 - 1), date_trunc('week', now()), interval '7 days') w ORDER BY w`, weeks)
+	if err != nil {
+		return nil, err
+	}
+	out := []Week{}
+	var w Week
+	_, err = pgx.ForEachRow(rows, []any{&w.Week, &w.Opened, &w.Confirmed, &w.Dismissed}, func() error { out = append(out, w); return nil })
+	return out, err
 }
 
 // Case is something for a person to look at.
@@ -219,6 +277,7 @@ type Dashboard struct {
 	HoursOpen  float64        `json:"hoursToClose"`
 	Events     int            `json:"eventsWaiting"`
 	DeadEvents int            `json:"eventsFailed"`
+	Trend      []Week         `json:"trend"`
 }
 
 // Summary counts for the dashboard.
@@ -249,6 +308,10 @@ func Summary(ctx context.Context, tx pgx.Tx) (d Dashboard, err error) {
 		(SELECT coalesce(avg(extract(epoch FROM updated_at - created_at)) / 3600, 0)::float8 FROM trust_case WHERE status IN ('RESOLVED', 'DISMISSED') AND updated_at > now() - interval '30 days'),
 		(SELECT count(*) FROM trust_event WHERE processed_at IS NULL AND NOT dead),
 		(SELECT count(*) FROM trust_event WHERE dead)`).Scan(&d.Priority, &d.HoursOpen, &d.Events, &d.DeadEvents)
+	if err != nil {
+		return d, err
+	}
+	d.Trend, err = Trend(ctx, tx, 8)
 	return d, err
 }
 
@@ -304,6 +367,8 @@ const (
 	Block     = "block"
 	Unblock   = "unblock"
 	Unpublish = "unpublish"
+	// Verify asks the shop to check something: the note appears in its panel.
+	Verify = "request_verification"
 )
 
 // Decide applies a decision about a shop appearing to the public. It is always a person's, with a reason, and
@@ -312,11 +377,26 @@ func Decide(ctx context.Context, tx pgx.Tx, tenantID, actor, requestID, action, 
 	if len([]rune(reason)) < 5 || len([]rune(reason)) > 300 {
 		return ErrState
 	}
+	state := func() (map[string]any, error) {
+		var published, blocked bool
+		var note string
+		err := tx.QueryRow(ctx, `SELECT published, blocked, review_note FROM tenant WHERE id = $1::uuid`, tenantID).Scan(&published, &blocked, &note)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = ErrNotFound
+		}
+		return map[string]any{"published": published, "blocked": blocked, "note": note}, err
+	}
+	before, err := state()
+	if err != nil {
+		return err
+	}
 	var query string
 	args := []any{tenantID}
 	switch action {
+	case Verify:
+		query, args = `UPDATE tenant SET review_note = $2 WHERE id = $1::uuid`, append(args, reason)
 	case Approve:
-		query = `UPDATE tenant SET published = true WHERE id = $1::uuid AND NOT blocked`
+		query = `UPDATE tenant SET published = true, review_note = '' WHERE id = $1::uuid AND NOT blocked`
 	case Block:
 		query, args = `UPDATE tenant SET blocked = true, blocked_reason = $2 WHERE id = $1::uuid`, append(args, reason)
 	case Unblock:
@@ -339,5 +419,9 @@ func Decide(ctx context.Context, tx pgx.Tx, tenantID, actor, requestID, action, 
 			return err
 		}
 	}
-	return Record(ctx, tx, actor, tenantID, "shop."+action, tenantID, reason, requestID, nil)
+	after, err := state()
+	if err != nil {
+		return err
+	}
+	return Record(ctx, tx, actor, tenantID, "shop."+action, tenantID, reason, requestID, map[string]any{"before": before, "after": after})
 }

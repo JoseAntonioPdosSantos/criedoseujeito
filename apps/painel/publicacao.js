@@ -27,6 +27,7 @@
     $('publication').dataset.state = p.state;
     $('publication-state').textContent = label;
     $('publication-text').textContent = p.state === 'BLOCKED' && p.blockedReason ? `${text} Motivo: ${p.blockedReason}. Para contestar, fale com o suporte.` : text;
+    if (p.note) $('publication-text').textContent += ` A plataforma pede que você confira: ${p.note}`;
     const open = p.state === 'PENDING' || p.state === 'READY' || p.state === 'IN_REVIEW';
     $('requirements').hidden = !open;
     $('requirements').replaceChildren(...p.requirements.map(r => {

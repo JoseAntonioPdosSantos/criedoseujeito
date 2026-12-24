@@ -38,15 +38,17 @@ type Requirement struct {
 // Publication is where a shop stands.
 type Publication struct {
 	// State: PUBLISHED, BLOCKED, IN_REVIEW, READY (may ask) or PENDING (something missing).
-	State         string            `json:"state"`
-	BlockedReason string            `json:"blockedReason,omitempty"`
-	Kind          string            `json:"kind"`
-	Requirements  []Requirement     `json:"requirements"`
-	Company       *registry.Company `json:"company,omitempty"`
-	CNPJ          string            `json:"cnpj,omitempty"`
-	CPFEnding     string            `json:"cpfEnding,omitempty"`
-	Phone         string            `json:"phone,omitempty"`
-	PhoneChannel  bool              `json:"phoneChannel"` // a code can be sent
+	State         string `json:"state"`
+	BlockedReason string `json:"blockedReason,omitempty"`
+	// Note: what the platform asked the shop to check.
+	Note         string            `json:"note,omitempty"`
+	Kind         string            `json:"kind"`
+	Requirements []Requirement     `json:"requirements"`
+	Company      *registry.Company `json:"company,omitempty"`
+	CNPJ         string            `json:"cnpj,omitempty"`
+	CPFEnding    string            `json:"cpfEnding,omitempty"`
+	Phone        string            `json:"phone,omitempty"`
+	PhoneChannel bool              `json:"phoneChannel"` // a code can be sent
 }
 
 // The states of a publication.
@@ -74,9 +76,9 @@ func Status(ctx context.Context, pool *pgxpool.Pool, vault *verify.Vault, rules 
 
 func status(ctx context.Context, tx pgx.Tx, vault *verify.Vault, rules Rules, userID string) (p Publication, err error) {
 	var published, blocked bool
-	if err = tx.QueryRow(ctx, `SELECT kind, published, blocked, blocked_reason,
+	if err = tx.QueryRow(ctx, `SELECT kind, published, blocked, blocked_reason, review_note,
 		coalesce((SELECT cnpj FROM company_claim WHERE tenant_id = t.id), '') FROM tenant t WHERE t.id = `+thisShop).
-		Scan(&p.Kind, &published, &blocked, &p.BlockedReason, &p.CNPJ); err != nil {
+		Scan(&p.Kind, &published, &blocked, &p.BlockedReason, &p.Note, &p.CNPJ); err != nil {
 		return p, err
 	}
 	var emailDone, phoneDone bool

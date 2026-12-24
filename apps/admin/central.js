@@ -51,6 +51,8 @@ async function overview() {
   fill('n-cases', KINDS, d.openCases);
   $('n-work').replaceChildren(cell('Urgentes abertos', d.urgent), cell('Resolvidos', d.closed30.RESOLVED || 0), cell('Arquivados', d.closed30.DISMISSED || 0),
     cell('Horas até fechar (média)', d.hoursToClose.toFixed(1).replace('.', ',')), cell('Eventos na fila', d.eventsWaiting), cell('Eventos com falha', d.eventsFailed));
+  $('n-trend').replaceChildren(...d.trend.map(w => el('tr', {}, el('th', {scope: 'row', textContent: w.week.split('-').reverse().join('/')}),
+    ...[w.opened, w.confirmed, w.dismissed].map(v => el('td', {textContent: String(v)})))));
 }
 
 // ---- cases ----
@@ -84,10 +86,12 @@ async function loadCases() {
 let page = 0;
 async function loadShops(reset) {
   if (reset) page = 0;
-  const d = await api('GET', `/shops?${new URLSearchParams({q: $('shop-q').value, band: $('shop-band').value, page})}`);
+  const d = await api('GET', `/shops?${new URLSearchParams({q: $('shop-q').value, band: $('shop-band').value, state: $('shop-state').value, kind: $('shop-kind').value, sort: $('shop-sort').value, page})}`);
   const items = d.shops.map(s => el('li', {className: 'shop'},
     el('div', {className: 'shop-main'}, el('strong', {textContent: s.name}),
-      el('small', {textContent: `/${s.slug} · ${s.blocked ? 'fora do ar' : s.published ? 'publicada' : 'privada'} · ${s.assessedAt ? `confiança ${s.trust}, risco ${s.risk}` : 'sem avaliação'}${s.openCases ? ` · ${s.openCases} caso(s)` : ''}`})),
+      el('small', {textContent: `/${s.slug} · ${s.blocked ? 'fora do ar' : s.published ? 'publicada' : 'privada'} · ${s.kind || 'tipo não informado'} · desde ${Fuso.date(s.createdAt)}${s.registryStatus ? ` · CNPJ ${s.registryStatus}` : ''}`}),
+      el('small', {textContent: `${s.assessedAt ? `confiança ${s.trust}, risco ${s.risk} (em ${when(s.assessedAt)})` : 'sem avaliação'} · ${s.deliveries} entrega(s) confirmada(s) · ${s.complaints} denúncia(s) aberta(s)${s.openCases ? ` · ${s.openCases} caso(s): ${s.reason}` : ''}`}),
+      s.lastEvent ? el('small', {textContent: `Último evento: ${s.lastEvent}, ${when(s.lastEventAt)}`}) : null),
     badge(BANDS[s.band], !s.band || s.band === 'NORMAL'),
     el('button', {type: 'button', textContent: 'Abrir', 'ariaLabel': `Abrir ${s.name}`, onclick: guard(() => openShop(s.id))})));
   if (reset) $('shop-list').replaceChildren(...(items.length ? items : [el('li', {textContent: 'Nenhuma loja.'})]));
@@ -115,7 +119,7 @@ async function openShop(id) {
       ` /${s.slug} · ${s.kind === 'PJ' ? 'Pessoa jurídica' : s.kind === 'PF' ? 'Pessoa física' : 'Tipo não informado'}${d.blockedReason ? ` · motivo: ${d.blockedReason}` : ''}`));
 
   if (can('ADMIN')) {
-    const action = el('select', {}, ...(s.blocked ? [['unblock', 'Liberar (voltar ao ar)']] : s.published ? [['unpublish', 'Despublicar'], ['block', 'Tirar do ar']] : [['approve', 'Aprovar e publicar'], ['block', 'Tirar do ar']])
+    const action = el('select', {}, ...[...(s.blocked ? [['unblock', 'Liberar (voltar ao ar)']] : s.published ? [['unpublish', 'Despublicar'], ['block', 'Tirar do ar']] : [['approve', 'Aprovar e publicar'], ['block', 'Tirar do ar']]), ['request_verification', 'Pedir que a loja confira algo']]
       .map(([value, textContent]) => el('option', {value, textContent})));
     const reason = el('input', {maxLength: 300, required: true});
     box.append(el('form', {className: 'sub-form', onsubmit: guard(async () => {
@@ -124,6 +128,16 @@ async function openShop(id) {
       say('Decisão registrada.');
     })}, el('label', {}, 'Decisão sobre a publicação', action), el('label', {}, 'Motivo (fica na auditoria)', reason), el('button', {textContent: 'Aplicar'})));
   }
+  if (can('ADMIN')) {
+    const why = el('input', {maxLength: 300, required: true});
+    box.append(el('details', {}, el('summary', {textContent: 'Conta possivelmente invadida'}),
+      el('form', {className: 'sub-form', onsubmit: guard(async () => {
+        await api('POST', `/shops/${id}/sessions/revoke`, {reason: why.value});
+        await again();
+        say('Todos os acessos da loja foram encerrados.');
+      })}, el('label', {}, 'Motivo do encerramento', why), el('button', {textContent: 'Encerrar os acessos da loja'}))));
+  }
+  box.append(el('p', {className: 'hint', textContent: `Responsável: e-mail ${d.owner.emailConfirmed ? 'confirmado' : 'não confirmado'}, celular ${d.owner.phoneConfirmed ? 'confirmado' : 'não confirmado'}, CPF ${d.owner.cpfGiven ? 'informado (não exibido)' : 'não informado'}${d.owner.termsVersion ? `, termos de ${d.owner.termsVersion}` : ''}.${d.reviewNote ? ` Pedido de conferência: ${d.reviewNote}` : ''}`}));
   if (can('ANALYST')) box.append(el('button', {type: 'button', textContent: 'Reavaliar agora', onclick: guard(async () => { await api('POST', `/shops/${id}/reassess`); await again(); say('Avaliação atualizada.'); })}));
 
   box.append(el('h3', {textContent: 'Avaliação explicada'}), ...assessment(d.assessment),
@@ -197,6 +211,11 @@ async function simulate() {
     input[id] = type === true ? control.checked : Array.isArray(type) ? control.value : Number(control.value) || 0;
   }
   $('sim-result').replaceChildren(el('h3', {textContent: 'Resultado'}), ...assessment(await api('POST', '/simulate', input)));
+  // What publication asks for is not a score: it is met or not.
+  const required = [['Celular confirmado', input.phoneVerified], ...(input.kind === 'PJ' ? [['CNPJ consultado e ativo', input.registryStatus === 'ATIVA']] : [])];
+  $('sim-required').replaceChildren(el('h3', {textContent: 'Requisitos obrigatórios (separados da pontuação)'}),
+    el('ul', {className: 'plain'}, ...required.map(([name, ok]) => el('li', {textContent: `${ok ? '✓' : '✗'} ${name}`}))),
+    el('p', {className: 'hint', textContent: 'O CPF do responsável também é exigido para publicar.'}));
 }
 $('scenario').onchange = guard(async () => {
   const chosen = scenarios.find(s => s.id === $('scenario').value);
@@ -237,7 +256,12 @@ function select(name) {
 }
 for (const key of Object.keys(PANELS)) $('tab-' + key).onclick = guard(async () => { select(key); await PANELS[key][1](); });
 $('case-status').onchange = $('case-kind').onchange = guard(loadCases);
-$('shop-band').onchange = guard(() => loadShops(true));
+$('shop-band').onchange = $('shop-state').onchange = $('shop-kind').onchange = $('shop-sort').onchange = guard(() => loadShops(true));
+$('sim-reset').onclick = () => $('scenario').onchange();
+$('sim-clear').onclick = guard(async () => {
+  $('sim-form').reset();
+  await simulate();
+});
 $('shop-filter').onsubmit = guard(() => loadShops(true));
 let typing;
 $('shop-q').oninput = () => { clearTimeout(typing); typing = setTimeout(guard(() => loadShops(true)), 300); };

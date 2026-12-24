@@ -38,6 +38,7 @@ admin POST /api/v1/admin/trust/shops/{id}/complaints/{complaint}
 admin POST /api/v1/admin/trust/shops/{id}/publication
 admin POST /api/v1/admin/trust/shops/{id}/reassess
 admin POST /api/v1/admin/trust/shops/{id}/reviews/{review}
+admin POST /api/v1/admin/trust/shops/{id}/sessions/revoke
 admin POST /api/v1/admin/trust/simulate
 admin PUT /api/v1/admin/defaults/{key}
 admin PUT /api/v1/admin/me/timezone

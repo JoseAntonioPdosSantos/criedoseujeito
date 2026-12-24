@@ -64,4 +64,5 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/admin/trust/shops/{id}/complaints/{complaint}", s.role(work, s.resolveComplaint))
 	mux.Handle("POST /api/v1/admin/trust/shops/{id}/publication", s.role(rule, s.trustDecision))
 	mux.Handle("PUT /api/v1/admin/trust/cnae", s.role(rule, s.saveOverride))
+	mux.Handle("POST /api/v1/admin/trust/shops/{id}/sessions/revoke", s.role(rule, s.revokeSessions))
 }

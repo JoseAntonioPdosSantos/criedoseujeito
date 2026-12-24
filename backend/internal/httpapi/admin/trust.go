@@ -97,7 +97,8 @@ func (s *server) trustShops(w http.ResponseWriter, r *http.Request, _ identity.A
 		More  bool              `json:"more"`
 	}
 	if err := db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) (err error) {
-		out.Shops, out.More, err = safety.Shops(r.Context(), tx, strings.TrimSpace(q.Get("q")), q.Get("band"), min(max(page, 0), 1000))
+		out.Shops, out.More, err = safety.Shops(r.Context(), tx, safety.ShopFilter{Search: strings.TrimSpace(q.Get("q")), Band: q.Get("band"),
+			State: q.Get("state"), Kind: q.Get("kind"), Sort: q.Get("sort"), Page: min(max(page, 0), 1000)})
 		return err
 	}); err != nil {
 		s.Fail(w, r, err)
@@ -128,6 +129,14 @@ func (s *server) trustShop(w http.ResponseWriter, r *http.Request, a identity.Ad
 		Reviews    []reputation.Review `json:"reviews"`
 		Complaints []complaintView     `json:"complaints"`
 		Movement   []safety.Window     `json:"movement"`
+		// Owner says what was confirmed about who answers for the shop, without the numbers themselves.
+		Owner struct {
+			EmailConfirmed bool   `json:"emailConfirmed"`
+			PhoneConfirmed bool   `json:"phoneConfirmed"`
+			CPFGiven       bool   `json:"cpfGiven"`
+			Terms          string `json:"termsVersion"`
+		} `json:"owner"`
+		Note string `json:"reviewNote"`
 	}
 	ctx := r.Context()
 	err := db.PlatformTx(ctx, s.Pool, func(tx pgx.Tx) (err error) {
@@ -159,6 +168,15 @@ func (s *server) trustShop(w http.ResponseWriter, r *http.Request, a identity.Ad
 			out.Complaints = []complaintView{}
 			var c complaintView
 			if _, err = pgx.ForEachRow(rows, []any{&c.ID, &c.Reason, &c.Detail, &c.Status, &c.Resolution, &c.CreatedAt, &c.HasContact}, func() error { out.Complaints = append(out.Complaints, c); return nil }); err != nil {
+				return err
+			}
+			if err = tx.QueryRow(ctx, `SELECT review_note FROM tenant WHERE id = $1`, id).Scan(&out.Note); err != nil {
+				return err
+			}
+			err = tx.QueryRow(ctx, `SELECT i.email_verified_at IS NOT NULL, i.phone_verified_at IS NOT NULL, i.cpf_mac IS NOT NULL, coalesce(i.terms_version, '')
+				FROM membership m JOIN account_identity i ON i.user_id = m.user_id WHERE m.tenant_id = $1 AND m.role = 'OWNER' LIMIT 1`, id).
+				Scan(&out.Owner.EmailConfirmed, &out.Owner.PhoneConfirmed, &out.Owner.CPFGiven, &out.Owner.Terms)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
 			out.Movement, err = safety.Movement(ctx, tx)
@@ -417,4 +435,37 @@ func (s *server) trustAudit(w http.ResponseWriter, r *http.Request, _ identity.A
 		return
 	}
 	comum.WriteJSON(w, http.StatusOK, out)
+}
+
+// revokeSessions signs out everyone of a shop, for an account that may be in someone else's hands. They come
+// back with their password, which they can reset by e-mail.
+func (s *server) revokeSessions(w http.ResponseWriter, r *http.Request, a identity.Admin) {
+	id, ok := uuidPath(w, r, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	in.Reason = strings.TrimSpace(in.Reason)
+	if n := len([]rune(in.Reason)); n < 5 || n > 300 {
+		s.FieldProblem(w, r, "reason", "Informe o motivo (5 a 300 letras).")
+		return
+	}
+	if err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(r.Context(), `DELETE FROM staff_session WHERE tenant_id = $1`, id)
+		if err != nil {
+			return err
+		}
+		return db.AsPlatform(r.Context(), tx, func() error {
+			return safety.Record(r.Context(), tx, a.UserID, id, "shop.sessions_revoked", id, in.Reason, comum.Info(r).ID, map[string]any{"sessions": tag.RowsAffected()})
+		})
+	}); err != nil {
+		s.trustError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

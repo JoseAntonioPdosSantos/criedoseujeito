@@ -256,3 +256,7 @@ GRANT USAGE ON SEQUENCE trust_event_id_seq, trust_snapshot_id_seq, trust_audit_i
 -- publica, bloqueia e ajusta regras. Quem já era administrador continua com tudo.
 ALTER TABLE platform_admin ADD COLUMN role text NOT NULL DEFAULT 'ADMIN' CHECK (role IN ('ADMIN', 'ANALYST', 'VIEWER'));
 GRANT SELECT ON platform_admin TO mc_platform;
+
+-- O que a plataforma pede que a loja confira antes de (voltar a) aparecer. A loja lê no painel.
+ALTER TABLE tenant ADD COLUMN review_note text NOT NULL DEFAULT '' CHECK (length(review_note) <= 300);
+GRANT UPDATE (review_note) ON tenant TO mc_platform;
