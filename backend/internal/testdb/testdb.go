@@ -22,6 +22,12 @@ type DB struct{ Admin, Owner, App, Chat string }
 // isolation test would look like a passing one.
 func New(t *testing.T) DB {
 	t.Helper()
+	return Before(t, "")
+}
+
+// Before is a database with the migrations that come before this one ("" for all of them).
+func Before(t *testing.T, migration string) DB {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("needs PostgreSQL")
 	}
@@ -65,7 +71,7 @@ func New(t *testing.T) DB {
 	if _, err := setup.Exec(ctx, "CREATE SCHEMA wa AUTHORIZATION mc_chat"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Migrate(ctx, d.Owner); err != nil {
+	if err := db.MigrateBefore(ctx, d.Owner, migration); err != nil {
 		t.Fatal(err)
 	}
 	return d

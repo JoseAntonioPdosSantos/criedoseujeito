@@ -133,7 +133,7 @@ type Details struct {
 }
 
 // TermsVersion is the date of the terms and privacy policy in force; it goes with each acceptance.
-const TermsVersion = "2026-12-23"
+const TermsVersion = "2026-12-24"
 
 // CheckSelf validates what a person signing up must give beyond the shop's name and e-mail.
 func (in *Signup) CheckSelf() error {

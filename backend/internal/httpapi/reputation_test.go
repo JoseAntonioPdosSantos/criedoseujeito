@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"criedoseujeito/api/internal/reputation"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"rsc.io/qr"
 	"strings"
 	"testing"
+	"time"
 
 	"criedoseujeito/api/internal/mailer"
 	"criedoseujeito/api/internal/safety"
@@ -285,5 +287,19 @@ func TestReviewCodeAndPanelFilters(t *testing.T) {
 	got := e.want(200, "GET", "/api/v1/shop/reputation/qr", "", a)
 	if got != string(want.PNG()) {
 		t.Fatal("the code is not of the shop's review address")
+	}
+}
+
+// With a reasonable volume the public list stays one page, and answers quickly.
+func TestReputationWithVolume(t *testing.T) {
+	e := setup(t)
+	e.exec(`INSERT INTO review (tenant_id, scope, origin, rating, display_name, status, comment, contact_mac, channel)
+		SELECT $1, 'SHOP', 'EXTERNAL', 1 + n % 5, 'Ana', 'PUBLISHED', 'comentário', sha256(n::text::bytea), 'OUTRO' FROM generate_series(1, 3000) n`, e.ids["a"])
+	start := time.Now()
+	got := e.want(200, "GET", "/api/v1/public/shops/loja-a/reputation", "", nil)
+	took := time.Since(start)
+	t.Logf("3000 reviews: %s, %d bytes", took, len(got))
+	if !strings.Contains(got, `"count":3000`) || !strings.Contains(got, `"more":true`) || strings.Count(got, `"comment"`) != reputation.PageSize || took > 2*time.Second {
+		t.Fatal(took, len(got))
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -20,7 +21,15 @@ const migrationLock = 7_310_552_001
 
 // Migrate applies the pending migrations, each in its own transaction, as the
 // schema owner. Applied files are immutable: a changed one is an error.
-func Migrate(ctx context.Context, ownerURL string) error {
+func Migrate(ctx context.Context, ownerURL string) error { return migrate(ctx, ownerURL, "") }
+
+// MigrateBefore stops before the migration of this name (as "046_"), for tests of what an existing database
+// goes through when it is brought up to date.
+func MigrateBefore(ctx context.Context, ownerURL, before string) error {
+	return migrate(ctx, ownerURL, before)
+}
+
+func migrate(ctx context.Context, ownerURL, before string) error {
 	conn, err := pgx.Connect(ctx, ownerURL)
 	if err != nil {
 		return fmt.Errorf("connect to migrate: %w", err)
@@ -40,6 +49,9 @@ func Migrate(ctx context.Context, ownerURL string) error {
 		return err
 	}
 	for _, name := range names {
+		if before != "" && strings.TrimPrefix(name, "migrations/") >= before {
+			return nil
+		}
 		body, err := migrations.ReadFile(name)
 		if err != nil {
 			return err
