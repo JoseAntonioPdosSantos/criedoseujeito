@@ -116,3 +116,17 @@ func Public(list []Review) []Review {
 	}
 	return list
 }
+
+// ProductNumbers counts the published reviews of each product.
+func ProductNumbers(ctx context.Context, tx pgx.Tx) (map[string]Numbers, error) {
+	rows, err := tx.Query(ctx, `SELECT product_id, count(*), round(avg(rating), 1)::float8 FROM review
+		WHERE status = 'PUBLISHED' AND scope = 'PRODUCT' AND product_id <> '' GROUP BY product_id`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]Numbers{}
+	var id string
+	var n Numbers
+	_, err = pgx.ForEachRow(rows, []any{&id, &n.Count, &n.Average}, func() error { out[id] = n; return nil })
+	return out, err
+}

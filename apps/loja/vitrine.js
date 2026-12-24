@@ -239,6 +239,7 @@ function featuredTile(p, i) {
     el('h3', {textContent: p.name}),
     p.summary ? el('p', {className: 'about', textContent: p.summary}) : null,
     priceLine(p),
+    ratingOf(p),
     cta(p));
   const hit = el('div', {className: 'photo sf-hit', onclick: () => go(p)}, photo(p, main), draftBadge(p), editButton(p));
   return el('article', {className: `sf-tile-f ${main ? 'main' : 'plain'}`}, hit, body);
@@ -361,11 +362,13 @@ function tile(p) {
     p.category ? el('span', {className: 'sf-cat-tag', textContent: p.category}) : null,
     title,
     p.summary ? el('p', {className: 'about', textContent: p.summary}) : null,
-    el('div', {className: 'foot'}, priceLine(p), cta(p)));
+    el('div', {className: 'foot'}, priceLine(p), ratingOf(p), cta(p)));
   return el('li', {className: 'sf-tile'}, hit, info);
 }
 
 const go = p => order(p.id);
+// The stars of a product, filled in by avaliacoes.js.
+let ratingOf = () => null;
 
 // ---- filters ----
 const dialog = $('filters');

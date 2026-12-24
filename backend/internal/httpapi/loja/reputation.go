@@ -53,6 +53,8 @@ func (s *server) publicReputation(w http.ResponseWriter, r *http.Request) {
 		More     bool                `json:"more"`
 		Channels []string            `json:"channels"` // how an external review can be confirmed
 		SiteKey  string              `json:"turnstileSiteKey"`
+		// Products: the stars of each, by product.
+		Products map[string]reputation.Numbers `json:"products"`
 	}
 	out.Channels = s.Channels()
 	if s.Turnstile != nil {
@@ -64,6 +66,10 @@ func (s *server) publicReputation(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Reviews, out.More, err = reputation.List(r.Context(), tx, f)
 		out.Reviews = reputation.Public(out.Reviews)
+		if err != nil {
+			return err
+		}
+		out.Products, err = reputation.ProductNumbers(r.Context(), tx)
 		return err
 	})
 	if err != nil {
