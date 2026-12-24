@@ -12,6 +12,7 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/registry"
 	"criedoseujeito/api/internal/tenant"
 	"criedoseujeito/api/internal/whatsapp"
 )
@@ -22,6 +23,10 @@ type signupRequest struct {
 	Email       string `json:"email"`
 	Password    string `json:"password"`
 	AcceptTerms bool   `json:"acceptTerms"`
+	Kind        string `json:"kind"` // PF or PJ
+	CNPJ        string `json:"cnpj"`
+	Phone       string `json:"phone"`
+	Captcha     string `json:"captcha"`
 }
 
 // signup takes the request of the public page. With the e-mail confirmation on, it sends a code and creates nothing
@@ -40,11 +45,26 @@ func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 		s.FieldProblem(w, r, "acceptTerms", "Para criar a loja, aceite os termos de uso.")
 		return
 	}
-	pending := tenant.Signup{ShopName: in.ShopName, OwnerName: in.OwnerName, Email: in.Email, Source: tenant.SourceSelf}
+	pending := tenant.Signup{ShopName: in.ShopName, OwnerName: in.OwnerName, Email: in.Email, Source: tenant.SourceSelf,
+		Details: tenant.Details{Kind: in.Kind, CNPJ: in.CNPJ, Phone: in.Phone, TermsVersion: tenant.TermsVersion, Unpublished: s.Rules.Gate}}
 	var field *tenant.FieldError
-	if err := pending.Check(); errors.As(err, &field) {
+	if err := pending.CheckSelf(); errors.As(err, &field) {
 		s.FieldProblem(w, r, field.Field, field.Message)
 		return
+	}
+	if !s.human(w, r, in.Captcha, "signup") {
+		return
+	}
+	if pending.Kind == "PJ" && s.Companies.Registry != nil {
+		company, err := s.Companies.Registry.Lookup(r.Context(), pending.CNPJ)
+		switch {
+		case errors.Is(err, registry.ErrNotFound):
+			s.FieldProblem(w, r, "cnpj", "Não encontramos esse CNPJ no cadastro. Confira os números.")
+			return
+		case err == nil:
+			pending.LegalName = company.LegalName
+		}
+		// The register being down does not stop a signup: the company is consulted again later.
 	}
 	hash, err := identity.HashPassword(in.Password)
 	if err != nil {
@@ -132,6 +152,7 @@ func (s *server) openShop(w http.ResponseWriter, r *http.Request, in tenant.Sign
 		return false
 	}
 	s.SeedShop(r, slug)
+	s.afterSignup(r, slug, in)
 	token, _, err := s.Identity.Login(r.Context(), in.Email, password)
 	if err != nil {
 		s.Fail(w, r, err)

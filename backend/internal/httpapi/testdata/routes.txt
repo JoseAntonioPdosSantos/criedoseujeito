@@ -49,6 +49,8 @@ painel GET /api/v1/import/capabilities
 painel GET /api/v1/import/status
 painel GET /api/v1/public/branding
 painel GET /api/v1/public/branding/assets/{id}
+painel GET /api/v1/public/signup/options
+painel GET /api/v1/public/signup/slug
 painel GET /api/v1/shop/branding
 painel GET /api/v1/shop/branding/assets/{id}
 painel GET /api/v1/shop/catalog
@@ -75,6 +77,7 @@ painel GET /api/v1/shop/orders
 painel GET /api/v1/shop/orders/{id}/photos/{photo}
 painel GET /api/v1/shop/plan
 painel GET /api/v1/shop/products/{id}/photo
+painel GET /api/v1/shop/publication
 painel GET /api/v1/shop/ready
 painel GET /api/v1/shop/schedule
 painel GET /api/v1/shop/settings
@@ -88,6 +91,7 @@ painel POST /api/v1/import/photos
 painel POST /api/v1/import/products/preview
 painel POST /api/v1/import/theme/analyze
 painel POST /api/v1/public/signup
+painel POST /api/v1/public/signup/company
 painel POST /api/v1/public/signup/confirm
 painel POST /api/v1/shop/auth/login
 painel POST /api/v1/shop/auth/logout
@@ -119,6 +123,10 @@ painel POST /api/v1/shop/links/{id}/erase
 painel POST /api/v1/shop/links/{id}/revoke
 painel POST /api/v1/shop/orders/{id}/decision
 painel POST /api/v1/shop/preview
+painel POST /api/v1/shop/publication/company/refresh
+painel POST /api/v1/shop/publication/phone/code
+painel POST /api/v1/shop/publication/phone/confirm
+painel POST /api/v1/shop/publication/request
 painel POST /api/v1/shop/ready/items
 painel POST /api/v1/shop/ready/repeat
 painel POST /api/v1/shop/ready/stock
@@ -140,6 +148,8 @@ painel PUT /api/v1/shop/links/{id}/limit
 painel PUT /api/v1/shop/me/timezone
 painel PUT /api/v1/shop/menu
 painel PUT /api/v1/shop/products/{id}/photo
+painel PUT /api/v1/shop/publication/business
+painel PUT /api/v1/shop/publication/identity
 painel PUT /api/v1/shop/ready/day
 painel PUT /api/v1/shop/ready/items/{id}
 painel PUT /api/v1/shop/schedule

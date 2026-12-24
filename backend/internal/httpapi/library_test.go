@@ -31,7 +31,7 @@ func (e *env) library(c *http.Cookie) map[string]libraryEntry {
 
 func TestANewShopReceivesACopyOfEveryModel(t *testing.T) {
 	e := setup(t)
-	w := e.signup(`{"shopName":"Doces da Ana","ownerName":"Ana","email":"ana@exemplo.test","password":"segredo-da-ana-1","acceptTerms":true}`)
+	w := e.signup(`{"shopName":"Doces da Ana","ownerName":"Ana Souza","kind":"PF","phone":"(67) 99999-0000","email":"ana@exemplo.test","password":"segredo-da-ana-1","acceptTerms":true}`)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("signup: %d %s", w.Code, w.Body)
 	}

@@ -19,7 +19,7 @@ import (
 )
 
 func signupBody(shop, email string) string {
-	return `{"shopName":"` + shop + `","ownerName":"Ana","email":"` + email + `","password":"` + password + `","acceptTerms":true}`
+	return `{"shopName":"` + shop + `","ownerName":"Ana Souza","kind":"PF","phone":"(67) 99999-0000","email":"` + email + `","password":"` + password + `","acceptTerms":true}`
 }
 
 func TestASignupOpensAShopAndSignsTheOwnerIn(t *testing.T) {
@@ -41,7 +41,7 @@ func TestASignupOpensAShopAndSignsTheOwnerIn(t *testing.T) {
 		t.Fatalf("the new shop: %+v", s)
 	}
 	var source, owner string
-	if err := e.admin.QueryRow(context.Background(), `SELECT signup_source, owner_name FROM tenant WHERE slug = 'doces-da-ana'`).Scan(&source, &owner); err != nil || source != "SELF" || owner != "Ana" {
+	if err := e.admin.QueryRow(context.Background(), `SELECT signup_source, owner_name FROM tenant WHERE slug = 'doces-da-ana'`).Scan(&source, &owner); err != nil || source != "SELF" || owner != "Ana Souza" {
 		t.Fatalf("origin: %q %q %v", source, owner, err)
 	}
 	// The new owner sees none of the other shops' things, and they do not see hers.
@@ -101,7 +101,7 @@ func TestSignupAsksForWhatIsNeeded(t *testing.T) {
 		}
 	}
 	// A tenant id sent by the browser has nowhere to go.
-	w := e.signup(`{"shopName":"Loja X","email":"x@exemplo.test","password":"` + password + `","acceptTerms":true,"tenantId":"` + e.ids["a"] + `","status":"ATIVA"}`)
+	w := e.signup(`{"shopName":"Loja X","ownerName":"Ana Souza","kind":"PF","phone":"(67) 99999-0000","email":"x@exemplo.test","password":"` + password + `","acceptTerms":true,"tenantId":"` + e.ids["a"] + `","status":"ATIVA"}`)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("signup: %d %s", w.Code, w.Body)
 	}
@@ -255,7 +255,7 @@ func TestTheAppRoleCannotCreateShopsByItself(t *testing.T) {
 func TestSignupRefusesWeakPasswords(t *testing.T) {
 	e := setup(t)
 	for _, weak := range []string{"123456", "senha123", "1234567890", "aaaaaaaaaaaa"} {
-		body := `{"shopName":"Doces Fracos","ownerName":"Ana","email":"fraca@exemplo.test","password":"` + weak + `","acceptTerms":true}`
+		body := `{"shopName":"Doces Fracos","ownerName":"Ana Souza","kind":"PF","phone":"(67) 99999-0000","email":"fraca@exemplo.test","password":"` + weak + `","acceptTerms":true}`
 		if w := e.do("POST", "/api/v1/public/signup", body, nil); w.Code != http.StatusBadRequest {
 			t.Errorf("signup with %q: %d %s", weak, w.Code, w.Body)
 		}

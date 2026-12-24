@@ -21,6 +21,7 @@ import (
 	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/phone"
+	"criedoseujeito/api/internal/verify"
 )
 
 const (
@@ -40,6 +41,8 @@ type Links struct {
 	pool      *pgxpool.Pool
 	aead      cipher.AEAD
 	publicURL string
+	// Vault protects the other private values of the system, with keys of its own made from the same one.
+	Vault *verify.Vault
 }
 
 // New takes the 32 byte key, in hex, that encrypts the tokens.
@@ -56,7 +59,11 @@ func New(pool *pgxpool.Pool, hexKey, publicURL string) (*Links, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Links{pool: pool, aead: aead, publicURL: strings.TrimRight(publicURL, "/")}, nil
+	vault, err := verify.NewVault(hexKey)
+	if err != nil {
+		return nil, err
+	}
+	return &Links{pool: pool, aead: aead, publicURL: strings.TrimRight(publicURL, "/"), Vault: vault}, nil
 }
 
 // Ensure returns the person's link in the shop of the transaction, creating a
@@ -304,7 +311,8 @@ func customer(ctx context.Context, tx pgx.Tx, linkID string) (Customer, error) {
 		FROM customer_link l
 		JOIN tenant t ON t.id = l.tenant_id
 		LEFT JOIN store_profile p ON p.tenant_id = l.tenant_id
-		WHERE l.id = $1 AND l.revoked_at IS NULL AND l.expires_at > now() AND t.status = 'ATIVA'`, linkID).
+		WHERE l.id = $1 AND l.revoked_at IS NULL AND l.expires_at > now() AND t.status = 'ATIVA'
+		  AND (l.preview OR t.published AND NOT t.blocked)`, linkID).
 		Scan(&c.LinkID, &c.Phone, &c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel, &c.Preview, &c.AccountID, &c.Verified)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrUnavailable

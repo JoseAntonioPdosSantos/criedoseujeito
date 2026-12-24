@@ -1,0 +1,304 @@
+package painel
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/antiabuse"
+	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/httpapi/comum"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/registry"
+	"criedoseujeito/api/internal/safety"
+	"criedoseujeito/api/internal/tenant"
+	"criedoseujeito/api/internal/verify"
+)
+
+// human checks the challenge of a public form. It answers the refusal itself.
+func (s *server) human(w http.ResponseWriter, r *http.Request, token, action string) bool {
+	err := s.Turnstile.Verify(r.Context(), token, action, comum.ClientIP(r))
+	switch {
+	case errors.Is(err, antiabuse.ErrRefused):
+		s.FieldProblem(w, r, "captcha", "Confirme que você é uma pessoa e tente de novo.")
+	case err != nil:
+		comum.Problem(w, r, http.StatusServiceUnavailable, "CAPTCHA_UNAVAILABLE", "A verificação de segurança está fora do ar. Tente de novo em instantes.")
+	}
+	return err == nil
+}
+
+// signupOptions says what the signup page has to show.
+func (s *server) signupOptions(w http.ResponseWriter, r *http.Request) {
+	site := ""
+	if s.Turnstile != nil {
+		site = s.Turnstile.SiteKey
+	}
+	comum.WriteJSON(w, http.StatusOK, map[string]any{"turnstileSiteKey": site, "companyLookup": s.Companies.Registry != nil, "termsVersion": tenant.TermsVersion})
+}
+
+// signupSlug previews the address a shop of this name would get, if free.
+func (s *server) signupSlug(w http.ResponseWriter, r *http.Request) {
+	comum.WriteJSON(w, http.StatusOK, map[string]string{"slug": tenant.Slugify(r.URL.Query().Get("name"))})
+}
+
+type companyView struct {
+	LegalName string `json:"legalName"`
+	TradeName string `json:"tradeName"`
+	Status    string `json:"status"`
+	City      string `json:"city"`
+	State     string `json:"state"`
+	Source    string `json:"source"`
+	Official  bool   `json:"official"`
+}
+
+// signupCompany consults a CNPJ for the signup page. The number goes in the body, to stay out of logs.
+func (s *server) signupCompany(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		CNPJ string `json:"cnpj"`
+	}
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	if !s.byCompany.Allow(comum.ClientIP(r)) {
+		comum.TooMany(w, r, "Muitas consultas em pouco tempo. Tente de novo mais tarde.")
+		return
+	}
+	answer := func(state string, company *companyView) {
+		comum.WriteJSON(w, http.StatusOK, map[string]any{"state": state, "company": company})
+	}
+	doc, err := tenant.NormalizeDocument(in.CNPJ)
+	if err != nil || len(doc) != 14 {
+		answer("invalid", nil)
+		return
+	}
+	if s.Companies.Registry == nil {
+		answer("unavailable", nil)
+		return
+	}
+	c, err := s.Companies.Registry.Lookup(r.Context(), doc)
+	switch {
+	case errors.Is(err, registry.ErrNotFound):
+		answer("not_found", nil)
+	case err != nil:
+		answer("unavailable", nil)
+	default:
+		state := "found"
+		if c.Status != registry.Active {
+			state = "inactive"
+		}
+		answer(state, &companyView{c.LegalName, c.TradeName, c.Status, c.City, c.State, c.Source, c.Official})
+	}
+}
+
+// afterSignup records the consultation of a new company and the event of a new shop. Neither is worth failing
+// the signup for.
+func (s *server) afterSignup(r *http.Request, slug string, in tenant.Signup) {
+	ctx := r.Context()
+	var tenantID string
+	if err := s.Pool.QueryRow(ctx, `SELECT id::text FROM tenant WHERE slug = $1`, slug).Scan(&tenantID); err != nil {
+		s.Log.Warn("after signup", "requestId", comum.Info(r).ID, "error", err)
+		return
+	}
+	err := db.WithTenant(ctx, s.Pool, tenantID, func(tx pgx.Tx) error {
+		return safety.Emit(ctx, tx, tenantID, "1", safety.ShopSignedUp, "signup", map[string]any{"kind": in.Kind})
+	})
+	if err == nil && in.CNPJ != "" && s.Companies.Registry != nil {
+		if _, err = s.Companies.Consult(ctx, tenantID, in.CNPJ); errors.Is(err, registry.ErrUnavailable) || errors.Is(err, registry.ErrNotFound) {
+			err = nil
+		}
+	}
+	if err != nil {
+		s.Log.Warn("after signup", "requestId", comum.Info(r).ID, "error", err)
+	}
+}
+
+func (s *server) publicationView(w http.ResponseWriter, r *http.Request, p identity.Principal, status int) {
+	out, err := safety.Status(r.Context(), s.Pool, s.Vault, s.Rules, p.TenantID, p.UserID)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	out.PhoneChannel = s.Phone != nil
+	comum.WriteJSON(w, status, out)
+}
+
+func (s *server) publication(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	s.publicationView(w, r, p, http.StatusOK)
+}
+
+func (s *server) publish(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	_, err := safety.Publish(r.Context(), s.Pool, s.Vault, s.Rules, p.TenantID, p.UserID)
+	switch {
+	case errors.Is(err, safety.ErrIncomplete):
+		comum.Problem(w, r, http.StatusConflict, "REQUIREMENTS_MISSING", "Ainda falta um item para publicar a loja.")
+	case err != nil:
+		s.Fail(w, r, err)
+	default:
+		s.publicationView(w, r, p, http.StatusOK)
+	}
+}
+
+// saveIdentity keeps the owner's CPF. Only the last digits are ever shown again.
+func (s *server) saveIdentity(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		CPF string `json:"cpf"`
+	}
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	digits, err := tenant.NormalizeDocument(in.CPF)
+	if err != nil || len(digits) != 11 {
+		s.FieldProblem(w, r, "cpf", "Confira o CPF: os dois últimos números conferem os demais.")
+		return
+	}
+	if err := safety.SaveCPF(r.Context(), s.Pool, s.Vault, p.UserID, digits); err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	s.publicationView(w, r, p, http.StatusOK)
+}
+
+// saveBusiness chooses PF or PJ and, for a company, its CNPJ. It is how a shop from before tells what it is.
+func (s *server) saveBusiness(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Kind string `json:"kind"`
+		CNPJ string `json:"cnpj"`
+	}
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	if in.Kind != "PF" && in.Kind != "PJ" {
+		s.FieldProblem(w, r, "kind", "Escolha pessoa física ou jurídica.")
+		return
+	}
+	doc := ""
+	if in.Kind == "PJ" {
+		var err error
+		if doc, err = tenant.NormalizeDocument(in.CNPJ); err != nil || len(doc) != 14 {
+			s.FieldProblem(w, r, "cnpj", "Confira o CNPJ.")
+			return
+		}
+	}
+	err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `UPDATE tenant SET kind = $2 WHERE id = $1`, p.TenantID, in.Kind); err != nil {
+			return err
+		}
+		if doc == "" {
+			return nil
+		}
+		if _, err := tx.Exec(r.Context(), `UPDATE store_profile SET document = $1`, doc); err != nil {
+			return err
+		}
+		_, err := tx.Exec(r.Context(), `INSERT INTO company_claim (tenant_id, cnpj) VALUES ($1, $2)
+			ON CONFLICT (tenant_id) DO UPDATE SET cnpj = excluded.cnpj, checked_at = NULL WHERE company_claim.cnpj <> excluded.cnpj`, p.TenantID, doc)
+		return err
+	})
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	if doc != "" {
+		if _, err := s.Companies.Consult(r.Context(), p.TenantID, doc); err != nil &&
+			!errors.Is(err, registry.ErrUnavailable) && !errors.Is(err, registry.ErrNotFound) {
+			s.Fail(w, r, err)
+			return
+		}
+	}
+	s.publicationView(w, r, p, http.StatusOK)
+}
+
+func (s *server) refreshCompany(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	if !s.byRefresh.Allow(p.TenantID) {
+		comum.TooMany(w, r, "Muitas consultas. Aguarde uma hora.")
+		return
+	}
+	var cnpj string
+	if err := s.Pool.QueryRow(r.Context(), `SELECT cnpj FROM company_claim WHERE tenant_id = $1`, p.TenantID).Scan(&cnpj); err != nil {
+		comum.Problem(w, r, http.StatusConflict, "NO_COMPANY", "Informe o CNPJ primeiro.")
+		return
+	}
+	if _, err := s.Companies.Consult(r.Context(), p.TenantID, cnpj); errors.Is(err, registry.ErrUnavailable) {
+		comum.Problem(w, r, http.StatusServiceUnavailable, "REGISTRY_UNAVAILABLE", "A consulta do cadastro está indisponível. Tente mais tarde.")
+		return
+	} else if errors.Is(err, registry.ErrNotFound) {
+		comum.Problem(w, r, http.StatusConflict, "NO_COMPANY", "O cadastro não tem esse CNPJ.")
+		return
+	} else if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	s.publicationView(w, r, p, http.StatusOK)
+}
+
+// phoneCode sends a code to the owner's phone by the platform's channel, never by the shop's own WhatsApp.
+func (s *server) phoneCode(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Phone string `json:"phone"`
+	}
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	if s.Phone == nil {
+		comum.Problem(w, r, http.StatusServiceUnavailable, "PHONE_UNAVAILABLE", "A confirmação de celular ainda não está disponível.")
+		return
+	}
+	number, err := tenant.NormalizeWhatsapp(in.Phone)
+	if err != nil || number == "" {
+		s.FieldProblem(w, r, "phone", "Informe o celular com DDD.")
+		return
+	}
+	if !s.byCode.Allow(p.UserID) || !s.byCode.Allow(number) {
+		comum.TooMany(w, r, "Muitos códigos pedidos. Aguarde uma hora.")
+		return
+	}
+	var code string
+	err = pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		if code, err = s.Vault.Issue(r.Context(), tx, verify.StaffPhone, p.UserID, number); err != nil {
+			return err
+		}
+		return s.Phone.SendCode(r.Context(), number, code) // not sent, not kept
+	})
+	switch {
+	case errors.Is(err, verify.ErrTooSoon):
+		comum.Problem(w, r, http.StatusTooManyRequests, "CODE_TOO_SOON", "Um código acabou de ser enviado. Aguarde um minuto.")
+	case err != nil:
+		s.Log.Error("phone code not sent", "requestId", comum.Info(r).ID, "error", strings.ReplaceAll(err.Error(), number, "…"))
+		comum.Problem(w, r, http.StatusBadGateway, "CODE_NOT_SENT", "Não conseguimos enviar o código. Tente de novo.")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *server) phoneConfirm(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Phone string `json:"phone"`
+		Code  string `json:"code"`
+	}
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	number, err := tenant.NormalizeWhatsapp(in.Phone)
+	if err != nil || number == "" {
+		s.FieldProblem(w, r, "phone", "Informe o celular com DDD.")
+		return
+	}
+	var ok bool
+	err = pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		if ok, err = s.Vault.Check(r.Context(), tx, verify.StaffPhone, p.UserID, number, strings.TrimSpace(in.Code)); err != nil || !ok {
+			return err
+		}
+		_, err = tx.Exec(r.Context(), `INSERT INTO account_identity (user_id, phone, phone_verified_at) VALUES ($1, $2, now())
+			ON CONFLICT (user_id) DO UPDATE SET phone = excluded.phone, phone_verified_at = now(), updated_at = now()`, p.UserID, number)
+		return err
+	})
+	switch {
+	case err != nil:
+		s.Fail(w, r, err)
+	case !ok:
+		s.FieldProblem(w, r, "code", "O código não confere ou venceu.")
+	default:
+		s.publicationView(w, r, p, http.StatusOK)
+	}
+}

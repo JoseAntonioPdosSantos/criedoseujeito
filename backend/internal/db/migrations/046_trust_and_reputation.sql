@@ -54,8 +54,15 @@ CREATE TABLE company_snapshot (
   fetched_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX company_snapshot_latest ON company_snapshot (tenant_id, fetched_at DESC);
--- Um CNPJ em mais de uma loja pede análise; não é recusado pelo banco.
-CREATE INDEX company_snapshot_cnpj ON company_snapshot (cnpj);
+-- O CNPJ de cada loja, sem nada da consulta: serve para achar repetições (que pedem análise, sem recusa) e para
+-- saber de quem a consulta venceu.
+CREATE TABLE company_claim (
+  tenant_id  uuid PRIMARY KEY REFERENCES tenant (id),
+  cnpj       text NOT NULL CHECK (cnpj ~ '^[0-9A-Z]{14}$'),
+  checked_at timestamptz
+);
+CREATE INDEX company_claim_cnpj ON company_claim (cnpj);
+GRANT SELECT, INSERT, UPDATE ON company_claim TO mc_app, mc_platform;
 
 -- Ajustes da equipe da plataforma à relação entre CNAE e categoria comercial.
 CREATE TABLE cnae_override (
@@ -170,9 +177,10 @@ END $$;
 GRANT SELECT, INSERT ON company_snapshot, review_report TO mc_app;
 GRANT SELECT, INSERT, UPDATE ON order_delivery, review, shop_complaint TO mc_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON shop_visitor TO mc_app;
-GRANT SELECT ON company_snapshot, order_delivery, review, review_report, shop_complaint, shop_visitor, customer_order TO mc_platform;
-GRANT UPDATE (status, moderation_note, updated_at) ON review TO mc_platform;
-GRANT UPDATE (status, resolution, updated_at) ON shop_complaint TO mc_platform;
+-- A plataforma não ganha leitura de encomendas: o que ela precisa de uma loja é calculado dentro da loja.
+
+-- O cadastro em andamento guarda também o tipo, o CNPJ, o celular e o aceite.
+ALTER TABLE signup_pending ADD COLUMN details jsonb NOT NULL DEFAULT '{}';
 
 -- Daqui em diante, só a plataforma: nenhuma requisição de loja ou de cliente lê.
 CREATE TABLE trust_event (

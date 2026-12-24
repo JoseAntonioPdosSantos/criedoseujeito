@@ -25,6 +25,11 @@ type server struct {
 	byRecoverEmail *identity.Limiter
 	byReset        *identity.Limiter
 	byResetCheck   *identity.Limiter
+
+	// Company consultations per address, confirmation codes per person and per number.
+	byCompany *identity.Limiter
+	byCode    *identity.Limiter
+	byRefresh *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -42,6 +47,9 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byRecoverEmail: identity.NewLimiter(3, 15*time.Minute),
 		byReset:        identity.NewLimiter(20, 15*time.Minute),
 		byResetCheck:   identity.NewLimiter(60, 15*time.Minute),
+		byCompany:      identity.NewLimiter(20*signupsPerIP(), time.Hour),
+		byCode:         identity.NewLimiter(5, time.Hour),
+		byRefresh:      identity.NewLimiter(5, time.Hour),
 	}
 	owner, desk := identity.RoleOwner, identity.RoleAttendant
 	mux.HandleFunc("POST /api/v1/shop/auth/login", s.login)
@@ -137,6 +145,17 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("GET /api/v1/shop/onboarding", s.staff(s.onboarding, identity.RoleOwner))
 	mux.HandleFunc("POST /api/v1/public/signup", s.signup)
 	mux.HandleFunc("POST /api/v1/public/signup/confirm", s.signupConfirm)
+	mux.HandleFunc("GET /api/v1/public/signup/options", s.signupOptions)
+	mux.HandleFunc("GET /api/v1/public/signup/slug", s.signupSlug)
+	mux.HandleFunc("POST /api/v1/public/signup/company", s.signupCompany)
+	// Publication: who may appear to the public (decision 0042).
+	mux.Handle("GET /api/v1/shop/publication", s.staff(s.publication, owner))
+	mux.Handle("POST /api/v1/shop/publication/request", s.staff(s.publish, owner))
+	mux.Handle("PUT /api/v1/shop/publication/identity", s.staff(s.saveIdentity, owner))
+	mux.Handle("PUT /api/v1/shop/publication/business", s.staff(s.saveBusiness, owner))
+	mux.Handle("POST /api/v1/shop/publication/company/refresh", s.staff(s.refreshCompany, owner))
+	mux.Handle("POST /api/v1/shop/publication/phone/code", s.staff(s.phoneCode, owner))
+	mux.Handle("POST /api/v1/shop/publication/phone/confirm", s.staff(s.phoneConfirm, owner))
 	// What an external agent does to set a shop up, with an import key (decision 0037).
 	mux.Handle("GET /api/v1/import/capabilities", s.agent(s.importCapabilities))
 	mux.Handle("PUT /api/v1/import/profile", s.agent(s.importProfile))
