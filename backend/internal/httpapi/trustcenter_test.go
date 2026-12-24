@@ -93,6 +93,17 @@ func TestTrustCenter(t *testing.T) {
 		t.Fatal(got)
 	}
 
+	// Proof is what a person saw: it becomes a public seal and a signal, and a new document undoes it.
+	e.want(204, "POST", api+"/shops/"+a+"/publication", `{"action":"confirm_identity","reason":"Documento conferido por vídeo."}`, boss)
+	if got := e.want(200, "GET", "/api/v1/public/shops/loja-a/reputation", "", nil); !strings.Contains(got, "Identidade verificada") {
+		t.Fatal(got)
+	}
+	again := e.login("a@exemplo.test")
+	e.want(200, "PUT", "/api/v1/shop/publication/identity", `{"cpf":"529.982.247-25"}`, again)
+	if got := e.want(200, "GET", "/api/v1/public/shops/loja-a/reputation", "", nil); strings.Contains(got, "Identidade verificada") {
+		t.Fatal(got)
+	}
+
 	// The simulator answers from the same rules and writes nothing.
 	before := e.count(`SELECT count(*) FROM trust_snapshot`) + e.count(`SELECT count(*) FROM trust_case`) + e.count(`SELECT count(*) FROM trust_event`)
 	out := e.want(200, "POST", api+"/simulate", `{"accountCompromise":true,"companyAgeDays":-1}`, viewer)

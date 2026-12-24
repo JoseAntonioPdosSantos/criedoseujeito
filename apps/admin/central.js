@@ -49,6 +49,7 @@ async function overview() {
   fill('n-shops', SHOPS, d.shops);
   fill('n-bands', {NORMAL: 'Normal', MONITORAR: 'Monitorar', REVISAR: 'Revisar', PRIORIDADE: 'Prioridade'}, d.bands);
   fill('n-cases', KINDS, d.openCases);
+  fill('n-kind', {PF: 'Pessoa física', PJ: 'Pessoa jurídica', '-': 'Não informado'}, d.casesByShopKind);
   $('n-work').replaceChildren(cell('Urgentes abertos', d.urgent), cell('Resolvidos', d.closed30.RESOLVED || 0), cell('Arquivados', d.closed30.DISMISSED || 0),
     cell('Horas até fechar (média)', d.hoursToClose.toFixed(1).replace('.', ',')), cell('Eventos na fila', d.eventsWaiting), cell('Eventos com falha', d.eventsFailed));
   $('n-trend').replaceChildren(...d.trend.map(w => el('tr', {}, el('th', {scope: 'row', textContent: w.week.split('-').reverse().join('/')}),
@@ -120,7 +121,7 @@ async function openShop(id) {
       ` /${s.slug} · ${s.kind === 'PJ' ? 'Pessoa jurídica' : s.kind === 'PF' ? 'Pessoa física' : 'Tipo não informado'}${d.blockedReason ? ` · motivo: ${d.blockedReason}` : ''}`));
 
   if (can('ADMIN')) {
-    const action = el('select', {}, ...[...(s.blocked ? [['unblock', 'Liberar (voltar ao ar)']] : s.published ? [['unpublish', 'Despublicar'], ['block', 'Tirar do ar']] : [['approve', 'Aprovar e publicar'], ['block', 'Tirar do ar']]), ['request_verification', 'Pedir que a loja confira algo']]
+    const action = el('select', {}, ...[...(s.blocked ? [['unblock', 'Liberar (voltar ao ar)']] : s.published ? [['unpublish', 'Despublicar'], ['block', 'Tirar do ar']] : [['approve', 'Aprovar e publicar'], ['block', 'Tirar do ar']]), ['request_verification', 'Pedir que a loja confira algo'], ['confirm_identity', 'Registrar identidade comprovada'], ...(s.kind === 'PJ' ? [['confirm_representation', 'Registrar representação comprovada']] : [])]
       .map(([value, textContent]) => el('option', {value, textContent})));
     const reason = el('input', {maxLength: 300, required: true});
     box.append(el('form', {className: 'sub-form', onsubmit: guard(async () => {

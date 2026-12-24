@@ -103,8 +103,8 @@ func Collect(ctx context.Context, tx pgx.Tx, now time.Time) (f Facts, err error)
 	in := &f.Input
 	var created time.Time
 	var user string
-	if err = tx.QueryRow(ctx, `SELECT t.kind, t.created_at, coalesce((SELECT m.user_id::text FROM membership m
-		WHERE m.tenant_id = t.id AND m.role = 'OWNER' LIMIT 1), '') FROM tenant t WHERE t.id = `+thisShop).Scan(&in.Kind, &created, &user); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT t.kind, t.created_at, t.identity_proved_at IS NOT NULL, t.representation_proved_at IS NOT NULL, coalesce((SELECT m.user_id::text FROM membership m
+		WHERE m.tenant_id = t.id AND m.role = 'OWNER' LIMIT 1), '') FROM tenant t WHERE t.id = `+thisShop).Scan(&in.Kind, &created, &in.IdentityProved, &in.Representation, &user); err != nil {
 		return f, err
 	}
 	in.ShopAgeDays, in.CompanyAgeDays = int(now.Sub(created).Hours()/24), -1

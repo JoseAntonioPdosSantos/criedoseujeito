@@ -153,6 +153,19 @@ func (s *server) saveIdentity(w http.ResponseWriter, r *http.Request, p identity
 		s.FieldProblem(w, r, "cpf", "Confira o CPF: os dois últimos números conferem os demais.")
 		return
 	}
+	// Another document, another proof.
+	if err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) error {
+		var same bool
+		if err := tx.QueryRow(r.Context(), `SELECT coalesce((SELECT cpf_mac = $2 FROM account_identity WHERE user_id = $1), false)`,
+			p.UserID, s.Vault.Mark("cpf", digits)).Scan(&same); err != nil || same {
+			return err
+		}
+		_, err := tx.Exec(r.Context(), `UPDATE tenant SET identity_proved_at = NULL WHERE id = $1`, p.TenantID)
+		return err
+	}); err != nil {
+		s.Fail(w, r, err)
+		return
+	}
 	if err := safety.SaveCPF(r.Context(), s.Pool, s.Vault, p.UserID, digits); err != nil {
 		s.Fail(w, r, err)
 		return
@@ -183,6 +196,10 @@ func (s *server) saveBusiness(w http.ResponseWriter, r *http.Request, p identity
 	}
 	err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(r.Context(), `UPDATE tenant SET kind = $2 WHERE id = $1`, p.TenantID, in.Kind); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(r.Context(), `UPDATE tenant SET representation_proved_at = NULL
+			WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM company_claim c WHERE c.tenant_id = $1 AND c.cnpj = $2)`, p.TenantID, doc); err != nil {
 			return err
 		}
 		if doc == "" {

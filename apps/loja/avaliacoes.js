@@ -47,6 +47,8 @@
     if (reset) page = 0;
     data = await read({filter, page});
     node('rep-summary').replaceChildren(...summary(data.summary));
+    node('rep-seals').replaceChildren(...data.seals.map(s => el('li', {textContent: s})));
+    node('rep-seals').hidden = !data.seals.length;
     node('rep-filters').hidden = !data.summary.count;
     const items = data.reviews.map(card);
     if (reset) node('rep-list').replaceChildren(...(items.length || !data.summary.count ? items : [el('li', {className: 'sf-hint', textContent: 'Nenhuma avaliação deste tipo.'})]));

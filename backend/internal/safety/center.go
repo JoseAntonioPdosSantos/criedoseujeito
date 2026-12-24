@@ -283,11 +283,13 @@ type Dashboard struct {
 	Events     int            `json:"eventsWaiting"`
 	DeadEvents int            `json:"eventsFailed"`
 	Trend      []Week         `json:"trend"`
+	// ByKind: open cases by type of seller, to see that the rules do not weigh on one.
+	ByKind map[string]int `json:"casesByShopKind"`
 }
 
 // Summary counts for the dashboard.
 func Summary(ctx context.Context, tx pgx.Tx) (d Dashboard, err error) {
-	d = Dashboard{Shops: map[string]int{}, Bands: map[string]int{}, OpenCases: map[string]int{}, Closed: map[string]int{}}
+	d = Dashboard{Shops: map[string]int{}, Bands: map[string]int{}, OpenCases: map[string]int{}, Closed: map[string]int{}, ByKind: map[string]int{}}
 	count := func(into map[string]int, query string) error {
 		rows, err := tx.Query(ctx, query)
 		if err != nil {
@@ -301,6 +303,7 @@ func Summary(ctx context.Context, tx pgx.Tx) (d Dashboard, err error) {
 	for into, query := range map[*map[string]int]string{
 		&d.Shops:     `SELECT CASE WHEN blocked THEN 'BLOCKED' WHEN status <> 'ATIVA' THEN 'SUSPENDED' WHEN published THEN 'PUBLISHED' ELSE 'PRIVATE' END, count(*) FROM tenant GROUP BY 1`,
 		&d.Bands:     `SELECT band, count(*) FROM (SELECT DISTINCT ON (tenant_id) band FROM trust_snapshot ORDER BY tenant_id, id DESC) s GROUP BY 1`,
+		&d.ByKind:    `SELECT coalesce(nullif(t.kind, ''), '-'), count(*) FROM trust_case c JOIN tenant t ON t.id = c.tenant_id WHERE c.status NOT IN ('RESOLVED', 'DISMISSED') GROUP BY 1`,
 		&d.OpenCases: `SELECT kind, count(*) FROM trust_case WHERE status NOT IN ('RESOLVED', 'DISMISSED') GROUP BY 1`,
 		&d.Closed:    `SELECT status, count(*) FROM trust_case WHERE status IN ('RESOLVED', 'DISMISSED') AND updated_at > now() - interval '30 days' GROUP BY 1`,
 	} {
@@ -374,6 +377,9 @@ const (
 	Unpublish = "unpublish"
 	// Verify asks the shop to check something: the note appears in its panel.
 	Verify = "request_verification"
+	// The person of the platform saw proof; the reason says which.
+	ConfirmIdentity       = "confirm_identity"
+	ConfirmRepresentation = "confirm_representation"
 )
 
 // Decide applies a decision about a shop appearing to the public. It is always a person's, with a reason, and
@@ -383,13 +389,14 @@ func Decide(ctx context.Context, tx pgx.Tx, tenantID, actor, requestID, action, 
 		return ErrState
 	}
 	state := func() (map[string]any, error) {
-		var published, blocked bool
+		var published, blocked, identity, representation bool
 		var note string
-		err := tx.QueryRow(ctx, `SELECT published, blocked, review_note FROM tenant WHERE id = $1::uuid`, tenantID).Scan(&published, &blocked, &note)
+		err := tx.QueryRow(ctx, `SELECT published, blocked, review_note, identity_proved_at IS NOT NULL, representation_proved_at IS NOT NULL
+			FROM tenant WHERE id = $1::uuid`, tenantID).Scan(&published, &blocked, &note, &identity, &representation)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = ErrNotFound
 		}
-		return map[string]any{"published": published, "blocked": blocked, "note": note}, err
+		return map[string]any{"published": published, "blocked": blocked, "note": note, "identity": identity, "representation": representation}, err
 	}
 	before, err := state()
 	if err != nil {
@@ -398,6 +405,10 @@ func Decide(ctx context.Context, tx pgx.Tx, tenantID, actor, requestID, action, 
 	var query string
 	args := []any{tenantID}
 	switch action {
+	case ConfirmIdentity:
+		query = `UPDATE tenant SET identity_proved_at = now() WHERE id = $1::uuid`
+	case ConfirmRepresentation:
+		query = `UPDATE tenant SET representation_proved_at = now() WHERE id = $1::uuid AND kind = 'PJ'`
 	case Verify:
 		query, args = `UPDATE tenant SET review_note = $2 WHERE id = $1::uuid`, append(args, reason)
 	case Approve:

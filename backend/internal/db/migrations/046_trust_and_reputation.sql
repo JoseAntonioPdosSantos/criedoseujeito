@@ -260,3 +260,8 @@ GRANT SELECT ON platform_admin TO mc_platform;
 -- O que a plataforma pede que a loja confira antes de (voltar a) aparecer. A loja lê no painel.
 ALTER TABLE tenant ADD COLUMN review_note text NOT NULL DEFAULT '' CHECK (length(review_note) <= 300);
 GRANT UPDATE (review_note) ON tenant TO mc_platform;
+
+-- Comprovações feitas por uma pessoa da plataforma (identidade do responsável e representação da empresa). A loja
+-- só pode desfazê-las, ao trocar o documento.
+ALTER TABLE tenant ADD COLUMN identity_proved_at timestamptz, ADD COLUMN representation_proved_at timestamptz;
+GRANT UPDATE (identity_proved_at, representation_proved_at) ON tenant TO mc_app, mc_platform;

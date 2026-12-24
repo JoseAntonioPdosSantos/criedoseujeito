@@ -1,7 +1,7 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {openMenu, closeMenu} from './menu-helper.mjs';
-import {signUp} from './cadastro-helper.mjs';
+import {signUp as register} from './cadastro-helper.mjs';
 
 let problems;
 test.beforeEach(async ({page}) => {
@@ -17,7 +17,7 @@ const stamp = Date.now().toString(36);
 const serious = async page => (await new AxeBuilder({page}).analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
 
 async function signUp(page, name) {
-  await signUp(page, {shop: name, email: `${name.toLowerCase().replace(/\W+/g, '-')}@exemplo.test`});
+  await register(page, {shop: name, email: `${name.toLowerCase().replace(/\W+/g, '-')}@exemplo.test`});
 }
 
 test('the owner leaves from any page, fills the company data and chooses to show the address', async ({page}) => {

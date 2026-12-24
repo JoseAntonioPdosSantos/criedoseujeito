@@ -3,6 +3,7 @@ package reputation
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -182,4 +183,29 @@ func Study(ctx context.Context, tx pgx.Tx) (Insights, error) {
 	}
 	err = tx.QueryRow(ctx, `SELECT count(*) FROM review WHERE status = 'PUBLISHED' AND reply = ''`).Scan(&out.Waiting)
 	return out, err
+}
+
+// Seals are the facts about who sells that the public may read, each with its own meaning. None is a promise.
+func Seals(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	out := []string{}
+	var identity, phone bool
+	var checked *time.Time
+	err := tx.QueryRow(ctx, `SELECT t.identity_proved_at IS NOT NULL,
+		  EXISTS (SELECT 1 FROM membership m JOIN account_identity i ON i.user_id = m.user_id WHERE m.tenant_id = t.id AND m.role = 'OWNER' AND i.phone_verified_at IS NOT NULL),
+		  CASE WHEN t.kind = 'PJ' THEN (SELECT fetched_at FROM (SELECT fetched_at, status FROM company_snapshot ORDER BY fetched_at DESC LIMIT 1) c
+		    WHERE c.status = 'ATIVA' AND c.fetched_at > now() - interval '45 days') END
+		FROM tenant t WHERE t.id = `+thisShop).Scan(&identity, &phone, &checked)
+	if err != nil {
+		return out, err
+	}
+	if identity {
+		out = append(out, "Identidade verificada")
+	}
+	if checked != nil {
+		out = append(out, "CNPJ ativo, consultado em "+checked.UTC().Format("02/01/2006"))
+	}
+	if phone {
+		out = append(out, "Contato confirmado")
+	}
+	return out, nil
 }

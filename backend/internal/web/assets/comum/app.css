@@ -431,3 +431,4 @@ dialog.review::backdrop{background:rgba(20,10,25,.5)}
 
 @media print{body:has(.invite) .side,body:has(.invite) .page-head,body:has(.invite) section:not([aria-labelledby=invite-title]),body:has(.invite) footer,body:has(.invite) .message,.invite button,.invite .button{display:none!important}}
 .publication[data-state=BLOCKED] .badge{background:#f8e3df;color:#8a2a1c}.publication[data-state=PENDING] .badge,.publication[data-state=IN_REVIEW] .badge{background:#f3ead9;color:#6b4d12}
+.sf-seals{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;padding:0;list-style:none}.sf-seals li{border:1px solid currentColor;border-radius:999px;padding:4px 12px;font-size:13px}

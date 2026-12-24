@@ -55,6 +55,7 @@ func (s *server) publicReputation(w http.ResponseWriter, r *http.Request) {
 		SiteKey  string              `json:"turnstileSiteKey"`
 		// Products: the stars of each, by product.
 		Products map[string]reputation.Numbers `json:"products"`
+		Seals    []string                      `json:"seals"`
 	}
 	out.Channels = s.Channels()
 	if s.Turnstile != nil {
@@ -69,7 +70,10 @@ func (s *server) publicReputation(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		out.Products, err = reputation.ProductNumbers(r.Context(), tx)
+		if out.Products, err = reputation.ProductNumbers(r.Context(), tx); err != nil {
+			return err
+		}
+		out.Seals, err = reputation.Seals(r.Context(), tx)
 		return err
 	})
 	if err != nil {
