@@ -125,7 +125,7 @@ Testes citados: `pub` = `httpapi/publication_test.go`, `rep` = `httpapi/reputati
 | SEC05 | PARCIAL | retenção aplicada e descrita; sem exportação automática; base legal a validar |
 | SEC06–SEC08 | PASS | eventos idempotentes, limites, revisão humana e contestação |
 | SEC09 | PASS | paginação; 3000 avaliações: ~10 ms na lista pública (rep `ReputationWithVolume`) |
-| SEC10 | PASS | flags, migração aditiva, sem segredos, sem dependência nova de execução além de `rsc.io/qr` |
+| SEC10 | PASS | flags, migração aditiva, sem segredos, sem dependência nova |
 
 ## Testes (T) e navegador (E)
 
