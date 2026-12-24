@@ -132,7 +132,7 @@ func (s *server) adminShops(w http.ResponseWriter, r *http.Request, _ identity.A
 		  WHERE tenant_id = t.id AND day > $6::date - 30) d ON true
 		LEFT JOIN LATERAL (
 		  SELECT u.email FROM membership m JOIN app_user u ON u.id = m.user_id
-		  WHERE m.tenant_id = t.id AND m.role = 'OWNER' ORDER BY m.created_at LIMIT 1) o ON true
+		  WHERE m.tenant_id = t.id AND m.role = 'OWNER' AND m.status = 'ACTIVE' ORDER BY m.created_at LIMIT 1) o ON true
 		WHERE ($1 = '' OR t.status = $1)
 		  AND ($5 = '' OR b.billing = $5 OR ($5 = 'EM_DEBITO' AND b.billing IN ('EM_ATRASO', 'INADIMPLENTE')))
 		  AND ($2 = '' OR t.display_name ILIKE '%' || $2 || '%' OR t.slug ILIKE '%' || $2 || '%' OR o.email ILIKE '%' || $2 || '%')

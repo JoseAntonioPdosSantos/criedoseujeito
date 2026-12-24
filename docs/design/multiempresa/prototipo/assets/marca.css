@@ -1,0 +1,65 @@
+/* Identidade institucional da Crie do Seu Jeito: tokens semânticos.
+   É a única origem das cores. As telas de empresa só mudam estes tokens, por
+   chaves fixas e valores normalizados no servidor (veja tema.js); o login e as
+   áreas globais nunca recebem esse ajuste. Os nomes antigos (--ink, --action...)
+   são apelidos dos tokens, para os componentes existentes. */
+@font-face{font-family:'Plus Jakarta Sans';font-weight:400;font-display:swap;src:url(fonts/plus-jakarta-sans-400.woff2) format('woff2')}
+@font-face{font-family:'Plus Jakarta Sans';font-weight:500;font-display:swap;src:url(fonts/plus-jakarta-sans-500.woff2) format('woff2')}
+@font-face{font-family:'Plus Jakarta Sans';font-weight:600;font-display:swap;src:url(fonts/plus-jakarta-sans-600.woff2) format('woff2')}
+@font-face{font-family:'Plus Jakarta Sans';font-weight:700;font-display:swap;src:url(fonts/plus-jakarta-sans-700.woff2) format('woff2')}
+:root{
+  --brand-primary:#29132F;--brand-secondary:#713453;--brand-accent:#C58B68;--brand-accent-light:#E7BA9E;
+  --background:#FAF7F5;--surface:#FFFFFF;--surface-soft:#F3ECEF;--surface-selected:#F4EAF0;
+  --border:#E8DFE5;--control-border:#786C7C;
+  --text-primary:#29132F;--text-secondary:#706173; /* o #786C7C do kit não chega a 4,5:1 sobre as superfícies tingidas */
+  --primary-action:#29132F;--on-primary:#FFFFFF;--primary-hover:#45223F;
+  --secondary-action:#713453;--on-secondary:#FFFFFF;
+  --accent:#C58B68;--accent-foreground:#29132F;--accent-text:#8A5533;
+  --focus:#713453;
+  --success:#347A5B;--success-bg:#E5F1EA;--success-ink:#1F5A41;
+  --warning:#B58332;--warning-bg:#FBF1DD;--warning-ink:#79501B;
+  --error:#B94B50;--error-bg:#FBEAEA;--danger-foreground:#9F343E;
+  --info:#265B86;
+  --font-heading:'Plus Jakarta Sans',system-ui,sans-serif;--font-body:'Plus Jakarta Sans',system-ui,sans-serif;
+  --radius-sm:8px;--radius-md:12px;--radius-lg:16px;
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-12:48px;
+  --shadow-ink:41,19,47;
+
+}
+/* apelidos dos componentes existentes; também valem dentro das prévias do editor */
+:root,.escopo{
+  --bg:var(--background);--ivory:var(--background);--cream:var(--surface-soft);--chosen:var(--surface-selected);
+  --ink:var(--text-primary);--muted:var(--text-secondary);--line:var(--border);--control:var(--control-border);
+  --action:var(--primary-action);--action-down:var(--primary-hover);--nav-active:var(--secondary-action);
+  --gold:var(--accent);--gold-text:var(--accent-text);--err:var(--danger-foreground);
+  --serif:var(--font-heading);--sans:var(--font-body);
+}
+/* gestão: presets de raio e densidade (só o espaço da empresa; a compra não usa) */
+html[data-raio=discreto]{--radius-sm:4px;--radius-md:6px;--radius-lg:8px}
+html[data-raio=suave]{--radius-sm:12px;--radius-md:18px;--radius-lg:24px}
+/* compacta: só em telas largas, onde há mouse; no celular os alvos de toque seguem confortáveis */
+@media (min-width:1024px){
+  html[data-densidade=compacta] main section{margin-top:10px}
+  html[data-densidade=compacta] .models,html[data-densidade=compacta] .shops,html[data-densidade=compacta] .steps,html[data-densidade=compacta] .orders{gap:4px}
+  html[data-densidade=compacta] .model,html[data-densidade=compacta] .shop,html[data-densidade=compacta] .step,html[data-densidade=compacta] .order{padding-top:6px;padding-bottom:6px}
+  html[data-densidade=compacta] .mn-item{min-height:38px}
+}
+
+/* identidade no topo do espaço da empresa e assinatura institucional fixa */
+.marca{display:flex;align-items:center;gap:10px;min-height:44px;color:inherit;text-decoration:none;font-weight:700;font-size:17px;line-height:1.2}
+.marca img{mix-blend-mode:multiply;display:block;max-height:40px;max-width:150px;width:auto;height:auto;object-fit:contain;border-radius:6px}
+.marca .iniciais{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--accent-foreground);font-weight:800;font-size:15px}
+.assinatura{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);margin:14px 0 4px}
+.assinatura img{height:26px;width:auto;display:block}
+html.tema-pendente .marca{visibility:hidden}
+
+/* O logo dentro de uma moldura escolhida pela loja (circle, rounded, wide, free), sempre ao lado do nome */
+.logo-marca{flex:none;display:inline-grid;place-items:center;overflow:hidden;height:44px;background:var(--surface);border:1px solid var(--border)}
+.logo-marca img{display:block;height:100%;width:auto;max-width:100%;object-fit:contain;max-height:none;mix-blend-mode:normal;border-radius:0}
+.logo-marca[data-forma=circle]{width:44px;border-radius:50%}
+.logo-marca[data-forma=rounded]{width:44px;border-radius:12px}
+.logo-marca[data-forma=wide]{width:auto;max-width:132px;border-radius:8px;padding:0 8px}
+.logo-marca[data-forma=free]{width:auto;max-width:132px;border:0;background:transparent;border-radius:0}
+.logo-marca .iniciais{width:100%;height:100%;border-radius:0}
+.marca .nome{min-width:0;overflow-wrap:anywhere}
+.marca .nome.so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

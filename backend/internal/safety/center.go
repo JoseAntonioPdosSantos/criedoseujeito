@@ -429,6 +429,20 @@ func Decide(ctx context.Context, tx pgx.Tx, tenantID, actor, requestID, action, 
 	if tag.RowsAffected() == 0 {
 		return ErrState
 	}
+	// A proof is of the person, or of the company, not only of the shop it was seen on.
+	switch action {
+	case ConfirmIdentity:
+		if _, err := tx.Exec(ctx, `INSERT INTO account_identity AS i (user_id, identity_proved_at)
+			SELECT user_id, now() FROM membership WHERE tenant_id = $1::uuid AND role = 'OWNER' AND status = 'ACTIVE'
+			ON CONFLICT (user_id) DO UPDATE SET identity_proved_at = coalesce(i.identity_proved_at, now())`, tenantID); err != nil {
+			return err
+		}
+	case ConfirmRepresentation:
+		if _, err := tx.Exec(ctx, `UPDATE company SET representation_proved_at = coalesce(representation_proved_at, now())
+			WHERE id = (SELECT company_id FROM tenant WHERE id = $1::uuid)`, tenantID); err != nil {
+			return err
+		}
+	}
 	if action == Approve {
 		if _, err := tx.Exec(ctx, `UPDATE trust_case SET status = 'RESOLVED', version = version + 1, updated_at = now()
 			WHERE tenant_id = $1::uuid AND kind = 'PUBLICATION' AND status NOT IN ('RESOLVED', 'DISMISSED')`, tenantID); err != nil {

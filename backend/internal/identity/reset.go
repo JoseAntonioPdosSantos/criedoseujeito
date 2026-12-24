@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/db"
 )
 
 // ResetTTL is how long the link to choose a new password is good for.
@@ -20,11 +22,13 @@ var ErrResetToken = errors.New("identity: the reset link is not valid")
 // the links given before.
 func (s *Service) StartReset(ctx context.Context, email string) (token, address string, err error) {
 	var userID string
-	err = s.pool.QueryRow(ctx, `
-		SELECT u.id, u.email FROM app_user u
-		JOIN membership m ON m.user_id = u.id
-		JOIN tenant t ON t.id = m.tenant_id
-		WHERE u.email = $1 AND `+activeMember+` LIMIT 1`, strings.TrimSpace(email)).Scan(&userID, &address)
+	err = db.PlatformTx(ctx, s.pool, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `
+			SELECT u.id, u.email FROM app_user u
+			WHERE u.email = $1 AND u.status = 'ACTIVE' AND (
+			  EXISTS (SELECT 1 FROM membership m JOIN tenant t ON t.id = m.tenant_id WHERE m.user_id = u.id AND `+activeMember+`)
+			  OR EXISTS (SELECT 1 FROM company_member c WHERE c.user_id = u.id AND c.status = 'ACTIVE'))`, strings.TrimSpace(email)).Scan(&userID, &address)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", nil
 	}
@@ -89,7 +93,13 @@ func (s *Service) FinishReset(ctx context.Context, token, password string) error
 		if _, err := tx.Exec(ctx, `DELETE FROM staff_session WHERE user_id = $1`, userID); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM password_reset WHERE user_id = $1`, userID)
-		return err
+		if _, err := tx.Exec(ctx, `DELETE FROM password_reset WHERE user_id = $1`, userID); err != nil {
+			return err
+		}
+		// Whoever had the account may have invited themselves in: what is still open is taken back with it.
+		return db.AsPlatform(ctx, tx, func() error {
+			_, err := tx.Exec(ctx, `UPDATE invitation SET revoked_at = now() WHERE created_by = $1 AND accepted_at IS NULL AND revoked_at IS NULL`, userID)
+			return err
+		})
 	})
 }

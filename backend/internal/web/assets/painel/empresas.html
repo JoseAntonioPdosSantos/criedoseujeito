@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Minhas empresas</title>
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/org.css">
+<script src="/assets/contexto.js"></script>
+<script src="/assets/tema.js"></script>
+</head>
+<body data-espaco="plataforma">
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div><h1>Minhas empresas</h1><p class="sub">Suas empresas, as lojas de cada uma e quem tem acesso.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+  <div class="head-actions">
+    <a id="new-shop" class="button primary" href="/painel/empresas/nova-loja" hidden>Adicionar loja</a>
+    <a id="network-link" class="button" href="/painel/rede" hidden>Rede de franquias</a>
+  </div>
+  <div id="companies" class="company-list" hidden></div>
+  <section id="company" hidden>
+    <h2 id="company-name"></h2>
+    <div id="tabs" class="tabs" role="tablist" aria-label="Seções da empresa"></div>
+    <div id="panel" role="tabpanel"></div>
+  </section>
+</main>
+</div>
+<script src="/assets/fuso.js"></script>
+<script src="/assets/org.js"></script>
+<script src="/assets/empresas.js"></script>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

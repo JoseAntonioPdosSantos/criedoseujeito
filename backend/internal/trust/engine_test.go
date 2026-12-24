@@ -17,7 +17,7 @@ func scenario(t *testing.T, id string) Assessment {
 }
 
 func TestScenarios(t *testing.T) {
-	for _, id := range []string{"pj-nova", "pf-sem-historico", "mei-pouco-volume", "cnae-secundario", "cnae-divergente", "provedor-fora", "externas-sem-evidencia", "consolidada", "inativa", "sazonal"} {
+	for _, id := range []string{"pj-nova", "pf-sem-historico", "mei-pouco-volume", "cnae-secundario", "cnae-divergente", "provedor-fora", "externas-sem-evidencia", "consolidada", "inativa", "sazonal", "varias-lojas"} {
 		if a := scenario(t, id); a.Band != Normal || a.Corroborated != 0 {
 			t.Errorf("%s: %s %d %v", id, a.Band, a.Risk, a.Concerns)
 		}

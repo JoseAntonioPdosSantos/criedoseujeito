@@ -20,7 +20,7 @@ const setDirty = v => { dirty = v; $('save').disabled = !v; $('dirty').textConte
 const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'modelo';
 const uniqueId = base => { let id = slug(base), n = 2; while (type.presets.some(p => p.id === id)) id = `${slug(base).slice(0, 36)}-${n++}`; return id; };
 const photoKey = (p, n = 1) => `${type.id}.${p.id}${n > 1 ? '.' + n : ''}`;
-const photoUrl = (p, n = 1) => `/api/v1/shop/products/${encodeURIComponent(photoKey(p, n))}/photo?t=${Date.now()}`;
+const photoUrl = (p, n = 1) => window.Contexto.url(`/api/v1/shop/products/${encodeURIComponent(photoKey(p, n))}/photo?t=${Date.now()}`);
 
 async function load() {
   const view = await api('GET', '/catalog');

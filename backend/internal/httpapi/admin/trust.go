@@ -175,7 +175,7 @@ func (s *server) trustShop(w http.ResponseWriter, r *http.Request, a identity.Ad
 				return err
 			}
 			err = tx.QueryRow(ctx, `SELECT i.email_verified_at IS NOT NULL, i.phone_verified_at IS NOT NULL, i.cpf_mac IS NOT NULL, coalesce(i.terms_version, '')
-				FROM membership m JOIN account_identity i ON i.user_id = m.user_id WHERE m.tenant_id = $1 AND m.role = 'OWNER' LIMIT 1`, id).
+				FROM membership m JOIN account_identity i ON i.user_id = m.user_id WHERE m.tenant_id = $1 AND m.role = 'OWNER' AND m.status = 'ACTIVE' ORDER BY m.created_at LIMIT 1`, id).
 				Scan(&out.Owner.EmailConfirmed, &out.Owner.PhoneConfirmed, &out.Owner.CPFGiven, &out.Owner.Terms)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
@@ -460,11 +460,17 @@ func (s *server) revokeSessions(w http.ResponseWriter, r *http.Request, a identi
 		return
 	}
 	if err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(r.Context(), `DELETE FROM staff_session WHERE tenant_id = $1`, id)
-		if err != nil {
-			return err
-		}
 		return db.AsPlatform(r.Context(), tx, func() error {
+			// Sessions are of people (decision 0043): everyone with access to the shop signs in again. The members
+			// of a shop are behind its isolation, so this is read with the platform's role.
+			tag, err := tx.Exec(r.Context(), `DELETE FROM staff_session WHERE user_id IN (SELECT user_id FROM membership WHERE tenant_id = $1)`, id)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(r.Context(), `UPDATE invitation SET revoked_at = now() WHERE accepted_at IS NULL AND revoked_at IS NULL
+				AND created_by IN (SELECT user_id FROM membership WHERE tenant_id = $1)`, id); err != nil {
+				return err
+			}
 			// An account in doubt is a signal of its own, until a person closes the case.
 			if err := safety.OpenCase(r.Context(), tx, id, "ACCOUNT_COMPROMISE", "account", 1, "Conta possivelmente invadida", map[string]any{}); err != nil {
 				return err

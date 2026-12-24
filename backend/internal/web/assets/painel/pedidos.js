@@ -62,7 +62,7 @@ function card(o) {
     el('ul', {}, ...lines.map(text => el('li', {textContent: text}))),
     ...(o.photos.length ? [el('p', {textContent: `Fotos de referência (${o.photos.length})`}),
       el('div', {className: 'photos'}, ...o.photos.map((p, i) => {
-        const url = `/api/v1/shop/orders/${o.id}/photos/${p.id}`;
+        const url = window.Contexto.url(`/api/v1/shop/orders/${o.id}/photos/${p.id}`);
         return el('a', {href: url, target: '_blank', rel: 'noopener noreferrer'},
           el('img', {src: url, alt: `Foto de referência ${i + 1} do pedido ${o.protocol}`, loading: 'lazy', width: 96, height: 96}));
       }))] : []),

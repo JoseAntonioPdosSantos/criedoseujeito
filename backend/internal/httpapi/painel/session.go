@@ -12,6 +12,7 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/org"
 	"criedoseujeito/api/internal/tenant"
 )
 
@@ -19,12 +20,30 @@ const sessionCookie = comum.StaffCookie
 
 const maxCatalog = 2 << 20 // a full catalogue: many groups of up to 200 options
 
-// staff requires a session and, when roles are given, one of them.
+// ShopHeader names the shop a page works on. Images and downloads, which carry no header, name it in "loja".
+const ShopHeader = "X-Shop"
+
+// shopContext is the shop the request asks for, or "". It is only a request: the membership decides.
+func shopContext(r *http.Request) string {
+	if v := r.Header.Get(ShopHeader); v != "" {
+		return v
+	}
+	return r.URL.Query().Get("loja")
+}
+
+// staff requires a session, a shop the person may work on and, when roles are given, one of them.
 func (s *server) staff(next func(http.ResponseWriter, *http.Request, identity.Principal), roles ...identity.Role) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p, err := s.Identity.Authenticate(r.Context(), sessionToken(r))
-		if errors.Is(err, identity.ErrNoSession) {
+		p, err := s.Identity.Authenticate(r.Context(), sessionToken(r), shopContext(r))
+		switch {
+		case errors.Is(err, identity.ErrNoSession):
 			comum.Problem(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Entre novamente")
+			return
+		case errors.Is(err, identity.ErrNoShop):
+			comum.Problem(w, r, http.StatusForbidden, "SHOP_ACCESS", "Você não tem acesso a esta loja")
+			return
+		case errors.Is(err, identity.ErrShopRequired):
+			comum.Problem(w, r, http.StatusConflict, "SHOP_REQUIRED", "Escolha a loja")
 			return
 		}
 		if err != nil {
@@ -74,7 +93,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	comum.WriteJSON(w, http.StatusOK, me(p))
 }
 
-func (s *server) logout(w http.ResponseWriter, r *http.Request, _ identity.Principal) {
+func (s *server) logout(w http.ResponseWriter, r *http.Request, _ org.Actor) {
 	if err := s.Identity.Logout(r.Context(), sessionToken(r)); err != nil {
 		s.Fail(w, r, err)
 		return
@@ -84,7 +103,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request, _ identity.Princ
 }
 
 func me(p identity.Principal) map[string]any {
-	return map[string]any{"email": p.Email, "role": p.Role}
+	return map[string]any{"email": p.Email, "role": p.Role, "shop": p.TenantID}
 }
 
 func (s *server) me(w http.ResponseWriter, _ *http.Request, p identity.Principal) {

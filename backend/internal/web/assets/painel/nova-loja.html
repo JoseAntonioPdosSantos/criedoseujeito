@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Nova loja</title>
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/org.css">
+<script src="/assets/contexto.js"></script>
+<script src="/assets/tema.js"></script>
+</head>
+<body data-espaco="plataforma">
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main>
+  <header class="page-head"><div><h1>Nova loja</h1><p class="sub">Outra loja na mesma conta, com catálogo, pedidos e assinatura próprios.</p></div></header>
+  <p id="message" class="message" role="status"></p>
+  <section id="limit" hidden>
+    <h2>Você chegou ao número de lojas liberado</h2>
+    <p>Para abrir mais uma, peça à plataforma. Analisamos o pedido e respondemos aqui.</p>
+    <p id="limit-status" role="status"></p>
+    <form id="limit-form">
+      <label>Por que você precisa de mais lojas?<textarea name="reason" required minlength="5" maxlength="500"></textarea></label>
+      <button class="primary">Solicitar mais lojas</button>
+    </form>
+  </section>
+  <form id="shop-form" novalidate hidden>
+    <p id="steps" class="hint" role="status">Etapa 1 de 2</p>
+    <div id="step-data">
+      <section>
+        <h2 tabindex="-1">Empresa</h2>
+        <p><strong id="current-company"></strong> <button type="button" id="change-company">Alterar</button></p>
+        <div id="company-choice" hidden><label>Empresa que opera a loja<select name="companyId"></select></label></div>
+        <div id="other-company" hidden><p class="hint">Cada empresa responde pelas próprias lojas e assinaturas.</p></div>
+        <div id="kind-box" hidden><label>Tipo<select name="kind"><option value="">Escolha</option><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option></select></label></div>
+        <div id="cnpj-box" hidden><label>CNPJ<input name="cnpj" maxlength="18" autocomplete="off" placeholder="00.000.000/0000-00"></label><p id="cnpj-hint" class="hint"></p></div>
+      </section>
+      <section>
+        <h2>A loja</h2>
+        <label>Nome da loja<input name="shopName" required maxlength="60" autocomplete="off"></label>
+        <label>Identificação da unidade (opcional)<input name="unit" maxlength="60" autocomplete="off" placeholder="Ex.: Centro"></label>
+        <label>Endereço da loja na internet<input name="slug" maxlength="50" autocomplete="off" spellcheck="false"></label>
+        <p class="hint">Fica depois de /loja/. Se deixar como sugerido e já estiver em uso, escolhemos um parecido.</p>
+      </section>
+      <button class="primary">Revisar</button>
+      <a class="button" href="/painel/empresas">Cancelar</a>
+    </div>
+    <div id="step-review" hidden>
+      <section>
+        <h2 tabindex="-1">Confira antes de criar</h2>
+        <dl id="review" class="revisao"></dl>
+        <p class="hint">A loja começa sem produtos e sem publicar. Nada é cobrado agora.</p>
+      </section>
+      <button type="button" id="back">Voltar</button>
+      <button class="primary">Criar loja</button>
+    </div>
+  </form>
+  <section id="done" hidden>
+    <h2>Loja criada. Configure para publicar.</h2>
+    <button type="button" id="go" class="primary">Ir para a nova loja</button>
+    <a class="button" href="/painel/empresas">Ver minhas empresas</a>
+  </section>
+</main>
+</div>
+<script src="/assets/fuso.js"></script>
+<script src="/assets/org.js"></script>
+<script src="/assets/nova-loja.js"></script>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>
