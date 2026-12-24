@@ -17,7 +17,7 @@ test('a administração emite, vê e revoga a chave de importação de uma loja'
   await page.goto('/admin');
   const login = page.locator('#login-form');
   await login.getByLabel('E-mail').fill('chefe@exemplo.test');
-  await login.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await login.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await login.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.getByRole('heading', {name: 'Empresas'})).toBeVisible();
 

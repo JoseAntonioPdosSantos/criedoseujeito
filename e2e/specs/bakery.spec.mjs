@@ -156,7 +156,7 @@ test('one order with a pack, a simple cake and shelf items is sent once', async 
   // The shop sees every line and the allergens of the whole order.
   await page.goto('/painel');
   await page.getByLabel('E-mail').fill('padaria@exemplo.test');
-  await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
   await openMenu(page);
   await page.getByRole('link', {name: 'Pedidos', exact: true}).click();
@@ -189,7 +189,7 @@ async function section(page, name) {
 test('the catalogue opens on the shop\'s products and keeps at least one on', async ({page}) => {
   await page.goto('/painel');
   await page.getByLabel('E-mail').fill('balcao@exemplo.test');
-  await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
   await openMenu(page);
   await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();

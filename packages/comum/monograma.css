@@ -1,20 +1,24 @@
-/* O monograma animado (monograma.js). Sem fundo próprio: fica sobre a cor de quem o contém. Toca uma vez, em
-   4,8 s: as peças se encaixam até os 2,7 s, o título aparece e depois o apoio. Termina montado e assim fica. */
+/* O monograma animado (monograma.js). Sem fundo próprio: fica sobre a cor de quem o contém. Toca uma vez, no tempo
+   de --motion (4,8 s se nada disser outro): as peças se encaixam, o título aparece e depois o apoio. Termina montado e assim fica. */
 cs-monograma{display:block;position:relative}
 cs-monograma .mg-art{display:grid;place-items:center;width:100%;aspect-ratio:auto}
 cs-monograma .mg-art>svg{display:block;width:100%;height:100%;overflow:visible}
-cs-monograma .piece{transform-box:view-box;transform-origin:center;animation:mg-assemble 4.8s cubic-bezier(.4,0,.2,1) var(--delay) 1 both}
-cs-monograma .floor{transform-box:fill-box;transform-origin:50% 86%;opacity:.54;animation:mg-floor 4.8s ease-in-out 1 both}
-cs-monograma:defined .reveal-title{animation:mg-title 4.8s cubic-bezier(.2,.65,.2,1) 1 both}
-cs-monograma:defined .reveal-subtitle{animation:mg-subtitle 4.8s cubic-bezier(.2,.65,.2,1) 1 both}
+cs-monograma .piece{transform-box:view-box;transform-origin:center;animation:mg-assemble var(--motion,4.8s) cubic-bezier(.4,0,.2,1) var(--delay) 1 both}
+cs-monograma .floor{transform-box:fill-box;transform-origin:50% 86%;opacity:.54;animation:mg-floor var(--motion,4.8s) ease-in-out 1 both}
+cs-monograma:defined .reveal-title span{display:inline-block;animation:var(--motion,4.8s) cubic-bezier(.16,1,.3,1) 1 both}
+cs-monograma:defined .reveal-title .title-first{animation-name:mg-title}
+cs-monograma:defined .reveal-title .title-second{animation-name:mg-title-copper}
+cs-monograma:defined .reveal-subtitle{animation:mg-subtitle var(--motion,4.8s) cubic-bezier(.16,1,.3,1) 1 both}
 cs-monograma .ctop{--dx:-66px;--dy:-32px;--r:-10deg;--delay:0s}
 cs-monograma .cbottom{--dx:-65px;--dy:25px;--r:9deg;--delay:.12s}
 cs-monograma .jbase{--dx:45px;--dy:37px;--r:-6deg;--delay:.18s}
-cs-monograma .jstem{--dx:70px;--dy:-15px;--r:8deg;--delay:.28s;filter:drop-shadow(0 1px 1px #e3a8bc60)}
+cs-monograma .jstem{--dx:70px;--dy:-15px;--r:8deg;--delay:.28s;filter:drop-shadow(0 1px 1px #e3a8bc60)!important}
 cs-monograma .leaf{--dx:110px;--dy:-18px;--r:12deg;--delay:.48s}
 /* Antes de ser visto e em pausa, nada anda. */
 cs-monograma:not(.seen) *,cs-monograma.paused *{animation-play-state:paused!important}
-cs-monograma.reset *{animation:none!important}
+/* Terminado (ou já visto nesta sessão): parado, mesmo que a tela seja escondida e mostrada de novo. */
+cs-monograma.done *{animation:none!important}
+cs-monograma.done .floor{opacity:.56}
 cs-monograma .mg-control{position:absolute;right:0;bottom:0;display:grid;place-items:center;width:44px;height:44px;min-height:0;margin:0;padding:0;border:1px solid transparent;border-radius:50%;background:none;color:#f4e6ef;opacity:.55;cursor:pointer;transition:opacity .2s,border-color .2s}
 cs-monograma .mg-control:hover,cs-monograma .mg-control:focus-visible{opacity:1;border-color:#ffffff30}
 cs-monograma .mg-control svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
@@ -22,11 +26,13 @@ cs-monograma .mg-control .solid{fill:currentColor;stroke:none}
 @media (min-width:901px){cs-monograma .mg-control{bottom:9px;width:40px;height:40px}}
 @keyframes mg-assemble{0%{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:.88}46%,100%{transform:translate(0,0) rotate(0deg);opacity:1}}
 @keyframes mg-floor{0%{opacity:.3;transform:scale(.86,1)}55%,100%{opacity:.56;transform:scale(1,1)}}
-@keyframes mg-title{0%,57%{opacity:0;transform:translateY(12px)}74%,100%{opacity:1;transform:translateY(0)}}
-@keyframes mg-subtitle{0%,68%{opacity:0;transform:translateY(10px)}90%,100%{opacity:1;transform:translateY(0)}}
+/* Cada frase surge com um leve deslocamento, sob máscara, ganhando foco; a segunda passa pelo cobre. */
+@keyframes mg-title{0%,43%{opacity:0;transform:translateY(12px);filter:blur(5px);clip-path:inset(0 0 100% 0)}75%,100%{opacity:1;transform:translateY(0);filter:blur(0);clip-path:inset(-15% -5% -15% -5%)}}
+@keyframes mg-title-copper{0%,52%{opacity:0;transform:translateY(12px);filter:blur(5px);clip-path:inset(0 0 100% 0)}70%{color:#e6b797}86%,100%{opacity:1;transform:translateY(0);filter:blur(0);clip-path:inset(-15% -5% -15% -5%)}}
+@keyframes mg-subtitle{0%,67%{opacity:0;transform:translateY(6px);filter:blur(3px)}100%{opacity:1;transform:translateY(0);filter:blur(0)}}
 /* Quem pede menos movimento vê tudo pronto, sem o botão. */
 @media (prefers-reduced-motion:reduce){
-  cs-monograma .piece,cs-monograma .floor,cs-monograma .reveal-title,cs-monograma .reveal-subtitle{animation:none!important;transform:none;opacity:1}
+  cs-monograma .piece,cs-monograma .floor,cs-monograma .reveal-title span,cs-monograma .reveal-subtitle{animation:none!important;transform:none;opacity:1;filter:none;clip-path:none}
   cs-monograma .floor{opacity:.54}
   cs-monograma .mg-control{display:none}
 }

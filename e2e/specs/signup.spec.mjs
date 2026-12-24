@@ -97,7 +97,7 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await expect(page.getByRole('heading', {name: 'Entrar'})).toBeVisible();
   const login = page.locator('#login-form');
   await login.getByLabel('E-mail').fill('padaria@exemplo.test');
-  await login.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await login.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await login.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.locator('#message')).toHaveText('E-mail ou senha incorretos'); // a shop owner is not an admin
   await login.getByLabel('E-mail').fill('chefe@exemplo.test');
@@ -163,7 +163,7 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   const owner = await page.context().newPage();
   await owner.goto('/painel');
   await owner.getByLabel('E-mail').fill(`bia-${stamp}@exemplo.test`);
-  await owner.getByLabel('Senha').fill(password);
+  await owner.getByLabel('Senha', {exact: true}).fill(password);
   await owner.getByRole('button', {name: 'Entrar'}).click();
   await expect(owner.locator('#panel')).toBeVisible();
 
@@ -257,7 +257,7 @@ test('the monogram plays once, can be paused and played again, and keeps still f
   await page.getByLabel('Nome da loja').fill('x');
   await page.locator('summary').click();
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(mark.locator('.piece').first()).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+  await expect(mark.locator('.piece').first()).toHaveCSS('transform', 'none');
   expect(await state()).toBe(0);
   await control.click(); // only when asked
   await expect(control).toHaveAccessibleName('Pausar animação');

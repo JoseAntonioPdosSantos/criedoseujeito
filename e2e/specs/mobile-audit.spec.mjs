@@ -90,7 +90,7 @@ for (const width of [320, 390]) {
     await page.setViewportSize({width, height: 800});
     await page.goto('/painel');
     await page.getByLabel('E-mail').fill('padaria@exemplo.test');
-    await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+    await page.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
     await page.getByRole('button', {name: 'Entrar'}).click();
     await openMenu(page);
     await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
@@ -131,7 +131,7 @@ for (const width of [320, 390]) {
 
     await page.goto('/painel');
     await page.getByLabel('E-mail').fill('padaria@exemplo.test');
-    await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+    await page.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
     await page.getByRole('button', {name: 'Entrar'}).click();
     await openMenu(page);
     await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
@@ -144,7 +144,7 @@ for (const width of [320, 390]) {
     await page.goto('/admin');
     const login = page.locator('#login-form');
     await login.getByLabel('E-mail').fill('chefe@exemplo.test');
-    await login.getByLabel('Senha').fill('senha-de-teste-e2e');
+    await login.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
     await login.getByRole('button', {name: 'Entrar'}).click();
     await expect(page.getByRole('heading', {name: 'Empresas'})).toBeVisible();
     await expect(page.locator('.shop').first()).toBeVisible();

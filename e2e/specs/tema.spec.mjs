@@ -66,7 +66,7 @@ test('a shop publishes its identity in the panel; the login never inherits it, n
   await page.goto('/painel');
   const login = page.locator('#login-form');
   await login.getByLabel('E-mail').fill('tela@exemplo.test');
-  await login.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await login.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await login.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.locator('#panel')).toBeVisible();
   // Nothing published yet: the shop's space keeps the institutional palette.
@@ -202,7 +202,9 @@ test('a shop publishes its identity in the panel; the login never inherits it, n
   await page.locator('#nav-logout').click();
   await expect(page.locator('#login')).toBeVisible();
   expect(await nonInstitutional(page)).toBe('0||');
-  await expect(page.locator('#brand img[alt="Crie do Seu Jeito"]')).toBeVisible();
+  // The panel is put away behind the sign-in, and both carry the platform's mark.
+  await expect(page.locator('#brand img[alt="Crie do Seu Jeito"]')).toHaveCount(1);
+  await expect(page.locator('#login .showcase img.logo')).toBeVisible();
   await expect(page.locator('#assinatura')).toBeHidden();
   await page.reload();
   await expect(page.locator('#login')).toBeVisible();

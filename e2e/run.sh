@@ -44,6 +44,8 @@ for n in 1 2; do
   "$work/bin/ferramentas" create-shop -slug conta$n -name "Doceria $n" -email conta$n@exemplo.test >/dev/null
   "$work/bin/ferramentas" load-catalog -slug conta$n -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 done
+# the password of this one is changed by the recovery test
+"$work/bin/ferramentas" create-shop -slug esqueci -name "Loja do Esquecido" -email esqueci@exemplo.test >/dev/null
 "$work/bin/ferramentas" create-shop -slug modelos -name "Casa dos Modelos" -email modelos@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug modelos -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/bin/ferramentas" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null

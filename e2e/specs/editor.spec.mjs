@@ -124,7 +124,7 @@ test('a shop edits its copy of a model in the visual editor and creates a produc
 test('a shop that sold the old fixed kinds finds them as products and edits the savouries', async ({page}) => {
   await page.goto('/painel');
   await page.getByLabel('E-mail').fill('padaria@exemplo.test');
-  await page.getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
   await openMenu(page);
   await expect(page.getByRole('link', {name: 'Pedidos', exact: true})).toBeVisible();
