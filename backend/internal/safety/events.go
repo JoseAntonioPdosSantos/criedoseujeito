@@ -28,6 +28,7 @@ const (
 	ReviewSent        = "review.sent"
 	ReviewModerated   = "review.moderated"
 	ComplaintSent     = "complaint.sent"
+	ComplaintUpdated  = "complaint.updated"
 	ReassessRequested = "reassess.requested"
 )
 

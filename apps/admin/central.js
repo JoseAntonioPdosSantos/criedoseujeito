@@ -31,6 +31,7 @@ const MOVES = {OPEN: ['IN_REVIEW', 'WAITING', 'RESOLVED', 'DISMISSED'], IN_REVIE
 const BANDS = {NORMAL: 'Normal', MONITORAR: 'Monitorar', REVISAR: 'Revisar', PRIORIDADE: 'Prioridade', '': 'Sem avaliação'};
 const PROFILES = {NOVA: 'Nova', EM_EVOLUCAO: 'Em evolução', CONSOLIDADA: 'Consolidada', HISTORICO_LIMITADO: 'Histórico limitado'};
 const SHOPS = {PUBLISHED: 'Publicadas', PRIVATE: 'Privadas', BLOCKED: 'Fora do ar', SUSPENDED: 'Suspensas'};
+const COMPLAINTS = {NAO_ENTREGOU: 'Não entregou', PRODUTO_DIFERENTE: 'Entregou diferente do combinado', COBRANCA: 'Problema com cobrança', LOJA_FALSA: 'A loja parece falsa', DADOS_PESSOAIS: 'Uso indevido de dados', SEGURANCA_ALIMENTAR: 'Segurança alimentar', OUTRO: 'Outro motivo'};
 const PUBLISHED = {PUBLISHED: 'Publicada', PENDING: 'Em moderação', HIDDEN: 'Ocultada', REJECTED: 'Recusada'};
 const when = iso => Fuso.dateTime(iso, {dateStyle: 'short', timeStyle: 'short'});
 let role = 'VIEWER';
@@ -133,7 +134,7 @@ async function openShop(id) {
     el('ul', {className: 'plain'}, ...(d.cases.length ? d.cases.map(c => el('li', {textContent: `${KINDS[c.kind] || c.kind}: ${c.reason} (${STATUS[c.status]})`})) : [el('li', {textContent: 'Nenhum.'})])));
 
   box.append(el('h3', {textContent: 'Denúncias sobre a loja'}), el('ul', {className: 'shops'}, ...(d.complaints.length ? d.complaints.map(c => {
-    const li = el('li', {className: 'shop'}, el('div', {className: 'shop-main'}, el('strong', {textContent: c.reason}), el('small', {textContent: `${when(c.createdAt)} · ${c.detail}`}),
+    const li = el('li', {className: 'shop'}, el('div', {className: 'shop-main'}, el('strong', {textContent: COMPLAINTS[c.reason] || c.reason}), el('small', {textContent: `${when(c.createdAt)} · ${c.detail}`}),
       c.resolution ? el('small', {textContent: `Resposta: ${c.resolution}`}) : null), badge(STATUS[c.status], c.status !== 'OPEN'));
     if (can('ANALYST')) {
       const to = el('select', {}, ...['IN_REVIEW', 'RESOLVED', 'DISMISSED'].map(v => el('option', {value: v, textContent: STATUS[v]})));

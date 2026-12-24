@@ -419,6 +419,10 @@ dialog.review::backdrop{background:rgba(20,10,25,.5)}
 .table-scroll{overflow-x:auto}
 .movement{width:100%;border-collapse:collapse;font-size:14px}
 .movement th,.movement td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+.movement{min-width:540px}
+.movement tbody th{white-space:nowrap}
+.publication .group-head .badge{align-self:flex-start}
+.distribution meter::-webkit-meter-optimum-value{background:var(--action)}
 .review-list{display:grid;gap:12px;margin:0;padding:0;list-style:none}
 .review-list .review{padding:12px 14px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
 .review-list .review p{margin:4px 0}

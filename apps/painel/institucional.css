@@ -134,7 +134,7 @@
 .inst .steps-mark li::before{content:counter(passo);display:grid;place-items:center;width:22px;height:22px;border:1px solid var(--control-border);border-radius:50%;font-weight:650}
 .inst .steps-mark li[aria-current]{color:var(--ink-signup);font-weight:650}
 .inst .steps-mark li[aria-current]::before{border-color:var(--plum);background:var(--plum);color:#fff}
-.inst fieldset.kinds{grid-template-columns:1fr 1fr;gap:10px;min-width:0;padding:0;border:0}
+.inst fieldset.kinds{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0;padding:0;border:0}
 .inst fieldset.kinds legend{margin-bottom:6px;padding:0;color:var(--ink-signup);font-size:14px;font-weight:650}
 .inst .field .kind{display:flex;align-items:flex-start;gap:9px;min-height:64px;padding:11px 12px;border:1px solid var(--control-border);border-radius:11px;background:#FFFDFB;cursor:pointer;font-weight:400}
 .inst .field .kind input{width:18px;height:18px;flex:0 0 18px;margin:1px 0 0;padding:0;accent-color:var(--plum)}

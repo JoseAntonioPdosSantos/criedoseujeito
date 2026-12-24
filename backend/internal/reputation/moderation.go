@@ -50,7 +50,7 @@ func Report(ctx context.Context, tx pgx.Tx, tenantID, id string, reporter []byte
 		return err
 	}
 	return db.AsPlatform(ctx, tx, func() error {
-		return safety.OpenCase(ctx, tx, tenantID, "REVIEW", "review:"+id, 3, "Avaliação denunciada: "+reason, map[string]any{"reviewId": id, "fromShop": fromShop})
+		return safety.OpenCase(ctx, tx, tenantID, "REVIEW", "review:"+id, 3, "Avaliação denunciada: "+labels[reason], map[string]any{"reviewId": id, "fromShop": fromShop})
 	})
 }
 
@@ -65,6 +65,11 @@ func Moderate(ctx context.Context, tx pgx.Tx, id, status, note string) error {
 	}
 	return err
 }
+
+// labels say the reasons in words, for the queue of the platform.
+var labels = map[string]string{"OFENSIVO": "ofensiva", "DADOS_PESSOAIS": "dados pessoais", "FALSO": "não é verdadeira", "SPAM": "propaganda",
+	"NAO_E_CLIENTE": "não é de um cliente", "OUTRO": "outro motivo", "NAO_ENTREGOU": "não entregou", "PRODUTO_DIFERENTE": "entregou diferente do combinado",
+	"COBRANCA": "problema com cobrança", "LOJA_FALSA": "a loja parece falsa", "SEGURANCA_ALIMENTAR": "segurança alimentar"}
 
 // ComplaintReasons of a report of a shop.
 var ComplaintReasons = []string{"NAO_ENTREGOU", "PRODUTO_DIFERENTE", "COBRANCA", "LOJA_FALSA", "DADOS_PESSOAIS", "SEGURANCA_ALIMENTAR", "OUTRO"}
@@ -108,7 +113,7 @@ func Complain(ctx context.Context, tx pgx.Tx, tenantID string, reporter, follow,
 		priority = 1
 	}
 	if err := db.AsPlatform(ctx, tx, func() error {
-		return safety.OpenCase(ctx, tx, tenantID, "COMPLAINT", "complaint:"+id, priority, "Denúncia: "+reason, map[string]any{"complaintId": id})
+		return safety.OpenCase(ctx, tx, tenantID, "COMPLAINT", "complaint:"+id, priority, "Denúncia: "+labels[reason], map[string]any{"complaintId": id})
 	}); err != nil {
 		return err
 	}

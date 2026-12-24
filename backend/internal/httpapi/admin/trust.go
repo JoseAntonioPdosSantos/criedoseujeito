@@ -226,7 +226,7 @@ func (s *server) trustDecision(w http.ResponseWriter, r *http.Request, a identit
 }
 
 // inShop runs a change on a shop's own data and writes it in the audit in the same transaction.
-func (s *server) inShop(w http.ResponseWriter, r *http.Request, a identity.Admin, action, object, reason string, detail map[string]any, change func(pgx.Tx) error) {
+func (s *server) inShop(w http.ResponseWriter, r *http.Request, a identity.Admin, event, action, object, reason string, detail map[string]any, change func(pgx.Tx) error) {
 	id, ok := uuidPath(w, r, "id")
 	if !ok {
 		return
@@ -235,7 +235,7 @@ func (s *server) inShop(w http.ResponseWriter, r *http.Request, a identity.Admin
 		if err := change(tx); err != nil {
 			return err
 		}
-		if err := safety.Emit(r.Context(), tx, id, comum.Info(r).ID, safety.ReviewModerated, "admin", map[string]any{"action": action}); err != nil {
+		if err := safety.Emit(r.Context(), tx, id, comum.Info(r).ID, event, "admin", map[string]any{"action": action}); err != nil {
 			return err
 		}
 		return db.AsPlatform(r.Context(), tx, func() error {
@@ -275,7 +275,7 @@ func (s *server) moderateReview(w http.ResponseWriter, r *http.Request, a identi
 		}
 		action = "review.fraud"
 	}
-	s.inShop(w, r, a, action, review, in.Note, map[string]any{"status": in.Status}, func(tx pgx.Tx) error {
+	s.inShop(w, r, a, safety.ReviewModerated, action, review, in.Note, map[string]any{"status": in.Status}, func(tx pgx.Tx) error {
 		return reputation.Moderate(r.Context(), tx, review, in.Status, strings.TrimSpace(in.Note))
 	})
 }
@@ -297,7 +297,7 @@ func (s *server) resolveComplaint(w http.ResponseWriter, r *http.Request, a iden
 		s.FieldProblem(w, r, "resolution", "Escolha a situação e informe o que foi feito (5 a 500 letras).")
 		return
 	}
-	s.inShop(w, r, a, "complaint."+strings.ToLower(in.Status), complaint, in.Resolution, nil, func(tx pgx.Tx) error {
+	s.inShop(w, r, a, safety.ComplaintUpdated, "complaint."+strings.ToLower(in.Status), complaint, in.Resolution, nil, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(r.Context(), `UPDATE shop_complaint SET status = $2, resolution = $3, updated_at = now() WHERE id = $1`, complaint, in.Status, in.Resolution)
 		if err == nil && tag.RowsAffected() == 0 {
 			err = safety.ErrNotFound

@@ -271,7 +271,7 @@ type Event struct {
 // History reads the latest assessment (whole), the ones before and the events of a shop.
 func History(ctx context.Context, tx pgx.Tx, tenantID string) (latest json.RawMessage, points []Point, events []Event, err error) {
 	latest = json.RawMessage("null")
-	err = tx.QueryRow(ctx, `SELECT data FROM trust_snapshot WHERE tenant_id = $1::uuid ORDER BY id DESC LIMIT 1`, tenantID).Scan(&latest)
+	err = tx.QueryRow(ctx, `SELECT data->'assessment' FROM trust_snapshot WHERE tenant_id = $1::uuid ORDER BY id DESC LIMIT 1`, tenantID).Scan(&latest)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, nil, err
 	}

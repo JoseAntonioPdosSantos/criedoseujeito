@@ -66,7 +66,7 @@ func TestTrustCenter(t *testing.T) {
 		Audit      []struct{ Action, Actor string }
 	}
 	got := e.want(200, "GET", api+"/shops/"+a, "", viewer)
-	if err := json.Unmarshal([]byte(got), &detail); err != nil || len(detail.Complaints) != 1 || !strings.Contains(got, `"assessment":{`) {
+	if err := json.Unmarshal([]byte(got), &detail); err != nil || len(detail.Complaints) != 1 || !strings.Contains(got, `"policyVersion":1`) {
 		t.Fatal(got, err)
 	}
 	complaint := api + "/shops/" + a + "/complaints/" + detail.Complaints[0].ID
