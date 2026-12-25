@@ -22,3 +22,5 @@ add MC_ADDR 127.0.0.1:8090
 add MC_PUBLIC_URL http://127.0.0.1:8090
 # Cifra os tokens dos links. Se for perdida, os clientes recebem links novos.
 add MC_LINK_KEY "$(rand 32)"
+# Entra no hash das senhas. Se for perdida, todos precisam redefinir a senha: guarde uma cópia fora do banco.
+add MC_PASSWORD_PEPPER "$(rand 32)"

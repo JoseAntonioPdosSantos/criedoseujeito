@@ -77,6 +77,9 @@ func createShop(ctx context.Context, args []string) error {
 	if generated {
 		password = identity.Generate()
 	}
+	if err := identity.UsePepper(os.Getenv("MC_PASSWORD_PEPPER")); err != nil {
+		return err
+	}
 	userID := identity.NewUserID()
 	hash, err := identity.HashPassword(userID, password)
 	if err != nil {
@@ -111,6 +114,9 @@ func createAdmin(ctx context.Context, args []string) error {
 	generated := password == ""
 	if generated {
 		password = identity.Generate()
+	}
+	if err := identity.UsePepper(os.Getenv("MC_PASSWORD_PEPPER")); err != nil {
+		return err
 	}
 	userID := identity.NewUserID()
 	hash, err := identity.HashPassword(userID, password)

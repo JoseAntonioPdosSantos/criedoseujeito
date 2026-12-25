@@ -15,6 +15,7 @@ import (
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
+	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/process"
 	"criedoseujeito/api/internal/web"
@@ -40,6 +41,9 @@ func run(ctx context.Context, area string, register func(comum.Mux, *comum.Serve
 	}
 	key, err := process.Env("MC_LINK_KEY")
 	if err != nil {
+		return err
+	}
+	if err := identity.UsePepper(os.Getenv("MC_PASSWORD_PEPPER")); err != nil {
 		return err
 	}
 	publicURL, err := process.Env("MC_PUBLIC_URL")

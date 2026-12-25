@@ -29,6 +29,7 @@ rm -rf "$work/sms"
 export MC_SMS_DIR=$work/sms MC_CNPJ_PROVIDER=brasilapi MC_CNPJ_URL=http://127.0.0.1:8098
 export MC_UPLOAD_DIR=$work/uploads MC_WORKER_SOCKET=$work/run/worker.sock MC_RUN_DIR=$work/run
 export MC_LOGIN_IP_LIMIT=300 MC_SIGNUP_IP_LIMIT=300 MC_ADDR=127.0.0.1:8099 MC_PUBLIC_URL=http://127.0.0.1:8099 MC_SHOP_PASSWORD=senha-de-teste-e2e
+export MC_PASSWORD_PEPPER=segredo-so-dos-testes-0123456789abcdef
 
 (cd backend && go build -o "$work/bin/" ./cmd/...)
 "$work/bin/ferramentas" migrate

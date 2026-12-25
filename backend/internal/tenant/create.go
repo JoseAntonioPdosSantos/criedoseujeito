@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/clock"
+	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/plans"
 )
 
@@ -55,7 +55,7 @@ func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (stri
 	companyID, userID := in.CompanyID, in.UserID
 	if userID == "" {
 		// A request that waited for its code since before has no id, and a hash that needs none.
-		if in.NewUserID == "" && strings.HasPrefix(in.PasswordHash, "$argon2id-uid$") {
+		if in.NewUserID == "" && identity.NeedsOwner(in.PasswordHash) {
 			return "", errors.New("tenant: a new owner needs the id their password was hashed with")
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO app_user (id, email, password_hash)

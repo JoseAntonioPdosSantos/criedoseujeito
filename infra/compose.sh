@@ -5,7 +5,7 @@
 #   sh infra/compose.sh <folder> run --rm migrate create-admin -email a@b.c
 #
 # <folder> has instance.env, and receives uploads/, backup/ and run/. The
-# passwords and the key of the links come from the .env of this repository.
+# passwords, the key of the links and the secret of the passwords come from the .env of this repository.
 # instance.env:
 #   MC_PUBLIC_URL=https://...   address that goes inside the customers' links
 #   MC_SIGNUP_CONFIRM_EMAIL=on   a shop is only opened after the code sent by e-mail (off by default)

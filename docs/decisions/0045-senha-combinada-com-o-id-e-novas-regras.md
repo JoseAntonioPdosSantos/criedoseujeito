@@ -18,7 +18,7 @@ CPF é guardado cifrado. E-mail e celular mudam.
 
 O que isso protege: um hash copiado para outra conta não a abre. O que não protege: quem obtém o banco obtém também o
 id, então a força contra adivinhação continua vindo do argon2id e da própria senha. Um segredo do servidor somado ao
-cálculo ("pepper") protegeria contra o vazamento só do banco; não foi adotado nesta entrega.
+cálculo ("pepper") protege contra o vazamento só do banco: foi adotado em seguida, na decisão 0046.
 
 ## Consequências
 
