@@ -1,0 +1,89 @@
+package painel
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"criedoseujeito/api/internal/httpapi/comum"
+	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/shoplife"
+)
+
+type lifecycleView struct {
+	shoplife.State
+	Owner bool `json:"owner"`
+}
+
+func (s *server) getLifecycle(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	out := lifecycleView{Owner: p.Role == identity.RoleOwner}
+	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
+		out.State, err = shoplife.Read(r.Context(), tx, time.Now())
+		return err
+	})
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	comum.WriteJSON(w, http.StatusOK, out)
+}
+
+var lifecycleAudit = map[string]string{
+	shoplife.Freeze: "SHOP_FROZEN", shoplife.TurnOff: "SHOP_DEACTIVATED", shoplife.Resume: "SHOP_RESUMED",
+	shoplife.Delete: "SHOP_DELETION_REQUESTED", shoplife.Keep: "SHOP_DELETION_CANCELLED",
+}
+
+// postLifecycle does what the owner asked. Deleting asks for the password again and for the shop's name typed.
+func (s *server) postLifecycle(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		Action   string `json:"action"`
+		Password string `json:"password"`
+		Name     string `json:"name"`
+	}
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	audit, known := lifecycleAudit[in.Action]
+	if !known {
+		s.FieldProblem(w, r, "action", "Ação desconhecida.")
+		return
+	}
+	if in.Action == shoplife.Delete {
+		if !s.confirmPassword(w, r, p.UserID, in.Password) {
+			return
+		}
+	}
+	out := lifecycleView{Owner: true}
+	wrongName := false
+	err := s.shopTx(r, p, audit, func(tx pgx.Tx) (err error) {
+		if in.Action == shoplife.Delete {
+			current, err := shoplife.Read(r.Context(), tx, time.Now())
+			if err != nil {
+				return err
+			}
+			if strings.TrimSpace(in.Name) != current.Name {
+				wrongName = true
+				return errors.New("name")
+			}
+		}
+		out.State, err = shoplife.Act(r.Context(), tx, in.Action, time.Now())
+		return err
+	})
+	switch {
+	case wrongName:
+		s.FieldProblem(w, r, "name", "Escreva o nome da loja exatamente como ele aparece.")
+	case errors.Is(err, shoplife.ErrBlocked):
+		comum.Problem(w, r, http.StatusConflict, "SHOP_BLOCKED", "A loja foi tirada do ar pela plataforma e não pode ser excluída agora. Fale com o suporte.")
+	case errors.Is(err, shoplife.ErrDeleting):
+		comum.Problem(w, r, http.StatusConflict, "SHOP_DELETING", "A exclusão está agendada. Cancele a exclusão antes.")
+	case errors.Is(err, shoplife.ErrGone):
+		comum.Problem(w, r, http.StatusGone, "SHOP_ERASED", "Esta loja já foi excluída.")
+	case err != nil:
+		s.Fail(w, r, err)
+	default:
+		comum.WriteJSON(w, http.StatusOK, out)
+	}
+}

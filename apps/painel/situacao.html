@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Situação da loja</title>
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/contexto.js"></script>
+<script src="/assets/tema.js"></script>
+<link rel="stylesheet" href="/assets/entrada.css">
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main class="guide">
+  <header class="page-head"><div><h1>Situação da loja</h1><p class="sub">Faça uma pausa, tire a loja do ar ou encerre de vez.</p></div></header>
+  <p id="message" class="message" role="status">Carregando…</p>
+  <section id="now" aria-labelledby="now-title" hidden>
+    <h2 id="now-title"></h2>
+    <p id="now-text"></p>
+    <p class="actions">
+      <button type="button" id="resume" class="primary" hidden>Reabrir a loja</button>
+      <button type="button" id="cancel-delete" class="primary" hidden>Cancelar a exclusão</button>
+      <a class="button" id="orders-link" href="/painel/pedidos" hidden>Ver encomendas</a>
+    </p>
+  </section>
+  <div id="options" class="choices" hidden>
+    <section class="choice" id="freeze-card" aria-labelledby="freeze-title">
+      <h2 id="freeze-title">Congelar</h2>
+      <p>Para férias ou agenda cheia. A vitrine continua no ar com um aviso, e ninguém envia encomendas novas. Volte quando quiser.</p>
+      <button type="button" id="freeze">Congelar a loja</button>
+    </section>
+    <section class="choice" id="deactivate-card" aria-labelledby="deactivate-title">
+      <h2 id="deactivate-title">Desativar</h2>
+      <p>A loja sai do ar para o público. Seus dados ficam guardados e o painel continua funcionando. Volte quando quiser.</p>
+      <button type="button" id="deactivate">Desativar a loja</button>
+    </section>
+  </div>
+  <section id="delete-card" class="danger-zone" aria-labelledby="delete-title" hidden>
+    <h2 id="delete-title">Excluir definitivamente</h2>
+    <p>Você tem 30 dias para desistir. Depois disso, catálogo, fotos, clientes, encomendas, agenda, custos e equipe são apagados e não podem ser recuperados.</p>
+    <p class="hint">Permanecem, sem dados de clientes, os registros que precisamos guardar (cobranças, auditoria e denúncias), e o endereço da loja continua reservado. Sua conta de acesso não é excluída.</p>
+    <p id="delete-pending" class="step-note" hidden></p>
+    <form id="delete-form" novalidate>
+      <label>Escreva o nome da loja: <strong id="delete-name"></strong><input id="delete-typed" name="name" autocomplete="off" maxlength="80"></label>
+      <label>Sua senha<input id="delete-password" name="password" type="password" autocomplete="current-password" maxlength="200"></label>
+      <p id="delete-message" class="message" role="status"></p>
+      <button class="danger">Excluir a loja</button>
+    </form>
+  </section>
+</main>
+</div>
+<script src="/assets/situacao.js"></script>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

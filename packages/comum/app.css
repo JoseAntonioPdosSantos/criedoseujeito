@@ -514,3 +514,14 @@ button.mn-shop-item .mn-shop-text{flex:1}
 .step.extra{border-style:dashed}
 .step .mark .mn-ico{width:18px;height:18px}
 .step.locked .mark{opacity:.65}
+
+/* A loja fora do normal (decisão 0047): faixa no alto de todas as telas. */
+.faixa-loja{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:10px 16px;background:var(--warning-bg);color:var(--warning-ink);border-bottom:2px solid currentColor;font-size:14px;text-align:center}
+.faixa-loja.perigo{background:var(--error);color:#fff}
+.faixa-loja a{color:inherit;font-weight:700}
+.guide .choice h2{margin:0;font-size:18px}
+.guide .danger-zone{border:1px solid var(--error);border-radius:var(--radius-lg);padding:18px}
+.danger-zone form{display:grid;gap:10px;justify-items:start;max-width:420px}
+.danger-zone label{width:100%}
+.danger-zone button.danger{background:var(--error);border-color:var(--error);color:#fff}
+@media (min-width:1024px){.loja-parada .side{top:44px;height:calc(100vh - 44px)}}

@@ -273,3 +273,6 @@ textarea{width:100%;padding:8px 14px;border:1px solid var(--control-border);bord
 .sf-stars-input{display:flex;flex-wrap:wrap;gap:8px}
 .sf-stars-input label{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:0;color:var(--text-primary)}
 .sf-stars-input input{width:20px;height:20px;min-height:0;accent-color:var(--primary-action)}
+
+/* Loja congelada (decisão 0047). */
+.faixa-loja{position:sticky;top:0;z-index:30;padding:10px 16px;background:#fdf0d5;color:#5c3d00;border-bottom:2px solid #5c3d00;font-weight:600;font-size:14px;text-align:center}

@@ -22,6 +22,7 @@ import (
 	"criedoseujeito/api/internal/registry"
 	"criedoseujeito/api/internal/retention"
 	"criedoseujeito/api/internal/safety"
+	"criedoseujeito/api/internal/shoplife"
 	"criedoseujeito/api/internal/whatsapp/rpc"
 	"criedoseujeito/api/internal/whatsapp/sessions"
 )
@@ -106,6 +107,15 @@ func run(ctx context.Context) error {
 	}
 	// Time limits on personal data: now, and every few hours.
 	go retention.Run(ctx, pool, store, log, 6*time.Hour)
+	// Shops whose deletion is due (decision 0047); their phones are unlinked first.
+	go shoplife.Run(ctx, pool, store, func(ctx context.Context, tenantID string) error {
+		for _, c := range wa.List(tenantID) {
+			if err := wa.Logout(ctx, tenantID, c.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, log, 10*time.Minute)
 	// Trust and safety: what happened is weighed again, and old company consultations are redone.
 	provider, err := registry.FromEnv()
 	if err != nil {

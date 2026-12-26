@@ -92,6 +92,9 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("GET /api/v1/shop/me", s.staff(s.me))
 	mux.Handle("PUT /api/v1/shop/me/timezone", s.staff(s.staffTimezone))
 	mux.Handle("GET /api/v1/shop/plan", s.staff(s.shopPlan))
+	// The shop as a whole: frozen, off the air or deleted (decision 0047). Who serves the shop sees the state.
+	mux.Handle("GET /api/v1/shop/lifecycle", s.staff(s.getLifecycle, owner, desk))
+	mux.Handle("POST /api/v1/shop/lifecycle", s.staff(s.postLifecycle, identity.RoleOwner))
 	mux.Handle("GET /api/v1/shop/identity", s.staff(s.getIdentity, identity.RoleOwner))
 	mux.Handle("PUT /api/v1/shop/identity", s.staff(s.putIdentity, identity.RoleOwner))
 	mux.Handle("GET /api/v1/shop/settings", s.staff(s.getSettings))

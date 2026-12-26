@@ -179,6 +179,12 @@ function pickCategory(value) {
 
 function notice() {
   const n = $('notice');
+  // The shop froze (decision 0047): said at the top of the page, and nothing new is ordered.
+  if (shop.paused && !document.querySelector('.faixa-loja')) {
+    const band = el('div', {className: 'faixa-loja', textContent: shop.paused});
+    band.setAttribute('role', 'status');
+    document.body.prepend(band);
+  }
   if (!shop.open || shop.productCount === 0) { n.textContent = 'A loja está preparando o cardápio. Volte em breve.'; n.hidden = false; }
   else if (!orderable()) { n.textContent = 'Esta loja ainda não divulgou um WhatsApp para pedidos. Você pode ver os produtos, mas ainda não dá para pedir por aqui.'; n.hidden = false; }
 }
@@ -414,6 +420,8 @@ const target = () => `/${shop.slug}/a` + (/^[a-z0-9-]{1,40}$/.test(chosen) ? `?p
 
 function order(productId) {
   chosen = productId || '';
+  // With a session, the page of the link still shows the orders already made; it refuses new ones.
+  if (shop.paused && !entered) { document.querySelector('.faixa-loja')?.scrollIntoView({block: 'start'}); return; }
   if (!shop.online) { if (shop.whatsappUrl) window.open(shop.whatsappUrl, '_blank', 'noopener'); return; }
   if (entered) { location.assign(target()); return; }
   $('phone-form').hidden = false; $('code-form').hidden = true;

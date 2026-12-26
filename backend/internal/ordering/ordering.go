@@ -23,6 +23,7 @@ import (
 	"criedoseujeito/api/internal/pricing"
 	"criedoseujeito/api/internal/safety"
 	"criedoseujeito/api/internal/scheduling"
+	"criedoseujeito/api/internal/shoplife"
 )
 
 // States of an order.
@@ -298,6 +299,11 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 		return o, false, err
 	case !errors.Is(err, pgx.ErrNoRows):
 		return o, false, err
+	}
+	if !preview { // the panel's preview goes on showing what a customer would get
+		if err := shoplife.Taking(ctx, tx); err != nil {
+			return o, false, err
+		}
 	}
 
 	contact, err := contactOf(req, phone)

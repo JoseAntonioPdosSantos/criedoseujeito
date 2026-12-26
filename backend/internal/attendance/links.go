@@ -21,6 +21,7 @@ import (
 	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/phone"
+	"criedoseujeito/api/internal/shoplife"
 	"criedoseujeito/api/internal/verify"
 )
 
@@ -353,7 +354,7 @@ func lookup(ctx context.Context, tx pgx.Tx, linkID string, records bool) (Custom
 		JOIN tenant t ON t.id = l.tenant_id
 		LEFT JOIN store_profile p ON p.tenant_id = l.tenant_id
 		WHERE l.id = $1 AND l.revoked_at IS NULL AND l.expires_at > now()
-		  AND ($2 AND NOT l.preview OR t.status = 'ATIVA' AND (l.preview OR t.published AND NOT t.blocked))`, linkID, records).
+		  AND ($2 AND NOT l.preview OR t.status = 'ATIVA' AND (l.preview OR `+shoplife.Visible+`))`, linkID, records).
 		Scan(&c.LinkID, &c.Phone, &c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel, &c.Preview, &c.AccountID, &c.Verified)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrUnavailable

@@ -17,6 +17,7 @@
     'palette': '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
     'building-2': '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
     'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+    'power': '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
     'star': '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
     'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
     'chevrons-up-down': '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
@@ -46,6 +47,7 @@
       {label: 'Aparência e marca', href: '/painel/aparencia', icon: 'palette'},
       {label: 'Minha empresa', href: '/painel/empresa', icon: 'building-2'},
       {label: 'Canais e atendimento', href: '/painel', icon: 'message-circle'},
+      {label: 'Situação da loja', href: '/painel/situacao', icon: 'power'},
     ]},
   ];
 
@@ -139,12 +141,40 @@
   addEventListener('pageshow', () => set(false, false));
   set(false, false);
 
+  // While the shop is not in its normal state, a band says so on every page of the panel (decision 0047).
+  const PARADA = {
+    FROZEN: () => ['Loja congelada', 'Seus clientes veem a loja, mas não conseguem enviar encomendas novas.'],
+    DEACTIVATED: () => ['Loja desativada', 'A loja está fora do ar para o público.'],
+    DELETION_PENDING: s => ['Loja congelada para exclusão', `Resolva ${s.pendingOrders === 1 ? '1 encomenda em andamento' : `${s.pendingOrders} encomendas em andamento`}. Depois disso a loja será excluída definitivamente, a partir de ${dia(s.eraseOn)}.`],
+    DELETION_SCHEDULED: s => ['Exclusão agendada', `A loja está fora do ar e será apagada definitivamente a partir de ${dia(s.eraseOn)}.`],
+  };
+  const dia = iso => new Date(iso).toLocaleDateString('pt-BR');
+  function faixa(state) {
+    document.querySelector('.faixa-loja')?.remove();
+    const say = state && PARADA[state.mode];
+    document.documentElement.classList.toggle('loja-parada', !!say);
+    if (!say) return;
+    const [title, text] = say(state);
+    const link = state.owner && path !== '/painel/situacao' ? el('a', {href: '/painel/situacao', textContent: 'Gerenciar'}) : null;
+    const band = el('div', {className: 'faixa-loja' + (state.mode.startsWith('DELETION') ? ' perigo' : '')}, el('strong', {textContent: title}), el('span', {textContent: text}), link);
+    band.setAttribute('role', 'status');
+    document.body.prepend(band);
+  }
+  async function situacao() {
+    const res = await fetch('/api/v1/shop/lifecycle').catch(() => null);
+    faixa(res?.ok ? await res.json() : null);
+  }
+  window.MnFaixa = faixa;
+
   // The sign-in screen has no menu: only the brand.
   window.PainelNav = {show(logged) {
     panel.hidden = !logged; toggle.hidden = !logged; current_.hidden = !logged || !current_.dataset.loja;
     side.classList.toggle('com-seletor', !current_.hidden);
     if (!logged) set(false, false);
+    if (logged) void situacao(); else faixa(null);
   }};
+
+  void situacao();
 
   // The switcher of shops.
   const initials = name => { const w = name.split(/\s+/).filter(Boolean); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };
