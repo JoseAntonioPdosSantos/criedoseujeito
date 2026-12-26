@@ -25,6 +25,8 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("GET /api/v1/admin/templates/{key}", s.admin(s.adminTemplate))
 	mux.Handle("PUT /api/v1/admin/templates/{key}", s.admin(s.adminSaveTemplate))
 	mux.Handle("GET /api/v1/admin/templates/{key}/versions/{version}", s.admin(s.adminTemplateVersion))
+	mux.Handle("GET /api/v1/admin/shop-deletion-policy", s.admin(s.adminDeletionPolicy))
+	mux.Handle("PUT /api/v1/admin/shop-deletion-policy", s.admin(s.adminSaveDeletionPolicy))
 	mux.Handle("GET /api/v1/admin/defaults", s.admin(s.adminDefaults))
 	mux.Handle("GET /api/v1/admin/defaults/{key}", s.admin(s.adminDefault))
 	mux.Handle("PUT /api/v1/admin/defaults/{key}", s.admin(s.adminSaveDefault))

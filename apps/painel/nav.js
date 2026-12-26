@@ -145,7 +145,7 @@
   const PARADA = {
     FROZEN: () => ['Loja congelada', 'Seus clientes veem a loja, mas não conseguem enviar encomendas novas.'],
     DEACTIVATED: () => ['Loja desativada', 'A loja está fora do ar para o público.'],
-    DELETION_PENDING: s => ['Loja congelada para exclusão', `Resolva ${s.pendingOrders === 1 ? '1 encomenda em andamento' : `${s.pendingOrders} encomendas em andamento`}. Depois disso a loja será excluída definitivamente, a partir de ${dia(s.eraseOn)}.`],
+    DELETION_PENDING: s => ['Loja congelada para exclusão', `A loja não será excluída enquanto houver ${s.pendingOrders === 1 ? '1 encomenda em andamento' : `${s.pendingOrders} encomendas em andamento`}. Resolvidas, ela é removida; o prazo final é ${dia(s.eraseOn)}.`],
     DELETION_SCHEDULED: s => ['Exclusão agendada', `A loja está fora do ar e será apagada definitivamente a partir de ${dia(s.eraseOn)}.`],
   };
   const dia = iso => new Date(iso).toLocaleDateString('pt-BR');

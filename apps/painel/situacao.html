@@ -45,10 +45,19 @@
   </div>
   <section id="delete-card" class="danger-zone" aria-labelledby="delete-title" hidden>
     <h2 id="delete-title">Excluir definitivamente</h2>
-    <p>Você tem 30 dias para desistir. Depois disso, catálogo, fotos, clientes, encomendas, agenda, custos e equipe são apagados e não podem ser recuperados.</p>
+    <p id="delete-when"></p>
+    <p>Na exclusão, catálogo, fotos, clientes, encomendas, agenda, custos e equipe são apagados e não podem ser recuperados.</p>
     <p class="hint">Permanecem, sem dados de clientes, os registros que precisamos guardar (cobranças, auditoria e denúncias), e o endereço da loja continua reservado. Sua conta de acesso não é excluída.</p>
-    <p id="delete-pending" class="step-note" hidden></p>
+    <p id="delete-pending" class="step-note" role="status" hidden></p>
     <form id="delete-form" novalidate>
+      <fieldset id="delete-choice" hidden>
+        <legend>O que fazer com as encomendas em andamento?</legend>
+        <label class="check" id="choice-wait"><input type="radio" name="orders" value="wait" aria-describedby="wait-text"> Excluir quando elas forem resolvidas</label>
+        <p class="hint" id="wait-text"></p>
+        <label class="check" id="choice-force"><input type="radio" name="orders" value="force" aria-describedby="force-text"> Excluir mesmo com encomendas em andamento</label>
+        <p class="hint" id="force-text"></p>
+        <label class="check" id="risk" hidden><input type="checkbox" id="accept-risk"> Confirmo que quero excluir mesmo com encomendas em andamento e assumo o risco e a responsabilidade perante quem encomendou.</label>
+      </fieldset>
       <label>Escreva o nome da loja: <strong id="delete-name"></strong><input id="delete-typed" name="name" autocomplete="off" maxlength="80"></label>
       <label>Sua senha<input id="delete-password" name="password" type="password" autocomplete="current-password" maxlength="200"></label>
       <p id="delete-message" class="message" role="status"></p>

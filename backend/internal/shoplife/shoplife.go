@@ -10,8 +10,46 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Grace is how long a deletion may still be given up.
-const Grace = 30 * 24 * time.Hour
+// Policy are the terms of a deletion, set by the platform.
+type Policy struct {
+	// GraceDays is how long a deletion may be given up when nothing holds it.
+	GraceDays int `json:"graceDays"`
+	// PendingDays is how long a deletion waits for the open orders before it happens anyway.
+	PendingDays int `json:"pendingDays"`
+	// AllowForce lets the owner delete with orders still open, at their own risk.
+	AllowForce bool `json:"allowForce"`
+}
+
+// Querier is a pool or a transaction.
+type Querier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+// ReadPolicy is the current terms.
+func ReadPolicy(ctx context.Context, q Querier) (p Policy, err error) {
+	err = q.QueryRow(ctx, `SELECT grace_days, pending_days, allow_force FROM shop_deletion_policy`).Scan(&p.GraceDays, &p.PendingDays, &p.AllowForce)
+	return p, err
+}
+
+// SavePolicy changes the terms of the deletions asked from now on. It runs with the platform's role.
+func SavePolicy(ctx context.Context, tx pgx.Tx, p Policy) error {
+	_, err := tx.Exec(ctx, `UPDATE shop_deletion_policy SET grace_days = $1, pending_days = $2, allow_force = $3, updated_at = now()`,
+		p.GraceDays, p.PendingDays, p.AllowForce)
+	return err
+}
+
+// How a deletion was asked.
+const (
+	grace = "GRACE" // nothing was open: after the grace period
+	wait  = "WAIT"  // as soon as nothing is open, or at the limit
+	force = "FORCE" // with orders open, at the owner's risk: after the grace period
+)
+
+// The choices of the owner when orders are open.
+const (
+	ChooseWait  = "wait"
+	ChooseForce = "force"
+)
 
 // Visible is the condition, over a tenant row called t, for the public to reach the shop.
 const Visible = `t.published AND NOT t.blocked AND t.deactivated_at IS NULL AND t.deletion_offline_at IS NULL`
@@ -23,7 +61,7 @@ const (
 	Active     = "ACTIVE"
 	Frozen     = "FROZEN"             // seen by the public, takes no new order
 	Off        = "DEACTIVATED"        // not seen by the public
-	Waiting    = "DELETION_PENDING"   // to be deleted, frozen until the open orders are settled
+	Waiting    = "DELETION_PENDING"   // to be deleted when the open orders are settled, at the latest on EraseOn; frozen
 	Scheduled  = "DELETION_SCHEDULED" // to be deleted on EraseOn, already off the air
 	Accepting  = `t.frozen_at IS NULL AND t.deactivated_at IS NULL AND t.deletion_requested_at IS NULL`
 	NotTaking  = "Esta loja não está recebendo encomendas no momento."
@@ -36,6 +74,8 @@ var (
 	ErrBlocked   = errors.New("shoplife: a shop taken down by the platform cannot be deleted")
 	ErrDeleting  = errors.New("shoplife: give up the deletion first")
 	ErrGone      = errors.New("shoplife: the shop was already erased")
+	ErrChoose    = errors.New("shoplife: orders are open: choose to wait for them or to delete anyway")
+	ErrForceOff  = errors.New("shoplife: deleting with open orders is not allowed")
 )
 
 // State is where the shop stands.
@@ -44,13 +84,13 @@ type State struct {
 	Mode                string     `json:"mode"`
 	Since               *time.Time `json:"since,omitempty"`
 	DeletionRequestedAt *time.Time `json:"deletionRequestedAt,omitempty"`
-	// EraseOn is the first day the shop may be erased; open orders push it further.
+	// EraseOn is when it happens; while orders are waited for, the latest it happens.
 	EraseOn       *time.Time `json:"eraseOn,omitempty"`
 	PendingOrders int        `json:"pendingOrders"`
 	Blocked       bool       `json:"blocked,omitempty"`
+	Policy        Policy     `json:"policy"`
 
-	offline *time.Time
-	erased  bool
+	erased bool
 }
 
 // pending counts what the shop still owes its customers: a request waiting for an answer, or an accepted order whose
@@ -66,20 +106,23 @@ func pending(ctx context.Context, tx pgx.Tx, now time.Time) (n int, err error) {
 
 // read locks the shop, so that giving up and erasing never cross.
 func read(ctx context.Context, tx pgx.Tx, now time.Time) (s State, err error) {
-	var frozen, off *time.Time
-	if err = tx.QueryRow(ctx, `SELECT display_name, blocked, frozen_at, deactivated_at, deletion_requested_at, deletion_offline_at, erased_at IS NOT NULL
+	var frozen, off, due *time.Time
+	var mode string
+	if err = tx.QueryRow(ctx, `SELECT display_name, blocked, frozen_at, deactivated_at, deletion_requested_at, coalesce(deletion_mode, ''), deletion_due_at, erased_at IS NOT NULL
 		FROM tenant WHERE id = `+thisTenant+` FOR NO KEY UPDATE`).
-		Scan(&s.Name, &s.Blocked, &frozen, &off, &s.DeletionRequestedAt, &s.offline, &s.erased); err != nil {
+		Scan(&s.Name, &s.Blocked, &frozen, &off, &s.DeletionRequestedAt, &mode, &due, &s.erased); err != nil {
 		return s, err
 	}
 	if s.PendingOrders, err = pending(ctx, tx, now); err != nil {
 		return s, err
 	}
+	if s.Policy, err = ReadPolicy(ctx, tx); err != nil {
+		return s, err
+	}
 	switch {
 	case s.DeletionRequestedAt != nil:
-		on := s.DeletionRequestedAt.Add(Grace)
-		s.Mode, s.Since, s.EraseOn = Scheduled, s.DeletionRequestedAt, &on
-		if s.offline == nil {
+		s.Mode, s.Since, s.EraseOn = Scheduled, s.DeletionRequestedAt, due
+		if mode == wait {
 			s.Mode = Waiting
 		}
 	case off != nil:
@@ -92,17 +135,42 @@ func read(ctx context.Context, tx pgx.Tx, now time.Time) (s State, err error) {
 	return s, nil
 }
 
-// Read is the state of the shop, taking it off the air first when a deletion has nothing left to wait for.
-func Read(ctx context.Context, tx pgx.Tx, now time.Time) (State, error) {
-	s, err := read(ctx, tx, now)
-	if err != nil || s.Mode != Waiting || s.PendingOrders > 0 {
-		return s, err
+// Read is the state of the shop.
+func Read(ctx context.Context, tx pgx.Tx, now time.Time) (State, error) { return read(ctx, tx, now) }
+
+// due says whether the deletion happens now.
+func (s State) due(now time.Time) bool {
+	if s.erased || s.Blocked || s.EraseOn == nil {
+		return false
 	}
-	if err := set(ctx, tx, `deletion_offline_at = $1`, now); err != nil {
-		return s, err
+	return !now.Before(*s.EraseOn) || s.Mode == Waiting && s.PendingOrders == 0
+}
+
+// ask records a deletion. While the orders are waited for, it may still be turned into a forced one.
+func ask(ctx context.Context, tx pgx.Tx, s State, choice string, now time.Time) error {
+	later := func(days int) time.Time { return now.Add(time.Duration(days) * 24 * time.Hour) }
+	switch {
+	case s.Blocked:
+		return ErrBlocked
+	case s.DeletionRequestedAt != nil && (s.Mode != Waiting || choice != ChooseForce):
+		return nil // already asked
 	}
-	s.Mode, s.offline = Scheduled, &now
-	return s, nil
+	mode, due := grace, later(s.Policy.GraceDays)
+	var offline *time.Time = &now
+	switch {
+	case s.PendingOrders == 0 && s.DeletionRequestedAt == nil:
+	case choice == ChooseForce:
+		if !s.Policy.AllowForce {
+			return ErrForceOff
+		}
+		mode = force
+	case choice == ChooseWait:
+		mode, due, offline = wait, later(s.Policy.PendingDays), nil // frozen, still seen by who waits for an order
+	default:
+		return ErrChoose
+	}
+	return set(ctx, tx, `deletion_requested_at = coalesce(deletion_requested_at, $1), deletion_mode = $2, deletion_due_at = $3, deletion_offline_at = $4`,
+		now, mode, due, offline)
 }
 
 func set(ctx context.Context, tx pgx.Tx, assignments string, args ...any) error {
@@ -119,8 +187,9 @@ const (
 	Keep    = "cancel-delete"
 )
 
-// Act applies an action of the owner and answers with the new state. Whoever calls it has checked who is asking.
-func Act(ctx context.Context, tx pgx.Tx, action string, now time.Time) (State, error) {
+// Act applies an action of the owner and answers with the new state. Whoever calls it has checked who is asking;
+// choice only counts for Delete.
+func Act(ctx context.Context, tx pgx.Tx, action, choice string, now time.Time) (State, error) {
 	s, err := read(ctx, tx, now)
 	switch {
 	case err != nil:
@@ -138,12 +207,9 @@ func Act(ctx context.Context, tx pgx.Tx, action string, now time.Time) (State, e
 	case Resume:
 		err = set(ctx, tx, `frozen_at = NULL, deactivated_at = NULL`)
 	case Delete:
-		if s.Blocked {
-			return s, ErrBlocked
-		}
-		err = set(ctx, tx, `deletion_requested_at = coalesce(deletion_requested_at, $1)`, now)
+		err = ask(ctx, tx, s, choice, now)
 	case Keep:
-		err = set(ctx, tx, `deletion_requested_at = NULL, deletion_offline_at = NULL`)
+		err = set(ctx, tx, `deletion_requested_at = NULL, deletion_offline_at = NULL, deletion_mode = NULL, deletion_due_at = NULL`)
 	default:
 		return s, errors.New("shoplife: unknown action")
 	}

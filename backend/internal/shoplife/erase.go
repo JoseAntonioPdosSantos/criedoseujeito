@@ -52,7 +52,7 @@ func erase(ctx context.Context, tx pgx.Tx, tenantID string, now time.Time) error
 	return err
 }
 
-// Sweep takes off the air the shops whose deletion has nothing left to wait for, and erases those whose time came.
+// Sweep erases the shops whose time came.
 // disconnect unlinks the phones of a shop. A failure in one shop does not stop the others.
 func Sweep(ctx context.Context, pool *pgxpool.Pool, store *photos.Store, disconnect func(context.Context, string) error, log *slog.Logger, now time.Time) error {
 	rows, err := pool.Query(ctx, `SELECT id::text FROM tenant WHERE deletion_requested_at IS NOT NULL AND erased_at IS NULL`)
@@ -63,9 +63,6 @@ func Sweep(ctx context.Context, pool *pgxpool.Pool, store *photos.Store, disconn
 	if err != nil {
 		return err
 	}
-	due := func(s State) bool {
-		return !s.erased && !s.Blocked && s.Mode == Scheduled && s.PendingOrders == 0 && !now.Before(*s.EraseOn)
-	}
 	var failed error
 	for _, id := range tenants {
 		var s State
@@ -74,13 +71,13 @@ func Sweep(ctx context.Context, pool *pgxpool.Pool, store *photos.Store, disconn
 			return err
 		})
 		erased := false
-		if err == nil && due(s) {
+		if err == nil && s.due(now) {
 			err = disconnect(ctx, id)
 			if err == nil {
 				err = db.WithTenant(ctx, pool, id, func(tx pgx.Tx) error {
 					// Read again with the row locked: the owner may have just given up.
 					s, err := Read(ctx, tx, now)
-					if err != nil || !due(s) {
+					if err != nil || !s.due(now) {
 						return err
 					}
 					erased = true
