@@ -94,6 +94,8 @@ async function open() {
       // Inside the panel's simulator: like a phone, without a scroll bar taking width.
       if (window !== parent) document.documentElement.classList.add('framed');
     }
+    // The shop froze (decision 0047): the orders made can be seen, a new one is refused.
+    if (customer.paused) $('message').before(el('p', {className: 'preview-note', role: 'status', textContent: customer.paused}));
     $('account-link').hidden = !!customer.preview; // a shop looking at its own page has no account
     const shopName = await applyBrand(customer.shopName);
     $('shop').textContent = shopName;

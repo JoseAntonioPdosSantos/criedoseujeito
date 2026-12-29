@@ -3,6 +3,7 @@ admin GET /api/v1/admin/defaults
 admin GET /api/v1/admin/defaults/{key}
 admin GET /api/v1/admin/me
 admin GET /api/v1/admin/plans
+admin GET /api/v1/admin/shop-deletion-policy
 admin GET /api/v1/admin/shops
 admin GET /api/v1/admin/shops/{id}
 admin GET /api/v1/admin/shops/{id}/import-key
@@ -48,6 +49,7 @@ admin POST /api/v1/admin/trust/simulate
 admin PUT /api/v1/admin/defaults/{key}
 admin PUT /api/v1/admin/me/timezone
 admin PUT /api/v1/admin/plans/{code}
+admin PUT /api/v1/admin/shop-deletion-policy
 admin PUT /api/v1/admin/shops/{id}/subscription
 admin PUT /api/v1/admin/templates/{key}
 admin PUT /api/v1/admin/theme-templates/{id}/draft
@@ -104,6 +106,7 @@ painel GET /api/v1/shop/flows/{id}
 painel GET /api/v1/shop/identity
 painel GET /api/v1/shop/library
 painel GET /api/v1/shop/library/{key}/changes
+painel GET /api/v1/shop/lifecycle
 painel GET /api/v1/shop/links
 painel GET /api/v1/shop/me
 painel GET /api/v1/shop/me/contexts
@@ -166,6 +169,7 @@ painel POST /api/v1/shop/invitations/look
 painel POST /api/v1/shop/invitations/register
 painel POST /api/v1/shop/library/{key}/add
 painel POST /api/v1/shop/library/{key}/apply
+painel POST /api/v1/shop/lifecycle
 painel POST /api/v1/shop/limit-requests
 painel POST /api/v1/shop/links
 painel POST /api/v1/shop/links/{id}/erase

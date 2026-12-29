@@ -18,6 +18,7 @@ import (
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/pricing"
 	"criedoseujeito/api/internal/scheduling"
+	"criedoseujeito/api/internal/shoplife"
 )
 
 // Ready is the kind of an order reserved from what the shop already made.
@@ -308,6 +309,9 @@ func Reserve(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Read
 		o, err = Get(ctx, tx, id, now)
 		return o, false, err
 	case !errors.Is(err, pgx.ErrNoRows):
+		return o, false, err
+	}
+	if err := shoplife.Taking(ctx, tx); err != nil {
 		return o, false, err
 	}
 	contact, err := contactOf(Request{Name: req.Name, Notes: req.Notes, Accepted: req.Accepted}, phone)

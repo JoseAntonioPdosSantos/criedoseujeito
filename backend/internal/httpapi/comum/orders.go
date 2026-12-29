@@ -12,6 +12,7 @@ import (
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/retention"
 	"criedoseujeito/api/internal/scheduling"
+	"criedoseujeito/api/internal/shoplife"
 )
 
 // Notify tells the customer after the change was saved. A failure never undoes
@@ -37,6 +38,8 @@ func (s *Server) OrderError(w http.ResponseWriter, r *http.Request, err error) {
 		Problem(w, r, http.StatusConflict, "CATALOG_CHANGED", "A confeitaria atualizou o cardápio. Revise seu bolo.")
 	case errors.Is(err, attendance.ErrPreview):
 		Problem(w, r, http.StatusConflict, "PREVIEW", "Esta é a prévia da loja: nada é enviado.")
+	case errors.Is(err, shoplife.ErrNotTaking):
+		Problem(w, r, http.StatusConflict, "SHOP_PAUSED", shoplife.NotTaking)
 	case errors.Is(err, ordering.ErrSalesClosed):
 		Problem(w, r, http.StatusConflict, "SALES_CLOSED", "A pronta entrega de hoje já foi encerrada.")
 	case errors.Is(err, ordering.ErrSoldOut):

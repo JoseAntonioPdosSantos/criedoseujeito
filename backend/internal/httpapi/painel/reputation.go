@@ -14,6 +14,7 @@ import (
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/reputation"
 	"criedoseujeito/api/internal/safety"
+	"criedoseujeito/api/internal/shoplife"
 )
 
 func (s *server) declareDelivered(w http.ResponseWriter, r *http.Request, p identity.Principal) {
@@ -84,7 +85,7 @@ func (s *server) shopReputation(w http.ResponseWriter, r *http.Request, p identi
 	}
 	err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) (err error) {
 		var public bool
-		if err = tx.QueryRow(r.Context(), `SELECT slug, published AND NOT blocked FROM tenant WHERE id = $1`, p.TenantID).Scan(&out.Slug, &public); err != nil {
+		if err = tx.QueryRow(r.Context(), `SELECT t.slug, `+shoplife.Visible+` FROM tenant t WHERE t.id = $1`, p.TenantID).Scan(&out.Slug, &public); err != nil {
 			return err
 		}
 		out.External.Path, out.External.Ready = "/"+out.Slug+"#avaliar", public && len(s.Channels()) > 0

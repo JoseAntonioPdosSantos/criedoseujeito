@@ -43,7 +43,7 @@ func (s *server) adminSummary(w http.ResponseWriter, r *http.Request, _ identity
 	}{Billing: map[string]int{}, Days: []dayTotal{}}
 	rows, err := s.Pool.Query(r.Context(), `
 		SELECT b.billing, count(*), coalesce(sum(b.price_cents) FILTER (WHERE b.billing IN ('EM_DIA', 'EM_ATRASO')), 0)
-		FROM `+billing.Source("$1")+` b JOIN tenant t ON t.id = b.tenant_id WHERE t.status <> 'ENCERRADA' GROUP BY 1`, clock.Today())
+		FROM `+billing.Source("$1")+` b JOIN tenant t ON t.id = b.tenant_id WHERE t.status <> 'ENCERRADA' AND t.erased_at IS NULL GROUP BY 1`, clock.Today())
 	if err != nil {
 		s.Fail(w, r, err)
 		return

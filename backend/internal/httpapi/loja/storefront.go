@@ -15,6 +15,7 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/shoplife"
 	"criedoseujeito/api/internal/tenant"
 	"criedoseujeito/api/internal/whatsapp"
 )
@@ -55,6 +56,8 @@ type priceRange struct {
 }
 
 type storefrontView struct {
+	// Paused is said when the shop is seen but takes no new order (decision 0047).
+	Paused    string `json:"paused,omitempty"`
 	Slug      string `json:"slug"`
 	Name      string `json:"name"`
 	City      string `json:"city,omitempty"`
@@ -96,7 +99,7 @@ func (s *server) storefrontTenantWith(w http.ResponseWriter, r *http.Request, li
 	}
 	var id string
 	var public bool
-	err := s.Pool.QueryRow(r.Context(), `SELECT id::text, published AND NOT blocked FROM tenant WHERE slug = $1 AND status = 'ATIVA'`, r.PathValue("slug")).Scan(&id, &public)
+	err := s.Pool.QueryRow(r.Context(), `SELECT t.id::text, `+shoplife.Visible+` FROM tenant t WHERE t.slug = $1 AND t.status = 'ATIVA'`, r.PathValue("slug")).Scan(&id, &public)
 	if err == nil && !public && !s.ownShop(r, id) {
 		err = pgx.ErrNoRows // a shop not published looks like none, but to its own staff
 	}
@@ -129,6 +132,11 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 	err := db.WithTenant(r.Context(), s.Pool, id, func(tx pgx.Tx) error {
 		cfg, err := tenant.Get(r.Context(), tx)
 		if err != nil {
+			return err
+		}
+		if err := shoplife.Taking(r.Context(), tx); errors.Is(err, shoplife.ErrNotTaking) {
+			out.Paused = shoplife.NotTaking
+		} else if err != nil {
 			return err
 		}
 		out.Slug, out.Name, out.City, out.About = cfg.Slug, cfg.DisplayName, cfg.City, cfg.AboutText

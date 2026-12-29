@@ -321,7 +321,7 @@ $('login-form').onsubmit = guard(async e => {
   f.password.value = '';
   say('');
   show(true);
-  await Promise.all([load(true), summary(), plans(), templates(), globalThis.loadThemes?.()]);
+  await Promise.all([load(true), summary(), plans(), templates(), deletionPolicy(), globalThis.loadThemes?.()]);
 });
 $('logout').onclick = guard(async () => { await api('POST', '/auth/logout'); show(false); });
 $('more').onclick = guard(() => load(false));
@@ -348,10 +348,29 @@ $('create-form').onsubmit = guard(async e => {
   await load(true);
 });
 
+// The terms on which owners delete their shops (decision 0047).
+function fillDeletion(p) {
+  const f = $('deletion-form').elements;
+  f.graceDays.value = p.graceDays; f.pendingDays.value = p.pendingDays; f.allowForce.checked = p.allowForce;
+}
+async function deletionPolicy() { fillDeletion(await api('GET', '/shop-deletion-policy')); }
+$('deletion-form').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target.elements, note = $('deletion-note');
+  note.classList.remove('error');
+  try {
+    fillDeletion(await api('PUT', '/shop-deletion-policy', {graceDays: Number(f.graceDays.value), pendingDays: Number(f.pendingDays.value), allowForce: f.allowForce.checked}));
+    note.textContent = 'Prazos salvos.';
+  } catch (error) {
+    note.textContent = error.message;
+    note.classList.add('error');
+  }
+};
+
 (async () => {
   try {
     await api('GET', '/me');
     show(true);
-    await Promise.all([load(true), summary(), plans(), templates(), globalThis.loadThemes?.()]);
+    await Promise.all([load(true), summary(), plans(), templates(), deletionPolicy(), globalThis.loadThemes?.()]);
   } catch { show(false); }
 })();

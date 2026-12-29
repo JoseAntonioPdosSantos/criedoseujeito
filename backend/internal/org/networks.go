@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/shoplife"
 )
 
 // Unit is a shop of a network, with only what the network may know of it: nothing of its orders, customers, costs,
@@ -64,7 +65,7 @@ func ownedNetwork(ctx context.Context, tx pgx.Tx, userID, networkID string) (sta
 // units reads the shops linked to a network.
 func units(ctx context.Context, tx pgx.Tx, networkID string) ([]Unit, error) {
 	rows, err := tx.Query(ctx, `SELECT l.id::text, t.display_name, t.unit_label, t.id::text, coalesce(c.name, ''),
-		  CASE WHEN t.published AND NOT t.blocked THEN t.slug ELSE '' END, to_char(l.created_at AT TIME ZONE 'UTC', `+iso+`)
+		  CASE WHEN `+shoplife.Visible+` THEN t.slug ELSE '' END, to_char(l.created_at AT TIME ZONE 'UTC', `+iso+`)
 		FROM franchise_link l JOIN tenant t ON t.id = l.tenant_id LEFT JOIN company c ON c.id = t.company_id
 		WHERE l.network_id::text = $1 AND l.status = 'ACTIVE' ORDER BY lower(t.display_name), lower(t.unit_label)`, networkID)
 	if err != nil {

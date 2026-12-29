@@ -13,6 +13,7 @@ import (
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/registry"
+	"criedoseujeito/api/internal/shoplife"
 	"criedoseujeito/api/internal/tenant"
 	"criedoseujeito/api/internal/whatsapp"
 )
@@ -186,7 +187,7 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 			SELECT t.slug, t.display_name,
 			  coalesce(p.city <> '' OR p.whatsapp_e164 IS NOT NULL, false),
 			  EXISTS (SELECT 1 FROM catalog WHERE revision > 1 OR status <> 'DRAFT'), EXISTS (SELECT 1 FROM catalog WHERE status = 'PUBLISHED'),
-			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link WHERE NOT preview), t.published AND NOT t.blocked
+			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link WHERE NOT preview), `+shoplife.Visible+`
 			FROM tenant t LEFT JOIN store_profile p ON p.tenant_id = t.id WHERE t.id = nullif(current_setting('app.tenant_id', true), '')::uuid`).
 			Scan(&out.Slug, &out.Name, &out.Profile, &out.Products, &out.Published, &out.Schedule, &out.Link, &out.Visible); err != nil {
 			return err

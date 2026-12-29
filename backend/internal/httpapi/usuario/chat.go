@@ -1,10 +1,13 @@
 package usuario
 
 import (
+	"errors"
+	"github.com/jackc/pgx/v5"
 	"net/http"
 
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/httpapi/comum"
+	"criedoseujeito/api/internal/shoplife"
 )
 
 // openLink exchanges the token of a customer's link for a session.
@@ -44,8 +47,22 @@ func (s *server) customerMe(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	paused := ""
+	err = s.Links.Records(r.Context(), comum.CustomerToken(r), func(tx pgx.Tx, _ attendance.Customer) error {
+		err := shoplife.Taking(r.Context(), tx)
+		if errors.Is(err, shoplife.ErrNotTaking) {
+			paused = shoplife.NotTaking
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		s.LinkError(w, r, err)
+		return
+	}
 	comum.WriteJSON(w, http.StatusOK, struct {
 		attendance.Customer
 		Timezone string `json:"timezone,omitempty"`
-	}{customer, zone})
+		Paused   string `json:"paused,omitempty"`
+	}{customer, zone, paused})
 }

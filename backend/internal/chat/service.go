@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"criedoseujeito/api/internal/defaults"
+	"criedoseujeito/api/internal/shoplife"
 	"encoding/json"
 	"errors"
 	"time"
@@ -178,7 +179,7 @@ func (s *Service) Handle(ctx context.Context, tenantID string, in Incoming) ([]s
 	var out []string
 	err := db.WithTenant(ctx, s.pool, tenantID, func(tx pgx.Tx) error {
 		var status string
-		if err := tx.QueryRow(ctx, `SELECT CASE WHEN published AND NOT blocked THEN status ELSE '' END FROM tenant WHERE id = `+thisTenant).Scan(&status); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT CASE WHEN `+shoplife.Visible+` THEN t.status ELSE '' END FROM tenant t WHERE t.id = `+thisTenant).Scan(&status); err != nil {
 			return err
 		}
 		menu, enabled, contact, err := s.route(ctx, tx, in)

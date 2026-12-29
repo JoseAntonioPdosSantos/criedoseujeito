@@ -51,6 +51,18 @@
       <div id="created" class="created" hidden></div>
     </section>
 
+    <section id="deletion-box" aria-labelledby="deletion-title">
+      <h2 id="deletion-title">Exclusão de lojas</h2>
+      <p class="hint">Vale para os pedidos de exclusão feitos a partir de agora. Os que já foram feitos mantêm a data informada à empresa.</p>
+      <form id="deletion-form">
+        <label>Prazo para desistir antes de a loja ser apagada (dias)<input name="graceDays" type="number" min="1" max="365" required></label>
+        <label>Prazo máximo para resolver encomendas em andamento (dias)<input name="pendingDays" type="number" min="1" max="365" required></label>
+        <label class="check"><input name="allowForce" type="checkbox"> Permitir excluir com encomendas em andamento, por conta e risco da empresa</label>
+        <p id="deletion-note" class="message" role="status"></p>
+        <button class="primary">Salvar prazos</button>
+      </form>
+    </section>
+
     <section id="plans-box">
       <h2>Planos</h2>
       <p class="hint">Editar um plano cria uma <strong>versão nova</strong>: quem já está no plano continua na versão que assinou, e só quem entra depois recebe a nova. <strong>Fechar</strong> um plano, ou passar a data de fim, impede novos clientes; quem já está nele continua. Sem data de fim, o plano fica aberto enquanto estiver ativo.</p>
