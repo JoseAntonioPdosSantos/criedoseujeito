@@ -37,6 +37,7 @@ function show(logged) {
   $('login').hidden = logged;
   $('panel').hidden = !logged;
   $('home').hidden = !logged;
+  if (logged) AdminShell.start();
 }
 const day = iso => Fuso.date(iso);
 
@@ -46,6 +47,7 @@ function countsOf(data) {
   const cell = (label, value) => el('li', {}, el('small', {textContent: label}), el('strong', {textContent: String(value)}));
   $('counts').replaceChildren(cell('Empresas', total), cell('Ativas', c.ATIVA || 0), cell('Suspensas', c.SUSPENSA || 0),
     cell('Novas em 7 dias', data.createdSince['7d']), cell('Novas em 30 dias', data.createdSince['30d']));
+  $('hero-title').textContent = `${c.ATIVA || 0} ${c.ATIVA === 1 ? 'empresa ativa' : 'empresas ativas'} na plataforma`;
 }
 
 async function summary() {
@@ -56,15 +58,18 @@ async function summary() {
     cell('Em débito', (b.EM_ATRASO || 0) + (b.INADIMPLENTE || 0)), cell('Receita mensal prevista', money(s.monthlyCents)),
     cell('Pedidos em 30 dias', s.orders30), cell('Vendas confirmadas em 30 dias', money(s.soldCents30)));
   bars($('chart'), s.days);
+  const late = (b.EM_ATRASO || 0) + (b.INADIMPLENTE || 0), top = Math.max(0, ...s.days.map(d => d.orders));
+  $('hero-text').textContent = `${late} em débito · ${b.TESTE || 0} em período de teste.`;
+  $('chart-axis').replaceChildren(...(s.days.length ? [dayOnly(s.days[0].day), `maior dia: ${top} ${top === 1 ? 'pedido' : 'pedidos'}`, dayOnly(s.days.at(-1).day)] : []).map(text => el('span', {textContent: text})));
   $('chart-note').textContent = `${s.orders30} pedidos enviados, ${s.confirmed30} confirmados nos últimos 30 dias.`;
 }
 
-// Bars of orders per day; the day's numbers are in each bar's title and the totals above.
+// Orders sent and confirmed per day; the day's numbers are in each pair's title and the totals beside the chart.
 function bars(box, days) {
   const top = Math.max(1, ...days.map(d => d.orders));
+  const bar = n => el('i', {style: `height:${Math.round(n / top * 100)}%`});
   box.replaceChildren(...days.map(d => el('span', {
-    title: `${dayOnly(d.day)}: ${d.orders} pedidos, ${d.confirmed} confirmados, ${money(d.soldCents)}`,
-    style: `height:${Math.max(3, Math.round(d.orders / top * 100))}%`, className: d.orders ? '' : 'zero'})));
+    title: `${dayOnly(d.day)}: ${d.orders} pedidos, ${d.confirmed} confirmados, ${money(d.soldCents)}`}, bar(d.orders), bar(d.confirmed))));
 }
 
 function field(label, input) { return el('label', {}, label, input); }
@@ -299,6 +304,7 @@ $('segment-form').onsubmit = guard(async e => {
 function fillTemplate(t, title) {
   const f = $('template-form');
   f.hidden = false;
+  modelTab('identidade');
   $('template-title').textContent = title;
   f.key.value = t.key; f.key.readOnly = !!editing;
   f.name.value = t.name; f.summary.value = t.summary;
@@ -308,6 +314,14 @@ function fillTemplate(t, title) {
   mountTemplateEditor(t.definition);
 }
 let vocab = {};
+// The editor in parts: everything stays in the form (and is saved together), one part shows at a time.
+function modelTab(name) {
+  $('template-form').dataset.tab = name;
+  for (const b of document.querySelectorAll('.adm-tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+}
+for (const b of document.querySelectorAll('.adm-tabs [data-tab]')) b.onclick = () => modelTab(b.dataset.tab);
+// A field the browser refuses may be in another part: it is shown, so that the refusal is seen.
+$('template-form').addEventListener('invalid', e => { const part = e.target.closest('[data-part]'); if (part) modelTab(part.dataset.part); }, true);
 // The visual editor works on the definition; the JSON box follows it, and typing valid JSON there redraws the editor.
 function mountTemplateEditor(def) {
   const f = $('template-form');

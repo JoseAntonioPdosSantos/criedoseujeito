@@ -1,0 +1,95 @@
+// O painel administrativo: cada área tem endereço, menu e tela própria, no computador e no celular.
+import {test, expect} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const SHOTS = process.env.SHOTS_PAINEL;
+const AREAS = [
+  ['/admin', 'visao', 'Visão geral'], ['/admin', 'empresas', 'Empresas'], ['/admin', 'cobranca', 'Cobrança e vendas'],
+  ['/admin/confianca', 'overview', 'Central de confiança e segurança'], ['/admin/confianca', 'cases', 'Casos e análises'], ['/admin/confianca', 'shops', 'Lojas e risco'],
+  ['/admin/confianca', 'people', 'Pessoas, empresas e franquias'], ['/admin/confianca', 'simulator', 'Simulador de risco'], ['/admin/confianca', 'policy', 'Regras'], ['/admin/confianca', 'audit', 'Auditoria'],
+  ['/admin', 'planos', 'Planos'], ['/admin', 'temas', 'Temas de identidade'], ['/admin', 'biblioteca', 'Biblioteca de modelos'],
+  ['/admin', 'configuracoes', 'Configurações gerais'], ['/admin', 'exclusao', 'Política de exclusão'],
+];
+
+async function enter(page) {
+  await page.goto('/admin');
+  const login = page.locator('#login-form');
+  await login.getByLabel('E-mail').fill('chefe@exemplo.test');
+  await login.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
+  await login.getByRole('button', {name: 'Entrar'}).click();
+  await expect(page.getByRole('heading', {name: 'Visão geral'})).toBeVisible();
+}
+const sideways = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+for (const [width, height] of [[1440, 900], [390, 844], [320, 640], [360, 740], [768, 1024], [1024, 768], [1280, 800], [1920, 1080]]) {
+  test(`todas as áreas abrem pelo endereço, sem rolagem lateral, em ${width}px`, async ({page}) => {
+    const problems = [];
+    page.on('pageerror', e => problems.push(e.message));
+    page.on('console', m => { if (/Content Security Policy/.test(m.text())) problems.push(m.text()); });
+    await page.setViewportSize({width, height});
+    await enter(page);
+    const pending = new Set();
+    page.on('request', r => pending.add(r.url()));
+    for (const e of ['requestfinished', 'requestfailed']) page.on(e, r => pending.delete(r.url()));
+    for (const [path, key, title] of AREAS) {
+      await page.goto(`${path}#${key}`);
+      await expect(page.getByRole('heading', {level: 1, name: title}), key).toBeVisible();
+      await expect(page.locator('h1:visible'), key).toHaveCount(1);
+      await expect(page.locator('#adm-side [aria-current=page]'), key).toHaveCount(1);
+      // O estado 'networkidle' não se repete quando só muda o # do endereço: conta-se o que está em andamento.
+      await expect.poll(() => pending.size, {message: `${key}: requisições em andamento`}).toBe(0);
+      expect(await sideways(page), key).toBeLessThanOrEqual(0);
+      if (width === 1440 || width === 390) {
+        const serious = (await new AxeBuilder({page}).analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
+        expect(serious.map(v => `${v.id}: ${v.nodes[0]?.target}`), key).toEqual([]);
+        if (SHOTS) await page.screenshot({path: `${SHOTS}/${key}-${width}.png`, fullPage: true});
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+}
+
+test('o menu do celular abre, fecha com Escape e ao escolher; voltar do navegador funciona', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await enter(page);
+  const menu = page.getByRole('button', {name: 'Menu'});
+  const side = page.locator('#adm-side');
+  await expect(side).toBeHidden();
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await expect(side.locator('[aria-current=page]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(side).toBeHidden();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await side.getByRole('link', {name: 'Planos'}).click();
+  await expect(side).toBeHidden();
+  await expect(page.getByRole('heading', {level: 1, name: 'Planos'})).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', {level: 1, name: 'Visão geral'})).toBeVisible();
+  // Sair pela central volta à tela de acesso.
+  await page.goto('/admin/confianca#audit');
+  await menu.click();
+  await page.getByRole('button', {name: 'Sair'}).click();
+  await expect(page.getByRole('heading', {name: 'Acesse sua conta'})).toBeVisible();
+});
+
+test('o editor de modelos tem seis partes e mostra o campo que o navegador recusar', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 900});
+  await enter(page);
+  await page.goto('/admin#biblioteca');
+  await page.locator('#templates .shop', {hasText: 'Bolo Confeitado'}).getByRole('button', {name: 'Editar'}).click();
+  const form = page.locator('#template-form');
+  const parts = {'Identidade': '[name=key]', 'O produto': '#template-editor [data-part=produto]', 'Grupos': '#template-editor [data-part=grupos]',
+    'Etapas e opções': '#template-editor [data-part=etapas] >> nth=-1', 'Montagem e regras': '#template-editor [data-part=montagem] >> nth=0', 'Prévia e JSON': '#template-editor [data-part=previa]'};
+  for (const [name, selector] of Object.entries(parts)) {
+    await form.getByRole('tab', {name}).click();
+    await expect(form.locator(selector).first(), name).toBeVisible();
+    if (SHOTS) await page.screenshot({path: `${SHOTS}/editor-${Object.keys(parts).indexOf(name)}.png`});
+  }
+  await form.getByRole('tab', {name: 'Identidade'}).click();
+  await form.locator('[name=name]').fill('');
+  await form.getByRole('tab', {name: 'Prévia e JSON'}).click();
+  await form.getByRole('button', {name: 'Salvar nova versão'}).click();
+  await expect(form.getByRole('tab', {name: 'Identidade'})).toHaveAttribute('aria-selected', 'true');
+});

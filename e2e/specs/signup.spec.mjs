@@ -117,9 +117,10 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await expect(page.locator('#login-message')).toHaveText('E-mail ou senha incorretos'); // a shop owner is not an admin
   await login.getByLabel('E-mail').fill('chefe@exemplo.test');
   await login.getByRole('button', {name: 'Entrar'}).click();
-  await expect(page.getByRole('heading', {name: 'Empresas'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Visão geral'})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await serious(page)).toEqual([]);
+  await page.goto('/admin#biblioteca');
 
   // The model library: seven models, editable, each save a new version.
   await expect(page.locator('#templates .shop')).toHaveCount(7);
@@ -132,7 +133,9 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await form.getByRole('button', {name: 'Salvar nova versão'}).click();
   await expect(page.locator('#message')).toContainText('versão 2');
   await expect(page.locator('#template-versions li')).toHaveCount(2);
+  await form.getByRole('tab', {name: 'Etapas e opções'}).click();
   await expect(form.locator('.pstep').first()).toBeVisible(); // the visual editor shows the model's steps
+  await form.getByRole('tab', {name: 'Prévia e JSON'}).click();
   await form.getByText('JSON do modelo (avançado)').click();
   await form.locator('[name=definition]').fill('{ quebrado');
   await form.getByRole('button', {name: 'Salvar nova versão'}).click();
@@ -141,6 +144,7 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await form.getByRole('button', {name: 'Fechar'}).click();
 
   // Creating one shows the first password once.
+  await page.goto('/admin#empresas');
   const name = `Bolos da Bia ${stamp}`;
   const create = page.locator('#create-form');
   await create.getByLabel('Nome da loja').fill(name);
@@ -171,6 +175,7 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await page.locator('#billing').selectOption('EM_DEBITO');
   await expect(row).toHaveCount(0);
   await page.locator('#billing').selectOption('');
+  await page.goto('/admin#cobranca');
   await expect(page.locator('#money')).toContainText('Em dia');
   expect(await serious(page)).toEqual([]);
 
@@ -182,6 +187,7 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await owner.getByRole('button', {name: 'Entrar'}).click();
   await expect(owner.locator('#panel')).toBeVisible();
 
+  await page.goto('/admin#empresas');
   await row.getByRole('button', {name: 'Suspender'}).click();
   await row.getByRole('button', {name: 'Confirmar: suspender'}).click();
   await expect(row).toContainText('Suspensa');
@@ -193,6 +199,7 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   // Search and filter narrow the list.
   await page.locator('#status').selectOption('SUSPENSA');
   await expect(page.locator('.shop', {hasText: name})).toHaveCount(0);
+  await page.getByRole('button', {name: 'Menu'}).click();
   await page.getByRole('button', {name: 'Sair'}).click();
   await expect(page.getByRole('heading', {name: 'Acesse sua conta'})).toBeVisible();
   await owner.close();

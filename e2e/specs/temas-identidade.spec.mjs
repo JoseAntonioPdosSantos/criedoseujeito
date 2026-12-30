@@ -20,7 +20,8 @@ async function adminLogin(page) {
   await login.getByLabel('E-mail').fill('chefe@exemplo.test');
   await login.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await login.getByRole('button', {name: 'Entrar'}).click();
-  await expect(page.getByRole('heading', {name: 'Empresas'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Visão geral'})).toBeVisible();
+  await page.goto('/admin#temas');
 }
 const setColors = async (page, c) => { for (const [k, v] of Object.entries(c)) await page.locator(`#tc-t-${k}`).fill(v); };
 const GOOD = {primary: '#3A2A14', secondary: '#7A5230', accent: '#D6A455', background: '#FFF9EE'};

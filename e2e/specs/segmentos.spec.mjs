@@ -11,6 +11,8 @@ test('a administração vê os modelos por segmento, cria e renomeia um', async 
   await page.locator('#login-form').getByLabel('E-mail').fill('chefe@exemplo.test');
   await page.locator('#login-form').getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
+  await expect(page.getByRole('heading', {name: 'Visão geral'})).toBeVisible();
+  await page.goto('/admin#biblioteca');
   const library = page.locator('#library');
   const confectionery = library.getByRole('region', {name: 'Confeitaria e padaria'});
   await expect(confectionery.getByText('Bolo Confeitado', {exact: true})).toBeVisible();

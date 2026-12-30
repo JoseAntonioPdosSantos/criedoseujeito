@@ -32,8 +32,9 @@ test('a administração entra pela tela nova, no computador e no celular', async
   await expect(page.locator('#login-message')).toHaveText('E-mail ou senha incorretos');
   await password.fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
-  await expect(page.getByRole('heading', {name: 'Empresas'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Visão geral'})).toBeVisible();
   await expect(page.locator('#login')).toBeHidden();
+  await page.getByRole('button', {name: 'Menu'}).click(); // no celular o menu é uma gaveta
   await page.getByRole('button', {name: 'Sair'}).click();
   await expect(page.getByRole('heading', {name: 'Acesse sua conta'})).toBeVisible();
   expect(problems).toEqual([]);

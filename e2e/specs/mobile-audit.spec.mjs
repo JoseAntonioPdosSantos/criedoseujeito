@@ -151,8 +151,9 @@ for (const width of [320, 390]) {
     await login.getByLabel('E-mail').fill('chefe@exemplo.test');
     await login.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
     await login.getByRole('button', {name: 'Entrar'}).click();
-    await expect(page.getByRole('heading', {name: 'Empresas'})).toBeVisible();
-    await expect(page.locator('.shop').first()).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Visão geral'})).toBeVisible();
+    await page.goto('/admin#empresas');
+    await expect(page.locator('#shops > .shop').first()).toBeVisible();
     findings.push(...await audit(page, 'plataforma', width));
     if (process.env.AUDIT_SOFT) console.log(findings.join('\n') || 'sem achados');
     else expect(findings).toEqual([]);

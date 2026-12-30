@@ -144,7 +144,7 @@ async function openShop(id) {
 
   box.append(el('h3', {textContent: 'Avaliação explicada'}), ...assessment(d.assessment),
     el('h3', {textContent: 'Movimento'}),
-    el('div', {className: 'table-scroll'}, el('table', {className: 'movement'}, el('thead', {}, el('tr', {}, ...['Dias', 'Visitas', 'Pedidos', 'Aceitos', 'Recusados', 'Vencidos', 'Resposta (h)', 'Entregas confirmadas', 'Avaliações'].map(t => el('th', {textContent: t})))),
+    el('div', {className: 'table-scroll', role: 'region', ariaLabel: 'Movimento da loja', tabIndex: 0}, el('table', {className: 'movement'}, el('thead', {}, el('tr', {}, ...['Dias', 'Visitas', 'Pedidos', 'Aceitos', 'Recusados', 'Vencidos', 'Resposta (h)', 'Entregas confirmadas', 'Avaliações'].map(t => el('th', {textContent: t})))),
       el('tbody', {}, ...d.movement.map(w => el('tr', {}, ...[w.days, w.visitors, w.orders, w.accepted, w.declined, w.overdue, w.responseHours, w.received, w.reviews].map(v => el('td', {textContent: String(v)}))))))),
     el('h3', {textContent: 'Casos em aberto'}),
     el('ul', {className: 'plain'}, ...(d.cases.length ? d.cases.map(c => el('li', {textContent: `${KINDS[c.kind] || c.kind}: ${c.reason} (${STATUS[c.status]})`})) : [el('li', {textContent: 'Nenhum.'})])));
@@ -198,11 +198,15 @@ const FIELDS = [['kind', 'Tipo', ['PF', 'PJ', '']], ['shopAgeDays', 'Idade da lo
   ['reviewBurst', 'Pico de avaliações', true], ['orderBurstWithComplaints', 'Pico de pedidos com denúncias', true], ['abruptChange', 'Mudança brusca de dados', true], ['providerUnavailable', 'Consulta externa fora do ar', true]];
 let scenarios = [], simulation;
 function buildSimulator() {
-  $('sim-form').replaceChildren(...FIELDS.map(([id, label, type]) => {
+  const control = ([id, label, type]) => {
     if (type === true) return el('label', {className: 'check'}, el('input', {type: 'checkbox', name: id}), label);
     const input = Array.isArray(type) ? el('select', {name: id}, ...type.map(v => el('option', {value: v, textContent: v || 'Não informado'}))) : el('input', {name: id, type: 'number', step: id === 'orderRating' ? '0.1' : '1', value: '0'});
     return el('label', {}, label, input);
-  }));
+  };
+  // The same fields in the same order, in groups that say what they are about.
+  const groups = [['Identidade e situação comercial', 0, 9], ['Operação, pedidos e avaliações', 9, 17], ['Sinais de risco', 17, FIELDS.length]];
+  $('sim-form').replaceChildren(...groups.map(([title, from, to]) => el('fieldset', {className: 'group-box'},
+    el('legend', {textContent: title}), el('div', {className: 'fields'}, ...FIELDS.slice(from, to).map(control)))));
   $('sim-form').oninput = () => { clearTimeout(simulation); simulation = setTimeout(guard(simulate), 250); };
   $('sim-form').onsubmit = guard(simulate);
 }
@@ -340,13 +344,9 @@ $('discounts-form').onsubmit = guard(async () => {
   say('Faixas salvas.');
 });
 
-function select(name) {
-  for (const [key, [panel]] of Object.entries(PANELS)) {
-    $(panel).hidden = key !== name;
-    $('tab-' + key).setAttribute('aria-selected', String(key === name));
-  }
-}
-for (const key of Object.keys(PANELS)) $('tab-' + key).onclick = guard(async () => { select(key); await PANELS[key][1](); });
+// Each area of the centre is an entry of the side menu; opening one loads what it shows.
+const select = name => AdminShell.show(name);
+const openArea = guard(async () => PANELS[AdminShell.current()][1]());
 $('case-status').onchange = $('case-kind').onchange = guard(loadCases);
 $('shop-band').onchange = $('shop-state').onchange = $('shop-kind').onchange = $('shop-sort').onchange = guard(() => loadShops(true));
 $('sim-reset').onclick = () => $('scenario').onchange();
@@ -361,6 +361,8 @@ $('shop-more').onclick = guard(async () => { page++; await loadShops(false); });
 
 guard(async () => {
   buildSimulator();
-  await overview();
+  await overview(); // also says who is looking, which the other areas need
   $('center').hidden = false;
+  AdminShell.start(openArea);
+  if (AdminShell.current() !== 'overview') await PANELS[AdminShell.current()][1]();
 })();
