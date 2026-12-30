@@ -124,13 +124,22 @@
 
     <section id="library">
       <h2>Biblioteca de modelos</h2>
-      <p class="hint">Os modelos que toda empresa nova recebe de cópia. Alterar um modelo cria uma versão nova e <strong>não muda as empresas que já têm a sua cópia</strong>.</p>
-      <ul id="templates" class="shops"></ul>
+      <p class="hint">Os modelos são agrupados por <strong>segmento</strong>. Cada empresa recebe de cópia os modelos do seu segmento; hoje todas entram em Confeitaria e padaria. Alterar um modelo cria uma versão nova e <strong>não muda as empresas que já têm a sua cópia</strong>.</p>
+      <div id="templates"></div>
       <button id="new-template" type="button">Novo modelo</button>
+      <button id="new-segment" type="button">Novo segmento</button>
+      <form id="segment-form" hidden>
+        <h3 id="segment-title"></h3>
+        <label>Nome do segmento<input name="name" maxlength="80" required></label>
+        <label>Ordem na lista<input name="position" type="number" min="0" max="1000" value="0"></label>
+        <button class="primary">Salvar segmento</button>
+        <button id="segment-cancel" type="button">Cancelar</button>
+      </form>
       <form id="template-form" hidden>
         <h3 id="template-title"></h3>
         <label>Chave (não muda depois)<input name="key" maxlength="40" pattern="[a-z0-9\-]+" required></label>
         <label>Nome<input name="name" maxlength="80" required></label>
+        <label>Segmento<select name="segment"></select></label>
         <label>Descrição curta<input name="summary" maxlength="300"></label>
         <label>Definição comercial<textarea name="commercial" maxlength="1000" rows="3"></textarea></label>
         <label>Ordem na lista<input name="position" type="number" min="0" max="1000" value="0"></label>

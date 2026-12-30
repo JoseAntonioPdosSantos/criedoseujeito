@@ -124,3 +124,50 @@ func TestTheLibraryComesWithSevenModelsAndKeepsVersions(t *testing.T) {
 		}
 	}
 }
+
+// A model belongs to a segment, and a shop only sees and receives the models of its own (decision 0048).
+func TestModelsAreOfferedByTheSegmentOfTheShop(t *testing.T) {
+	e := setup(t)
+	admin := e.templateAdmin(t)
+	do := func(method, path, body string, want int) {
+		t.Helper()
+		if w := e.do(method, "/api/v1/admin"+path, body, admin); w.Code != want {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+	}
+	do("POST", "/segments", `{"key":"beleza","name":"Beleza","position":1}`, http.StatusCreated)
+	do("POST", "/segments", `{"key":"outra","name":"Beleza","position":2}`, http.StatusConflict)
+	do("PUT", "/segments/beleza", `{"name":"Beleza e estética","position":1}`, http.StatusOK)
+	do("PUT", "/segments/nada", `{"name":"Nada"}`, http.StatusNotFound)
+	if w := e.do("POST", "/api/v1/admin/segments", `{"key":"x","name":"X"}`, e.login("a@exemplo.test")); w.Code != http.StatusUnauthorized {
+		t.Fatalf("a shop created a segment: %d", w.Code)
+	}
+
+	model := `{"key":"unhas","name":"Unhas em gel","active":true,"definition":{"id":"unhas","name":"Unhas em gel","active":true,"position":0,"baseCents":null,"basePerKgCents":null,"quantity":{"min":1,"max":1,"step":1},"groups":[],"attributes":[],"rules":[]}`
+	do("POST", "/templates", model+`,"segment":"inexistente"}`, http.StatusBadRequest)
+	do("POST", "/templates", model+`,"segment":"beleza"}`, http.StatusCreated)
+	// Saving again without saying the segment keeps it.
+	do("PUT", "/templates/unhas", model+`,"version":1}`, http.StatusOK)
+	if e.count(`SELECT count(*) FROM product_template WHERE key = 'unhas' AND segment_key = 'beleza'`) != 1 {
+		t.Fatal("the segment of the model was lost")
+	}
+	if e.count(`SELECT count(*) FROM product_template WHERE segment_key = 'confeitaria'`) != 7 {
+		t.Error("the models of before are all of confectionery")
+	}
+
+	offered := func(owner *http.Cookie) string {
+		w := e.do("GET", "/api/v1/shop/library", "", owner)
+		if w.Code != http.StatusOK {
+			t.Fatalf("library: %d %s", w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	owner := e.login("a@exemplo.test")
+	if body := offered(owner); strings.Contains(body, "Unhas em gel") || !strings.Contains(body, "bolo-confeitado") {
+		t.Error("a confectionery is offered what belongs to another segment")
+	}
+	e.exec(`UPDATE tenant SET segment_key = 'beleza' WHERE id = '` + e.ids["a"] + `'`)
+	if body := offered(owner); !strings.Contains(body, "Unhas em gel") || strings.Contains(body, "bolo-confeitado") {
+		t.Error("the shop of another segment does not get its own models only")
+	}
+}
