@@ -515,6 +515,8 @@ button.mn-shop-item .mn-shop-text{flex:1}
 .step .mark .mn-ico{width:18px;height:18px}
 .step.locked .mark{opacity:.65}
 
+.plan-list{list-style:none;margin:0 0 20px;padding:0;max-width:520px}
+.plan-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 /* A loja fora do normal (decisão 0047): faixa no alto de todas as telas. */
 .faixa-loja{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:10px 16px;background:var(--warning-bg);color:var(--warning-ink);border-bottom:2px solid currentColor;font-size:14px;text-align:center}
 .faixa-loja.perigo{background:var(--error);color:#fff}

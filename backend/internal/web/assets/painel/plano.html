@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Meu plano</title>
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/contexto.js"></script>
+<script src="/assets/tema.js"></script>
+<link rel="stylesheet" href="/assets/entrada.css">
+</head>
+<body>
+<div class="shell">
+<nav class="side" aria-label="Painel">
+  <a class="brand marca" id="brand" href="/painel"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito"></a>
+</nav>
+<script src="/assets/nav.js"></script>
+<main class="guide">
+  <header class="page-head"><div><h1>Meu plano</h1><p class="sub">O que o seu plano inclui e quanto você já usa.</p></div></header>
+  <p id="message" class="message" role="status">Carregando…</p>
+  <section id="plan" aria-labelledby="plan-name" hidden>
+    <h2 id="plan-name"></h2>
+    <p id="plan-price"></p>
+    <h3>Uso</h3>
+    <ul id="usage" class="plan-list"></ul>
+    <h3 id="features-title">Recursos</h3>
+    <ul id="features" class="plan-list"></ul>
+    <p class="hint">Para mudar de plano, fale com a plataforma.</p>
+  </section>
+</main>
+</div>
+<script src="/assets/plano.js"></script>
+<script src="/assets/sair.js" defer></script>
+</body>
+</html>

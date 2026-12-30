@@ -138,8 +138,8 @@ func Plan(c Context, in []ProductIn) Result {
 			refuse(problems...)
 			continue
 		}
-		if idx < 0 && c.MaxProducts > 0 && have+1 > c.MaxProducts && have+1 > len(c.Doc.ProductTypes) {
-			refuse(fmt.Sprintf("plano: permite até %d produtos", c.MaxProducts))
+		if idx < 0 && c.MaxProducts > 0 && doc.ActiveProducts()+1 > c.MaxProducts && doc.ActiveProducts()+1 > c.Doc.ActiveProducts() {
+			refuse(fmt.Sprintf("plano: permite até %d produtos ativos", c.MaxProducts))
 			continue
 		}
 		// The product is judged inside the catalogue it will join: a broken one is refused alone.

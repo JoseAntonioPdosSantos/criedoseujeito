@@ -76,7 +76,7 @@ function pick(tab, focus) {
   if (focus) tab.focus();
 }
 for (const t of TABS) {
-  t.onclick = () => t.getAttribute('aria-disabled') === 'true' ? say('Esta seção chega nas próximas entregas.') : (say(''), pick(t));
+  t.onclick = () => t.getAttribute('aria-disabled') === 'true' ? say('O seu plano não inclui esta seção.') : (say(''), pick(t));
   t.onkeydown = e => {
     const live = TABS.filter(x => x.getAttribute('aria-disabled') !== 'true');
     const at = live.indexOf(t), go = {ArrowRight: 1, ArrowLeft: -1}[e.key];
@@ -86,6 +86,22 @@ for (const t of TABS) {
   };
 }
 pick(TABS.find(t => '#' + t.id.replace('tab-', '') === location.hash && t.getAttribute('aria-disabled') !== 'true') || $('tab-geral'));
+
+// What the plan leaves out is shown as unavailable (decision 0050); the server refuses it anyway.
+(async () => {
+  const {plan} = await api('GET', '/plan'), f = plan.limits.features;
+  if (!f) return;
+  const has = {'tab-geral': f.costControl, 'tab-fichas': f.sheets, 'tab-insumos': f.supplies, 'tab-preco': f.costControl, 'tab-cmv': f.costControl};
+  const out = TABS.filter(t => has[t.id] === false);
+  if (!out.length) return;
+  for (const t of out) t.setAttribute('aria-disabled', 'true');
+  const open = TABS.find(t => t.getAttribute('aria-disabled') !== 'true');
+  if (!open) {
+    $('tabs').hidden = true;
+    for (const t of TABS) $(t.getAttribute('aria-controls')).hidden = true;
+  } else if (out.some(t => t.getAttribute('aria-selected') === 'true')) pick(open);
+  say(open ? 'Algumas seções não fazem parte do seu plano.' : 'O seu plano não inclui custos e rentabilidade. O que você já cadastrou continua guardado; veja em Meu plano.');
+})().catch(() => {});
 
 // ---- lista ----
 const query = () => `?${new URLSearchParams({q: $('q').value.trim(), kind: $('kind').value, status: $('status').value, limit: PAGE, offset})}`;

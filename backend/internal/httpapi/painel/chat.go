@@ -1,6 +1,7 @@
 package painel
 
 import (
+	"criedoseujeito/api/internal/plans"
 	"errors"
 	"fmt"
 	"net/http"
@@ -105,7 +106,16 @@ func (s *server) whatsappList(w http.ResponseWriter, r *http.Request, p identity
 		}
 		items = append(items, v)
 	}
-	comum.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "max": whatsapp.MaxConnections})
+	limit := whatsapp.MaxConnections
+	cur, err := plans.Of(r.Context(), s.Pool, p.TenantID)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	if m := cur.Limits.MaxWhatsApp; m != nil && *m < limit {
+		limit = *m
+	}
+	comum.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "max": limit})
 }
 
 // whatsappPair adds a connection; the QR code to scan is in the one it returns.
@@ -123,6 +133,22 @@ func (s *server) whatsappPair(w http.ResponseWriter, r *http.Request, p identity
 	if err := s.shopTx(r, p, "WHATSAPP_PAIR", func(pgx.Tx) error { return nil }); err != nil {
 		s.Fail(w, r, err)
 		return
+	}
+	cur, err := plans.Of(r.Context(), s.Pool, p.TenantID)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	if cur.Limits.MaxWhatsApp != nil {
+		list, err := s.WhatsApp.List(r.Context(), p.TenantID)
+		if err != nil {
+			s.whatsappUnreachable(w, r, err)
+			return
+		}
+		if plans.Full(cur.Limits.MaxWhatsApp, len(list)) {
+			comum.Problem(w, r, http.StatusConflict, "PLAN_LIMIT", fmt.Sprintf("O seu plano permite %d conexão(ões) de WhatsApp. Para conectar outra, fale com a plataforma.", *cur.Limits.MaxWhatsApp))
+			return
+		}
 	}
 	c, err := s.WhatsApp.Pair(r.Context(), p.TenantID, in.Label)
 	switch {

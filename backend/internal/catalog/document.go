@@ -134,6 +134,16 @@ type Document struct {
 	ProductTypes []product.Type `json:"productTypes"`
 }
 
+// ActiveProducts is how many of the shop's own products are on, which is what a plan limits (decision 0050).
+func (d Document) ActiveProducts() (n int) {
+	for _, t := range d.ProductTypes {
+		if t.Active {
+			n++
+		}
+	}
+	return n
+}
+
 // Policy is the shop's price model.
 type Policy struct {
 	Mode         string `json:"mode"`

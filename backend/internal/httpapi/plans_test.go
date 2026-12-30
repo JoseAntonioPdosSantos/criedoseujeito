@@ -214,6 +214,7 @@ func TestThePlanLimitsProductsAndPhotos(t *testing.T) {
 		d := cur.Draft.Document
 		for _, tpl := range list[:have] {
 			d.AddModel(catalog.Model{Key: tpl.Key, Name: tpl.Name, Version: tpl.Version, Type: tpl.Type})
+			d.ProductTypes[len(d.ProductTypes)-1].Active = true
 		}
 		cur = e.catalog("PUT", "", map[string]any{"revision": cur.Draft.Revision, "document": d}, a, 200)
 	}
@@ -224,6 +225,7 @@ func TestThePlanLimitsProductsAndPhotos(t *testing.T) {
 				break
 			}
 			d.AddModel(catalog.Model{Key: tpl.Key, Name: tpl.Name, Version: tpl.Version, Type: tpl.Type})
+			d.ProductTypes[len(d.ProductTypes)-1].Active = true
 		}
 		return d
 	}
@@ -314,5 +316,33 @@ func TestPlanLimitsFeaturesAndDefault(t *testing.T) {
 	e.exec(`UPDATE subscription SET price_cents = 0, period_end = current_date - 100`)
 	if out := e.do("GET", "/api/v1/admin/shops?billing=INADIMPLENTE", "", chief).Body.String(); !strings.Contains(out, `"shops":[]`) {
 		t.Errorf("a free shop in default: %s", out)
+	}
+}
+
+// Decision 0050: what a plan leaves out is refused, and the team and the WhatsApp have the plan's size.
+func TestThePlanRestrictsFeaturesTeamAndWhatsApp(t *testing.T) {
+	e := setup(t)
+	a := e.login("a@exemplo.test")
+	if w := e.do("GET", "/api/v1/shop/costs/ingredients", "", a); w.Code != http.StatusOK {
+		t.Fatalf("a plan that lists no features restricts none: %d", w.Code)
+	}
+	e.exec(`UPDATE plan_version SET limits = limits || '{"maxUsers":1,"maxWhatsApp":0,"features":{"branding":"BASIC","reports":"BASIC","support":"AUTO","sheets":true}}'::jsonb`)
+	for path, want := range map[string]int{"/costs/ingredients": http.StatusForbidden, "/costs/overview": http.StatusForbidden,
+		"/costs/sheets": http.StatusOK, "/costs/refs": http.StatusOK} {
+		if w := e.do("GET", "/api/v1/shop"+path, "", a); w.Code != want {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
+	if w := e.do("POST", "/api/v1/shop/team/invitations", `{"email":"outra@exemplo.test","role":"ATTENDANT"}`, a); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "usuário") {
+		t.Errorf("a second user on a plan of one: %d %s", w.Code, w.Body)
+	}
+	if w := e.do("POST", "/api/v1/shop/whatsapp/connections", `{"label":"x"}`, a); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "PLAN_LIMIT") {
+		t.Errorf("a connection the plan does not have: %d %s", w.Code, w.Body)
+	}
+	out := e.do("GET", "/api/v1/shop/plan", "", a).Body.String()
+	for _, want := range []string{`"users":2`, `"monthlyOrders":0`, `"maxUsers":1`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in %s", want, out)
+		}
 	}
 }
