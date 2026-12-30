@@ -29,12 +29,23 @@ endereço próprio depois do `#`, e os endereços antigos continuam abrindo.
 `packages/comum/tipoeditor.js` marca cada bloco com `data-part`, apenas no modo sem abas (o do `/admin`). O editor do
 painel das lojas usa o modo com abas e não muda.
 
-## Diferenças em relação ao protótipo
+## Aproximação ao protótipo (segunda etapa, 2026-12-30)
 
-- Planos, temas, lojas e pessoas continuam como listas com edição no próprio lugar, sem tabelas e janelas modais: o
-  comportamento existente foi mantido.
-- A Visão geral não repete os casos abertos nem a lista de empresas recentes; há atalhos para as duas áreas.
-- Os dados de demonstração do protótipo (pontuações, fatores, faixas) não foram usados.
+- Listas em colunas (empresas, assinaturas, planos, modelos, casos, lojas, pessoas), que viram blocos em telas estreitas.
+- Cartões de indicador com ícone; Visão geral com atividade, situação das assinaturas, empresas recentes e resumo da
+  central (usa `GET /admin/summary`, `/admin/shops` e `/admin/trust/dashboard`, que já existiam).
+- Cadastro de empresa, cobrança por empresa, plano, tema, segmento, análise de loja e mapa da pessoa abrem em janelas.
+- Editor de modelos em tela própria, com resumo e versões ao lado; busca e filtro por segmento na biblioteca.
+
+## Diferenças que continuam
+
+- O editor de produtos, a biblioteca de opções e a tabela de preço por tamanho são os do sistema, não os do protótipo.
+- As verificações de contraste são as do servidor.
+- Valores de exemplo do protótipo (pontuações, faixas, chaves) não foram usados; as colunas mostram só o que a API informa.
+
+## Kit de validação do protótipo
+
+Os dois scripts do kit passaram (lógico: 31 telas; navegador: 320 a 1920 px), com Node 22 e o Chrome instalado.
 
 ## Observado e não alterado
 

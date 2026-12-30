@@ -13,6 +13,7 @@ function say(text, error) {
   const line = $($('panel').hidden ? 'login-message' : 'message');
   line.textContent = text;
   line.classList.toggle('error', !!error);
+  if (line.id === 'message' && text) AdminShell.place(line);
 }
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -41,27 +42,78 @@ function show(logged) {
 }
 const day = iso => Fuso.date(iso);
 
+// An indicator: what it counts, the number and, under it, what completes the reading.
+function metric(label, value, icon, note) {
+  const mark = el('span', {className: 'mark', ariaHidden: 'true'});
+  mark.innerHTML = AdminShell.icon(icon);
+  return el('li', {}, mark, el('small', {textContent: label}), el('strong', {textContent: String(value)}), note ? el('em', {textContent: note}) : null);
+}
+const stat = (label, value) => el('li', {}, label, el('strong', {}, value instanceof Node ? value : String(value)));
+const tag = (text, tone = '') => el('span', {className: `badge ${tone}`.trim(), textContent: text});
+
+let counts = null, sales = null; // of the shops and of the sales; the overview needs both
+function overview() {
+  if (!counts || !sales) return;
+  const c = counts.counts, b = sales.billing, total = Object.values(c).reduce((a, x) => a + x, 0);
+  const late = (b.EM_ATRASO || 0) + (b.INADIMPLENTE || 0);
+  $('home-metrics').replaceChildren(metric('Empresas cadastradas', total, 'store', `${counts.createdSince['7d']} nos últimos 7 dias`),
+    metric('Empresas ativas', c.ATIVA || 0, 'check', `${c.SUSPENSA || 0} suspensas`),
+    metric('Em período de teste', b.TESTE || 0, 'clock', `${late} em débito`),
+    metric('Vendas confirmadas · 30 dias', money(sales.soldCents30), 'chart', `${sales.orders30} pedidos enviados`));
+  $('hero-title').textContent = `${c.ATIVA || 0} ${c.ATIVA === 1 ? 'empresa ativa' : 'empresas ativas'} na plataforma`;
+  $('hero-text').textContent = `${late} em débito · ${b.TESTE || 0} em período de teste.`;
+}
+
 function countsOf(data) {
+  counts = data;
   const c = data.counts;
   const total = Object.values(c).reduce((a, b) => a + b, 0);
-  const cell = (label, value) => el('li', {}, el('small', {textContent: label}), el('strong', {textContent: String(value)}));
-  $('counts').replaceChildren(cell('Empresas', total), cell('Ativas', c.ATIVA || 0), cell('Suspensas', c.SUSPENSA || 0),
-    cell('Novas em 7 dias', data.createdSince['7d']), cell('Novas em 30 dias', data.createdSince['30d']));
-  $('hero-title').textContent = `${c.ATIVA || 0} ${c.ATIVA === 1 ? 'empresa ativa' : 'empresas ativas'} na plataforma`;
+  $('counts').replaceChildren(metric('Empresas', total, 'store', `${data.createdSince['30d']} novas em 30 dias`), metric('Ativas', c.ATIVA || 0, 'check', 'Operação habilitada'),
+    metric('Suspensas', c.SUSPENSA || 0, 'alert', 'Acesso interrompido'), metric('Novas em 7 dias', data.createdSince['7d'], 'people', 'Cadastros recentes'));
+  overview();
+}
+
+// The share of the subscriptions in good standing, drawn as a ring; the list beside it says every number.
+function ring(box, parts) {
+  const total = parts.reduce((a, p) => a + p[0], 0), ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 42 42'); svg.setAttribute('aria-hidden', 'true');
+  const circle = (color, share, start) => {
+    const node = document.createElementNS(ns, 'circle');
+    for (const [k, v] of Object.entries({cx: 21, cy: 21, r: 15.9155, fill: 'none', stroke: color, 'stroke-width': 4.5, 'stroke-dasharray': `${share} ${100 - share}`, 'stroke-dashoffset': 25 - start})) node.setAttribute(k, v);
+    svg.append(node);
+  };
+  circle('#eadfe8', 100, 0);
+  let start = 0;
+  for (const [n, color] of parts) if (n) { circle(color, n / total * 100, start); start += n / total * 100; }
+  box.replaceChildren(svg, el('p', {}, el('strong', {textContent: String(total)}), el('small', {textContent: total === 1 ? 'assinatura' : 'assinaturas'})));
+}
+
+async function trustPanel() {
+  const res = await fetch('/api/v1/admin/trust/dashboard');
+  if (!res.ok) { $('home-mode').textContent = 'A central não respondeu agora.'; return; }
+  const d = await res.json();
+  $('home-mode').textContent = d.mode === 'shadow' ? 'Modo sombra: a pontuação é registrada, sem bloquear publicação.' : 'Modo análise: pontuação alta pede conferência de uma pessoa.';
+  $('home-trust').replaceChildren(stat('Casos em aberto', Object.values(d.openCases).reduce((a, n) => a + n, 0)),
+    stat('Lojas publicadas', d.shops.PUBLISHED || 0), stat('Para revisar ou priorizar', (d.bands.REVISAR || 0) + (d.bands.PRIORIDADE || 0)));
 }
 
 async function summary() {
   const s = await api('GET', '/summary');
-  const b = s.billing;
-  const cell = (label, value) => el('li', {}, el('small', {textContent: label}), el('strong', {textContent: String(value)}));
-  $('money').replaceChildren(cell('Em dia', b.EM_DIA || 0), cell('Em teste', b.TESTE || 0),
-    cell('Em débito', (b.EM_ATRASO || 0) + (b.INADIMPLENTE || 0)), cell('Receita mensal prevista', money(s.monthlyCents)),
-    cell('Pedidos em 30 dias', s.orders30), cell('Vendas confirmadas em 30 dias', money(s.soldCents30)));
+  sales = s;
+  const b = s.billing, late = (b.EM_ATRASO || 0) + (b.INADIMPLENTE || 0);
+  $('money').replaceChildren(metric('Receita mensal prevista', money(s.monthlyCents), 'card', 'Valor das assinaturas'),
+    metric('Pedidos · 30 dias', s.orders30, 'box', 'Enviados às empresas'), metric('Vendas confirmadas · 30 dias', money(s.soldCents30), 'chart', 'Não são receita da plataforma'));
+  $('billing-status').replaceChildren(stat(tag('Em dia'), b.EM_DIA || 0), stat(tag('Em teste', 'warn'), b.TESTE || 0),
+    stat(tag('Em débito', 'off'), late), stat(tag('Canceladas', 'gray'), b.CANCELADA || 0));
+  ring($('billing-ring'), [[b.EM_DIA || 0, '#2f8a66'], [b.TESTE || 0, '#66376a'], [late, '#b4505c'], [b.CANCELADA || 0, '#948a96']]);
   bars($('chart'), s.days);
-  const late = (b.EM_ATRASO || 0) + (b.INADIMPLENTE || 0), top = Math.max(0, ...s.days.map(d => d.orders));
-  $('hero-text').textContent = `${late} em débito · ${b.TESTE || 0} em período de teste.`;
-  $('chart-axis').replaceChildren(...(s.days.length ? [dayOnly(s.days[0].day), `maior dia: ${top} ${top === 1 ? 'pedido' : 'pedidos'}`, dayOnly(s.days.at(-1).day)] : []).map(text => el('span', {textContent: text})));
+  const top = Math.max(0, ...s.days.map(d => d.orders));
+  $('chart-scale').replaceChildren(...[Math.max(1, top), Math.round(Math.max(1, top) / 2), 0].map(n => el('span', {textContent: String(n)})));
+  $('chart-axis').replaceChildren(...(s.days.length ? [0, 7, 14, 21, s.days.length - 1].filter(i => s.days[i]).map(i => el('span', {textContent: dayOnly(s.days[i].day).slice(0, 5)})) : []));
   $('chart-note').textContent = `${s.orders30} pedidos enviados, ${s.confirmed30} confirmados nos últimos 30 dias.`;
+  overview();
+  await trustPanel();
 }
 
 // Orders sent and confirmed per day; the day's numbers are in each pair's title and the totals beside the chart.
@@ -177,28 +229,46 @@ function row(shop) {
     say(suspended ? `${shop.name} reativada.` : `${shop.name} suspensa: ninguém entra no painel.`);
     await load(true);
   })});
-  const box = el('div', {className: 'shop-more', hidden: true});
-  const more = el('button', {type: 'button', textContent: 'Cobrança e vendas', ariaExpanded: 'false', onclick: guard(async () => {
-    const open = box.hidden;
-    if (open) await details(shop, box);
-    box.hidden = !open;
-    more.ariaExpanded = String(open);
-    if (open) opened.add(shop.id); else opened.delete(shop.id);
+  const box = el('div', {className: 'shop-more'});
+  const win = AdminShell.frame(box, `${shop.name} · cobrança e vendas`);
+  const more = el('button', {type: 'button', textContent: 'Cobrança e vendas', ariaHasPopup: 'dialog', onclick: guard(async () => {
+    await details(shop, box);
+    opened.add(shop.id);
+    AdminShell.openDialog(win);
   })});
-  if (opened.has(shop.id)) {
-    more.ariaExpanded = 'true';
-    details(shop, box).then(() => { box.hidden = false; }, () => opened.delete(shop.id));
-  }
+  // A window closed by the person stays closed; one open when the list reloads opens again.
+  win.addEventListener('close', () => { if (win.isConnected) opened.delete(shop.id); });
+  if (opened.has(shop.id)) details(shop, box).then(() => AdminShell.openDialog(win), () => opened.delete(shop.id));
   const late = shop.billing === 'EM_ATRASO' || shop.billing === 'INADIMPLENTE';
+  const billing = () => tag(BILLING[shop.billing] || '—', late || shop.billing === 'CANCELADA' ? 'off' : shop.billing === 'TESTE' ? 'warn' : '');
+  const cell = (className, ...children) => el('div', {className}, ...children);
   return el('li', {className: 'shop' + (suspended ? ' off' : '')},
-    el('div', {className: 'shop-main'},
-      el('strong', {textContent: shop.name}),
-      el('small', {textContent: `/${shop.slug} · ${shop.ownerEmail}${shop.ownerName ? ' · ' + shop.ownerName : ''}`}),
-      el('small', {textContent: `${SOURCES[shop.source] || shop.source} em ${day(shop.createdAt)}`}),
-      el('small', {textContent: shop.plan ? `${shop.plan}${shop.priceCents ? ' · ' + money(shop.priceCents) + '/mês' : ''} · vence em ${dayOnly(shop.periodEnd)} · 30 dias: ${shop.orders30} pedidos, ${money(shop.soldCents30)} confirmados` : ''})),
-    el('span', {className: 'badge' + (shop.status === 'ATIVA' ? '' : ' off'), textContent: STATUSES[shop.status] || shop.status}),
-    el('span', {className: 'badge' + (late || shop.billing === 'CANCELADA' ? ' off' : ''), textContent: BILLING[shop.billing] || '—'}),
-    more, ...(canToggle ? [button] : []), box);
+    cell('shop-main', el('strong', {textContent: shop.name}),
+      el('small', {textContent: `/${shop.slug} · ${shop.ownerEmail}`}),
+      el('small', {textContent: `${shop.ownerName ? shop.ownerName + ' · ' : ''}${SOURCES[shop.source] || shop.source} em ${day(shop.createdAt)}`})),
+    cell('only-companies', tag(STATUSES[shop.status] || shop.status, shop.status === 'ATIVA' ? '' : 'off')),
+    cell('', billing()),
+    cell('only-companies', el('strong', {textContent: shop.plan || '—'}),
+      shop.plan ? el('small', {textContent: `vence em ${dayOnly(shop.periodEnd)}`}) : null,
+      shop.plan ? el('small', {textContent: `30 dias: ${shop.orders30} pedidos, ${money(shop.soldCents30)}`}) : null),
+    cell('only-billing', shop.plan || '—'),
+    cell('only-billing', shop.plan ? money(shop.priceCents || 0) : '—'),
+    cell('only-billing', shop.plan ? dayOnly(shop.periodEnd) : '—'),
+    cell('row-actions', more, canToggle ? button : null), win);
+}
+
+// The newest shops, on the overview.
+function recent(shops) {
+  $('recent').replaceChildren(...shops.slice(0, 4).map(shop => el('li', {className: 'shop'},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: shop.name}), el('small', {textContent: `/${shop.slug}`})),
+    el('div', {}, tag(STATUSES[shop.status] || shop.status, shop.status === 'ATIVA' ? '' : 'off')),
+    el('div', {}, tag(BILLING[shop.billing] || '—', shop.billing === 'TESTE' ? 'warn' : shop.billing === 'EM_DIA' ? '' : 'off')),
+    el('div', {textContent: money(shop.soldCents30 || 0)}),
+    el('div', {className: 'row-actions'}, el('button', {type: 'button', textContent: 'Detalhes', ariaLabel: `Detalhes de ${shop.name}`, onclick: guard(async () => {
+      opened.add(shop.id);
+      AdminShell.show('empresas');
+      await load(true);
+    })})))));
 }
 
 async function load(reset) {
@@ -207,6 +277,8 @@ async function load(reset) {
   const data = await api('GET', '/shops?' + params);
   countsOf(data);
   const rows = data.shops.map(row);
+  if (reset && $('message').closest('#shops')) document.querySelector('.adm-main').prepend($('message')); // the row that held it is replaced
+  if (reset && !params.get('q') && !params.get('status') && !params.get('billing')) recent(data.shops);
   if (reset) $('shops').replaceChildren(...rows); else $('shops').append(...rows);
   offset += data.shops.length;
   $('more').hidden = !data.more;
@@ -218,17 +290,20 @@ let planList = [], editingPlan = null;
 const planWindow = v => v.endsOn ? `de ${dayOnly(v.startsOn)} até ${dayOnly(v.endsOn)}` : `desde ${dayOnly(v.startsOn)}, sem data de fim`;
 async function plans() {
   planList = (await api('GET', '/plans')).plans;
+  const cell = (...children) => el('div', {}, ...children);
   $('plans').replaceChildren(...planList.map(p => el('li', {className: 'shop' + (p.open ? '' : ' off')},
-    el('div', {className: 'shop-main'}, el('strong', {textContent: `${p.latest.name} (${p.code})`}),
-      el('small', {textContent: `versão ${p.latest.version} · ${money(p.latest.priceCents)}/mês · ${p.latest.limits.maxProducts} produtos, ${p.latest.limits.maxProductPhotos} com foto · ${planWindow(p.latest)}`}),
-      el('small', {textContent: p.versions.map(v => `v${v.version}: ${v.customers} ${v.customers === 1 ? 'cliente' : 'clientes'}`).join(' · ')})),
-    el('span', {className: 'badge' + (p.open ? '' : ' off'), textContent: p.open ? 'Aberto a novos' : p.active ? 'Fora da vigência' : 'Fechado'}),
-    el('button', {type: 'button', textContent: 'Editar', onclick: () => openPlan(p)}),
-    el('button', {type: 'button', textContent: p.active ? 'Fechar a novos' : 'Reabrir', onclick: guard(async () => {
-      await api('POST', `/plans/${p.code}/active`, {active: !p.active});
-      say(p.active ? `${p.latest.name}: fechado a novos clientes; quem já está nele continua.` : `${p.latest.name}: reaberto.`);
-      await plans();
-    })}))));
+    el('div', {className: 'shop-main'}, el('strong', {textContent: p.latest.name}), el('small', {textContent: `${p.code} · versão ${p.latest.version}`})),
+    cell(money(p.latest.priceCents)),
+    cell(`${p.latest.limits.maxProducts} produtos`, el('small', {textContent: `${p.latest.limits.maxProductPhotos} com foto`})),
+    cell(planWindow(p.latest)),
+    cell(...p.versions.map(v => el('small', {textContent: `v${v.version}: ${v.customers} ${v.customers === 1 ? 'cliente' : 'clientes'}`}))),
+    cell(tag(p.open ? 'Aberto a novos' : p.active ? 'Fora da vigência' : 'Fechado', p.open ? '' : 'off')),
+    el('div', {className: 'row-actions'}, el('button', {type: 'button', textContent: 'Editar', onclick: () => openPlan(p)}),
+      el('button', {type: 'button', textContent: p.active ? 'Fechar a novos' : 'Reabrir', onclick: guard(async () => {
+        await api('POST', `/plans/${p.code}/active`, {active: !p.active});
+        say(p.active ? `${p.latest.name}: fechado a novos clientes; quem já está nele continua.` : `${p.latest.name}: reaberto.`);
+        await plans();
+      })})))));
 }
 function openPlan(p) {
   const f = $('plan-form');
@@ -242,7 +317,6 @@ function openPlan(p) {
   f.maxProducts.value = v ? v.limits.maxProducts : 100; f.maxProductPhotos.value = v ? v.limits.maxProductPhotos : 120;
   // Vigência é uma data do calendário da plataforma (São Paulo), o mesmo que decide se o plano já abriu.
   f.startsOn.value = v?.startsOn || new Date().toLocaleDateString('en-CA', {timeZone: 'America/Sao_Paulo'}); f.endsOn.value = v?.endsOn || '';
-  f.scrollIntoView({behavior: 'smooth'});
 }
 $('new-plan').onclick = () => openPlan(null);
 $('plan-cancel').onclick = () => { $('plan-form').hidden = true; };
@@ -269,18 +343,40 @@ async function templates() {
   if (chosen) select.value = chosen;
   const card = t => el('li', {className: 'shop' + (t.active ? '' : ' off')},
     el('div', {className: 'shop-main'}, el('strong', {textContent: t.name}),
-      el('small', {textContent: `${t.key} · versão ${t.version} · ${t.attributes} atributos · ${t.summary}`})),
-    el('span', {className: 'badge' + (t.active ? '' : ' off'), textContent: t.active ? 'Ativo' : 'Desativado'}),
-    el('button', {type: 'button', textContent: 'Editar', onclick: guard(() => openTemplate(t.key))}));
+      el('small', {textContent: t.key}), el('small', {textContent: t.summary})),
+    el('div', {textContent: `versão ${t.version}`}),
+    el('div', {textContent: `${t.attributes} ${t.attributes === 1 ? 'etapa' : 'etapas'}`}),
+    el('div', {}, tag(t.active ? 'Ativo' : 'Desativado', t.active ? '' : 'off')),
+    el('div', {className: 'row-actions'}, el('button', {type: 'button', textContent: 'Editar', ariaLabel: `Editar ${t.name}`, onclick: guard(() => openTemplate(t.key))})));
   $('templates').replaceChildren(...segments.map(g => {
     const models = data.templates.filter(t => t.segment === g.key);
-    return el('section', {className: 'segment', ariaLabel: g.name},
-      el('h3', {textContent: g.name}),
-      el('p', {className: 'hint', textContent: models.length === 1 ? '1 modelo' : `${models.length} modelos`}),
-      el('button', {type: 'button', textContent: 'Renomear segmento', onclick: () => openSegment(g)}),
-      el('ul', {className: 'shops'}, ...models.map(card)));
+    const node = el('section', {className: 'segment card', ariaLabel: g.name},
+      el('div', {className: 'card-head'}, el('div', {}, el('h3', {textContent: g.name}),
+        el('p', {className: 'hint', textContent: models.length === 1 ? '1 modelo' : `${models.length} modelos`})),
+      el('button', {type: 'button', textContent: 'Renomear segmento', onclick: () => openSegment(g)})),
+      el('div', {className: 'grid-table model-table'},
+        el('div', {className: 'list-head', ariaHidden: 'true'}, ...['Modelo', 'Versão', 'Etapas', 'Situação', 'Ações'].map(textContent => el('span', {textContent}))),
+        el('ul', {className: 'shops'}, ...models.map(card))));
+    node.dataset.segment = g.key;
+    return node;
   }));
+  const filter = $('model-segment'), wanted = filter.value;
+  filter.replaceChildren(el('option', {value: '', textContent: 'Todos'}), ...segments.map(g => el('option', {value: g.key, textContent: g.name})));
+  filter.value = wanted;
+  filterModels();
 }
+// Narrows the library on screen: nothing is asked of the server again.
+const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function filterModels() {
+  const q = plain($('model-q').value.trim()), segment = $('model-segment').value;
+  for (const group of $('templates').children) {
+    let shown = 0;
+    for (const item of group.querySelectorAll('li.shop')) { item.hidden = !plain(item.querySelector('.shop-main').textContent).includes(q); shown += item.hidden ? 0 : 1; }
+    group.hidden = (!!segment && group.dataset.segment !== segment) || (!!q && !shown);
+  }
+}
+$('model-q').oninput = filterModels;
+$('model-segment').onchange = filterModels;
 // The segments that group the models. The code of a new one comes from its name.
 let segmentKey = null; // of the one being renamed, null for a new one
 function openSegment(g) {
@@ -312,6 +408,13 @@ function fillTemplate(t, title) {
   f.position.value = t.position; f.active.checked = t.active;
   f.definition.value = JSON.stringify(t.definition, null, 2);
   mountTemplateEditor(t.definition);
+  modelSummary(t.definition);
+  scrollTo(0, 0);
+}
+function modelSummary(def) {
+  const f = $('template-form').elements;
+  $('model-summary').replaceChildren(stat('Segmento', f.segment.selectedOptions[0]?.textContent || '—'), stat('Etapas', def.attributes?.length || 0),
+    stat('Grupos', def.groups?.length || 0), stat('Disponibilidade', tag(f.active.checked ? 'Ativo' : 'Desativado', f.active.checked ? '' : 'off')));
 }
 let vocab = {};
 // The editor in parts: everything stays in the form (and is saved together), one part shows at a time.
@@ -326,7 +429,7 @@ $('template-form').addEventListener('invalid', e => { const part = e.target.clos
 function mountTemplateEditor(def) {
   const f = $('template-form');
   ProductEditor.mount($('template-editor'), def, {vocab, notify: say,
-    onChange: d => { f.definition.value = JSON.stringify(d, null, 2); }});
+    onChange: d => { f.definition.value = JSON.stringify(d, null, 2); modelSummary(d); }});
 }
 async function openTemplate(key) {
   const d = await api('GET', `/templates/${key}`);
@@ -339,7 +442,6 @@ async function openTemplate(key) {
         const old = await api('GET', `/templates/${key}/versions/${v.version}`);
         fillTemplate(old, `Versão ${v.version} carregada: salvar cria a versão ${d.template.version + 1}`);
       })}))));
-  $('template-form').scrollIntoView({behavior: 'smooth'});
 }
 $('new-template').onclick = () => {
   editing = null;
@@ -384,6 +486,18 @@ const search = () => { clearTimeout(timer); timer = setTimeout(() => load(true).
 $('q').oninput = search;
 $('status').onchange = search;
 $('billing').onchange = search;
+
+// The windows of this page: the forms keep saying only "show" and "hide".
+AdminShell.windowFor($('create-box'), 'Cadastrar uma empresa').addEventListener('close', () => {
+  $('created').replaceChildren(); $('created').hidden = true; // the password is shown once
+});
+AdminShell.windowFor($('plan-form'), 'Plano');
+AdminShell.windowFor($('theme-form'), 'Tema de identidade');
+AdminShell.windowFor($('segment-form'), 'Segmento de modelos');
+for (const b of document.querySelectorAll('[data-window=create]')) b.onclick = () => {
+  if (AdminShell.current() !== 'empresas') AdminShell.show('empresas');
+  $('create-box').hidden = false;
+};
 
 $('create-form').onsubmit = guard(async e => {
   const f = e.target;

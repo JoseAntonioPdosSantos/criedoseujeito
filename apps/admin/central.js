@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 function say(text, error) {
   $('message').textContent = text;
   $('message').classList.toggle('error', !!error);
-  if (text) $('message').scrollIntoView({block: 'nearest'});
+  if (text) { AdminShell.place(); $('message').scrollIntoView({block: 'nearest'}); }
 }
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -37,6 +37,7 @@ const when = iso => Fuso.dateTime(iso, {dateStyle: 'short', timeStyle: 'short'})
 let role = 'VIEWER';
 const can = min => ({VIEWER: 1, ANALYST: 2, ADMIN: 3}[role] >= {VIEWER: 1, ANALYST: 2, ADMIN: 3}[min]);
 const cell = (label, value) => el('li', {}, el('small', {textContent: label}), el('strong', {textContent: String(value)}));
+const stat = (label, value) => el('li', {}, el('span', {textContent: label}), el('strong', {textContent: String(value)}));
 const badge = (text, off) => el('span', {className: off ? 'badge off' : 'badge', textContent: text});
 
 async function overview() {
@@ -45,13 +46,24 @@ async function overview() {
   $('mode').textContent = `Seu perfil: ${{ADMIN: 'administrador', ANALYST: 'analista', VIEWER: 'leitura'}[role]}. ` + (d.mode === 'shadow'
     ? 'Modo sombra: a pontuação é registrada, mas não segura publicação nem bloqueia ninguém.'
     : 'Modo análise: pontuação alta envia o pedido de publicação para uma pessoa conferir. Nada é bloqueado sozinho.');
-  const fill = (id, names, values) => $(id).replaceChildren(...Object.entries(names).map(([k, label]) => cell(label, values[k] || 0)));
-  fill('n-shops', SHOPS, d.shops);
-  fill('n-bands', {NORMAL: 'Normal', MONITORAR: 'Monitorar', REVISAR: 'Revisar', PRIORIDADE: 'Prioridade'}, d.bands);
+  const fill = (id, names, values, row = stat) => $(id).replaceChildren(...Object.entries(names).map(([k, label]) => row(label, values[k] || 0)));
+  const icons = {PUBLISHED: 'store', PRIVATE: 'case', BLOCKED: 'alert', SUSPENDED: 'shield'};
+  $('n-shops').replaceChildren(...Object.entries(SHOPS).map(([k, label]) => {
+    const item = cell(label, d.shops[k] || 0), mark = el('span', {className: 'mark', ariaHidden: 'true'});
+    mark.innerHTML = AdminShell.icon(icons[k]);
+    item.prepend(mark);
+    return item;
+  }));
+  const rated = Math.max(1, Object.values(d.bands).reduce((a, n) => a + n, 0));
+  fill('n-bands', {NORMAL: 'Normal', MONITORAR: 'Monitorar', REVISAR: 'Revisar', PRIORIDADE: 'Prioridade'}, d.bands, (label, n) => {
+    const item = stat(label, n), bar = el('progress', {max: rated, value: n, ariaLabel: `${label}: ${n}`});
+    item.append(bar);
+    return item;
+  });
   fill('n-cases', KINDS, d.openCases);
   fill('n-kind', {PF: 'Pessoa física', PJ: 'Pessoa jurídica', '-': 'Não informado'}, d.casesByShopKind);
-  $('n-work').replaceChildren(cell('Urgentes abertos', d.urgent), cell('Resolvidos', d.closed30.RESOLVED || 0), cell('Arquivados', d.closed30.DISMISSED || 0),
-    cell('Horas até fechar (média)', d.hoursToClose.toFixed(1).replace('.', ',')), cell('Eventos na fila', d.eventsWaiting), cell('Eventos com falha', d.eventsFailed));
+  $('n-work').replaceChildren(stat('Urgentes abertos', d.urgent), stat('Resolvidos', d.closed30.RESOLVED || 0), stat('Arquivados', d.closed30.DISMISSED || 0),
+    stat('Horas até fechar (média)', d.hoursToClose.toFixed(1).replace('.', ',')), stat('Eventos na fila', d.eventsWaiting), stat('Eventos com falha', d.eventsFailed));
   $('n-trend').replaceChildren(...d.trend.map(w => el('tr', {}, el('th', {scope: 'row', textContent: w.week.split('-').reverse().join('/')}),
     ...[w.opened, w.confirmed, w.dismissed].map(v => el('td', {textContent: String(v)})))));
 }
@@ -343,6 +355,10 @@ $('discounts-form').onsubmit = guard(async () => {
   await loadOrganization();
   say('Faixas salvas.');
 });
+
+// The detail of a shop and of a person open in a window.
+AdminShell.windowFor($('shop-detail'), 'Análise da loja');
+AdminShell.windowFor($('person-detail'), 'Mapa da pessoa');
 
 // Each area of the centre is an entry of the side menu; opening one loads what it shows.
 const select = name => AdminShell.show(name);

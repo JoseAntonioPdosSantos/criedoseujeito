@@ -93,3 +93,46 @@ test('o editor de modelos tem seis partes e mostra o campo que o navegador recus
   await form.getByRole('button', {name: 'Salvar nova versão'}).click();
   await expect(form.getByRole('tab', {name: 'Identidade'})).toHaveAttribute('aria-selected', 'true');
 });
+
+test('cadastro, detalhes e edições abrem em janelas que prendem o foco, fecham com Escape e devolvem o foco', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await enter(page);
+  const cases = [['empresas', 'Cadastrar empresa', 'Cadastrar uma empresa'], ['planos', 'Novo plano', 'Plano'], ['temas', 'Novo tema', 'Tema de identidade'], ['biblioteca', 'Novo segmento', 'Segmento de modelos']];
+  for (const [area, button, title] of cases) {
+    await page.goto(`/admin#${area}`);
+    const trigger = page.locator(`section[data-view~="${area}"]`).getByRole('button', {name: button}).first();
+    await trigger.click();
+    const window = page.getByRole('dialog', {name: title});
+    await expect(window, area).toBeVisible();
+    expect(await sideways(page), area).toBeLessThanOrEqual(0);
+    const serious = (await new AxeBuilder({page}).include('dialog[open]').analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
+    expect(serious.map(v => `${v.id}: ${v.nodes[0]?.target}`), area).toEqual([]);
+    if (SHOTS) await page.screenshot({path: `${SHOTS}/janela-${area}.png`});
+    await page.keyboard.press('Escape');
+    await expect(window, area).toBeHidden();
+    await expect(trigger, area).toBeFocused();
+  }
+  // Os detalhes de uma empresa, e mudar de área fecha a janela.
+  await page.goto('/admin#cobranca');
+  const row = page.locator('#shops > .shop').first();
+  await row.getByRole('button', {name: 'Cobrança e vendas'}).click();
+  await expect(row.getByRole('dialog')).toBeVisible();
+  await expect(row.getByRole('button', {name: 'Salvar assinatura'})).toBeVisible();
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  if (SHOTS) await page.screenshot({path: `${SHOTS}/janela-cobranca.png`});
+  await page.goBack();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+});
+
+test('a biblioteca filtra por nome e segmento sem perder os modelos', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 900});
+  await enter(page);
+  await page.goto('/admin#biblioteca');
+  const models = page.locator('#templates li.shop:visible');
+  await expect(models.first()).toBeVisible();
+  const total = await models.count();
+  await page.getByLabel('Buscar modelo').fill('casamento');
+  await expect(models).toHaveCount(1);
+  await page.getByLabel('Buscar modelo').fill('');
+  await expect(models).toHaveCount(total);
+});

@@ -17,84 +17,69 @@
 <aside id="adm-side" class="adm-side"></aside>
 <div id="adm-overlay" hidden></div>
 <div class="adm-work">
-<div class="adm-top"><button type="button" id="adm-menu" aria-controls="adm-side" aria-expanded="false">Menu</button><div id="adm-crumb"></div></div>
+<div class="adm-top"><button type="button" id="adm-menu" aria-controls="adm-side" aria-expanded="false">Menu</button><div id="adm-crumb"></div><a class="button top-link" href="/admin#configuracoes">Preferências</a></div>
 <main class="adm-main">
   <p id="message" class="message" role="status"></p>
   <div id="center" hidden>
     <p id="mode" class="hint"></p>
 
     <section id="overview" data-view="overview" hidden>
-      <header class="page-head"><div><h1>Central de confiança e segurança</h1><p>Publicação, confiança e operações de análise da plataforma.</p></div></header>
-      <div class="card">
-      <h3>Lojas</h3><ul id="n-shops" class="facts"></ul>
-      <h3>Última avaliação de cada loja</h3><ul id="n-bands" class="facts"></ul>
-      <h3>Casos abertos</h3><ul id="n-cases" class="facts"></ul>
-      <h3>Casos abertos por tipo de vendedor</h3><ul id="n-kind" class="facts"></ul>
-      <h3>Acompanhamento (30 dias)</h3><ul id="n-work" class="facts"></ul>
-      <p class="hint">"Arquivados" são alertas que não se confirmaram: se forem muitos, as regras estão exigentes demais.</p>
-      <h3>Casos por semana</h3>
-      <div class="table-scroll" role="region" aria-label="Casos por semana" tabindex="0"><table class="movement"><thead><tr><th scope="col">Semana de</th><th scope="col">Abertos (suspeitas)</th><th scope="col">Confirmados</th><th scope="col">Arquivados</th></tr></thead><tbody id="n-trend"></tbody></table></div>
+      <header class="page-head"><div><h1>Central de confiança e segurança</h1><p>Publicação, confiança e operações de análise da plataforma.</p></div><a class="button primary" href="#cases">Ver casos</a></header>
+      <ul id="n-shops" class="facts"></ul>
+      <div class="split">
+        <div class="card"><div class="card-head"><div><h2>Última avaliação por loja</h2><p class="hint">Faixas de confiança registradas</p></div><a class="button" href="#shops">Ver lojas</a></div><ul id="n-bands" class="stat-list bars"></ul></div>
+        <div class="card"><div class="card-head"><div><h2>Casos abertos</h2><p class="hint">Por tipo de alerta</p></div></div><ul id="n-cases" class="stat-list"></ul></div>
       </div>
+      <div class="split even">
+        <div class="card"><div class="card-head"><div><h2>Casos por tipo de vendedor</h2><p class="hint">Casos em aberto</p></div></div><ul id="n-kind" class="stat-list"></ul></div>
+        <div class="card"><div class="card-head"><div><h2>Acompanhamento · 30 dias</h2><p class="hint">"Arquivados" são alertas que não se confirmaram: se forem muitos, as regras estão exigentes demais.</p></div></div><ul id="n-work" class="stat-list"></ul></div>
+      </div>
+      <div class="card"><div class="card-head"><div><h2>Casos por semana</h2><p class="hint">Suspeitas abertas, confirmadas e arquivadas</p></div></div><div class="table-scroll" role="region" aria-label="Casos por semana" tabindex="0"><table class="movement"><thead><tr><th scope="col">Semana de</th><th scope="col">Abertos (suspeitas)</th><th scope="col">Confirmados</th><th scope="col">Arquivados</th></tr></thead><tbody id="n-trend"></tbody></table></div></div>
     </section>
 
     <section id="cases" data-view="cases" hidden>
-      <header class="page-head"><div><h1>Casos e análises</h1><p>Os casos registrados e o que foi feito em cada um.</p></div></header>
-      <div class="card">
-      <div class="filter-row">
+      <header class="page-head"><div><h1>Casos e análises</h1><p>Acompanhe os casos registrados e o que foi feito em cada um.</p></div></header>
+      <div class="card"><div class="card-head"><div><h2>Fila de análise</h2><p class="hint">"Histórico e ações" abre as anotações e a decisão de cada caso.</p></div></div><div class="filter-row">
         <label>Situação<select id="case-status"><option value="">Em aberto</option><option value="RESOLVED">Resolvidos</option><option value="DISMISSED">Arquivados</option><option value="CONTESTED">Contestados</option></select></label>
         <label>Tipo<select id="case-kind"><option value="">Todos</option><option value="PUBLICATION">Publicação</option><option value="REVIEW">Avaliação</option><option value="COMPLAINT">Denúncia</option><option value="RISK">Risco</option></select></label>
-      </div>
-      <ul id="case-list" class="shops"></ul>
-      </div>
+      </div><div class="grid-table case-table"><div class="list-head" aria-hidden="true"><span>Caso</span><span>Situação</span><span>Ações</span></div><ul id="case-list" class="shops"></ul></div></div>
     </section>
 
     <section id="shops-panel" data-view="shops" hidden>
-      <header class="page-head"><div><h1>Lojas e risco</h1><p>Faixas de confiança e situação de publicação.</p></div></header>
-      <div class="card">
-      <form id="shop-filter" class="filter-row" role="search">
+      <header class="page-head"><div><h1>Lojas e risco</h1><p>Consulte as faixas de confiança e o estado de publicação.</p></div><a class="button" href="#simulator">Simular cenário</a></header>
+      <div class="card"><div class="card-head"><div><h2>Monitoramento de lojas</h2><p class="hint">A pontuação não decide nada sozinha.</p></div></div><form id="shop-filter" class="filter-row" role="search">
         <label class="grow">Buscar<input id="shop-q" type="search" placeholder="Nome ou endereço"></label>
         <label>Faixa<select id="shop-band"><option value="">Todas</option><option value="NORMAL">Normal</option><option value="MONITORAR">Monitorar</option><option value="REVISAR">Revisar</option><option value="PRIORIDADE">Prioridade</option></select></label>
         <label>Situação<select id="shop-state"><option value="">Todas</option><option value="PUBLISHED">Publicadas</option><option value="PRIVATE">Privadas</option><option value="BLOCKED">Fora do ar</option><option value="SUSPENDED">Suspensas</option></select></label>
         <label>Tipo<select id="shop-kind"><option value="">Todos</option><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option></select></label>
         <label>Ordem<select id="shop-sort"><option value="">Maior risco</option><option value="trust">Maior confiança</option><option value="new">Mais novas</option><option value="old">Mais antigas</option><option value="name">Nome</option></select></label>
-      </form>
-      <ul id="shop-list" class="shops"></ul>
-      <button id="shop-more" type="button" hidden>Mostrar mais</button>
+      </form><div class="grid-table risk-table"><div class="list-head" aria-hidden="true"><span>Loja</span><span>Faixa</span><span>Ações</span></div><ul id="shop-list" class="shops"></ul></div><button id="shop-more" type="button" hidden>Mostrar mais</button></div>
       <div id="shop-detail" class="detail" tabindex="-1" hidden></div>
-      </div>
     </section>
 
     <section id="people" data-view="people" hidden>
-      <header class="page-head"><div><h1>Pessoas, empresas e franquias</h1><p>Vínculos, pedidos de novas lojas e condições para várias lojas.</p></div></header>
-      <div class="card">
-      <p class="hint">E-mails e CNPJs aparecem mascarados. Ter várias lojas não é, sozinho, sinal de problema.</p>
-      <form id="people-filter" class="filter-row" role="search">
+      <header class="page-head"><div><h1>Pessoas, empresas e franquias</h1><p>Consulte vínculos, pedidos de novas lojas e condições para várias lojas.</p></div></header>
+      <p class="notice">E-mails e CNPJs aparecem mascarados. Ter várias lojas não é, sozinho, sinal de problema.</p>
+      <div class="card"><div class="card-head"><div><h2>Buscar pessoas e empresas</h2><p class="hint">Identidades e documentos protegidos.</p></div></div><form id="people-filter" class="filter-row" role="search">
         <label class="grow">Buscar<input id="people-q" type="search" placeholder="Nome, e-mail, loja, empresa, rede ou CNPJ"></label>
         <button>Buscar</button>
-      </form>
-      <ul id="people-list" class="shops"></ul>
+      </form><div class="grid-table people-table"><div class="list-head" aria-hidden="true"><span>Pessoa</span><span>Ações</span></div><ul id="people-list" class="shops"></ul></div></div>
       <div id="person-detail" class="detail" tabindex="-1" hidden></div>
-      <h3>Pedidos de mais lojas</h3>
-      <ul id="limit-requests" class="shops"></ul>
-      <h3>Redes de franquias</h3>
-      <ul id="network-list" class="shops"></ul>
-      <h3>Lojas liberadas por nível</h3>
-      <p id="limits-version" class="hint"></p>
-      <form id="limits-form" class="sub-form">
+      <div class="split even">
+        <div class="card"><div class="card-head"><div><h2>Pedidos de mais lojas</h2><p class="hint">Solicitações pendentes</p></div></div><ul id="limit-requests" class="shops"></ul></div>
+        <div class="card"><div class="card-head"><div><h2>Redes de franquias</h2><p class="hint">Vínculos entre unidades e responsáveis.</p></div></div><ul id="network-list" class="shops"></ul></div>
+      </div>
+      <div class="card"><div class="card-head"><div><h2>Lojas liberadas por nível</h2><p class="hint">Configure os limites e registre o motivo.</p></div></div><p id="limits-version" class="hint"></p><form id="limits-form" class="fields">
         <label>Sem comprovação<input name="unverified" type="number" min="1" max="1000" required></label>
         <label>Identidade comprovada<input name="person" type="number" min="1" max="1000" required></label>
         <label>Representação de empresa comprovada<input name="company" type="number" min="1" max="1000" required></label>
         <label>Motivo<input name="reason" required minlength="5" maxlength="300"></label>
         <button>Salvar limites</button>
-      </form>
-      <h3>Desconto para várias lojas</h3>
-      <p id="discounts-version" class="hint"></p>
-      <form id="discounts-form" class="sub-form">
+      </form></div>
+      <div class="card"><div class="card-head"><div><h2>Desconto para várias lojas</h2><p class="hint">A condição só é mostrada a quem paga. O sistema não cobra nada.</p></div></div><p id="discounts-version" class="hint"></p><form id="discounts-form" class="sub-form">
         <label>Faixas, uma por linha: “lojas percentual” (ex.: 3 10). Vazio: nenhum desconto.<textarea name="tiers" rows="4"></textarea></label>
         <button>Salvar faixas</button>
-      </form>
-      <p class="hint">A condição só é mostrada a quem paga. O sistema não cobra nada.</p>
-      </div>
+      </form></div>
     </section>
 
     <section id="simulator" data-view="simulator" hidden>
