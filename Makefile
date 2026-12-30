@@ -8,6 +8,7 @@ env: ## completa o .env com senhas e chaves aleatórias (não sobrescreve)
 	@sh infra/gen-env.sh .env
 
 up: env
+	@sh infra/trocar-volume.sh conferir
 	$(COMPOSE) up -d --wait db
 	$(COMPOSE) exec -T db sh /docker-entrypoint-initdb.d/init.sh
 

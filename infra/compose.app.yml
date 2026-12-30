@@ -60,7 +60,7 @@ x-area: &area
 services:
   # Runs once on each publication, before the programs.
   migrate:
-    image: ${COMPOSE_PROJECT_NAME:-meucake}-ferramentas
+    image: ${COMPOSE_PROJECT_NAME:-criedoseujeito}-ferramentas
     build: {context: ../backend, args: {PROGRAM: ferramentas}}
     command: [migrate]
     user: "${MC_UID:?}:${MC_GID:?}"
@@ -73,7 +73,7 @@ services:
 
   worker:
     <<: *program
-    image: ${COMPOSE_PROJECT_NAME:-meucake}-worker
+    image: ${COMPOSE_PROJECT_NAME:-criedoseujeito}-worker
     build: {context: ../backend, args: {PROGRAM: worker}}
     environment:
       <<: *env
@@ -82,28 +82,28 @@ services:
 
   usuario:
     <<: *area
-    image: ${COMPOSE_PROJECT_NAME:-meucake}-usuario
+    image: ${COMPOSE_PROJECT_NAME:-criedoseujeito}-usuario
     build: {context: ../backend, args: {PROGRAM: usuario}}
   loja:
     <<: *area
-    image: ${COMPOSE_PROJECT_NAME:-meucake}-loja
+    image: ${COMPOSE_PROJECT_NAME:-criedoseujeito}-loja
     build: {context: ../backend, args: {PROGRAM: loja}}
   painel:
     <<: *area
     environment:
       <<: *env
       MC_SIGNUP_CONFIRM_EMAIL: "${MC_SIGNUP_CONFIRM_EMAIL:-}"
-    image: ${COMPOSE_PROJECT_NAME:-meucake}-painel
+    image: ${COMPOSE_PROJECT_NAME:-criedoseujeito}-painel
     build: {context: ../backend, args: {PROGRAM: painel}}
   admin:
     <<: *area
-    image: ${COMPOSE_PROJECT_NAME:-meucake}-admin
+    image: ${COMPOSE_PROJECT_NAME:-criedoseujeito}-admin
     build: {context: ../backend, args: {PROGRAM: admin}}
 
   # The only program open outside, and only to this machine.
   proxy:
     <<: *program
-    image: ${COMPOSE_PROJECT_NAME:-meucake}-proxy
+    image: ${COMPOSE_PROJECT_NAME:-criedoseujeito}-proxy
     build: {context: ../backend, args: {PROGRAM: proxy}}
     environment:
       MC_ADDR: 0.0.0.0:8090

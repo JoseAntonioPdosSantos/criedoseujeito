@@ -1,5 +1,5 @@
 # Ambiente local. As senhas vêm do .env da raiz, gerado por `make env`.
-name: meucake
+name: criedoseujeito
 services:
   db:
     image: postgres:17.6-alpine

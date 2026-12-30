@@ -66,3 +66,6 @@ O painel sem identidade publicada mostra o nome da loja (iniciais) sobre a palet
 privado, 304, não vazamento de gestão, conflito, restaurar, imutabilidade no banco), `web/src/brand.test.ts`, e `e2e/tema.spec.mjs`
 (login institucional nas telas globais, logout/refresh/link antigo, A e B em sessões independentes, mesma URL recebe a revisão nova,
 mudar só a gestão não muda a compra, axe nas telas).
+
+> Depois (2026-12-30): o projeto do Docker e as imagens passaram de `meucake` para `criedoseujeito`. Uma máquina que
+> já rodava o sistema executa `sh infra/trocar-volume.sh` uma vez, antes de `make up` ou de publicar.
