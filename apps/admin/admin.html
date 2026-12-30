@@ -12,20 +12,43 @@
 <link rel="stylesheet" href="/assets/entrada.css">
 <link rel="stylesheet" href="/assets/admin.css">
 <link rel="stylesheet" href="/assets/temas.css">
+<link rel="stylesheet" href="/assets/acesso-admin.css">
 </head>
 <body class="entry admin">
-<main>
+<div id="login" class="access" hidden>
+  <section class="brand-panel" aria-label="Crie do Seu Jeito — Administração da plataforma">
+    <div class="wordmark">Crie do Seu <span>Jeito</span></div>
+    <div class="artwork" aria-hidden="true">
+      <div class="stage" id="stage">
+        <div class="piece back-copper"><div class="face top"></div><div class="face bend"></div><div class="face front"></div><div class="face edge"></div></div>
+        <div class="piece main-plum"><div class="face top"></div><div class="face curve"></div><div class="face inside"></div><div class="face front"></div><div class="face rim"></div></div>
+        <div class="piece low-plum"><div class="face top"></div><div class="face inside"></div><div class="face front"></div></div>
+        <div class="piece front-copper"><div class="face top"></div><div class="face inside"></div><div class="face face-side"></div><div class="face rim"></div></div>
+      </div>
+    </div>
+    <div class="brand-caption">Administração da plataforma</div>
+    <div class="motion-controls" role="group" aria-label="Controles da animação">
+      <button type="button" id="pause" aria-label="Pausar animação" title="Pausar animação">Ⅱ</button>
+      <button type="button" id="replay" aria-label="Reiniciar animação" title="Reiniciar animação">↺</button>
+    </div>
+  </section>
+  <section class="login-panel" aria-labelledby="login-title">
+    <div class="access-box">
+      <p class="eyebrow">Administração</p>
+      <h1 id="login-title">Acesse sua conta</h1>
+      <p class="subtitle">Entre com suas credenciais administrativas.</p>
+      <form id="login-form" autocomplete="on">
+        <div class="field"><label for="email">E-mail</label><div class="input-shell"><input id="email" name="email" type="email" autocomplete="username" placeholder="seu@email.com" required></div></div>
+        <div class="field"><label for="password">Senha</label><div class="input-shell"><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Digite sua senha" required><button class="eye" type="button" id="toggle" aria-label="Mostrar senha" title="Mostrar senha"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.2 9.5-6.2 9.5 6.2 9.5 6.2-3.5 6.2-9.5 6.2S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.5"/><path id="slash" d="M4 4l16 16"/></svg></button></div></div>
+        <button class="enter" type="submit">Entrar <span class="arrow" aria-hidden="true">→</span></button>
+        <p class="feedback" id="login-message" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </section>
+</div>
+<main id="panel" hidden>
   <a class="brand-top" href="/admin"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito" width="1796" height="764"><small>Administração da plataforma</small></a>
   <p id="message" class="message" role="status"></p>
-
-  <section id="login" hidden>
-    <h2>Entrar</h2>
-    <form id="login-form">
-      <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
-      <label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
-      <button class="primary wide">Entrar</button>
-    </form>
-  </section>
 
   <div id="home" hidden>
     <header class="bar-top"><h1>Empresas</h1><a class="button" href="/admin/confianca">Central de confiança e segurança</a><button id="logout" type="button">Sair</button></header>
@@ -182,6 +205,7 @@
 <script src="/assets/dinheiro.js"></script>
 <script src="/assets/tipoeditor.js"></script>
 <script src="/assets/fuso.js"></script>
+<script src="/assets/acesso-admin.js"></script>
 <script src="/assets/admin.js"></script>
 <script src="/assets/admin-temas.js"></script>
 </body>

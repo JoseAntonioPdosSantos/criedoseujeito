@@ -104,7 +104,7 @@ test('com encomendas pendentes, a dona escolhe esperar ou assume o risco', async
 test('a administração define os prazos de exclusão', async ({page}) => {
   await page.goto('/admin');
   await page.locator('#login-form').getByLabel('E-mail').fill('chefe@exemplo.test');
-  await page.locator('#login-form').getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.locator('#login-form').getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
   const form = page.locator('#deletion-form');
   const grace = form.getByLabel(/Prazo para desistir/), pending = form.getByLabel(/Prazo máximo/);

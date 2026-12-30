@@ -9,7 +9,7 @@ test('a administração vê os modelos por segmento, cria e renomeia um', async 
   await page.setViewportSize({width: 390, height: 844});
   await page.goto('/admin');
   await page.locator('#login-form').getByLabel('E-mail').fill('chefe@exemplo.test');
-  await page.locator('#login-form').getByLabel('Senha').fill('senha-de-teste-e2e');
+  await page.locator('#login-form').getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
   const library = page.locator('#library');
   const confectionery = library.getByRole('region', {name: 'Confeitaria e padaria'});
