@@ -49,11 +49,13 @@ func RecordPayment(ctx context.Context, tx pgx.Tx, tenantID string, amountCents 
 
 // Source is the subscription list with each shop's billing situation, for a query to join:
 // settled (EM_DIA, or TESTE while in trial), late inside the grace days (EM_ATRASO), in
-// default (INADIMPLENTE) or cancelled. today is the placeholder that carries clock.Today().
+// default (INADIMPLENTE) or cancelled. A free subscription is always settled (decision 0050).
+// today is the placeholder that carries clock.Today().
 func Source(today string) string {
 	return `(SELECT s.tenant_id, s.plan, s.price_cents, s.state, s.period_end, s.grace_days, s.updated_at,
 		CASE
 		  WHEN s.state = 'CANCELADA' THEN 'CANCELADA'
+		  WHEN s.price_cents = 0 THEN 'EM_DIA'
 		  WHEN s.period_end >= ` + today + `::date THEN CASE s.state WHEN 'TESTE' THEN 'TESTE' ELSE 'EM_DIA' END
 		  WHEN s.period_end + s.grace_days >= ` + today + `::date THEN 'EM_ATRASO'
 		  ELSE 'INADIMPLENTE'

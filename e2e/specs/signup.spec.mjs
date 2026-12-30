@@ -161,12 +161,13 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await expect(row).toContainText('Cadastrada por você');
   await expect(row).toContainText('Ativa');
 
-  // Billing: a new shop is on trial; a payment moves it to "em dia".
-  await expect(row).toContainText('Em teste');
+  // Billing: a shop on a free plan is settled; a price starts the trial, and a payment moves it to "em dia".
+  await expect(row).toContainText('Em dia');
   await row.getByRole('button', {name: 'Cobrança e vendas'}).click();
   await row.getByLabel('Valor mensal (R$)').fill('49');
   await row.getByRole('button', {name: 'Salvar assinatura'}).click();
   await expect(page.locator('#message')).toContainText('Assinatura');
+  await expect(row).toContainText('Em teste');
   // The details stay open after the list reloads.
   await row.getByLabel('Meses pagos').fill('2');
   await row.getByLabel('Anotação').fill('Pix');

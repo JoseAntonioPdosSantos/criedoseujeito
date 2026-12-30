@@ -350,21 +350,42 @@ async function load(reset) {
   $('empty').hidden = $('shops').children.length > 0;
 }
 
-// Plans (decision 0027).
-let planList = [], editingPlan = null;
+// Plans (decisions 0027 and 0050).
+let planList = [], defaultPlan = '', editingPlan = null;
+// The high ceiling that stands for "Ilimitados*".
+const CEILING = {maxProducts: 1000, maxCategories: 100, maxMonthlyOrders: 5000};
+const COUNTS = ['maxProducts', 'maxProductPhotos', 'maxCategories', 'maxMonthlyOrders', 'maxUsers', 'maxWhatsApp'];
+const FLAGS = ['costControl', 'sheets', 'supplies', 'permissions', 'export', 'automations'];
+const CHOICES = ['branding', 'reports', 'support'];
+const preset = (code, name, priceCents, counts, choices, flags) => ({code, name, priceCents,
+  limits: {...Object.fromEntries(COUNTS.map((k, i) => [k, counts[i]])),
+    features: {...Object.fromEntries(CHOICES.map((k, i) => [k, choices[i]])), ...Object.fromEntries(FLAGS.map(k => [k, flags.includes(k)]))}}});
+const PRESETS = {
+  essential: preset('essential', 'Essential', 0, [3, 3, 1, 30, 1, 1], ['BASIC', 'BASIC', 'AUTO'], []),
+  pro: preset('pro', 'Pro', 1490, [20, 20, 2, 300, 2, 3], ['FULL', 'FULL', 'STANDARD'], ['costControl', 'sheets', 'supplies', 'export']),
+  business: preset('business', 'Business', 2990, [1000, 1000, 100, 5000, 5, 10], ['FULL', 'ADVANCED', 'PRIORITY'], FLAGS),
+};
+const amountOf = (limits, key) => limits[key] === undefined ? 'sem limite' : CEILING[key] && limits[key] >= CEILING[key] ? 'ilimitados*' : String(limits[key]);
 const planWindow = v => v.endsOn ? `de ${dayOnly(v.startsOn)} até ${dayOnly(v.endsOn)}` : `desde ${dayOnly(v.startsOn)}, sem data de fim`;
 async function plans() {
-  planList = (await api('GET', '/plans')).plans;
+  ({plans: planList, default: defaultPlan} = await api('GET', '/plans'));
   const cell = (...children) => el('div', {}, ...children);
   $('plans').replaceChildren(...planList.map(p => el('li', {className: 'shop' + (p.open ? '' : ' off')},
-    el('div', {className: 'shop-main'}, el('strong', {textContent: p.latest.name}), el('small', {textContent: `${p.code} · versão ${p.latest.version}`})),
-    cell(money(p.latest.priceCents)),
-    cell(`${p.latest.limits.maxProducts} produtos`, el('small', {textContent: `${p.latest.limits.maxProductPhotos} com foto`})),
+    el('div', {className: 'shop-main'}, el('strong', {textContent: p.latest.name}), el('small', {textContent: `${p.code} · versão ${p.latest.version}${p.code === defaultPlan ? ' · plano das lojas novas' : ''}`})),
+    cell(p.latest.priceCents ? money(p.latest.priceCents) : 'Grátis'),
+    cell(`Produtos: ${amountOf(p.latest.limits, 'maxProducts')}`, ...[['Com foto', 'maxProductPhotos'], ['Categorias', 'maxCategories'],
+      ['Pedidos/mês', 'maxMonthlyOrders'], ['Usuários', 'maxUsers'], ['WhatsApp', 'maxWhatsApp']].map(([label, key]) => el('small', {textContent: `${label}: ${amountOf(p.latest.limits, key)}`}))),
     cell(planWindow(p.latest)),
     cell(...p.versions.map(v => el('small', {textContent: `v${v.version}: ${v.customers} ${v.customers === 1 ? 'cliente' : 'clientes'}`}))),
     cell(tag(p.open ? 'Aberto a novos' : p.active ? 'Fora da vigência' : 'Fechado', p.open ? '' : 'off')),
     el('div', {className: 'row-actions'}, el('button', {type: 'button', textContent: 'Editar', onclick: () => openPlan(p)}),
-      el('button', {type: 'button', textContent: p.active ? 'Fechar a novos' : 'Reabrir', onclick: guard(async () => {
+      p.open && p.code !== defaultPlan ? el('button', {type: 'button', textContent: 'Usar nas lojas novas', onclick: guard(async () => {
+        await api('POST', `/plans/${p.code}/default`);
+        say(`Lojas novas passam a entrar no plano ${p.latest.name}.`);
+        await plans();
+      })}) : null,
+      // Closing the plan of new shops would leave the signup with none.
+      p.code === defaultPlan && p.active ? null : el('button', {type: 'button', textContent: p.active ? 'Fechar a novos' : 'Reabrir', onclick: guard(async () => {
         await api('POST', `/plans/${p.code}/active`, {active: !p.active});
         say(p.active ? `${p.latest.name}: fechado a novos clientes; quem já está nele continua.` : `${p.latest.name}: reaberto.`);
         await plans();
@@ -377,12 +398,27 @@ function openPlan(p) {
   $('plan-title').textContent = p ? `Editar ${p.latest.name}: salvar cria a versão ${p.latest.version + 1}` : 'Novo plano';
   const v = p?.latest;
   f.code.value = p ? p.code : ''; f.code.readOnly = !!p;
-  f.name.value = v?.name || ''; f.description.value = v?.description || '';
-  f.price.value = v ? (v.priceCents / 100).toFixed(2).replace('.', ',') : '0,00';
-  f.maxProducts.value = v ? v.limits.maxProducts : 100; f.maxProductPhotos.value = v ? v.limits.maxProductPhotos : 120;
+  $('plan-preset').value = ''; $('plan-preset-line').hidden = !!p;
+  fillPlan(f, v || {limits: {maxProducts: 100, maxProductPhotos: 120}});
   // Vigência é uma data do calendário da plataforma (São Paulo), o mesmo que decide se o plano já abriu.
   f.startsOn.value = v?.startsOn || new Date().toLocaleDateString('en-CA', {timeZone: 'America/Sao_Paulo'}); f.endsOn.value = v?.endsOn || '';
 }
+// A version that does not say a limit or the features does not restrict them: the form shows that as the most.
+function fillPlan(f, v) {
+  f.name.value = v.name || ''; f.description.value = v.description || '';
+  f.price.value = ((v.priceCents || 0) / 100).toFixed(2).replace('.', ',');
+  const most = {maxCategories: CEILING.maxCategories, maxMonthlyOrders: CEILING.maxMonthlyOrders, maxUsers: 5, maxWhatsApp: 10};
+  for (const k of COUNTS) f.elements[k].value = v.limits[k] ?? most[k];
+  const features = v.limits.features || PRESETS.business.limits.features;
+  for (const k of CHOICES) f.elements[k].value = features[k];
+  for (const k of FLAGS) f.elements[k].checked = features[k];
+}
+$('plan-preset').onchange = e => {
+  const chosen = PRESETS[e.target.value], f = $('plan-form');
+  if (!chosen) return;
+  f.code.value = chosen.code;
+  fillPlan(f, chosen);
+};
 $('new-plan').onclick = () => openPlan(null);
 $('plan-cancel').onclick = () => { $('plan-form').hidden = true; };
 $('plan-form').onsubmit = guard(async e => {
@@ -390,7 +426,8 @@ $('plan-form').onsubmit = guard(async e => {
   const cents = Math.round(Number(f.price.value.replace(/\./g, '').replace(',', '.')) * 100);
   if (!Number.isFinite(cents) || cents < 0) throw new Error('Valor inválido.');
   const spec = {name: f.name.value, description: f.description.value, priceCents: cents,
-    limits: {maxProducts: Number(f.maxProducts.value), maxProductPhotos: Number(f.maxProductPhotos.value)},
+    limits: {...Object.fromEntries(COUNTS.map(k => [k, Number(f.elements[k].value)])),
+      features: {...Object.fromEntries(CHOICES.map(k => [k, f.elements[k].value])), ...Object.fromEntries(FLAGS.map(k => [k, f.elements[k].checked]))}},
     startsOn: f.startsOn.value, endsOn: f.endsOn.value || null};
   const r = editingPlan ? await api('PUT', `/plans/${editingPlan.code}`, spec) : await api('POST', '/plans', {code: f.code.value, ...spec});
   say(`Plano salvo: versão ${r.version}. Quem já estava no plano continua na versão que tinha.`);
