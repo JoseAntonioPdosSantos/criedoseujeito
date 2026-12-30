@@ -29,6 +29,8 @@
     if ($('theme-status').value) q.set('status', $('theme-status').value);
     const out = await api('GET', P + (q.size ? '?' + q : ''));
     const c = out.counts;
+    $('theme-metrics').replaceChildren(metric('Publicados', c.published, 'check', 'Disponíveis para escolha'),
+      metric('Rascunhos', c.draft, 'case', 'Aguardam publicação'), metric('Arquivados', c.archived, 'books', 'Fora das novas escolhas'));
     $('theme-counts').textContent = `${c.total} temas: ${c.published} publicados, ${c.draft} rascunhos, ${c.archived} arquivados.`;
     $('theme-empty').hidden = out.templates.length > 0;
     $('theme-list').replaceChildren(...out.templates.map(card));
@@ -45,7 +47,8 @@
       t.published && t.pending && t.status !== 'ARCHIVED' ? el('span', {className: 'badge warn', textContent: 'alterações não publicadas'}) : null);
     const sw = el('div', {className: 'swatches', ariaHidden: 'true'}, ...swatches(shown.colors));
     return el('li', {className: 'theme-card'}, sw, el('div', {className: 'theme-meta'},
-      el('strong', {textContent: t.draft.name}), el('small', {textContent: t.slug}), badges), edit);
+      el('strong', {textContent: t.draft.name}), el('small', {textContent: t.slug}),
+      t.draft.description ? el('p', {textContent: t.draft.description}) : null, badges), edit);
   }
 
   // ---- editor
@@ -88,7 +91,6 @@
     $('theme-publish').disabled = archived || (!!t.published && !t.pending);
     showChecks({findings: t.findings || [], tokens: t.tokens, pairs: t.pairs});
     history(t);
-    $('theme-form').scrollIntoView({block: 'nearest'});
   }
 
   // As achadas, a prévia e os contrastes vêm do servidor: a mesma verificação que vale para publicar.

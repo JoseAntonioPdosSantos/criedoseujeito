@@ -141,11 +141,12 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await form.getByRole('button', {name: 'Salvar nova versão'}).click();
   await expect(page.locator('#message')).toContainText('JSON válido');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await form.getByRole('button', {name: 'Fechar'}).click();
+  await form.getByRole('button', {name: 'Voltar à biblioteca'}).click();
 
   // Creating one shows the first password once.
   await page.goto('/admin#empresas');
   const name = `Bolos da Bia ${stamp}`;
+  await page.getByRole('button', {name: 'Cadastrar empresa'}).click();
   const create = page.locator('#create-form');
   await create.getByLabel('Nome da loja').fill(name);
   await create.getByLabel('E-mail').fill(`bia-${stamp}@exemplo.test`);
@@ -153,8 +154,10 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await expect(page.locator('#created')).toContainText('Guarde a senha agora');
   const password = await page.locator('#created .secret').textContent();
   expect(password.length).toBeGreaterThanOrEqual(10);
+  await page.getByRole('button', {name: 'Fechar janela'}).click();
+  await expect(page.locator('#created')).toBeHidden(); // the password does not stay on screen
   await page.locator('#q').fill(`bia-${stamp}`);
-  const row = page.locator('.shop', {hasText: name});
+  const row = page.locator('#shops > .shop', {hasText: name});
   await expect(row).toContainText('Cadastrada por você');
   await expect(row).toContainText('Ativa');
 
@@ -172,11 +175,12 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await expect(row).toContainText('Em dia');
   await expect(row).toContainText('R$');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); // details open
+  await row.getByRole('button', {name: 'Fechar janela'}).click();
   await page.locator('#billing').selectOption('EM_DEBITO');
   await expect(row).toHaveCount(0);
   await page.locator('#billing').selectOption('');
   await page.goto('/admin#cobranca');
-  await expect(page.locator('#money')).toContainText('Em dia');
+  await expect(page.locator('#billing-status')).toContainText('Em dia');
   expect(await serious(page)).toEqual([]);
 
   // The new owner enters the panel with it, and a suspended shop is shut out.
@@ -198,7 +202,7 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await expect(row).toContainText('Ativa');
   // Search and filter narrow the list.
   await page.locator('#status').selectOption('SUSPENSA');
-  await expect(page.locator('.shop', {hasText: name})).toHaveCount(0);
+  await expect(page.locator('#shops > .shop', {hasText: name})).toHaveCount(0);
   await page.getByRole('button', {name: 'Menu'}).click();
   await page.getByRole('button', {name: 'Sair'}).click();
   await expect(page.getByRole('heading', {name: 'Acesse sua conta'})).toBeVisible();

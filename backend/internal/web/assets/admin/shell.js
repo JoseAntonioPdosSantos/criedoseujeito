@@ -10,6 +10,9 @@ window.AdminShell = (() => {
     ['Configurações', '/admin', [['configuracoes', 'Configurações gerais', 'gear'], ['exclusao', 'Política de exclusão', 'trash']]],
   ];
   const ICONS = {
+    alert: '<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>',
+    box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+    check: '<path d="M5 13l4 4L19 7"/>',
     grid: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
     store: '<path d="M4 9l1.5-5h13L20 9M4 9h16v2a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0A2.7 2.7 0 0 1 4 11zM5.5 14v6h13v-6"/>',
     chart: '<path d="M4 4v16h16"/><path d="M7 15l4-5 3 3 5-6"/>',
@@ -52,10 +55,47 @@ window.AdminShell = (() => {
   addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('adm-open')) drawer(false, true); });
   $('logout').onclick = async () => { await fetch('/api/v1/admin/auth/logout', {method: 'POST'}); location.assign('/admin'); };
 
+  // Windows. A form or a detail box lives in a native <dialog> that opens when the box stops being hidden, so the
+  // scripts that fill it go on saying only "show" and "hide". The browser traps the focus, closes on Escape and gives
+  // the focus back.
+  const main = () => document.querySelector('.adm-main');
+  // The line of what happened stays where it can be seen: inside the open window, or at the top of the page.
+  function place(line = $('message')) {
+    const open = [...document.querySelectorAll('dialog.adm-dialog[open]')].pop();
+    if (open) open.querySelector('.adm-dialog-body').prepend(line);
+    else if (line.closest('dialog')) main().prepend(line);
+  }
+  function frame(content, title) {
+    const d = document.createElement('dialog');
+    d.className = 'adm-dialog';
+    d.setAttribute('aria-label', title);
+    const head = Object.assign(document.createElement('div'), {className: 'adm-dialog-head'});
+    const close = Object.assign(document.createElement('button'), {type: 'button', textContent: '×', ariaLabel: 'Fechar janela', className: 'adm-close'});
+    close.onclick = () => d.close();
+    head.append(Object.assign(document.createElement('strong'), {textContent: title}), close);
+    const body = Object.assign(document.createElement('div'), {className: 'adm-dialog-body'});
+    body.append(content);
+    d.append(head, body);
+    d.addEventListener('close', () => { if (!d.open && $('message')?.closest('dialog') === d) main().prepend($('message')); });
+    return d;
+  }
+  function openDialog(d) { if (d.isConnected && !d.open) { d.showModal(); if ($('message').textContent) place(); } }
+  function windowFor(box, title) {
+    const marker = document.createComment('window');
+    box.before(marker);
+    const d = frame(box, title);
+    marker.replaceWith(d);
+    new MutationObserver(() => { if (box.hidden) d.close(); else openDialog(d); }).observe(box, {attributes: true, attributeFilter: ['hidden']});
+    d.addEventListener('close', () => { if (!d.open) box.hidden = true; });
+    return d;
+  }
+
   // show puts an area on screen; open also lets the page load what it shows.
   function show(key) {
     const view = mine.find(v => v.key === key) || mine[0];
     current = view.key;
+    document.body.dataset.area = current;
+    for (const d of document.querySelectorAll('dialog.adm-dialog[open]')) if (d.closest(`[data-view]:not([data-view~="${current}"])`)) d.close();
     for (const node of document.querySelectorAll('[data-view]')) node.hidden = !node.dataset.view.split(' ').includes(current);
     for (const a of side.querySelectorAll('[data-nav]')) {
       if (a.dataset.nav === `${path}#${current}`) a.setAttribute('aria-current', 'page');
@@ -72,5 +112,5 @@ window.AdminShell = (() => {
     onView(); // no argument: the page's loaders are event handlers too
   });
 
-  return {show, current: () => current, start(load) { onView = load || onView; show(location.hash.slice(1)); }};
+  return {show, icon, place, frame, openDialog, windowFor, current: () => current, start(load) { onView = load || onView; show(location.hash.slice(1)); }};
 })();
