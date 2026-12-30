@@ -85,7 +85,7 @@ test('loja nova: limite, pedido à plataforma, liberação e criação em duas e
 
   const boss = await admin(browser);
   await boss.goto('/admin/confianca');
-  await boss.getByRole('tab', {name: 'Pessoas e empresas'}).click();
+  await boss.goto('/admin/confianca#people');
   const request = boss.locator('#limit-requests > li').filter({hasText: 'outro bairro'});
   await expect(request).not.toContainText(who.email);
   await request.getByLabel('Motivo (a pessoa lê)').fill('Pedido conferido.');
@@ -298,7 +298,7 @@ test('rede de franquias: pedido, validação, convite, aceite e nenhum acesso en
 
   const boss = await admin(browser);
   await boss.goto('/admin/confianca');
-  await boss.getByRole('tab', {name: 'Pessoas e empresas'}).click();
+  await boss.goto('/admin/confianca#people');
   const row = boss.locator('#network-list > li').filter({hasText: network});
   await row.getByLabel('Motivo (a pessoa lê)').fill('Marca conferida.');
   await row.getByRole('button', {name: 'Validar rede'}).click();

@@ -106,6 +106,8 @@ test('a administração define os prazos de exclusão', async ({page}) => {
   await page.locator('#login-form').getByLabel('E-mail').fill('chefe@exemplo.test');
   await page.locator('#login-form').getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await page.getByRole('button', {name: 'Entrar'}).click();
+  await expect(page.getByRole('heading', {name: 'Visão geral'})).toBeVisible();
+  await page.goto('/admin#exclusao');
   const form = page.locator('#deletion-form');
   const grace = form.getByLabel(/Prazo para desistir/), pending = form.getByLabel(/Prazo máximo/);
   await expect(grace).toHaveValue('30');

@@ -279,7 +279,7 @@ test('order, delivery, confirmation, reviews, reply, outside review, report and 
   await expect(admin.locator('#mode')).toContainText('Modo sombra');
   await fits(admin, 'central-geral');
   await admin.setViewportSize({width: 1280, height: 800});
-  await admin.getByRole('tab', {name: 'Casos'}).click();
+  await admin.goto('/admin/confianca#cases');
   const complaint = admin.locator('#case-list > li').filter({hasText: 'Confeitaria Confiança'}).first();
   await expect(complaint).toBeVisible();
   await complaint.getByRole('button', {name: 'Ver a loja'}).click();
@@ -323,17 +323,17 @@ test('order, delivery, confirmation, reviews, reply, outside review, report and 
   await visitor.reload();
   await expect(visitor.locator('#shop')).toBeVisible();
 
-  await admin.getByRole('tab', {name: 'Casos'}).click();
+  await admin.goto('/admin/confianca#cases');
   await expect(admin.locator('#case-list')).toContainText('Contestação da loja');
-  await admin.getByRole('tab', {name: 'Simulador'}).click();
+  await admin.goto('/admin/confianca#simulator');
   await expect(admin.locator('#sim-result')).toContainText('Sugestão');
   await admin.getByLabel('Sinais de conta invadida').check();
   await expect(admin.locator('#sim-result')).toContainText('Revisar');
   await fits(admin, 'central-simulador');
   await admin.setViewportSize({width: 1280, height: 800});
-  await admin.getByRole('tab', {name: 'Regras'}).click();
+  await admin.goto('/admin/confianca#policy');
   await expect(admin.locator('#versions')).toContainText('catálogo CNAE');
-  await admin.getByRole('tab', {name: 'Auditoria'}).click();
+  await admin.goto('/admin/confianca#audit');
   await expect(admin.locator('#audit-list')).toContainText('shop.block');
 
   // Nobody else gets in: not the shop's owner, not an anonymous visitor.

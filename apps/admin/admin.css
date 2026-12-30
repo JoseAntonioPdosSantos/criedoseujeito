@@ -1,6 +1,3 @@
-body.admin main{max-width:900px}
-.bar-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.bar-top h1{margin:0}
 .facts{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
 .filter-row{display:flex;flex-wrap:wrap;gap:0 12px}
 .filter-row .grow{flex:1 1 220px}
@@ -23,11 +20,6 @@ body.admin main{max-width:900px}
 .sub-form label{flex:1 1 150px}
 .sub-form button{flex:0 0 auto;margin-bottom:12px}
 .plain{margin:4px 0;padding-left:18px;font-size:14px}
-.chart{display:flex;align-items:flex-end;gap:2px;height:90px;margin:8px 0;padding:6px;background:var(--cream);border-radius:var(--radius-md)}
-.chart.small{height:60px}
-.chart span{flex:1;background:var(--action);border-radius:3px 3px 0 0;min-width:2px}
-.chart span.zero{background:var(--line)}
-#template-form{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:12px 16px;margin-top:12px}
 #template-form textarea{width:100%}
 .code{font:13px/1.4 ui-monospace,monospace}
 .check{display:flex;align-items:center;min-height:44px;width:fit-content;max-width:100%}
@@ -36,13 +28,8 @@ body.admin main{max-width:900px}
 .drawing-field>:last-child{flex:1 1 200px}
 
 /* central de confiança */
-.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-.tabs button{margin:0;min-height:44px}
-.tabs button[aria-selected=true]{background:var(--action);color:var(--on-primary);border-color:var(--action)}
 .detail{margin-top:20px;border-top:2px solid var(--line);padding-top:12px;overflow-wrap:anywhere}
-.sim-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}
 .shop .sub-form{margin:0}
-.bar-top{flex-wrap:wrap}
 
 /* Modelos por segmento (decisão 0048). */
 .segment{margin:18px 0}

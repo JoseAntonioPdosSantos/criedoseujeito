@@ -62,7 +62,7 @@ const ProductEditor = (() => {
     const allergens = vocab.allergens?.length ? vocab.allergens : Object.keys(ALLERGENS);
     type.groups ||= []; type.attributes ||= []; type.rules ||= [];
     let previewNode = null;
-    const changed = () => { onChange(type); if (previewNode?.isConnected) { const fresh = previewCard(); previewNode.replaceWith(fresh); previewNode = fresh; } };
+    const changed = () => { onChange(type); if (previewNode?.isConnected) { const fresh = previewCard(); Object.assign(fresh.dataset, previewNode.dataset); previewNode.replaceWith(fresh); previewNode = fresh; } };
     const redo = () => { changed(); render(); };
 
     const text = (value, set, props = {}) => el('input', {type: 'text', value: value ?? '', maxLength: props.max || 80,
@@ -688,7 +688,9 @@ const ProductEditor = (() => {
       const keep = root.scrollTop;
       previewNode = previewCard();
       if (!tabs) {
-        root.replaceChildren(...[productCard(), bulkCard(), weightCard(), groupsCard(), stepsCard(), rulesCard(), previewNode].filter(Boolean));
+        // Each block says which part of the product it is, for who wants to show one part at a time (the platform's editor).
+        root.replaceChildren(...[['produto', productCard()], ['etapas', bulkCard()], ['montagem', weightCard()], ['grupos', groupsCard()],
+          ['etapas', stepsCard()], ['montagem', rulesCard()], ['previa', previewNode]].filter(([, n]) => n).map(([part, n]) => { n.dataset.part = part; return n; }));
       } else {
         const panels = {
           produto: [productCard('identity')],
