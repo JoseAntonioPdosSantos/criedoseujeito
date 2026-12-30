@@ -18,23 +18,16 @@ func (s *server) shopPlan(w http.ResponseWriter, r *http.Request, p identity.Pri
 		s.Fail(w, r, err)
 		return
 	}
-	var products, photos, users, orders int
+	var u plans.Usage
 	err = s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
-		if products, err = catalogDraftCount(r, tx); err != nil {
-			return err
-		}
-		// The month is the shop's own, not the server's.
-		return tx.QueryRow(r.Context(), `SELECT
-			(SELECT count(DISTINCT product_id) FROM product_image WHERE content <> ''::bytea),
-			(SELECT count(*) FROM membership WHERE tenant_id = t.id AND status = 'ACTIVE'),
-			(SELECT count(*) FROM customer_order WHERE created_at >= date_trunc('month', now() AT TIME ZONE t.timezone) AT TIME ZONE t.timezone)
-			FROM tenant t WHERE t.id = $1::uuid`, p.TenantID).Scan(&photos, &users, &orders)
+		u, err = plans.UsageOf(r.Context(), tx, p.TenantID)
+		return err
 	})
 	if err != nil {
 		s.Fail(w, r, err)
 		return
 	}
-	usage := map[string]int{"products": products, "productPhotos": photos, "users": users, "monthlyOrders": orders}
+	usage := map[string]int{"products": u.Products, "productPhotos": u.ProductPhotos, "users": u.Users, "monthlyOrders": u.MonthlyOrders}
 	// The connections live in the worker: without it the page shows the rest.
 	if list, err := s.WhatsApp.List(r.Context(), p.TenantID); err == nil {
 		usage["whatsApp"] = len(list)

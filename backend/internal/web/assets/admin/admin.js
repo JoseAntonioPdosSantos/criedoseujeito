@@ -379,7 +379,7 @@ async function plans() {
     cell(...p.versions.map(v => el('small', {textContent: `v${v.version}: ${v.customers} ${v.customers === 1 ? 'cliente' : 'clientes'}`}))),
     cell(tag(p.open ? 'Aberto a novos' : p.active ? 'Fora da vigência' : 'Fechado', p.open ? '' : 'off')),
     el('div', {className: 'row-actions'}, el('button', {type: 'button', textContent: 'Editar', onclick: () => openPlan(p)}),
-      p.open && p.code !== defaultPlan ? el('button', {type: 'button', textContent: 'Usar nas lojas novas', onclick: guard(async () => {
+      p.open && !p.latest.endsOn && p.code !== defaultPlan ? el('button', {type: 'button', textContent: 'Usar nas lojas novas', onclick: guard(async () => {
         await api('POST', `/plans/${p.code}/default`);
         say(`Lojas novas passam a entrar no plano ${p.latest.name}.`);
         await plans();

@@ -116,6 +116,9 @@ var ErrExists = errors.New("plans: code in use")
 // ErrUnknown means there is no plan with that code.
 var ErrUnknown = errors.New("plans: unknown plan")
 
+// ErrDefault refuses closing the plan of new shops: the platform is never left without an open plan (decision 0050).
+var ErrDefault = errors.New("plans: the plan of new shops stays open")
+
 // ErrClosed means the plan does not take new shops now: it is closed or outside its dates.
 var ErrClosed = errors.New("plans: closed to new shops")
 
@@ -150,6 +153,13 @@ func Create(ctx context.Context, tx Executor, code string, s Spec) error {
 	return insertVersion(ctx, tx, id, 1, s, starts, ends)
 }
 
+// isDefault says whether new shops get this plan, holding the choice still until the transaction ends.
+func isDefault(ctx context.Context, tx Executor, code string) (bool, error) {
+	var chosen string
+	err := tx.QueryRow(ctx, `SELECT coalesce(value->>'defaultPlan', '') FROM platform_default WHERE key = 'shop' FOR UPDATE`).Scan(&chosen)
+	return chosen == code, err
+}
+
 // NewVersion is how a plan is edited: the next version. Shops already on the
 // plan keep the version they have.
 func NewVersion(ctx context.Context, tx Executor, code string, s Spec) (int, error) {
@@ -170,12 +180,32 @@ func NewVersion(ctx context.Context, tx Executor, code string, s Spec) (int, err
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM plan WHERE id = $1::uuid FOR UPDATE`, id); err != nil {
 		return 0, err
 	}
+	// The plan of new shops has to be open today and stay so.
+	chosen, err := isDefault(ctx, tx, code)
+	if err != nil {
+		return 0, err
+	}
+	if chosen && s.StartsOn > clock.Today() {
+		return 0, &Problem{"startsOn", "Este é o plano das lojas novas: ele não pode começar no futuro."}
+	}
+	if chosen && ends != nil {
+		return 0, &Problem{"endsOn", "Este é o plano das lojas novas: ele não pode ter data de fim. Escolha outro para as lojas novas antes."}
+	}
 	// The unique (plan, version) makes two edits at once fail instead of both taking one number.
 	return last + 1, insertVersion(ctx, tx, id, last+1, s, starts, ends)
 }
 
 // SetActive opens or closes a plan to new shops.
 func SetActive(ctx context.Context, tx Executor, code string, active bool) error {
+	if !active {
+		chosen, err := isDefault(ctx, tx, code)
+		if err != nil {
+			return err
+		}
+		if chosen {
+			return ErrDefault
+		}
+	}
 	tag, err := tx.Exec(ctx, `UPDATE plan SET active = $2 WHERE code = $1`, code, active)
 	if err != nil {
 		return err
@@ -209,7 +239,7 @@ var ErrNoShop = errors.New("plans: shop not found")
 // Assign sets a shop's plan and subscription. Entering a different plan needs it
 // open; a shop already on a plan may stay on it even when closed. Within its own
 // plan a shop keeps its version unless the platform asks for the latest.
-func Assign(ctx context.Context, tx Executor, tenantID string, in Subscription) error {
+func Assign(ctx context.Context, tx Executor, tenantID string, in Subscription, used Usage) error {
 	var curPlan string
 	err := tx.QueryRow(ctx, `SELECT v.plan_id FROM subscription s JOIN plan_version v ON v.id = s.plan_version_id
 		WHERE s.tenant_id = $1::uuid`, tenantID).Scan(&curPlan)
@@ -242,6 +272,20 @@ func Assign(ctx context.Context, tx Executor, tenantID string, in Subscription) 
 		if !OpenOn(active, latest, clock.Today()) {
 			return ErrClosed
 		}
+	}
+	// A smaller plan is taken only by a shop that already fits it.
+	var fromRaw, toRaw []byte
+	if err := tx.QueryRow(ctx, `SELECT o.limits, n.limits FROM subscription s JOIN plan_version o ON o.id = s.plan_version_id, plan_version n
+		WHERE s.tenant_id = $1::uuid AND n.id = $2::uuid AND n.id <> o.id`, tenantID, target).Scan(&fromRaw, &toRaw); err == nil {
+		var from, to Limits
+		if err := errors.Join(json.Unmarshal(fromRaw, &from), json.Unmarshal(toRaw, &to)); err != nil {
+			return err
+		}
+		if todo := Excess(from, to, used); len(todo) > 0 {
+			return &Downgrade{todo}
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return err
 	}
 	tag, err := tx.Exec(ctx, `UPDATE subscription s SET plan_version_id = v.id, plan = v.name, price_cents = $3, state = $4,
 		period_end = $5::date, grace_days = $6, updated_at = now() FROM plan_version v
@@ -302,7 +346,8 @@ func SetDefault(ctx context.Context, tx Executor, code string) error {
 	if err != nil {
 		return err
 	}
-	if !OpenOn(active, v, clock.Today()) {
+	// A plan with an end date would one day leave new shops with none.
+	if !OpenOn(active, v, clock.Today()) || v.EndsOn != nil {
 		return ErrClosed
 	}
 	_, err = tx.Exec(ctx, `UPDATE platform_default SET value = value || jsonb_build_object('defaultPlan', $1::text),
