@@ -31,6 +31,7 @@ type templateSummary struct {
 	Name       string    `json:"name"`
 	Summary    string    `json:"summary"`
 	Position   int       `json:"position"`
+	Segment    string    `json:"segment"`
 	Active     bool      `json:"active"`
 	Version    int       `json:"version"`
 	Attributes int       `json:"attributes"`
@@ -39,7 +40,7 @@ type templateSummary struct {
 
 func (s *server) adminTemplates(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
 	rows, err := s.Pool.Query(r.Context(), `
-		SELECT key, name, summary, position, active, version, jsonb_array_length(coalesce(definition->'attributes', '[]')), updated_at
+		SELECT key, name, summary, position, segment_key, active, version, jsonb_array_length(coalesce(definition->'attributes', '[]')), updated_at
 		FROM product_template ORDER BY position, key`)
 	if err != nil {
 		s.Fail(w, r, err)
@@ -49,7 +50,7 @@ func (s *server) adminTemplates(w http.ResponseWriter, r *http.Request, _ identi
 	out := []templateSummary{}
 	for rows.Next() {
 		var t templateSummary
-		if err := rows.Scan(&t.Key, &t.Name, &t.Summary, &t.Position, &t.Active, &t.Version, &t.Attributes, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(&t.Key, &t.Name, &t.Summary, &t.Position, &t.Segment, &t.Active, &t.Version, &t.Attributes, &t.UpdatedAt); err != nil {
 			s.Fail(w, r, err)
 			return
 		}
@@ -68,6 +69,7 @@ type templateBody struct {
 	Summary    string          `json:"summary"`
 	Commercial string          `json:"commercial"`
 	Position   int             `json:"position"`
+	Segment    string          `json:"segment,omitempty"`
 	Active     bool            `json:"active"`
 	Version    int             `json:"version"`
 	Definition json.RawMessage `json:"definition"`
@@ -82,9 +84,9 @@ type templateVersionRow struct {
 func (s *server) adminTemplate(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
 	var t templateBody
 	err := s.Pool.QueryRow(r.Context(), `
-		SELECT key, name, summary, commercial, position, active, version, definition
+		SELECT key, name, summary, commercial, position, segment_key, active, version, definition
 		FROM product_template WHERE key = $1`, r.PathValue("key")).
-		Scan(&t.Key, &t.Name, &t.Summary, &t.Commercial, &t.Position, &t.Active, &t.Version, &t.Definition)
+		Scan(&t.Key, &t.Name, &t.Summary, &t.Commercial, &t.Position, &t.Segment, &t.Active, &t.Version, &t.Definition)
 	if errors.Is(err, pgx.ErrNoRows) {
 		comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Modelo não encontrado")
 		return
@@ -172,6 +174,17 @@ func (s *server) adminSaveTemplate(w http.ResponseWriter, r *http.Request, a ide
 		s.FieldProblem(w, r, "version", "Versão inválida.")
 		return
 	}
+	if in.Segment != "" {
+		var known bool
+		if err := s.Pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM product_segment WHERE key = $1)`, in.Segment).Scan(&known); err != nil {
+			s.Fail(w, r, err)
+			return
+		}
+		if !known {
+			s.FieldProblem(w, r, "segment", "Segmento não encontrado.")
+			return
+		}
+	}
 	var def product.Type
 	dec := json.NewDecoder(strings.NewReader(string(in.Definition)))
 	dec.DisallowUnknownFields()
@@ -200,7 +213,7 @@ func (s *server) adminSaveTemplate(w http.ResponseWriter, r *http.Request, a ide
 	var version int
 	err = db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) (err error) {
 		version, err = catalog.SaveTemplate(r.Context(), tx, catalog.TemplateInput{Key: in.Key, Name: in.Name, Summary: in.Summary,
-			Commercial: in.Commercial, Position: in.Position, Active: in.Active, Definition: canonical, Expected: in.Version, By: a.UserID})
+			Commercial: in.Commercial, Segment: in.Segment, Position: in.Position, Active: in.Active, Definition: canonical, Expected: in.Version, By: a.UserID})
 		return err
 	})
 	if err != nil && !errors.Is(err, catalog.ErrTemplateChanged) {

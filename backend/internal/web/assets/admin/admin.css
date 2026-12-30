@@ -43,3 +43,7 @@ body.admin main{max-width:900px}
 .sim-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}
 .shop .sub-form{margin:0}
 .bar-top{flex-wrap:wrap}
+
+/* Modelos por segmento (decisão 0048). */
+.segment{margin:18px 0}
+.segment h3{margin:0}

@@ -254,20 +254,52 @@ $('plan-form').onsubmit = guard(async e => {
 // Product model library.
 let editing = null; // {key, version} of the model open in the form, null for a new one
 async function templates() {
-  const data = await api('GET', '/templates');
+  const [data, {segments}] = await Promise.all([api('GET', '/templates'), api('GET', '/segments')]);
   vocab = data.vocab || {};
-  $('templates').replaceChildren(...data.templates.map(t => el('li', {className: 'shop' + (t.active ? '' : ' off')},
+  const select = $('template-form').elements.segment, chosen = select.value;
+  select.replaceChildren(...segments.map(g => el('option', {value: g.key, textContent: g.name})));
+  if (chosen) select.value = chosen;
+  const card = t => el('li', {className: 'shop' + (t.active ? '' : ' off')},
     el('div', {className: 'shop-main'}, el('strong', {textContent: t.name}),
       el('small', {textContent: `${t.key} · versão ${t.version} · ${t.attributes} atributos · ${t.summary}`})),
     el('span', {className: 'badge' + (t.active ? '' : ' off'), textContent: t.active ? 'Ativo' : 'Desativado'}),
-    el('button', {type: 'button', textContent: 'Editar', onclick: guard(() => openTemplate(t.key))}))));
+    el('button', {type: 'button', textContent: 'Editar', onclick: guard(() => openTemplate(t.key))}));
+  $('templates').replaceChildren(...segments.map(g => {
+    const models = data.templates.filter(t => t.segment === g.key);
+    return el('section', {className: 'segment', ariaLabel: g.name},
+      el('h3', {textContent: g.name}),
+      el('p', {className: 'hint', textContent: models.length === 1 ? '1 modelo' : `${models.length} modelos`}),
+      el('button', {type: 'button', textContent: 'Renomear segmento', onclick: () => openSegment(g)}),
+      el('ul', {className: 'shops'}, ...models.map(card)));
+  }));
 }
+// The segments that group the models. The code of a new one comes from its name.
+let segmentKey = null; // of the one being renamed, null for a new one
+function openSegment(g) {
+  segmentKey = g?.key ?? null;
+  const f = $('segment-form');
+  f.hidden = false;
+  $('segment-title').textContent = g ? `Segmento ${g.name}` : 'Novo segmento';
+  f.elements.name.value = g?.name ?? ''; f.elements.position.value = g?.position ?? 0;
+  f.elements.name.focus();
+}
+const slug = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '');
+$('new-segment').onclick = () => openSegment(null);
+$('segment-cancel').onclick = () => { $('segment-form').hidden = true; };
+$('segment-form').onsubmit = guard(async e => {
+  const f = e.target.elements, body = {key: segmentKey ?? slug(f.name.value), name: f.name.value, position: Number(f.position.value)};
+  await (segmentKey ? api('PUT', `/segments/${segmentKey}`, body) : api('POST', '/segments', body));
+  e.target.hidden = true;
+  say('Segmento salvo.');
+  await templates();
+});
 function fillTemplate(t, title) {
   const f = $('template-form');
   f.hidden = false;
   $('template-title').textContent = title;
   f.key.value = t.key; f.key.readOnly = !!editing;
-  f.name.value = t.name; f.summary.value = t.summary; f.commercial.value = t.commercial;
+  f.name.value = t.name; f.summary.value = t.summary;
+  if (t.segment) f.segment.value = t.segment; // an older version has none: the model stays where it is f.commercial.value = t.commercial;
   f.position.value = t.position; f.active.checked = t.active;
   f.definition.value = JSON.stringify(t.definition, null, 2);
   mountTemplateEditor(t.definition);
@@ -294,7 +326,7 @@ async function openTemplate(key) {
 }
 $('new-template').onclick = () => {
   editing = null;
-  fillTemplate({key: '', name: '', summary: '', commercial: '', position: 0, active: true, definition: {
+  fillTemplate({segment: $('template-form').elements.segment.options[0]?.value, key: '', name: '', summary: '', commercial: '', position: 0, active: true, definition: {
     id: '', name: '', summary: '', active: true, position: 0, baseCents: null, basePerKgCents: null,
     quantity: {min: 1, max: 20, step: 1}, groups: [], attributes: [], rules: []}}, 'Novo modelo');
   $('template-versions').replaceChildren();
@@ -307,7 +339,7 @@ $('template-form').onsubmit = guard(async e => {
   const f = e.target;
   let definition;
   try { definition = JSON.parse(f.definition.value); } catch { throw new Error('A definição não é um JSON válido.'); }
-  const body = {key: f.key.value, name: f.name.value, summary: f.summary.value, commercial: f.commercial.value,
+  const body = {key: f.key.value, segment: f.segment.value, name: f.name.value, summary: f.summary.value, commercial: f.commercial.value,
     position: Number(f.position.value), active: f.active.checked, version: editing ? editing.version : 0, definition};
   const r = editing ? await api('PUT', `/templates/${editing.key}`, body) : await api('POST', '/templates', body);
   say(`Modelo salvo: versão ${r.version}. As empresas que já copiaram não mudam.`);

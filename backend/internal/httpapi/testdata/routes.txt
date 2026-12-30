@@ -3,6 +3,7 @@ admin GET /api/v1/admin/defaults
 admin GET /api/v1/admin/defaults/{key}
 admin GET /api/v1/admin/me
 admin GET /api/v1/admin/plans
+admin GET /api/v1/admin/segments
 admin GET /api/v1/admin/shop-deletion-policy
 admin GET /api/v1/admin/shops
 admin GET /api/v1/admin/shops/{id}
@@ -27,6 +28,7 @@ admin POST /api/v1/admin/auth/login
 admin POST /api/v1/admin/auth/logout
 admin POST /api/v1/admin/plans
 admin POST /api/v1/admin/plans/{code}/active
+admin POST /api/v1/admin/segments
 admin POST /api/v1/admin/shops
 admin POST /api/v1/admin/shops/{id}/import-key
 admin POST /api/v1/admin/shops/{id}/payments
@@ -49,6 +51,7 @@ admin POST /api/v1/admin/trust/simulate
 admin PUT /api/v1/admin/defaults/{key}
 admin PUT /api/v1/admin/me/timezone
 admin PUT /api/v1/admin/plans/{code}
+admin PUT /api/v1/admin/segments/{key}
 admin PUT /api/v1/admin/shop-deletion-policy
 admin PUT /api/v1/admin/shops/{id}/subscription
 admin PUT /api/v1/admin/templates/{key}

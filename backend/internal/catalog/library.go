@@ -91,11 +91,14 @@ type Model struct {
 	Type       product.Type `json:"type"`
 }
 
-// Library returns the models new shops receive, in display order (those on).
+// Library returns the models of the current shop's segment, in display order (those on): what a new shop receives and
+// what its library page offers. It runs in the shop's transaction.
 func Library(ctx context.Context, tx pgx.Tx) ([]Model, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT key, name, summary, commercial, version, definition FROM product_template
-		WHERE active ORDER BY position, key`)
+		WHERE active AND segment_key = (SELECT segment_key FROM tenant
+			WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid)
+		ORDER BY position, key`)
 	if err != nil {
 		return nil, err
 	}
