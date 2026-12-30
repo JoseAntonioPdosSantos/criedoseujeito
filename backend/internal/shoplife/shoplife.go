@@ -76,6 +76,9 @@ var (
 	ErrGone      = errors.New("shoplife: the shop was already erased")
 	ErrChoose    = errors.New("shoplife: orders are open: choose to wait for them or to delete anyway")
 	ErrForceOff  = errors.New("shoplife: deleting with open orders is not allowed")
+	// ErrByPlatform refuses the owner anything over a shop the platform is removing.
+	ErrByPlatform = errors.New("shoplife: the platform is removing this shop")
+	ErrNotAsked   = errors.New("shoplife: the platform asked no removal of this shop")
 )
 
 // State is where the shop stands.
@@ -88,7 +91,9 @@ type State struct {
 	EraseOn       *time.Time `json:"eraseOn,omitempty"`
 	PendingOrders int        `json:"pendingOrders"`
 	Blocked       bool       `json:"blocked,omitempty"`
-	Policy        Policy     `json:"policy"`
+	// ByPlatform: the platform asked for the deletion (decision 0049).
+	ByPlatform bool   `json:"byPlatform,omitempty"`
+	Policy     Policy `json:"policy"`
 
 	erased bool
 }
@@ -108,9 +113,9 @@ func pending(ctx context.Context, tx pgx.Tx, now time.Time) (n int, err error) {
 func read(ctx context.Context, tx pgx.Tx, now time.Time) (s State, err error) {
 	var frozen, off, due *time.Time
 	var mode string
-	if err = tx.QueryRow(ctx, `SELECT display_name, blocked, frozen_at, deactivated_at, deletion_requested_at, coalesce(deletion_mode, ''), deletion_due_at, erased_at IS NOT NULL
+	if err = tx.QueryRow(ctx, `SELECT display_name, blocked, frozen_at, deactivated_at, deletion_requested_at, coalesce(deletion_mode, ''), deletion_due_at, erased_at IS NOT NULL, deletion_by_platform
 		FROM tenant WHERE id = `+thisTenant+` FOR NO KEY UPDATE`).
-		Scan(&s.Name, &s.Blocked, &frozen, &off, &s.DeletionRequestedAt, &mode, &due, &s.erased); err != nil {
+		Scan(&s.Name, &s.Blocked, &frozen, &off, &s.DeletionRequestedAt, &mode, &due, &s.erased, &s.ByPlatform); err != nil {
 		return s, err
 	}
 	if s.PendingOrders, err = pending(ctx, tx, now); err != nil {
@@ -140,7 +145,7 @@ func Read(ctx context.Context, tx pgx.Tx, now time.Time) (State, error) { return
 
 // due says whether the deletion happens now.
 func (s State) due(now time.Time) bool {
-	if s.erased || s.Blocked || s.EraseOn == nil {
+	if s.erased || s.Blocked && !s.ByPlatform || s.EraseOn == nil {
 		return false
 	}
 	return !now.Before(*s.EraseOn) || s.Mode == Waiting && s.PendingOrders == 0
@@ -196,6 +201,8 @@ func Act(ctx context.Context, tx pgx.Tx, action, choice string, now time.Time) (
 		return s, err
 	case s.erased:
 		return s, ErrGone
+	case s.ByPlatform:
+		return s, ErrByPlatform
 	case s.DeletionRequestedAt != nil && action != Delete && action != Keep:
 		return s, ErrDeleting
 	}
@@ -214,6 +221,45 @@ func Act(ctx context.Context, tx pgx.Tx, action, choice string, now time.Time) (
 		return s, errors.New("shoplife: unknown action")
 	}
 	if err != nil {
+		return s, err
+	}
+	return Read(ctx, tx, now)
+}
+
+// Remove is the platform deleting a shop (decision 0049): it goes off the air now and is erased after the grace
+// period, or at the next sweep when immediately. It takes the place of whatever the owner had asked, and holds for a
+// shop taken down too. Whoever calls it has checked who is asking.
+func Remove(ctx context.Context, tx pgx.Tx, immediately bool, now time.Time) (State, error) {
+	s, err := read(ctx, tx, now)
+	switch {
+	case err != nil:
+		return s, err
+	case s.erased:
+		return s, ErrGone
+	}
+	due := now
+	if !immediately {
+		due = now.Add(time.Duration(s.Policy.GraceDays) * 24 * time.Hour)
+	}
+	if err := set(ctx, tx, `deletion_requested_at = coalesce(deletion_requested_at, $1), deletion_mode = $2, deletion_due_at = $3, deletion_offline_at = coalesce(deletion_offline_at, $1), deletion_by_platform = true`,
+		now, force, due); err != nil {
+		return s, err
+	}
+	return Read(ctx, tx, now)
+}
+
+// GiveUp cancels a removal the platform asked for; the shop goes back to how it was before any deletion.
+func GiveUp(ctx context.Context, tx pgx.Tx, now time.Time) (State, error) {
+	s, err := read(ctx, tx, now)
+	switch {
+	case err != nil:
+		return s, err
+	case s.erased:
+		return s, ErrGone
+	case !s.ByPlatform:
+		return s, ErrNotAsked
+	}
+	if err := set(ctx, tx, `deletion_requested_at = NULL, deletion_offline_at = NULL, deletion_mode = NULL, deletion_due_at = NULL, deletion_by_platform = false`); err != nil {
 		return s, err
 	}
 	return Read(ctx, tx, now)

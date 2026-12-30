@@ -55,3 +55,7 @@ O filtro de tipo em Casos não oferece "Conta invadida" nem "Contestação da lo
 
 Todas as áreas foram abertas em 320, 360, 390, 768, 1024, 1280, 1440 e 1920 px sem rolagem lateral, e passaram na
 checagem automática de acessibilidade (falhas sérias e críticas) em 390 e 1440 px.
+
+## Depois da paridade
+
+- Empresas: remover uma loja, com prazo ou de imediato, e cancelar a remoção com prazo (decisão 0049).

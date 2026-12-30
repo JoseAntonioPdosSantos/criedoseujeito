@@ -43,6 +43,9 @@ body.adm [hidden]{display:none !important}
 :where(body.adm) button[data-armed]{background:#a63b46;border-color:#a63b46;color:#fff}
 :where(body.adm) a:focus-visible,:where(body.adm) button:focus-visible{outline:3px solid #b277ae;outline-offset:2px}
 .adm-side a:focus-visible,.adm-side button:focus-visible{outline-color:#f5c3ad !important}
+body.adm button.danger{color:#92323d;border-color:#e4bcc2}
+body.adm button.danger:hover{background:#fbe8eb}
+body.adm .adm-dialog form button.danger{background:#a63b46;border-color:#a63b46;color:#fff}
 /* campos */
 :where(body.adm) label{color:#514453;font-size:12.5px;font-weight:600}
 :where(body.adm) input,:where(body.adm) select,:where(body.adm) textarea{font-weight:400;border-color:#dcd3d7;border-radius:8px;background:#fff}
