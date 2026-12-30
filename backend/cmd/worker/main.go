@@ -115,7 +115,7 @@ func run(ctx context.Context) error {
 			}
 		}
 		return nil
-	}, log, 10*time.Minute)
+	}, log, time.Minute) // an immediate removal by the platform waits for this
 	// Trust and safety: what happened is weighed again, and old company consultations are redone.
 	provider, err := registry.FromEnv()
 	if err != nil {

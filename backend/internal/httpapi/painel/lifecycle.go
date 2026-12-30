@@ -91,6 +91,8 @@ func (s *server) postLifecycle(w http.ResponseWriter, r *http.Request, p identit
 		comum.Problem(w, r, http.StatusConflict, "ORDERS_PENDING", "A loja não pode ser excluída agora porque há encomendas em andamento. Escolha esperar por elas ou excluir assim mesmo.")
 	case errors.Is(err, shoplife.ErrForceOff):
 		comum.Problem(w, r, http.StatusConflict, "FORCE_NOT_ALLOWED", "Excluir com encomendas em andamento não está disponível. Escolha esperar por elas.")
+	case errors.Is(err, shoplife.ErrByPlatform):
+		comum.Problem(w, r, http.StatusConflict, "REMOVED_BY_PLATFORM", "A administração da plataforma está removendo esta loja. Fale com o suporte.")
 	case errors.Is(err, shoplife.ErrDeleting):
 		comum.Problem(w, r, http.StatusConflict, "SHOP_DELETING", "A exclusão está agendada. Cancele a exclusão antes.")
 	case errors.Is(err, shoplife.ErrGone):

@@ -106,6 +106,9 @@ type shopRow struct {
 	PeriodEnd  string    `json:"periodEnd"`
 	Orders30   int       `json:"orders30"`
 	Sold30     int64     `json:"soldCents30"`
+	// When the shop is to be deleted, and whether the platform is who asked.
+	RemovalOn         *time.Time `json:"removalOn,omitempty"`
+	RemovalByPlatform bool       `json:"removalByPlatform,omitempty"`
 }
 
 // adminShops lists the shops, newest first, with a search and a status filter,
@@ -123,7 +126,7 @@ func (s *server) adminShops(w http.ResponseWriter, r *http.Request, _ identity.A
 	rows, err := s.Pool.Query(r.Context(), `
 		SELECT t.id, t.slug, t.display_name, t.owner_name, coalesce(o.email, ''), t.status, t.signup_source, t.created_at,
 		       coalesce(b.billing, ''), coalesce(b.plan, ''), coalesce(b.price_cents, 0), coalesce(to_char(b.period_end, 'YYYY-MM-DD'), ''),
-		       coalesce(d.orders, 0), coalesce(d.cents, 0)
+		       coalesce(d.orders, 0), coalesce(d.cents, 0), CASE WHEN t.erased_at IS NULL THEN t.deletion_due_at END, t.deletion_by_platform
 		FROM tenant t
 		LEFT JOIN `+billing.Source("$6")+` b ON b.tenant_id = t.id
 		LEFT JOIN LATERAL (
@@ -132,7 +135,7 @@ func (s *server) adminShops(w http.ResponseWriter, r *http.Request, _ identity.A
 		LEFT JOIN LATERAL (
 		  SELECT u.email FROM membership m JOIN app_user u ON u.id = m.user_id
 		  WHERE m.tenant_id = t.id AND m.role = 'OWNER' AND m.status = 'ACTIVE' ORDER BY m.created_at LIMIT 1) o ON true
-		WHERE ($1 = '' OR t.status = $1)
+		WHERE ($1 = '' AND t.erased_at IS NULL OR t.status = $1) -- removed shops only when asked for
 		  AND ($5 = '' OR b.billing = $5 OR ($5 = 'EM_DEBITO' AND b.billing IN ('EM_ATRASO', 'INADIMPLENTE')))
 		  AND ($2 = '' OR t.display_name ILIKE '%' || $2 || '%' OR t.slug ILIKE '%' || $2 || '%' OR o.email ILIKE '%' || $2 || '%')
 		ORDER BY t.created_at DESC, t.id LIMIT $3 OFFSET $4`, status, escapeLike(search), limit+1, offset, billingFilter, clock.Today())
@@ -150,7 +153,7 @@ func (s *server) adminShops(w http.ResponseWriter, r *http.Request, _ identity.A
 	for rows.Next() {
 		var x shopRow
 		if err := rows.Scan(&x.ID, &x.Slug, &x.Name, &x.OwnerName, &x.OwnerEmail, &x.Status, &x.Source, &x.CreatedAt,
-			&x.Billing, &x.Plan, &x.PriceCents, &x.PeriodEnd, &x.Orders30, &x.Sold30); err != nil {
+			&x.Billing, &x.Plan, &x.PriceCents, &x.PeriodEnd, &x.Orders30, &x.Sold30, &x.RemovalOn, &x.RemovalByPlatform); err != nil {
 			s.Fail(w, r, err)
 			return
 		}
@@ -163,7 +166,7 @@ func (s *server) adminShops(w http.ResponseWriter, r *http.Request, _ identity.A
 	if len(out.Shops) > limit {
 		out.Shops, out.More = out.Shops[:limit], true
 	}
-	counts, err := s.Pool.Query(r.Context(), `SELECT status, count(*) FROM tenant GROUP BY status`)
+	counts, err := s.Pool.Query(r.Context(), `SELECT status, count(*) FROM tenant WHERE erased_at IS NULL GROUP BY status`)
 	if err != nil {
 		s.Fail(w, r, err)
 		return
@@ -181,7 +184,7 @@ func (s *server) adminShops(w http.ResponseWriter, r *http.Request, _ identity.A
 	var week, month int
 	if err := s.Pool.QueryRow(r.Context(), `
 		SELECT count(*) FILTER (WHERE created_at > now() - interval '7 days'),
-		       count(*) FILTER (WHERE created_at > now() - interval '30 days') FROM tenant`).Scan(&week, &month); err != nil {
+		       count(*) FILTER (WHERE created_at > now() - interval '30 days') FROM tenant WHERE erased_at IS NULL`).Scan(&week, &month); err != nil {
 		s.Fail(w, r, err)
 		return
 	}

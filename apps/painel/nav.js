@@ -151,7 +151,9 @@
   const dia = iso => new Date(iso).toLocaleDateString('pt-BR');
   function faixa(state) {
     document.querySelector('.faixa-loja')?.remove();
-    const say = state && PARADA[state.mode];
+    const say = state && (state.byPlatform
+      ? s => ['Loja em remoção', `A administração da plataforma está removendo esta loja, a partir de ${dia(s.eraseOn)}. Fale com o suporte.`]
+      : PARADA[state.mode]);
     document.documentElement.classList.toggle('loja-parada', !!say);
     if (!say) return;
     const [title, text] = say(state);

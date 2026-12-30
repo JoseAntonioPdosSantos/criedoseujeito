@@ -1,4 +1,5 @@
 admin DELETE /api/v1/admin/shops/{id}/import-key
+admin DELETE /api/v1/admin/shops/{id}/removal
 admin GET /api/v1/admin/defaults
 admin GET /api/v1/admin/defaults/{key}
 admin GET /api/v1/admin/me
@@ -8,6 +9,7 @@ admin GET /api/v1/admin/shop-deletion-policy
 admin GET /api/v1/admin/shops
 admin GET /api/v1/admin/shops/{id}
 admin GET /api/v1/admin/shops/{id}/import-key
+admin GET /api/v1/admin/shops/{id}/removal
 admin GET /api/v1/admin/summary
 admin GET /api/v1/admin/templates
 admin GET /api/v1/admin/templates/{key}
@@ -32,6 +34,7 @@ admin POST /api/v1/admin/segments
 admin POST /api/v1/admin/shops
 admin POST /api/v1/admin/shops/{id}/import-key
 admin POST /api/v1/admin/shops/{id}/payments
+admin POST /api/v1/admin/shops/{id}/removal
 admin POST /api/v1/admin/shops/{id}/status
 admin POST /api/v1/admin/templates
 admin POST /api/v1/admin/theme-templates

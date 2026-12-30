@@ -242,11 +242,18 @@ function row(shop) {
   const late = shop.billing === 'EM_ATRASO' || shop.billing === 'INADIMPLENTE';
   const billing = () => tag(BILLING[shop.billing] || '—', late || shop.billing === 'CANCELADA' ? 'off' : shop.billing === 'TESTE' ? 'warn' : '');
   const cell = (className, ...children) => el('div', {className}, ...children);
+  if (shop.status === 'ENCERRADA') { // removed: only the trace of it remains
+    return el('li', {className: 'shop off'}, cell('shop-main', el('strong', {textContent: shop.name}), el('small', {textContent: `/${shop.slug}`})),
+      cell('only-companies', tag('Removida', 'gray')), cell('', '—'), cell('only-companies', '—'),
+      cell('only-billing', '—'), cell('only-billing', '—'), cell('only-billing', '—'), cell('row-actions'));
+  }
+  const removal = removalControls(shop);
   return el('li', {className: 'shop' + (suspended ? ' off' : '')},
     cell('shop-main', el('strong', {textContent: shop.name}),
       el('small', {textContent: `/${shop.slug} · ${shop.ownerEmail}`}),
       el('small', {textContent: `${shop.ownerName ? shop.ownerName + ' · ' : ''}${SOURCES[shop.source] || shop.source} em ${day(shop.createdAt)}`})),
-    cell('only-companies', tag(STATUSES[shop.status] || shop.status, shop.status === 'ATIVA' ? '' : 'off')),
+    cell('only-companies', tag(STATUSES[shop.status] || shop.status, shop.status === 'ATIVA' ? '' : 'off'),
+      shop.removalOn ? el('small', {textContent: `${shop.removalByPlatform ? 'Remoção' : 'Exclusão pedida pela dona'} a partir de ${day(shop.removalOn)}`}) : null),
     cell('', billing()),
     cell('only-companies', el('strong', {textContent: shop.plan || '—'}),
       shop.plan ? el('small', {textContent: `vence em ${dayOnly(shop.periodEnd)}`}) : null,
@@ -254,7 +261,65 @@ function row(shop) {
     cell('only-billing', shop.plan || '—'),
     cell('only-billing', shop.plan ? money(shop.priceCents || 0) : '—'),
     cell('only-billing', shop.plan ? dayOnly(shop.periodEnd) : '—'),
-    cell('row-actions', more, canToggle ? button : null), win);
+    cell('row-actions', more, canToggle ? button : null, removal), win);
+}
+
+// Removing a shop (decision 0049): later, with time to give up, or at once. Both ask for the reason, the name typed
+// and the password; at once also asks for the shop to be suspended before and the loss to be accepted.
+function removalControls(shop) {
+  if (shop.removalByPlatform) {
+    return el('button', {type: 'button', textContent: 'Cancelar remoção', onclick: guard(async () => {
+      await api('DELETE', `/shops/${shop.id}/removal`);
+      say(`Remoção de ${shop.name} cancelada.`);
+      await Promise.all([load(true), summary()]);
+    })});
+  }
+  return el('button', {type: 'button', className: 'danger', textContent: 'Remover', ariaHasPopup: 'dialog', onclick: guard(async () => {
+    const state = await api('GET', `/shops/${shop.id}/removal`);
+    // The window stays out of the list, which may be redrawn while the person is still typing.
+    const box = el('div'), win = AdminShell.frame(box, `Remover ${shop.name}`);
+    win.addEventListener('close', () => win.remove()); // and the password goes with it
+    $('shops').closest('section').append(win);
+    const when = value => el('input', {type: 'radio', name: 'when', value, checked: value === 'grace', disabled: value === 'now' && !state.suspended});
+    const reason = el('input', {name: 'reason', required: true, minLength: 5, maxLength: 300});
+    const name = el('input', {name: 'name', required: true, autocomplete: 'off'});
+    const password = el('input', {name: 'password', type: 'password', required: true, autocomplete: 'current-password'});
+    const accept = el('input', {type: 'checkbox', name: 'accept'});
+    const acceptLine = el('label', {className: 'check', hidden: true}, accept, 'Sei que os dados da loja serão apagados agora e não voltam');
+    const problem = el('p', {className: 'hint error', role: 'alert'});
+    const submit = el('button', {className: 'danger', textContent: 'Agendar remoção'});
+    const now = when('now');
+    const form = el('form', {onsubmit: async event => {
+      event.preventDefault();
+      problem.textContent = '';
+      submit.disabled = true;
+      try {
+        const immediately = now.checked;
+        await api('POST', `/shops/${shop.id}/removal`, {when: immediately ? 'now' : 'grace', reason: reason.value, name: name.value, password: password.value, acceptLoss: accept.checked});
+        win.close();
+        say(immediately ? `${shop.name}: fora do ar. Os dados são apagados em até um minuto.` : `${shop.name}: fora do ar, com a remoção agendada. Você pode cancelar até a data.`);
+        await Promise.all([load(true), summary()]);
+      } catch (error) {
+        problem.textContent = error.message;
+        submit.disabled = false;
+      }
+    }},
+      el('p', {textContent: 'Apaga catálogo, fotos, clientes, encomendas, avaliações, agenda, custos, marca, WhatsApp e equipe. Ficam as cobranças, a auditoria, as reclamações e o endereço, que continua reservado. A conta de acesso de quem é dono também continua.'}),
+      state.pendingOrders ? el('p', {className: 'notice', textContent: `Atenção: há ${state.pendingOrders === 1 ? '1 encomenda em andamento' : `${state.pendingOrders} encomendas em andamento`}. Quem encomendou perde o pedido.`}) : null,
+      state.blocked ? el('p', {className: 'notice', textContent: 'Esta loja foi tirada do ar pela central. Confira os casos antes: o conteúdo dela também é apagado.'}) : null,
+      el('fieldset', {className: 'group-box'}, el('legend', {textContent: 'Quando remover'}),
+        el('label', {className: 'check'}, when('grace'), `Com prazo: sai do ar agora e é apagada em ${state.policy.graceDays} dias. Dá para cancelar.`),
+        el('label', {className: 'check'}, now, 'Imediatamente: sem volta. Para casos extremos.'),
+        state.suspended ? null : el('p', {className: 'hint', textContent: 'Para remover de imediato, suspenda a empresa antes.'})),
+      el('label', {}, 'Motivo (fica na auditoria)', reason), el('label', {}, `Escreva o nome da loja: ${state.name}`, name),
+      el('label', {}, 'Sua senha', password), acceptLine, problem, submit);
+    form.onchange = () => {
+      acceptLine.hidden = !now.checked;
+      submit.textContent = now.checked ? 'Remover agora, sem volta' : 'Agendar remoção';
+    };
+    box.replaceChildren(form);
+    AdminShell.openDialog(win);
+  })});
 }
 
 // The newest shops, on the overview.

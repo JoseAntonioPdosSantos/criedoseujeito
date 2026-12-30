@@ -14,13 +14,14 @@ const NOW = {
 };
 
 function draw(s) {
-  const [title, text] = NOW[s.mode](s), deleting = s.mode.startsWith('DELETION');
+  const deleting = s.mode.startsWith('DELETION');
+  const [title, text] = s.byPlatform ? ['Loja em remoção', `A administração da plataforma está removendo esta loja. Ela está fora do ar e será apagada a partir de ${day(s.eraseOn)}. Fale com o suporte.`] : NOW[s.mode](s);
   $('message').textContent = '';
   $('now').hidden = false;
   $('now-title').textContent = title;
   $('now-text').textContent = text;
   $('resume').hidden = !s.owner || !['FROZEN', 'DEACTIVATED'].includes(s.mode);
-  $('cancel-delete').hidden = !s.owner || !deleting;
+  $('cancel-delete').hidden = !s.owner || !deleting || !!s.byPlatform;
   $('orders-link').hidden = s.mode !== 'DELETION_PENDING';
   $('options').hidden = !s.owner || deleting;
   $('freeze-card').hidden = s.mode === 'FROZEN';

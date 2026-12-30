@@ -136,3 +136,52 @@ test('a biblioteca filtra por nome e segmento sem perder os modelos', async ({pa
   await page.getByLabel('Buscar modelo').fill('');
   await expect(models).toHaveCount(total);
 });
+
+test('remover uma empresa pede motivo, nome e senha; de imediato, só suspensa e com aceite', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await enter(page);
+  const stamp = Date.now().toString(36);
+  const name = `Engano ${stamp}`;
+  await page.goto('/admin#empresas');
+  await page.getByRole('button', {name: 'Cadastrar empresa'}).click();
+  const create = page.locator('#create-form');
+  await create.getByLabel('Nome da loja').fill(name);
+  await create.getByLabel('E-mail').fill(`engano-${stamp}@exemplo.test`);
+  await create.getByRole('button', {name: 'Cadastrar'}).click();
+  await page.getByRole('button', {name: 'Fechar janela'}).click();
+  await page.locator('#q').fill(`engano-${stamp}`);
+  await expect(page.locator('#shops > .shop')).toHaveCount(1);
+  const row = page.locator('#shops > .shop', {hasText: name});
+
+  await row.getByRole('button', {name: 'Remover'}).click();
+  const window = page.getByRole('dialog', {name: `Remover ${name}`});
+  await expect(window.getByLabel(/Imediatamente/)).toBeDisabled(); // ainda não suspensa
+  await window.getByLabel('Motivo (fica na auditoria)').fill('criada por engano');
+  await window.getByLabel(/Escreva o nome da loja/).fill(name);
+  await window.getByLabel('Sua senha').fill('senha-errada-1x');
+  await window.getByRole('button', {name: 'Agendar remoção'}).click();
+  await expect(window.getByRole('alert')).toContainText('A senha não confere');
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  const serious = (await new AxeBuilder({page}).include('dialog[open]').analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
+  expect(serious.map(v => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
+  if (SHOTS) await page.screenshot({path: `${SHOTS}/janela-remover.png`});
+  await window.getByLabel('Sua senha').fill('senha-de-teste-e2e');
+  await window.getByRole('button', {name: 'Agendar remoção'}).click();
+  await expect(page.locator('#message')).toContainText('remoção agendada');
+  await expect(row).toContainText('Remoção a partir de');
+  await row.getByRole('button', {name: 'Cancelar remoção'}).click();
+  await expect(row).not.toContainText('Remoção a partir de');
+
+  // Caso extremo: suspende e remove de imediato.
+  await row.getByRole('button', {name: 'Suspender'}).click();
+  await row.getByRole('button', {name: 'Confirmar: suspender'}).click();
+  await expect(row).toContainText('Suspensa');
+  await row.getByRole('button', {name: 'Remover'}).click();
+  await window.getByLabel(/Imediatamente/).check();
+  await window.getByLabel('Motivo (fica na auditoria)').fill('criada por engano');
+  await window.getByLabel(/Escreva o nome da loja/).fill(name);
+  await window.getByLabel('Sua senha').fill('senha-de-teste-e2e');
+  await window.getByLabel(/Sei que os dados/).check();
+  await window.getByRole('button', {name: 'Remover agora, sem volta'}).click();
+  await expect(page.locator('#message')).toContainText('até um minuto');
+});
