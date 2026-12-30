@@ -109,12 +109,12 @@ test('a signup never takes an account that exists', async ({page}) => {
 
 test('the platform lists who came in, creates a shop and suspends one', async ({page}) => {
   await page.goto('/admin');
-  await expect(page.getByRole('heading', {name: 'Entrar'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Acesse sua conta'})).toBeVisible();
   const login = page.locator('#login-form');
   await login.getByLabel('E-mail').fill('padaria@exemplo.test');
   await login.getByLabel('Senha', {exact: true}).fill('senha-de-teste-e2e');
   await login.getByRole('button', {name: 'Entrar'}).click();
-  await expect(page.locator('#message')).toHaveText('E-mail ou senha incorretos'); // a shop owner is not an admin
+  await expect(page.locator('#login-message')).toHaveText('E-mail ou senha incorretos'); // a shop owner is not an admin
   await login.getByLabel('E-mail').fill('chefe@exemplo.test');
   await login.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.getByRole('heading', {name: 'Empresas'})).toBeVisible();
@@ -194,7 +194,7 @@ test('the platform lists who came in, creates a shop and suspends one', async ({
   await page.locator('#status').selectOption('SUSPENSA');
   await expect(page.locator('.shop', {hasText: name})).toHaveCount(0);
   await page.getByRole('button', {name: 'Sair'}).click();
-  await expect(page.getByRole('heading', {name: 'Entrar'})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Acesse sua conta'})).toBeVisible();
   await owner.close();
 });
 

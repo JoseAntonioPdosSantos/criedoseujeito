@@ -8,9 +8,11 @@ const dayOnly = iso => iso.split('-').reverse().join('/');
 let offset = 0, timer;
 const opened = new Set(); // shops whose billing details stay open when the list reloads
 
+// Each screen has its own line for what happened.
 function say(text, error) {
-  $('message').textContent = text;
-  $('message').classList.toggle('error', !!error);
+  const line = $($('panel').hidden ? 'login-message' : 'message');
+  line.textContent = text;
+  line.classList.toggle('error', !!error);
 }
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -33,6 +35,7 @@ const guard = fn => async event => {
 };
 function show(logged) {
   $('login').hidden = logged;
+  $('panel').hidden = !logged;
   $('home').hidden = !logged;
 }
 const day = iso => Fuso.date(iso);
@@ -348,10 +351,15 @@ $('template-form').onsubmit = guard(async e => {
 });
 
 $('login-form').onsubmit = guard(async e => {
-  const f = e.target;
-  await api('POST', '/auth/login', {email: f.email.value, password: f.password.value});
-  f.password.value = '';
+  const f = e.target, button = f.querySelector('.enter');
+  button.disabled = true;
   say('');
+  try {
+    await api('POST', '/auth/login', {email: f.email.value, password: f.password.value});
+  } finally {
+    button.disabled = false;
+  }
+  f.password.value = '';
   show(true);
   await Promise.all([load(true), summary(), plans(), templates(), deletionPolicy(), globalThis.loadThemes?.()]);
 });
