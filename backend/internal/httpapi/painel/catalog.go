@@ -208,7 +208,7 @@ func (s *server) putCatalog(w http.ResponseWriter, r *http.Request, p identity.P
 		if err != nil {
 			return err
 		}
-		if err := productsLimit(cur.Limits.MaxProducts, have, len(in.Document.ProductTypes)); err != nil {
+		if err := productsLimit(cur.Limits.MaxProducts, have, in.Document.ActiveProducts()); err != nil {
 			return err
 		}
 		// Who reviewed the allergens of what, and when, is recorded here, never taken from the browser.
@@ -290,5 +290,5 @@ func catalogDraftCount(r *http.Request, tx pgx.Tx) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return len(d.Document.ProductTypes), nil
+	return d.Document.ActiveProducts(), nil
 }

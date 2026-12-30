@@ -2,10 +2,12 @@ package org
 
 import (
 	"context"
+	"criedoseujeito/api/internal/plans"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -90,6 +92,11 @@ func Create(ctx context.Context, pool *pgxpool.Pool, a Actor, in Invite) (out Se
 			}
 			if already {
 				return problem("email", "Essa pessoa já é responsável por esta loja.")
+			}
+			if in.Kind == ToShop {
+				if err := roomInTeam(ctx, tx, in.ShopID, out.Email); err != nil {
+					return err
+				}
 			}
 			if in.Kind == ToOwn {
 				if err := transferable(ctx, tx, in.ShopID); err != nil {
@@ -285,6 +292,9 @@ func accept(ctx context.Context, tx pgx.Tx, a Actor, v Invitation, answer Answer
 	}
 	switch v.Kind {
 	case ToShop:
+		if err = roomInTeam(ctx, tx, v.ShopID, v.Email); err != nil {
+			return out, err
+		}
 		// An owner keeps being one: an invitation never takes anything away.
 		_, err = tx.Exec(ctx, `INSERT INTO membership (user_id, tenant_id, role) VALUES ($1, $2::uuid, $3)
 			ON CONFLICT (user_id, tenant_id) DO UPDATE SET role = excluded.role, status = 'ACTIVE'
@@ -466,4 +476,22 @@ func transfer(ctx context.Context, tx pgx.Tx, a Actor, v Invitation, answer Answ
 		return err
 	}
 	return safety.OpenCase(ctx, tx, v.ShopID, "OWNERSHIP", "transfer", 2, "Loja transferida para outra pessoa: conferir o novo responsável", nil)
+}
+
+// roomInTeam refuses one person more than the shop's plan allows (decision 0050). Who is already in the team takes
+// no new place.
+func roomInTeam(ctx context.Context, tx pgx.Tx, shopID, email string) error {
+	cur, err := plans.Of(ctx, tx, shopID)
+	if err != nil {
+		return err
+	}
+	var others int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM membership m JOIN app_user u ON u.id = m.user_id
+		WHERE m.tenant_id::text = $1 AND m.status = 'ACTIVE' AND u.email <> $2`, shopID, email).Scan(&others); err != nil {
+		return err
+	}
+	if plans.Full(cur.Limits.MaxUsers, others) {
+		return problem("email", fmt.Sprintf("O plano desta loja permite %d usuário(s), contando quem é responsável.", *cur.Limits.MaxUsers))
+	}
+	return nil
 }

@@ -16,5 +16,8 @@ insumos, permissões, exportação e automações). Versão que não diz um dele
 ## Etapas
 
 1. Cadastro dos planos e escolha do plano das lojas novas (feita). Só produtos e fotos são aplicados, como antes.
-2. Aplicar os demais limites e recursos, e mostrar "Meu plano" à dona.
+2. Aplicar limites e recursos e mostrar "Meu plano" à dona (feita): produtos **ativos** (só os modelos de produto
+   criados ou copiados da biblioteca), fotos, usuários (contando quem é responsável; convite e aceite são recusados),
+   conexões de WhatsApp, aviso de pedidos acima do mês e CMV, fichas e insumos (a API recusa; os dados ficam).
+   Falta definir o que são "categorias" e "identidade visual básica".
 3. Construir o que ainda não existe: relatórios por nível, exportação, permissões ajustáveis, automações, suporte.

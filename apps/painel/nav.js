@@ -46,6 +46,7 @@
     {title: 'Configurações', items: [
       {label: 'Aparência e marca', href: '/painel/aparencia', icon: 'palette'},
       {label: 'Minha empresa', href: '/painel/empresa', icon: 'building-2'},
+      {label: 'Meu plano', href: '/painel/plano', icon: 'package'},
       {label: 'Canais e atendimento', href: '/painel', icon: 'message-circle'},
       {label: 'Situação da loja', href: '/painel/situacao', icon: 'power'},
     ]},
@@ -164,7 +165,23 @@
   }
   async function situacao() {
     const res = await fetch('/api/v1/shop/lifecycle').catch(() => null);
-    faixa(res?.ok ? await res.json() : null);
+    const state = res?.ok ? await res.json() : null;
+    faixa(state);
+    if (state?.owner && !document.querySelector('.faixa-loja')) await limiteDoMes();
+  }
+  // Orders past the plan's month are still taken (decision 0050): the owner is told.
+  async function limiteDoMes() {
+    const res = await fetch('/api/v1/shop/plan').catch(() => null);
+    if (!res?.ok) return;
+    const {plan, usage} = await res.json(), limit = plan.limits.maxMonthlyOrders;
+    if (limit === undefined || usage.monthlyOrders <= limit) return;
+    const band = el('div', {className: 'faixa-loja'}, el('strong', {textContent: 'Limite do plano'}),
+      el('span', {textContent: `Este mês chegaram ${usage.monthlyOrders} encomendas e o seu plano prevê ${limit}. Elas continuam entrando.`}),
+      el('a', {href: '/painel/plano', textContent: 'Ver meu plano'}));
+    band.setAttribute('role', 'status');
+    document.querySelector('.faixa-loja')?.remove();
+    document.documentElement.classList.add('loja-parada');
+    document.body.prepend(band);
   }
   window.MnFaixa = faixa;
 

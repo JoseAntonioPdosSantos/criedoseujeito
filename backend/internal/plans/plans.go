@@ -369,12 +369,21 @@ func List(ctx context.Context, q interface {
 	return out, rows.Err()
 }
 
-// Current is the plan a shop is on, with what it uses.
+// Current is the plan a shop is on. PriceCents is what the shop is charged.
 type Current struct {
-	Code    string `json:"code"`
-	Version int    `json:"version"`
-	Name    string `json:"name"`
-	Limits  Limits `json:"limits"`
+	Code       string `json:"code"`
+	Version    int    `json:"version"`
+	Name       string `json:"name"`
+	PriceCents int    `json:"priceCents"`
+	Limits     Limits `json:"limits"`
+}
+
+// Full says that there is no room for one more under a limit; a plan without the limit always has room.
+func Full(limit *int, have int) bool { return limit != nil && have >= *limit }
+
+// Includes says whether the plan has a feature; a version that lists none restricts none.
+func (c Current) Includes(has func(Features) bool) bool {
+	return c.Limits.Features == nil || has(*c.Limits.Features)
 }
 
 // Of reads the plan a shop is on. The tables are global: the tenant is a filter, not a policy.
@@ -384,9 +393,9 @@ func Of(ctx context.Context, q interface {
 	var c Current
 	var raw []byte
 	err := q.QueryRow(ctx, `
-		SELECT p.code, v.version, v.name, v.limits
+		SELECT p.code, v.version, v.name, s.price_cents, v.limits
 		FROM subscription s JOIN plan_version v ON v.id = s.plan_version_id JOIN plan p ON p.id = v.plan_id
-		WHERE s.tenant_id = $1::uuid`, tenantID).Scan(&c.Code, &c.Version, &c.Name, &raw)
+		WHERE s.tenant_id = $1::uuid`, tenantID).Scan(&c.Code, &c.Version, &c.Name, &c.PriceCents, &raw)
 	if err != nil {
 		return c, err
 	}
