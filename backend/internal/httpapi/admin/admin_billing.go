@@ -256,11 +256,35 @@ func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, _ ide
 		s.FieldProblem(w, r, "graceDays", "Carência de 0 a 90 dias.")
 		return
 	}
-	err := db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) error {
-		return plans.Assign(r.Context(), tx, r.PathValue("id"), plans.Subscription{PlanCode: in.PlanCode, MoveToLatest: in.MoveToLatest,
-			PriceCents: in.PriceCents, State: in.State, PeriodEnd: end.Format(dateLayout), GraceDays: in.GraceDays})
+	// What the shop uses is read as the shop; the change is written as the platform.
+	id, ok := uuidPath(w, r, "id")
+	if !ok {
+		return
+	}
+	var used plans.Usage
+	err := db.WithTenant(r.Context(), s.Pool, id, func(tx pgx.Tx) (err error) {
+		used, err = plans.UsageOf(r.Context(), tx, id)
+		return err
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Loja não encontrada")
+		return
+	}
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	if list, err := s.WhatsApp.List(r.Context(), id); err == nil {
+		used.WhatsApp = len(list)
+	}
+	err = db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		return plans.Assign(r.Context(), tx, id, plans.Subscription{PlanCode: in.PlanCode, MoveToLatest: in.MoveToLatest,
+			PriceCents: in.PriceCents, State: in.State, PeriodEnd: end.Format(dateLayout), GraceDays: in.GraceDays}, used)
+	})
+	var smaller *plans.Downgrade
 	switch {
+	case errors.As(err, &smaller):
+		comum.Problem(w, r, http.StatusConflict, "PLAN_DOWNGRADE", smaller.Error())
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, plans.ErrNoShop):

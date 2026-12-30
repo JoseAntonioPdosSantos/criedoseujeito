@@ -306,10 +306,10 @@ func TestPlanLimitsFeaturesAndDefault(t *testing.T) {
 			t.Errorf("missing %s in %s", want, out)
 		}
 	}
-	if w := e.do("POST", "/api/v1/admin/plans/essential/active", `{"active":false}`, chief); w.Code != http.StatusNoContent {
+	if w := e.do("POST", "/api/v1/admin/plans/inicial/active", `{"active":false}`, chief); w.Code != http.StatusNoContent {
 		t.Fatalf("close: %d", w.Code)
 	}
-	if w := e.do("POST", "/api/v1/admin/plans/essential/default", "", chief); w.Code != http.StatusConflict {
+	if w := e.do("POST", "/api/v1/admin/plans/inicial/default", "", chief); w.Code != http.StatusConflict {
 		t.Errorf("a closed plan as default: %d", w.Code)
 	}
 	// Free and long past the due date: still settled.
@@ -344,5 +344,67 @@ func TestThePlanRestrictsFeaturesTeamAndWhatsApp(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s in %s", want, out)
 		}
+	}
+}
+
+// Decision 0050: a shop goes to a smaller plan only after it fits it.
+func TestASmallerPlanWaitsForTheShopToFit(t *testing.T) {
+	e := setup(t)
+	chief := e.templateAdmin(t)
+	for code, limits := range map[string]string{
+		"menor": `"maxUsers":1`, "maior": `"maxUsers":5`,
+	} {
+		body := `{"code":"` + code + `","name":"` + code + `","priceCents":0,"startsOn":"` + day(0) + `","limits":{"maxProducts":100,"maxProductPhotos":120,` + limits + `}}`
+		if w := e.do("POST", "/api/v1/admin/plans", body, chief); w.Code != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", code, w.Code, w.Body)
+		}
+	}
+	// The shop has two people.
+	if r := e.assign(chief, "a", "menor", false); r.StatusCode != http.StatusConflict {
+		t.Fatalf("down with one user too many: %d", r.StatusCode)
+	}
+	if r := e.assign(chief, "a", "maior", false); r.StatusCode != http.StatusNoContent {
+		t.Fatalf("up: %d", r.StatusCode)
+	}
+	e.exec(`UPDATE membership SET status = 'REVOKED' WHERE tenant_id = $1 AND role <> 'OWNER'`, e.ids["a"])
+	if r := e.assign(chief, "a", "menor", false); r.StatusCode != http.StatusNoContent {
+		t.Fatalf("down once it fits: %d", r.StatusCode)
+	}
+}
+
+// Decision 0050: new shops always have a plan; closing another one leaves its shops as they were.
+func TestThePlanOfNewShopsStaysOpen(t *testing.T) {
+	e := setup(t)
+	chief := e.templateAdmin(t)
+	if w := e.do("POST", "/api/v1/admin/plans/inicial/active", `{"active":false}`, chief); w.Code != http.StatusConflict {
+		t.Errorf("closing the plan of new shops: %d %s", w.Code, w.Body)
+	}
+	for why, body := range map[string]string{
+		"an end date":    planBody("Inicial", 10, 1, day(0), ptr(day(30))),
+		"a future start": planBody("Inicial", 10, 1, day(5), nil),
+	} {
+		if w := e.do("PUT", "/api/v1/admin/plans/inicial", body, chief); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", why, w.Code, w.Body)
+		}
+	}
+	// A plan with an end date is not one to give to new shops.
+	if w := e.do("POST", "/api/v1/admin/plans", `{"code":"campanha",`+planBody("Campanha", 10, 1, day(0), ptr(day(30)))[1:], chief); w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	if w := e.do("POST", "/api/v1/admin/plans/campanha/default", "", chief); w.Code != http.StatusConflict {
+		t.Errorf("a plan that ends as default: %d", w.Code)
+	}
+	// Closed with a shop on it: the shop keeps it and its subscription can still be saved.
+	if r := e.assign(chief, "a", "campanha", false); r.StatusCode != http.StatusNoContent {
+		t.Fatalf("assign: %d", r.StatusCode)
+	}
+	if w := e.do("POST", "/api/v1/admin/plans/campanha/active", `{"active":false}`, chief); w.Code != http.StatusNoContent {
+		t.Fatalf("close: %d", w.Code)
+	}
+	if r := e.assign(chief, "a", "campanha", false); r.StatusCode != http.StatusNoContent {
+		t.Errorf("the shop on a closed plan: %d", r.StatusCode)
+	}
+	if out := e.do("GET", "/api/v1/shop/plan", "", e.login("a@exemplo.test")).Body.String(); !strings.Contains(out, `"code":"campanha"`) {
+		t.Errorf("the shop lost its plan: %s", out)
 	}
 }

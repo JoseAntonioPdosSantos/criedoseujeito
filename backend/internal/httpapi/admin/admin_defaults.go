@@ -97,7 +97,7 @@ func (s *server) adminSaveDefault(w http.ResponseWriter, r *http.Request, _ iden
 			s.Fail(w, r, err)
 			return
 		}
-		if !slices.ContainsFunc(list, func(p plans.Plan) bool { return p.Code == c.Plan && p.Open }) {
+		if !slices.ContainsFunc(list, func(p plans.Plan) bool { return p.Code == c.Plan && p.Open && p.Latest.EndsOn == nil }) {
 			s.FieldProblem(w, r, "value", "Escolha, como plano padrão, um plano aberto a novos clientes (defaultPlan).")
 			return
 		}

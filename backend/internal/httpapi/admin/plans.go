@@ -28,6 +28,8 @@ func (s *server) planProblem(w http.ResponseWriter, r *http.Request, err error) 
 		comum.Problem(w, r, http.StatusConflict, "PLAN_EXISTS", "Já existe um plano com esse código.")
 	case errors.Is(err, plans.ErrUnknown):
 		comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Plano não encontrado")
+	case errors.Is(err, plans.ErrDefault):
+		comum.Problem(w, r, http.StatusConflict, "PLAN_IS_DEFAULT", "Este é o plano das lojas novas e não pode ser fechado. Escolha outro para as lojas novas antes.")
 	case errors.Is(err, plans.ErrClosed):
 		comum.Problem(w, r, http.StatusConflict, "PLAN_CLOSED", "Este plano não aceita novos clientes (fechado ou fora da vigência). Quem já está nele continua.")
 	default:

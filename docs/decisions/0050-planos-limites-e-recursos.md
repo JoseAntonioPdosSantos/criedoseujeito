@@ -9,8 +9,13 @@ administrativos, conexões de WhatsApp e os recursos (identidade visual, relató
 insumos, permissões, exportação e automações). Versão que não diz um deles não o restringe: ninguém perde nada.
 
 - Pedidos acima do limite do mês são aceitos; a dona é avisada para mudar de plano.
-- Ao descer de plano, nada é apagado nem desligado: só não se cria nem religa acima do limite.
+- Só se desce de plano depois de caber nele (substitui "manter tudo"): a troca é recusada com a lista do que
+  reduzir (produtos ativos, fotos, usuários, conexões de WhatsApp) ou desativar (fichas técnicas e insumos, se o
+  plano novo não os inclui). Nada é apagado pelo sistema. Os pedidos do mês e o histórico de fechamentos de CMV não
+  impedem a troca. Só conta o que o plano novo aperta.
 - "Ilimitados*" é um teto alto contra abuso: 1.000 produtos, 100 categorias e 5.000 pedidos por mês.
+- A plataforma nunca fica sem plano aberto: o plano das lojas novas não pode ser fechado, ter data de fim nem começar
+  no futuro. Fechar outro plano só impede lojas novas; quem está nele continua com preço, limites e recursos.
 - Assinatura de valor zero está sempre em dia: não vence nem fica inadimplente.
 
 ## Etapas
