@@ -11,6 +11,7 @@ import (
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/plans"
+	"criedoseujeito/api/internal/themes"
 )
 
 // Plans (decision 0027): the platform registers them; a shop's limits come from
@@ -41,7 +42,12 @@ func (s *server) adminPlans(w http.ResponseWriter, r *http.Request, _ identity.A
 		s.Fail(w, r, err)
 		return
 	}
-	comum.WriteJSON(w, http.StatusOK, map[string]any{"plans": list})
+	def, err := plans.DefaultCode(r.Context(), s.Pool)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	comum.WriteJSON(w, http.StatusOK, map[string]any{"plans": list, "default": def})
 }
 
 func (s *server) adminCreatePlan(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
@@ -94,6 +100,23 @@ func (s *server) adminPlanActive(w http.ResponseWriter, r *http.Request, _ ident
 		return
 	}
 	err := db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) error { return plans.SetActive(r.Context(), tx, r.PathValue("code"), in.Active) })
+	if err != nil {
+		if !s.planProblem(w, r, err) {
+			s.Fail(w, r, err)
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) adminPlanDefault(w http.ResponseWriter, r *http.Request, a identity.Admin) {
+	code := r.PathValue("code")
+	err := db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		if err := plans.SetDefault(r.Context(), tx, code); err != nil {
+			return err
+		}
+		return themes.Audit(r.Context(), tx, a.UserID, "DEFAULT_PLAN", code, comum.Info(r).ID, "{}")
+	})
 	if err != nil {
 		if !s.planProblem(w, r, err) {
 			s.Fail(w, r, err)

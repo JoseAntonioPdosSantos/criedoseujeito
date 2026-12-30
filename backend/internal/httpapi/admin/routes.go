@@ -40,6 +40,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/admin/plans", s.admin(s.adminCreatePlan))
 	mux.Handle("PUT /api/v1/admin/plans/{code}", s.admin(s.adminEditPlan))
 	mux.Handle("POST /api/v1/admin/plans/{code}/active", s.admin(s.adminPlanActive))
+	mux.Handle("POST /api/v1/admin/plans/{code}/default", s.admin(s.adminPlanDefault))
 	mux.Handle("GET /api/v1/admin/theme-templates", s.admin(s.adminThemes))
 	mux.Handle("POST /api/v1/admin/theme-templates", s.admin(s.adminCreateTheme))
 	mux.Handle("POST /api/v1/admin/theme-templates/validate", s.admin(s.adminValidateTheme))

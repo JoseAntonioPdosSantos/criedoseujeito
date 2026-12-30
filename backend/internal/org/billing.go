@@ -97,7 +97,7 @@ type Statement struct {
 func statement(ctx context.Context, tx pgx.Tx, companyID string) (out Statement, err error) {
 	out.Shops = []Subscription{}
 	rows, err := tx.Query(ctx, `SELECT trim(t.display_name || ' ' || t.unit_label), s.plan, s.price_cents,
-		  CASE WHEN s.state = 'CANCELADA' THEN 'CANCELADA' WHEN s.period_end + s.grace_days < $2::date THEN 'INADIMPLENTE'
+		  CASE WHEN s.state = 'CANCELADA' THEN 'CANCELADA' WHEN s.price_cents = 0 THEN 'EM_DIA' WHEN s.period_end + s.grace_days < $2::date THEN 'INADIMPLENTE'
 		       WHEN s.period_end < $2::date THEN 'EM_ATRASO' WHEN s.state = 'TESTE' THEN 'TESTE' ELSE 'EM_DIA' END,
 		  to_char(s.period_end, 'YYYY-MM-DD')
 		FROM tenant t JOIN subscription s ON s.tenant_id = t.id WHERE t.company_id::text = $1

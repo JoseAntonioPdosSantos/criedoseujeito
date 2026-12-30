@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,6 +23,31 @@ import (
 type Limits struct {
 	MaxProducts      int `json:"maxProducts"`
 	MaxProductPhotos int `json:"maxProductPhotos"`
+	// The ones below came with decision 0050. A version that does not say one does not restrict it.
+	MaxCategories    *int      `json:"maxCategories,omitempty"`
+	MaxMonthlyOrders *int      `json:"maxMonthlyOrders,omitempty"`
+	MaxUsers         *int      `json:"maxUsers,omitempty"`
+	MaxWhatsApp      *int      `json:"maxWhatsApp,omitempty"`
+	Features         *Features `json:"features,omitempty"`
+}
+
+// Features is what a plan includes beyond the counts. What every plan has is not listed.
+type Features struct {
+	Branding    string `json:"branding"` // BASIC or FULL
+	Reports     string `json:"reports"`  // BASIC, FULL or ADVANCED
+	Support     string `json:"support"`  // AUTO, STANDARD or PRIORITY
+	CostControl bool   `json:"costControl"`
+	Sheets      bool   `json:"sheets"`
+	Supplies    bool   `json:"supplies"`
+	Permissions bool   `json:"permissions"`
+	Export      bool   `json:"export"`
+	Automations bool   `json:"automations"`
+}
+
+func (f *Features) valid() bool {
+	return f == nil || slices.Contains([]string{"BASIC", "FULL"}, f.Branding) &&
+		slices.Contains([]string{"BASIC", "FULL", "ADVANCED"}, f.Reports) &&
+		slices.Contains([]string{"AUTO", "STANDARD", "PRIORITY"}, f.Support)
 }
 
 const maxLimit = 100_000
@@ -55,6 +81,11 @@ func (s *Spec) Check() (starts time.Time, ends *time.Time, err error) {
 		return starts, nil, &Problem{"priceCents", "Valor inválido."}
 	case s.Limits.MaxProducts < 0 || s.Limits.MaxProducts > maxLimit || s.Limits.MaxProductPhotos < 0 || s.Limits.MaxProductPhotos > maxLimit:
 		return starts, nil, &Problem{"limits", fmt.Sprintf("Os limites vão de 0 a %d.", maxLimit)}
+	case slices.ContainsFunc([]*int{s.Limits.MaxCategories, s.Limits.MaxMonthlyOrders, s.Limits.MaxUsers, s.Limits.MaxWhatsApp},
+		func(n *int) bool { return n != nil && (*n < 0 || *n > maxLimit) }):
+		return starts, nil, &Problem{"limits", fmt.Sprintf("Os limites vão de 0 a %d.", maxLimit)}
+	case !s.Limits.Features.valid():
+		return starts, nil, &Problem{"features", "Escolha a identidade visual, os relatórios e o suporte."}
 	}
 	if starts, err = time.Parse(dateLayout, s.StartsOn); err != nil {
 		return starts, nil, &Problem{"startsOn", "Informe a data de início."}
@@ -249,6 +280,34 @@ func DefaultVersion(ctx context.Context, q interface {
 		return "", fmt.Errorf("%w: plano padrão %q", ErrClosed, code)
 	}
 	return id, nil
+}
+
+// DefaultCode is the plan the platform gives to new shops.
+func DefaultCode(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (code string, err error) {
+	err = q.QueryRow(ctx, `SELECT coalesce(value->>'defaultPlan', '') FROM platform_default WHERE key = 'shop'`).Scan(&code)
+	return code, err
+}
+
+// SetDefault chooses the plan of new shops; it has to be open to them.
+func SetDefault(ctx context.Context, tx Executor, code string) error {
+	var active bool
+	var v Version
+	err := tx.QueryRow(ctx, `SELECT p.active, v.starts_on::text, v.ends_on::text FROM plan p JOIN plan_version v ON v.plan_id = p.id
+		WHERE p.code = $1 ORDER BY v.version DESC LIMIT 1`, code).Scan(&active, &v.StartsOn, &v.EndsOn)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrUnknown
+	}
+	if err != nil {
+		return err
+	}
+	if !OpenOn(active, v, clock.Today()) {
+		return ErrClosed
+	}
+	_, err = tx.Exec(ctx, `UPDATE platform_default SET value = value || jsonb_build_object('defaultPlan', $1::text),
+		version = version + 1, updated_at = now() WHERE key = 'shop'`, code)
+	return err
 }
 
 // Version is one stored version of a plan.

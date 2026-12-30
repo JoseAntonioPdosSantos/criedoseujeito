@@ -276,3 +276,43 @@ func TestThePlanLimitsProductsAndPhotos(t *testing.T) {
 		t.Errorf("photo usage: %+v", got)
 	}
 }
+
+// Decision 0050: the other limits and the features, the plan of new shops, and the free subscription.
+func TestPlanLimitsFeaturesAndDefault(t *testing.T) {
+	e := setup(t)
+	e.newUser("chefe@exemplo.test")
+	e.exec(`INSERT INTO platform_admin (user_id, role) SELECT id, 'ADMIN' FROM app_user WHERE email = 'chefe@exemplo.test'`)
+	chief := adminCookie(t, e, "chefe@exemplo.test")
+	today := time.Now().In(time.UTC).Add(-24 * time.Hour).Format("2006-01-02")
+	spec := func(code, features string) string {
+		return `{"code":"` + code + `","name":"` + code + `","priceCents":0,"startsOn":"` + today + `","limits":{"maxProducts":3,"maxProductPhotos":3,
+			"maxCategories":1,"maxMonthlyOrders":30,"maxUsers":1,"maxWhatsApp":1,"features":` + features + `}}`
+	}
+	good := `{"branding":"BASIC","reports":"BASIC","support":"AUTO","costControl":false,"sheets":false,"supplies":false,"permissions":false,"export":false,"automations":false}`
+	if w := e.do("POST", "/api/v1/admin/plans", spec("ruim", `{"branding":"X","reports":"BASIC","support":"AUTO"}`), chief); w.Code != http.StatusBadRequest {
+		t.Errorf("unknown branding: %d %s", w.Code, w.Body)
+	}
+	if w := e.do("POST", "/api/v1/admin/plans", spec("essential", good), chief); w.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	if w := e.do("POST", "/api/v1/admin/plans/essential/default", "", chief); w.Code != http.StatusNoContent {
+		t.Fatalf("default: %d %s", w.Code, w.Body)
+	}
+	out := e.do("GET", "/api/v1/admin/plans", "", chief).Body.String()
+	for _, want := range []string{`"default":"essential"`, `"maxMonthlyOrders":30`, `"reports":"BASIC"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in %s", want, out)
+		}
+	}
+	if w := e.do("POST", "/api/v1/admin/plans/essential/active", `{"active":false}`, chief); w.Code != http.StatusNoContent {
+		t.Fatalf("close: %d", w.Code)
+	}
+	if w := e.do("POST", "/api/v1/admin/plans/essential/default", "", chief); w.Code != http.StatusConflict {
+		t.Errorf("a closed plan as default: %d", w.Code)
+	}
+	// Free and long past the due date: still settled.
+	e.exec(`UPDATE subscription SET price_cents = 0, period_end = current_date - 100`)
+	if out := e.do("GET", "/api/v1/admin/shops?billing=INADIMPLENTE", "", chief).Body.String(); !strings.Contains(out, `"shops":[]`) {
+		t.Errorf("a free shop in default: %s", out)
+	}
+}

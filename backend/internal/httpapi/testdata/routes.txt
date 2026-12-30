@@ -30,6 +30,7 @@ admin POST /api/v1/admin/auth/login
 admin POST /api/v1/admin/auth/logout
 admin POST /api/v1/admin/plans
 admin POST /api/v1/admin/plans/{code}/active
+admin POST /api/v1/admin/plans/{code}/default
 admin POST /api/v1/admin/segments
 admin POST /api/v1/admin/shops
 admin POST /api/v1/admin/shops/{id}/import-key

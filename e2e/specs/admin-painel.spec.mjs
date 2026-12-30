@@ -185,3 +185,32 @@ test('remover uma empresa pede motivo, nome e senha; de imediato, só suspensa e
   await window.getByRole('button', {name: 'Remover agora, sem volta'}).click();
   await expect(page.locator('#message')).toContainText('até um minuto');
 });
+
+test('cadastrar um plano a partir de um modelo, escolher o das lojas novas e voltar', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await enter(page);
+  const code = `ess-${Date.now().toString(36)}`;
+  await page.goto('/admin#planos');
+  await page.getByRole('button', {name: 'Novo plano'}).click();
+  const form = page.locator('#plan-form');
+  await form.getByLabel('Começar a partir de').selectOption('essential');
+  await expect(form.getByLabel('Pedidos por mês')).toHaveValue('30');
+  await expect(form.getByLabel('Controle de CMV')).not.toBeChecked();
+  await form.getByLabel(/^Código/).fill(code);
+  await form.getByLabel('Nome', {exact: true}).fill(code);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  const serious = (await new AxeBuilder({page}).include('dialog[open]').analyze()).violations.filter(v => ['serious', 'critical'].includes(v.impact));
+  expect(serious.map(v => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
+  if (SHOTS) await page.screenshot({path: `${SHOTS}/janela-plano.png`});
+  await form.getByRole('button', {name: 'Salvar'}).click();
+  const row = page.locator('#plans > li', {hasText: code});
+  await expect(row).toContainText('Grátis');
+  await expect(row).toContainText('Pedidos/mês: 30');
+  await row.getByRole('button', {name: 'Usar nas lojas novas'}).click();
+  await expect(row).toContainText('plano das lojas novas');
+  await expect(row.getByRole('button', {name: 'Fechar a novos'})).toHaveCount(0);
+  if (SHOTS) await page.screenshot({path: `${SHOTS}/planos.png`, fullPage: true});
+  // Os outros testes esperam o plano inicial nas lojas novas.
+  await page.locator('#plans > li', {hasText: 'inicial ·'}).getByRole('button', {name: 'Usar nas lojas novas'}).click();
+  await expect(row).not.toContainText('plano das lojas novas');
+});

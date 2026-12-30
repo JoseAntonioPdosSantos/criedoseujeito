@@ -35,7 +35,12 @@ func TestBillingAndSalesForThePlatform(t *testing.T) {
 	c := adminCookie(t, e, "chefe@exemplo.test")
 	id := e.ids["a"]
 
-	// Every shop starts on a 14-day trial.
+	// A free subscription has nothing to try or to owe (decision 0050).
+	if got := e.adminShops(c, "")["loja-a"].Billing; got != "EM_DIA" {
+		t.Errorf("a free shop: %s", got)
+	}
+	// A paid one starts on a 14-day trial.
+	e.exec(`UPDATE subscription SET price_cents = 4900`)
 	shops := e.adminShops(c, "")
 	if shops["loja-a"].Billing != "TESTE" || shops["loja-b"].Billing != "TESTE" {
 		t.Fatalf("new shops: %+v", shops)
