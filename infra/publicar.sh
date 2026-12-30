@@ -21,6 +21,8 @@ setting() {
 mkdir -p "$D/run" "$D/uploads" "$D/backup"
 chmod 700 "$D/run"
 
+sh "$repo/infra/trocar-volume.sh" conferir
+
 # "anterior" is the image that stops being the current one. Publishing again with nothing new leaves it alone.
 images=$(compose config --images | grep -v postgres)
 before=$(mktemp)

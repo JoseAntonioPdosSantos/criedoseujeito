@@ -29,5 +29,6 @@ shift
 [ -f "$D/instance.env" ] || { echo "falta $D/instance.env" >&2; exit 1; }
 MC_DATA=$D MC_UID=$(id -u) MC_GID=$(id -g)
 export MC_DATA MC_UID MC_GID
+case "$1" in up | run | create | start) sh "$repo/infra/trocar-volume.sh" conferir ;; esac
 exec docker compose --env-file "$repo/.env" --env-file "$D/instance.env" \
   -f "$repo/infra/compose.yml" -f "$repo/infra/compose.app.yml" "$@"
