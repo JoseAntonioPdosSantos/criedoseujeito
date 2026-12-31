@@ -1,0 +1,19 @@
+/* Meu plano */
+.plan-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:12px 0}
+.plan-facts div{padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface)}
+.plan-facts dt{font-size:13px;color:var(--muted)}
+.plan-facts dd{margin:2px 0 0;font-weight:700}
+.plan-cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.plan-cards li{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);overflow-wrap:anywhere}
+.plan-cards li[aria-current=true]{border-color:var(--action);border-width:2px}
+.plan-cards h3,.plan-cards p{margin:0}
+.plan-cards button{min-height:44px;margin-top:auto}
+.plan-notices p{margin:0 0 8px;padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--action);border-radius:var(--radius-sm);background:var(--surface)}
+#confirm{width:min(92vw,520px);max-height:88dvh;overflow:auto;padding:22px;border:0;border-radius:var(--radius-lg);background:var(--surface);color:var(--ink)}
+#confirm::backdrop{background:rgba(20,10,25,.5)}
+#confirm h2{margin-top:0}
+#confirm summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+#confirm label.check{display:flex;gap:10px;align-items:center;min-height:44px}
+.plan-document{white-space:pre-line}
+.plan-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.plan-actions button{min-height:44px}

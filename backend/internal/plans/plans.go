@@ -136,6 +136,35 @@ func insertVersion(ctx context.Context, tx Executor, planID string, version int,
 	return err
 }
 
+// offerMonthly puts a price on sale for the month, from the day the version opens and never before the offer it
+// replaces.
+func offerMonthly(ctx context.Context, tx Executor, planID string, price int, starts time.Time) error {
+	if price == 0 {
+		return nil
+	}
+	var day string
+	if err := tx.QueryRow(ctx, `SELECT to_char(greatest($2::date, coalesce(max(starts_on), $2::date)), 'YYYY-MM-DD') FROM plan_offer
+		WHERE plan_id = $1::uuid AND cycle = 'MONTHLY' AND off_sale_at IS NULL`, planID, starts.Format(dateLayout)).Scan(&day); err != nil {
+		return err
+	}
+	from, err := time.Parse(dateLayout, day)
+	if err != nil {
+		return err
+	}
+	return PutOffer(ctx, tx, planID, "MONTHLY", price, from)
+}
+
+// PutOffer puts a price on sale from a day; one already set for that day goes off sale.
+func PutOffer(ctx context.Context, tx Executor, planID, cycle string, price int, from time.Time) error {
+	if _, err := tx.Exec(ctx, `UPDATE plan_offer SET off_sale_at = now() WHERE plan_id = $1::uuid AND cycle = $2 AND starts_on = $3::date
+		AND off_sale_at IS NULL`, planID, cycle, from.Format(dateLayout)); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO plan_offer (plan_id, cycle, price_cents, starts_on) VALUES ($1::uuid, $2, $3, $4::date)`,
+		planID, cycle, price, from.Format(dateLayout))
+	return err
+}
+
 // Create registers a plan with its first version.
 func Create(ctx context.Context, tx Executor, code string, s Spec) error {
 	starts, ends, err := s.Check()
@@ -150,7 +179,10 @@ func Create(ctx context.Context, tx Executor, code string, s Spec) error {
 		}
 		return err
 	}
-	return insertVersion(ctx, tx, id, 1, s, starts, ends)
+	if err := insertVersion(ctx, tx, id, 1, s, starts, ends); err != nil {
+		return err
+	}
+	return offerMonthly(ctx, tx, id, s.PriceCents, starts)
 }
 
 // isDefault says whether new shops get this plan, holding the choice still until the transaction ends.
@@ -192,7 +224,18 @@ func NewVersion(ctx context.Context, tx Executor, code string, s Spec) (int, err
 		return 0, &Problem{"endsOn", "Este é o plano das lojas novas: ele não pode ter data de fim. Escolha outro para as lojas novas antes."}
 	}
 	// The unique (plan, version) makes two edits at once fail instead of both taking one number.
-	return last + 1, insertVersion(ctx, tx, id, last+1, s, starts, ends)
+	// The price goes to the offer only when the plan's price itself was changed: an offer set apart stays.
+	var previous int
+	if err := tx.QueryRow(ctx, `SELECT price_cents FROM plan_version WHERE plan_id = $1::uuid AND version = $2`, id, last).Scan(&previous); err != nil {
+		return 0, err
+	}
+	if err := insertVersion(ctx, tx, id, last+1, s, starts, ends); err != nil {
+		return 0, err
+	}
+	if previous == s.PriceCents {
+		return last + 1, nil
+	}
+	return last + 1, offerMonthly(ctx, tx, id, s.PriceCents, starts)
 }
 
 // SetActive opens or closes a plan to new shops.
@@ -231,6 +274,7 @@ type Subscription struct {
 	State        string
 	PeriodEnd    string
 	GraceDays    int
+	Cycle        string // "" keeps what the shop has
 }
 
 // ErrNoShop means the shop has no subscription.
@@ -252,7 +296,7 @@ func Assign(ctx context.Context, tx Executor, tenantID string, in Subscription, 
 	var planID, latestID string
 	var active bool
 	var latest Version
-	err = tx.QueryRow(ctx, `SELECT p.id, p.active, v.id, v.starts_on::text, v.ends_on::text
+	err = tx.QueryRow(ctx, `SELECT p.id, p.active AND NOT p.draft AND p.archived_at IS NULL, v.id, v.starts_on::text, v.ends_on::text
 		FROM plan p JOIN plan_version v ON v.plan_id = p.id WHERE p.code = $1 ORDER BY v.version DESC LIMIT 1`, in.PlanCode).
 		Scan(&planID, &active, &latestID, &latest.StartsOn, &latest.EndsOn)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -288,8 +332,8 @@ func Assign(ctx context.Context, tx Executor, tenantID string, in Subscription, 
 		return err
 	}
 	tag, err := tx.Exec(ctx, `UPDATE subscription s SET plan_version_id = v.id, plan = v.name, price_cents = $3, state = $4,
-		period_end = $5::date, grace_days = $6, updated_at = now() FROM plan_version v
-		WHERE v.id = $2::uuid AND s.tenant_id = $1::uuid`, tenantID, target, in.PriceCents, in.State, in.PeriodEnd, in.GraceDays)
+		period_end = $5::date, grace_days = $6, cycle = coalesce(nullif($7, ''), s.cycle), updated_at = now() FROM plan_version v
+		WHERE v.id = $2::uuid AND s.tenant_id = $1::uuid`, tenantID, target, in.PriceCents, in.State, in.PeriodEnd, in.GraceDays, in.Cycle)
 	if err != nil {
 		return err
 	}
@@ -312,7 +356,7 @@ func DefaultVersion(ctx context.Context, q interface {
 	var active bool
 	var starts string
 	var ends *string
-	err := q.QueryRow(ctx, `SELECT v.id, p.active, v.starts_on::text, v.ends_on::text FROM plan p JOIN plan_version v ON v.plan_id = p.id
+	err := q.QueryRow(ctx, `SELECT v.id, p.active AND NOT p.draft AND p.archived_at IS NULL, v.starts_on::text, v.ends_on::text FROM plan p JOIN plan_version v ON v.plan_id = p.id
 		WHERE p.code = $1 ORDER BY v.version DESC LIMIT 1`, code).Scan(&id, &active, &starts, &ends)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("%w: plano padrão %q", ErrUnknown, code)
@@ -338,7 +382,7 @@ func DefaultCode(ctx context.Context, q interface {
 func SetDefault(ctx context.Context, tx Executor, code string) error {
 	var active bool
 	var v Version
-	err := tx.QueryRow(ctx, `SELECT p.active, v.starts_on::text, v.ends_on::text FROM plan p JOIN plan_version v ON v.plan_id = p.id
+	err := tx.QueryRow(ctx, `SELECT p.active AND NOT p.draft AND p.archived_at IS NULL, v.starts_on::text, v.ends_on::text FROM plan p JOIN plan_version v ON v.plan_id = p.id
 		WHERE p.code = $1 ORDER BY v.version DESC LIMIT 1`, code).Scan(&active, &v.StartsOn, &v.EndsOn)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrUnknown
@@ -369,8 +413,13 @@ type Version struct {
 
 // Plan is a plan with its versions, newest first.
 type Plan struct {
-	Code   string `json:"code"`
-	Active bool   `json:"active"`
+	Code     string `json:"code"`
+	Active   bool   `json:"active"`
+	Draft    bool   `json:"draft"`
+	Archived bool   `json:"archived"`
+	// State is PREPARING, SCHEDULED, SELLING, OFF_SALE or ARCHIVED.
+	State      string `json:"state"`
+	Substitute string `json:"substitute,omitempty"`
 	// Open says a new shop may adopt it today: active, started and not ended.
 	Open     bool      `json:"open"`
 	Latest   Version   `json:"latest"`
@@ -384,7 +433,7 @@ func List(ctx context.Context, q interface {
 }) ([]Plan, error) {
 	today := clock.Today()
 	rows, err := q.Query(ctx, `
-		SELECT p.code, p.active, v.version, v.name, v.description, v.price_cents, v.limits,
+		SELECT p.code, p.active, p.draft, p.archived_at IS NOT NULL, coalesce((SELECT code FROM plan x WHERE x.id = p.substitute_id), ''), v.version, v.name, v.description, v.price_cents, v.limits,
 		       to_char(v.starts_on, 'YYYY-MM-DD'), to_char(v.ends_on, 'YYYY-MM-DD'),
 		       (SELECT count(*) FROM subscription s WHERE s.plan_version_id = v.id)
 		FROM plan p JOIN plan_version v ON v.plan_id = p.id
@@ -396,17 +445,30 @@ func List(ctx context.Context, q interface {
 	out := []Plan{}
 	for rows.Next() {
 		var code string
-		var active bool
+		var active, draft, archived bool
+		var substitute string
 		var v Version
 		var raw []byte
-		if err := rows.Scan(&code, &active, &v.Version, &v.Name, &v.Description, &v.PriceCents, &raw, &v.StartsOn, &v.EndsOn, &v.Customers); err != nil {
+		if err := rows.Scan(&code, &active, &draft, &archived, &substitute, &v.Version, &v.Name, &v.Description, &v.PriceCents, &raw, &v.StartsOn, &v.EndsOn, &v.Customers); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(raw, &v.Limits); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].Code != code {
-			out = append(out, Plan{Code: code, Active: active, Open: OpenOn(active, v, today), Latest: v})
+			p := Plan{Code: code, Active: active, Draft: draft, Archived: archived, Substitute: substitute,
+				Open: OpenOn(active && !draft && !archived, v, today), Latest: v, State: "OFF_SALE"}
+			switch {
+			case archived:
+				p.State = "ARCHIVED"
+			case draft:
+				p.State = "PREPARING"
+			case p.Open:
+				p.State = "SELLING"
+			case active && v.StartsOn > today:
+				p.State = "SCHEDULED"
+			}
+			out = append(out, p)
 		}
 		p := &out[len(out)-1]
 		p.Versions = append(p.Versions, v)
@@ -438,7 +500,7 @@ func Of(ctx context.Context, q interface {
 	var c Current
 	var raw []byte
 	err := q.QueryRow(ctx, `
-		SELECT p.code, v.version, v.name, s.price_cents, v.limits
+		SELECT p.code, v.version, v.name, s.price_cents, coalesce(s.limits, v.limits)
 		FROM subscription s JOIN plan_version v ON v.id = s.plan_version_id JOIN plan p ON p.id = v.plan_id
 		WHERE s.tenant_id = $1::uuid`, tenantID).Scan(&c.Code, &c.Version, &c.Name, &c.PriceCents, &raw)
 	if err != nil {

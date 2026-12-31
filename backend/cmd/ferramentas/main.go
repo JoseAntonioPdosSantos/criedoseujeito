@@ -5,6 +5,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"criedoseujeito/api/internal/clock"
+	"criedoseujeito/api/internal/contracts"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -34,7 +36,7 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("use: ferramentas migrate | create-shop | create-admin | load-catalog | fold-presets")
+		return errors.New("use: ferramentas migrate | create-shop | create-admin | load-catalog | fold-presets | contracts")
 	}
 	switch args[0] {
 	case "migrate":
@@ -51,6 +53,8 @@ func run(ctx context.Context, args []string) error {
 		return loadCatalog(ctx, args[1:])
 	case "fold-presets":
 		return foldPresets(ctx, args[1:])
+	case "contracts":
+		return openContracts(ctx, args[1:])
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }
@@ -260,4 +264,36 @@ func foldPresets(ctx context.Context, args []string) error {
 		fmt.Println("gravado no rascunho; revise e publique no painel, em Catálogo e preços")
 		return nil
 	})
+}
+
+// openContracts writes down the contract of the shops from before contracts (decision 0051). Without -apply it only
+// lists them and changes nothing.
+func openContracts(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("contracts", flag.ContinueOnError)
+	apply := flags.Bool("apply", false, "open the contracts (default: only list them)")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	url, err := process.Env("MC_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	list, err := contracts.Backfill(ctx, pool, clock.Today(), !*apply)
+	if err != nil {
+		return err
+	}
+	for _, shop := range list {
+		fmt.Printf("%s\tplano %s\t%d centavos\n", shop.Slug, shop.Plan, shop.PriceCents)
+	}
+	if *apply {
+		fmt.Printf("%d contrato(s) aberto(s), sem nenhum aceite registrado\n", len(list))
+	} else {
+		fmt.Printf("%d loja(s) sem contrato; nada foi gravado (use -apply)\n", len(list))
+	}
+	return nil
 }

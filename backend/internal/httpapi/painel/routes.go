@@ -92,6 +92,12 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("GET /api/v1/shop/me", s.staff(s.me))
 	mux.Handle("PUT /api/v1/shop/me/timezone", s.staff(s.staffTimezone))
 	mux.Handle("GET /api/v1/shop/plan", s.staff(s.shopPlan))
+	mux.Handle("GET /api/v1/shop/contract", s.staff(s.getContract, owner))
+	mux.Handle("POST /api/v1/shop/contract/quote", s.staff(s.quoteContract, owner))
+	mux.Handle("POST /api/v1/shop/contract/request", s.staff(s.requestContract, owner))
+	mux.Handle("POST /api/v1/shop/contract/accept", s.staff(s.acceptContract, owner))
+	mux.Handle("DELETE /api/v1/shop/contract/changes/{change}", s.staff(s.withdrawContract, owner))
+	mux.HandleFunc("POST /api/v1/public/billing/sandbox", s.sandboxPayment)
 	// The shop as a whole: frozen, off the air or deleted (decision 0047). Who serves the shop sees the state.
 	mux.Handle("GET /api/v1/shop/lifecycle", s.staff(s.getLifecycle, owner, desk))
 	mux.Handle("POST /api/v1/shop/lifecycle", s.staff(s.postLifecycle, identity.RoleOwner))

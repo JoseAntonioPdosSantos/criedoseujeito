@@ -1,31 +1,181 @@
 'use strict';
-// Meu plano (decision 0050): the limits of the shop's plan, how much is used and what it includes.
-(async () => {
+// Meu plano (decisions 0050 and 0051): what was contracted, how much is used and, for who is responsible for the
+// shop, what can be changed. Every price and date shown comes from the server.
+(() => {
   const $ = id => document.getElementById(id);
-  const item = (label, value) => {
-    const li = document.createElement('li'), strong = document.createElement('strong');
-    strong.textContent = value;
-    li.append(label, strong);
-    return li;
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children.filter(c => c !== null && c !== undefined && c !== false));
+    return node;
   };
-  const res = await fetch('/api/v1/shop/plan').catch(() => null);
-  if (res?.status === 401) return void (location.href = '/painel');
-  if (!res?.ok) return void ($('message').textContent = 'Não foi possível carregar o seu plano. Tente de novo.');
-  const {plan, usage} = await res.json(), limits = plan.limits;
-  $('plan-name').textContent = plan.name;
-  $('plan-price').textContent = plan.priceCents ? `${(plan.priceCents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})} por mês` : 'Grátis';
-  // The high ceilings that stand for unlimited.
-  const UNLIMITED = {maxProducts: 1000, maxCategories: 100, maxMonthlyOrders: 5000};
-  $('usage').replaceChildren(...[['Produtos ativos', 'maxProducts', 'products'], ['Produtos com foto', 'maxProductPhotos', 'productPhotos'],
-    ['Encomendas neste mês', 'maxMonthlyOrders', 'monthlyOrders'], ['Usuários', 'maxUsers', 'users'], ['Conexões de WhatsApp', 'maxWhatsApp', 'whatsApp']]
-    .filter(([, , key]) => usage[key] !== undefined).map(([label, max, key]) => {
-      const limit = limits[max], unlimited = limit === undefined || (UNLIMITED[max] && limit >= UNLIMITED[max]);
-      return item(label, unlimited ? `${usage[key]}, sem limite` : `${usage[key]} de ${limit}`);
+  const item = (label, value) => el('li', {}, label, el('strong', {textContent: value}));
+  const money = cents => (cents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
+  const date = v => v ? v.split('-').reverse().join('/') : '—';
+  const price = (cents, cycle) => cents ? `${money(cents)} por ${cycle === 'ANNUAL' ? 'ano' : 'mês'}` : 'Grátis';
+  const STATE = {AWAITING: 'Aguardando o seu aceite', ACTIVE: 'Ativo', SUSPENDED: 'Recursos pagos restritos', ENDED: 'Encerrado'};
+  const PAYMENT = {TESTE: 'Em teste', PAGA: 'Em dia', EM_ATRASO: 'Em atraso', CANCELADA: 'Cancelada'};
+  const REASON = {CONTRACTED: 'contratação', MIGRATED: 'registro do plano que você já tinha', RENEWED: 'renovação', ADJUSTED: 'reajuste', UPGRADED: 'upgrade',
+    PLAN_CHANGED: 'troca de plano', CANCELLED_TO_FREE: 'cancelamento', NOT_RENEWED: 'fim sem renovação', CLOSED_FOR_DEBT: 'encerramento por atraso', CHANGED_BY_PLATFORM: 'alteração pela plataforma'};
+  const INVOICE = {OPEN: 'em aberto', PAID: 'paga', VOID: 'anulada'};
+  const CHANGE = {SCHEDULED: 'Programado', AWAITING_ACCEPTANCE: 'Proposta esperando o seu aceite', AWAITING_PAYMENT: 'Esperando a confirmação do pagamento'};
+  let data, used = {}, current = {};
+
+  async function api(method, path, body) {
+    const res = await fetch('/api/v1/shop' + path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body && JSON.stringify(body)});
+    if (res.status === 401) location.href = '/painel';
+    const out = res.status === 204 ? null : await res.json();
+    if (!res.ok) throw Object.assign(new Error(out.errors?.[0]?.message || out.title), {status: res.status});
+    return out;
+  }
+  const say = (text, error) => { $('message').textContent = text; $('message').classList.toggle('error', !!error); };
+
+  // confirm shows what will happen and only goes on with the box ticked.
+  function confirm(title, lines, send) {
+    const dialog = $('confirm'), form = $('confirm-form');
+    $('confirm-title').textContent = title;
+    $('confirm-summary').replaceChildren(...lines.map(textContent => el('p', {textContent})));
+    $('confirm-document').textContent = `${data.document.title} (${data.document.version})\n\n${data.document.body}`;
+    $('confirm-error').textContent = '';
+    form.reset();
+    form.onsubmit = async e => {
+      e.preventDefault();
+      try {
+        const done = await send({document: data.document.version, accept: form.elements.accept.checked});
+        dialog.close();
+        await load();
+        say(done);
+      } catch (error) { $('confirm-error').textContent = error.message; }
+    };
+    dialog.showModal();
+  }
+  $('confirm-cancel').onclick = () => $('confirm').close();
+
+  // What is in use today and will not fit the new plan.
+  function impact(limits) {
+    const over = [['produtos ativos', 'maxProducts', 'products'], ['produtos com foto', 'maxProductPhotos', 'productPhotos'],
+      ['usuários', 'maxUsers', 'users'], ['conexões de WhatsApp', 'maxWhatsApp', 'whatsApp']]
+      .filter(([, max, key]) => limits[max] !== undefined && used[key] > limits[max]).map(([label, max, key]) => `${label}: você usa ${used[key]} e o novo plano permite ${limits[max]}`);
+    const lost = [['costControl', 'controle de CMV'], ['sheets', 'fichas técnicas'], ['supplies', 'gestão de insumos']]
+      .filter(([k]) => current.features?.[k] !== false && limits.features?.[k] === false).map(([, label]) => label);
+    return [over.length ? `Acima do limite do novo plano: ${over.join('; ')}.` : 'O que você usa hoje cabe no novo plano.',
+      lost.length ? `Deixam de estar disponíveis (os dados ficam guardados): ${lost.join(', ')}.` : null].filter(Boolean);
+  }
+
+  async function choose(planCode, cycle) {
+    try {
+      const q = await api('POST', '/contract/quote', {planCode, cycle});
+      const lines = q.kind === 'UPGRADE'
+        ? [`Plano ${q.planName}: ${price(q.priceCents, q.cycle)}.`, `Crédito do que já foi pago e não usado: ${money(q.creditCents)}.`,
+          `A pagar agora: ${money(q.dueCents)}.`, 'O plano muda quando o pagamento for confirmado. Até lá, vale o atual.', `Próxima renovação: ${date(q.nextOn)}.`]
+        : [q.kind === 'CANCEL' ? `A assinatura paga termina em ${date(q.effectiveOn)} e a loja continua no plano ${q.planName}.` : `Plano ${q.planName}: ${price(q.priceCents, q.cycle)}, a partir de ${date(q.effectiveOn)}.`,
+          'Até essa data você continua com tudo o que tem hoje.', ...impact(q.limits),
+          'Nenhum produto, pedido ou configuração é apagado. O que passar do limite do novo plano não poderá ser ampliado.'];
+      confirm(q.kind === 'CANCEL' ? 'Cancelar a assinatura paga' : 'Mudar de plano', lines, async by => {
+        await api('POST', '/contract/request', {planCode: q.kind === 'CANCEL' && !planCode ? '' : planCode, cycle, ...by});
+        return 'Pedido registrado.';
+      });
+    } catch (error) { say(error.message, true); }
+  }
+
+  function contract() {
+    const t = data.contract.term, facts = [['Situação', STATE[data.contract.status]], ['Cobrança', t.cycle === 'ANNUAL' ? 'Anual, à vista' : t.cycle === 'MONTHLY' ? 'Mensal' : 'Sem cobrança']];
+    if (t.cycle !== 'NONE') facts.push(['Pagamento', PAYMENT[data.state]], [data.state === 'TESTE' ? 'Teste até' : 'Pago até', date(data.paidUntil)], ['Renovação', date(t.endsOn)]);
+    if (t.protectedUntil) facts.push(['Preço protegido até', date(t.protectedUntil)]);
+    $('plan-price').textContent = price(t.priceCents, t.cycle);
+    if (t.cycle !== 'NONE' && !data.offers.some(o => o.planCode === t.planCode && o.cycle === t.cycle && o.priceCents === t.priceCents)) {
+      facts.push(['Condições preservadas', 'As suas continuam, mesmo fora de venda']);
+    }
+    $('contract-facts').replaceChildren(...facts.map(([k, v]) => el('div', {}, el('dt', {textContent: k}), el('dd', {textContent: v}))));
+    $('contract-facts').hidden = false;
+    $('owner-only').hidden = true;
+
+    $('notices').replaceChildren(...data.notices.map(textContent => el('p', {textContent})));
+    $('notices').hidden = !data.notices.length;
+
+    const pending = [];
+    if (!data.accepted) pending.push(el('li', {}, el('h3', {textContent: 'Aceite das condições'}),
+      el('p', {textContent: `O plano ${t.planName} está em uso e ainda não tem o seu aceite.`}),
+      el('button', {type: 'button', className: 'primary', textContent: 'Ler e aceitar', onclick: () => confirm('Aceitar as condições', [`Plano ${t.planName}: ${price(t.priceCents, t.cycle)}.`], async by => {
+        await api('POST', '/contract/accept', by);
+        return 'Aceite registrado.';
+      })})));
+    for (const c of data.changes.filter(c => CHANGE[c.status])) {
+      const what = c.kind === 'CANCEL' || c.kind === 'NO_RENEW' ? 'Fim da assinatura paga' : `${c.planName || t.planName}: ${price(c.priceCents, c.cycle)}`;
+      const actions = [];
+      if (c.status === 'AWAITING_ACCEPTANCE') actions.push(el('button', {type: 'button', className: 'primary', textContent: 'Ler e aceitar', onclick: () =>
+        confirm('Aceitar a proposta', [`${what}, a partir de ${date(c.effectiveOn)}.`, 'Sem o seu aceite, nada muda.'], async by => {
+          await api('POST', '/contract/accept', {changeId: c.id, ...by});
+          return 'Proposta aceita.';
+        })}));
+      const back = (label, done) => el('button', {type: 'button', textContent: label, onclick: async () => {
+        try { await api('DELETE', `/contract/changes/${c.id}`); await load(); say(done); } catch (error) { say(error.message, true); }
+      }});
+      if (c.origin === 'OWNER') actions.push(back('Desistir', 'Pedido desfeito. Nada mudou.'));
+      else if (c.status === 'AWAITING_ACCEPTANCE') actions.push(back('Recusar proposta', 'Proposta recusada. As suas condições continuam as mesmas.'));
+      pending.push(el('li', {}, el('h3', {textContent: CHANGE[c.status]}), el('p', {textContent: `${what}, a partir de ${date(c.effectiveOn)}.`}),
+        c.note ? el('p', {className: 'hint', textContent: c.note}) : null, ...actions));
+    }
+    for (const i of data.invoices.filter(i => i.status === 'OPEN')) pending.push(el('li', {}, el('h3', {textContent: 'Cobrança em aberto'}),
+      el('p', {textContent: `${money(i.amountCents)}, vencimento em ${date(i.dueOn)}.`}), el('p', {className: 'hint', textContent: 'O pagamento é combinado com a plataforma; nenhum dado de cartão é pedido aqui.'})));
+    $('pending-list').replaceChildren(...pending);
+    $('pending').hidden = !pending.length;
+
+    const paid = t.cycle !== 'NONE';
+    $('offers-note').textContent = data.paidContracting ? 'Subir de plano vale após o pagamento; descer ou cancelar vale no fim do período.'
+      : 'A contratação de planos pagos pelo painel ainda não está liberada: fale com a plataforma.';
+    $('offer-list').replaceChildren(...data.offers.map(o => {
+      const current = o.planCode === t.planCode && o.cycle === t.cycle;
+      // The saving of a year against twelve months of the same plan.
+      const monthly = o.cycle === 'ANNUAL' && data.offers.find(x => x.planCode === o.planCode && x.cycle === 'MONTHLY');
+      const saving = monthly ? Math.round((1 - o.priceCents / (monthly.priceCents * 12)) * 100) : 0;
+      const li = el('li', {}, el('h3', {textContent: `${o.planName}${o.cycle === 'ANNUAL' ? ' · anual' : o.cycle === 'MONTHLY' ? ' · mensal' : ''}`}),
+        el('p', {}, el('strong', {textContent: price(o.priceCents, o.cycle)})),
+        saving > 0 ? el('p', {className: 'hint', textContent: `Economia de ${saving}% em relação a 12 meses (${money(monthly.priceCents * 12)}).`}) : null,
+        el('p', {textContent: o.limits.maxProducts >= 1000 ? 'Produtos ativos sem limite.' : `Até ${o.limits.maxProducts} produtos ativos, ${o.limits.maxProductPhotos} com foto.`}));
+      if (current) li.setAttribute('aria-current', 'true');
+      const free = o.cycle === 'NONE';
+      li.append(current ? el('p', {textContent: 'Seu plano atual'}) : free && !paid ? null : el('button', {type: 'button', disabled: !free && !data.paidContracting,
+        textContent: free ? 'Cancelar assinatura paga' : `Escolher ${o.planName} ${o.cycle === 'ANNUAL' ? 'anual' : 'mensal'}`,
+        onclick: () => choose(free ? '' : o.planCode, free ? '' : o.cycle)}));
+      return li;
     }));
-  const f = limits.features;
-  $('features-title').hidden = !f;
-  $('features').replaceChildren(...(f ? [['Controle de CMV', f.costControl], ['Fichas técnicas', f.sheets], ['Gestão de insumos', f.supplies]] : [])
-    .map(([label, has]) => item(label, has ? 'Incluído' : 'Não incluído')));
-  $('plan').hidden = false;
-  $('message').textContent = '';
+    $('offers').hidden = !data.offers.length;
+
+    const rows = (id, list, text, empty) => $(id).replaceChildren(...(list.length ? list.map(x => el('li', {textContent: text(x)})) : [el('li', {textContent: empty})]));
+    rows('terms', data.terms, x => `${date(x.startsOn)} a ${date(x.closedOn || x.endsOn)}: ${x.planName}, ${price(x.priceCents, x.cycle)} (${REASON[x.reason] || x.reason})`, 'Nenhuma vigência.');
+    rows('invoices', data.invoices, i => `${date(i.dueOn)}: ${money(i.amountCents)}, ${INVOICE[i.status]}`, 'Nenhuma cobrança.');
+    rows('acceptances', data.acceptances, a => `${Fuso.dateTime(a.at)}: ${a.email}, texto ${a.document}`, 'Nenhum aceite registrado.');
+    $('history').hidden = false;
+  }
+
+  async function load() {
+    const res = await fetch('/api/v1/shop/plan').catch(() => null);
+    if (res?.status === 401) return void (location.href = '/painel');
+    if (!res?.ok) return void say('Não foi possível carregar o seu plano. Tente de novo.', true);
+    const {plan, usage} = await res.json(), limits = plan.limits;
+    [used, current] = [usage, limits];
+    $('plan-name').textContent = plan.name;
+    $('plan-price').textContent = plan.priceCents ? `${money(plan.priceCents)} por mês` : 'Grátis';
+    // The high ceilings that stand for unlimited.
+    const UNLIMITED = {maxProducts: 1000, maxCategories: 100, maxMonthlyOrders: 5000};
+    $('usage').replaceChildren(...[['Produtos ativos', 'maxProducts', 'products'], ['Produtos com foto', 'maxProductPhotos', 'productPhotos'],
+      ['Encomendas neste mês', 'maxMonthlyOrders', 'monthlyOrders'], ['Usuários', 'maxUsers', 'users'], ['Conexões de WhatsApp', 'maxWhatsApp', 'whatsApp']]
+      .filter(([, , key]) => usage[key] !== undefined).map(([label, max, key]) => {
+        const limit = limits[max], unlimited = limit === undefined || (UNLIMITED[max] && limit >= UNLIMITED[max]);
+        return item(label, unlimited ? `${usage[key]}, sem limite` : `${usage[key]} de ${limit}`);
+      }));
+    const f = limits.features;
+    $('features-title').hidden = !f;
+    $('features').replaceChildren(...(f ? [['Controle de CMV', f.costControl], ['Fichas técnicas', f.sheets], ['Gestão de insumos', f.supplies]] : [])
+      .map(([label, has]) => item(label, has ? 'Incluído' : 'Não incluído')));
+    $('plan').hidden = false;
+    say('');
+    try {
+      data = await api('GET', '/contract');
+      contract();
+    } catch (error) {
+      if (error.status !== 403) say(error.message, true); // staff see the limits only
+    }
+  }
+  load();
 })();

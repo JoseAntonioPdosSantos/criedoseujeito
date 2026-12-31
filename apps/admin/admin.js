@@ -351,6 +351,7 @@ async function load(reset) {
 }
 
 // Plans (decisions 0027 and 0050).
+const PLAN_STATE = {PREPARING: 'Em preparação', SCHEDULED: 'Programado', SELLING: 'Em comercialização', OFF_SALE: 'Fora de comercialização', ARCHIVED: 'Arquivado'};
 let planList = [], defaultPlan = '', editingPlan = null;
 // The high ceiling that stands for "Ilimitados*".
 const CEILING = {maxProducts: 1000, maxCategories: 100, maxMonthlyOrders: 5000};
@@ -377,19 +378,62 @@ async function plans() {
       ['Pedidos/mês', 'maxMonthlyOrders'], ['Usuários', 'maxUsers'], ['WhatsApp', 'maxWhatsApp']].map(([label, key]) => el('small', {textContent: `${label}: ${amountOf(p.latest.limits, key)}`}))),
     cell(planWindow(p.latest)),
     cell(...p.versions.map(v => el('small', {textContent: `v${v.version}: ${v.customers} ${v.customers === 1 ? 'cliente' : 'clientes'}`}))),
-    cell(tag(p.open ? 'Aberto a novos' : p.active ? 'Fora da vigência' : 'Fechado', p.open ? '' : 'off')),
+    cell(tag(PLAN_STATE[p.state], p.state === 'SELLING' ? '' : p.state === 'PREPARING' || p.state === 'SCHEDULED' ? 'warn' : 'off'),
+      p.substitute ? el('small', {textContent: `substituto: ${p.substitute}`}) : null),
     el('div', {className: 'row-actions'}, el('button', {type: 'button', textContent: 'Editar', onclick: () => openPlan(p)}),
       p.open && !p.latest.endsOn && p.code !== defaultPlan ? el('button', {type: 'button', textContent: 'Usar nas lojas novas', onclick: guard(async () => {
         await api('POST', `/plans/${p.code}/default`);
         say(`Lojas novas passam a entrar no plano ${p.latest.name}.`);
         await plans();
       })}) : null,
+      el('button', {type: 'button', textContent: 'Preços', ariaHasPopup: 'dialog', onclick: guard(() => prices(p))}),
+      p.draft || p.archived ? el('button', {type: 'button', textContent: p.draft ? 'Publicar' : 'Desarquivar', onclick: guard(async () => {
+        await api('POST', `/plans/${p.code}/publish`);
+        say(`${p.latest.name}: em comercialização.`);
+        await plans();
+      })}) : p.state === 'OFF_SALE' && p.code !== defaultPlan ? el('button', {type: 'button', textContent: 'Arquivar', onclick: guard(async () => {
+        await api('POST', `/plans/${p.code}/archive`);
+        say(`${p.latest.name}: arquivado.`);
+        await plans();
+      })}) : null,
       // Closing the plan of new shops would leave the signup with none.
-      p.code === defaultPlan && p.active ? null : el('button', {type: 'button', textContent: p.active ? 'Fechar a novos' : 'Reabrir', onclick: guard(async () => {
+      p.draft || p.archived || p.code === defaultPlan && p.active ? null : el('button', {type: 'button', textContent: p.active ? 'Fechar a novos' : 'Reabrir', onclick: guard(async () => {
         await api('POST', `/plans/${p.code}/active`, {active: !p.active});
         say(p.active ? `${p.latest.name}: fechado a novos clientes; quem já está nele continua.` : `${p.latest.name}: reaberto.`);
         await plans();
       })})))));
+}
+// The prices of a plan, by cycle: publishing one changes nobody who already contracted.
+const priceBox = el('div', {className: 'shop-more'});
+let priceWindow;
+async function prices(p) {
+  priceWindow ??= document.body.appendChild(AdminShell.frame(priceBox, 'Ofertas e preços'));
+  const {offers} = await api('GET', `/plans/${p.code}/offers`), today = new Date().toLocaleDateString('en-CA', {timeZone: 'America/Sao_Paulo'});
+  const form = el('form', {className: 'fields'});
+  form.innerHTML = '<label>Periodicidade<select name="cycle"><option value="MONTHLY">Mensal</option><option value="ANNUAL">Anual, à vista</option></select></label>'
+    + '<label>Valor (R$)<input name="price" inputmode="decimal" required></label><label>A partir de<input type="date" name="startsOn" required></label><button class="primary">Publicar preço</button>';
+  form.elements.startsOn.value = form.elements.startsOn.min = today;
+  form.onsubmit = guard(async () => {
+    const cents = Math.round(Number(form.elements.price.value.replace(/\./g, '').replace(',', '.')) * 100);
+    await api('POST', `/plans/${p.code}/offers`, {cycle: form.elements.cycle.value, priceCents: cents, startsOn: form.elements.startsOn.value});
+    say('Preço publicado. Quem já contratou mantém o que contratou.');
+    await prices(p);
+  });
+  const substitute = el('form', {className: 'fields'}, el('label', {}, 'Plano substituto (não move ninguém)', el('select', {name: 'code'},
+    el('option', {value: '', textContent: 'Nenhum'}), ...planList.filter(x => x.code !== p.code && x.open).map(x => el('option', {value: x.code, textContent: x.latest.name, selected: x.code === p.substitute})))),
+    el('button', {textContent: 'Salvar substituto'}));
+  substitute.onsubmit = guard(async () => {
+    await api('PUT', `/plans/${p.code}/substitute`, {code: substitute.elements.code.value});
+    say('Substituto salvo.');
+    await plans();
+  });
+  priceBox.replaceChildren(el('p', {}, el('strong', {textContent: p.latest.name})),
+    offers.length ? el('ul', {className: 'stat-list'}, ...offers.map(o => el('li', {},
+      el('span', {textContent: `${o.cycle === 'ANNUAL' ? 'Anual' : 'Mensal'} · ${money(o.priceCents)} · desde ${dayOnly(o.startsOn)}${o.offSaleAt ? ' · fora de venda' : ''}`}),
+      o.offSaleAt ? null : el('button', {type: 'button', textContent: 'Tirar de venda', onclick: guard(async () => { await api('POST', `/offers/${o.id}/off-sale`); await prices(p); })}))))
+      : el('p', {className: 'hint', textContent: 'Sem preço publicado.'}),
+    form, substitute);
+  AdminShell.openDialog(priceWindow);
 }
 function openPlan(p) {
   const f = $('plan-form');
@@ -579,7 +623,7 @@ $('login-form').onsubmit = guard(async e => {
   }
   f.password.value = '';
   show(true);
-  await Promise.all([load(true), summary(), plans(), templates(), deletionPolicy(), globalThis.loadThemes?.()]);
+  await Promise.all([load(true), summary(), plans(), templates(), deletionPolicy(), globalThis.loadThemes?.(), globalThis.loadContracts?.()]);
 });
 $('logout').onclick = guard(async () => { await api('POST', '/auth/logout'); show(false); });
 $('more').onclick = guard(() => load(false));
@@ -641,6 +685,6 @@ $('deletion-form').onsubmit = async e => {
   try {
     await api('GET', '/me');
     show(true);
-    await Promise.all([load(true), summary(), plans(), templates(), deletionPolicy(), globalThis.loadThemes?.()]);
+    await Promise.all([load(true), summary(), plans(), templates(), deletionPolicy(), globalThis.loadThemes?.(), globalThis.loadContracts?.()]);
   } catch { show(false); }
 })();

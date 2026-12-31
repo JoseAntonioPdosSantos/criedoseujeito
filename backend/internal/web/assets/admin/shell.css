@@ -159,6 +159,7 @@ body.adm[data-area=cobranca] .company-table .row-actions>button+button{display:n
 .company-table{--columns:minmax(0,2.2fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1.4fr) minmax(0,1.7fr)}
 body.adm[data-area=cobranca] .company-table{--columns:minmax(0,1.8fr) minmax(0,.9fr) minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr)}
 .plan-table{--columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,.9fr) minmax(0,1fr) minmax(0,1.6fr)}
+.contract-table{--columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,.8fr)}
 .model-table{--columns:minmax(0,2.8fr) minmax(0,.8fr) minmax(0,.8fr) minmax(0,.9fr) minmax(0,.8fr)}
 .case-table{--columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1fr)}
 .risk-table,.recent-table{--columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1fr)}
