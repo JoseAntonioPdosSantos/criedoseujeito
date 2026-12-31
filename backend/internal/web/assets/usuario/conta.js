@@ -92,6 +92,14 @@ async function openShop(slug, quiet) {
   }
 }
 
+// Enter presses the sign-in button itself, without counting on the browser to send the form.
+// click() does nothing while the button is disabled, so one sending at a time still holds.
+$('login-form').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT') return;
+  e.preventDefault();
+  if (!e.repeat) e.currentTarget.querySelector('#login-submit').click();
+});
+
 $('login-form').onsubmit = async event => {
   event.preventDefault();
   const email = $('login-email').value.trim(), password = $('login-password').value;
