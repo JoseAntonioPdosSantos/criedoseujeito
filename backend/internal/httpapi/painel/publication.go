@@ -146,6 +146,14 @@ func (s *server) publish(w http.ResponseWriter, r *http.Request, p identity.Prin
 	case err != nil:
 		s.Fail(w, r, err)
 	default:
+		// Publishing without having opened the preview is a review left aside, and it is written down as such.
+		if err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) error {
+			_, err := tx.Exec(r.Context(), `UPDATE tenant SET review_skipped_at = coalesce(review_skipped_at, now())
+				WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid AND NOT EXISTS (SELECT 1 FROM customer_link WHERE preview)`)
+			return err
+		}); err != nil {
+			s.Log.Error("publish: record the review left aside", "requestId", comum.Info(r).ID, "error", err)
+		}
 		s.publicationView(w, r, p, http.StatusOK)
 	}
 }

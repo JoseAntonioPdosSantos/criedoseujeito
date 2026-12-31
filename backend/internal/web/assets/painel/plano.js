@@ -19,6 +19,9 @@
   const INVOICE = {OPEN: 'em aberto', PAID: 'paga', VOID: 'anulada'};
   const CHANGE = {SCHEDULED: 'Programado', AWAITING_ACCEPTANCE: 'Proposta esperando o seu aceite', AWAITING_PAYMENT: 'Esperando a confirmação do pagamento'};
   let data, used = {}, current = {};
+  // Right after the signup the page is the choice of the plan (decision 0054): the offers and going on.
+  const choosing = new URLSearchParams(location.search).has('escolher');
+  const AFTER = '/painel/comecar';
 
   async function api(method, path, body) {
     const res = await fetch('/api/v1/shop' + path, {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body && JSON.stringify(body)});
@@ -42,6 +45,7 @@
       try {
         const done = await send({document: data.document.version, accept: form.elements.accept.checked});
         dialog.close();
+        if (choosing) return void location.assign(AFTER);
         await load();
         say(done);
       } catch (error) { $('confirm-error').textContent = error.message; }
@@ -59,6 +63,27 @@
       .filter(([k]) => current.features?.[k] !== false && limits.features?.[k] === false).map(([, label]) => label);
     return [over.length ? `Acima do limite do novo plano: ${over.join('; ')}.` : 'O que você usa hoje cabe no novo plano.',
       lost.length ? `Deixam de estar disponíveis (os dados ficam guardados): ${lost.join(', ')}.` : null].filter(Boolean);
+  }
+
+  // Keeping the plan the shop started with is accepting its conditions; who already did only goes on.
+  function accept(t) {
+    if (data.accepted) return void location.assign(AFTER);
+    confirm('Aceitar as condições', [`Plano ${t.planName}: ${price(t.priceCents, t.cycle)}.`], async by => {
+      await api('POST', '/contract/accept', by);
+      return 'Aceite registrado.';
+    });
+  }
+  function choice(t) {
+    document.querySelector('h1').textContent = 'Escolha como deseja começar.';
+    document.querySelector('.page-head .sub').textContent = 'Encontre o plano adequado ao momento do seu negócio.';
+    $('offers-title').textContent = 'Planos disponíveis';
+    for (const id of ['plan', 'pending', 'history', 'notices']) $(id).hidden = true;
+    // With nothing to show as an offer, the plan the shop already has is what there is to accept.
+    if (!data.offers.some(o => o.planCode === t.planCode && o.cycle === t.cycle)) {
+      $('offer-list').prepend(el('li', {}, el('h3', {textContent: t.planName}), el('p', {}, el('strong', {textContent: price(t.priceCents, t.cycle)})),
+        el('button', {type: 'button', className: 'primary', textContent: `Continuar com ${t.planName}`, onclick: () => accept(t)})));
+      $('offers').hidden = false;
+    }
   }
 
   async function choose(planCode, cycle) {
@@ -130,16 +155,22 @@
       const saving = monthly ? Math.round((1 - o.priceCents / (monthly.priceCents * 12)) * 100) : 0;
       const li = el('li', {}, el('h3', {textContent: `${o.planName}${o.cycle === 'ANNUAL' ? ' · anual' : o.cycle === 'MONTHLY' ? ' · mensal' : ''}`}),
         el('p', {}, el('strong', {textContent: price(o.priceCents, o.cycle)})),
+        o.description ? el('p', {textContent: o.description}) : null,
         saving > 0 ? el('p', {className: 'hint', textContent: `Economia de ${saving}% em relação a 12 meses (${money(monthly.priceCents * 12)}).`}) : null,
         el('p', {textContent: o.limits.maxProducts >= 1000 ? 'Produtos ativos sem limite.' : `Até ${o.limits.maxProducts} produtos ativos, ${o.limits.maxProductPhotos} com foto.`}));
       if (current) li.setAttribute('aria-current', 'true');
       const free = o.cycle === 'NONE';
+      if (choosing && current) {
+        li.append(el('button', {type: 'button', className: 'primary', textContent: `Continuar com ${o.planName}`, onclick: () => accept(t)}));
+        return li;
+      }
       li.append(current ? el('p', {textContent: 'Seu plano atual'}) : free && !paid ? null : el('button', {type: 'button', disabled: !free && !data.paidContracting,
         textContent: free ? 'Cancelar assinatura paga' : `Escolher ${o.planName} ${o.cycle === 'ANNUAL' ? 'anual' : 'mensal'}`,
         onclick: () => choose(free ? '' : o.planCode, free ? '' : o.cycle)}));
       return li;
     }));
     $('offers').hidden = !data.offers.length;
+    if (choosing) return void choice(t);
 
     const rows = (id, list, text, empty) => $(id).replaceChildren(...(list.length ? list.map(x => el('li', {textContent: text(x)})) : [el('li', {textContent: empty})]));
     rows('terms', data.terms, x => `${date(x.startsOn)} a ${date(x.closedOn || x.endsOn)}: ${x.planName}, ${price(x.priceCents, x.cycle)} (${REASON[x.reason] || x.reason})`, 'Nenhuma vigência.');
@@ -168,13 +199,17 @@
     $('features-title').hidden = !f;
     $('features').replaceChildren(...(f ? [['Controle de CMV', f.costControl], ['Fichas técnicas', f.sheets], ['Gestão de insumos', f.supplies]] : [])
       .map(([label, has]) => item(label, has ? 'Incluído' : 'Não incluído')));
-    $('plan').hidden = false;
+    $('plan').hidden = choosing;
     say('');
     try {
       data = await api('GET', '/contract');
       contract();
     } catch (error) {
       if (error.status !== 403) say(error.message, true); // staff see the limits only
+      if (choosing) {
+        $('plan').hidden = false; // the choice could not be loaded: the plan in force stays in sight
+        $('plan').append(el('p', {}, el('a', {className: 'button', href: AFTER, textContent: 'Continuar a configuração'})));
+      }
     }
   }
   load();

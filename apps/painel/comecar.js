@@ -27,7 +27,7 @@ function stepsOf(s) {
     {key: 'schedule', name: 'Disponibilidade', title: 'Organize sua disponibilidade', text: 'Dias de atendimento, capacidade de produção e horários de entrega ou retirada.',
       done: s.schedule},
     {key: 'review', name: 'Revisão e teste', title: 'Experimente sua loja', text: 'Veja a loja como o seu cliente vai ver. É recomendado, não obrigatório.',
-      done: s.reviewed || s.reviewSkipped || s.visible, state: s.reviewed ? 'Prévia aberta' : s.reviewSkipped ? 'Revisão dispensada' : ''},
+      done: s.reviewed || s.reviewSkipped || s.visible, state: s.reviewed ? 'Prévia aberta' : s.reviewSkipped ? 'Revisão dispensada' : s.visible ? 'Sem registro' : ''},
     {key: 'publish', name: 'Publicação', title: 'Publique sua loja', text: 'Confira o que falta e disponibilize o catálogo e a loja ao público.',
       done: s.published && s.visible},
   ];
@@ -105,6 +105,7 @@ function panel(steps, i) {
     actions.push(el('button', {type: 'button', className: 'primary', textContent: 'Abrir a prévia', onclick: preview}));
     if (!step.done) actions.push(el('button', {type: 'button', textContent: 'Pular por agora', onclick: skip}));
   } else if (step.key === 'publish') {
+    if (!shop.reviewed && !shop.reviewSkipped && !shop.visible) $('panel-text').textContent += ' Se publicar sem abrir a prévia, a revisão fica registrada como dispensada.';
     const missing = steps.slice(0, 4).filter(x => !x.done);
     $('missing-steps').replaceChildren(...missing.map(x => el('li', {className: 'missing'},
       el('span', {textContent: `○ ${x.name}`}), el('button', {type: 'button', textContent: `Resolver ${x.name.toLowerCase()}`, onclick: () => open(x.key)}))));

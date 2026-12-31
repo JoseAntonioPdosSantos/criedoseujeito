@@ -49,6 +49,8 @@ type Settings struct {
 	RestrictLate bool `json:"restrictLate"`
 	// DisableExcess turns off, without erasing, the products beyond a smaller plan.
 	DisableExcess bool `json:"disableExcess"`
+	// ChoosePlanAtSignup takes who opens a shop to choose and accept a plan before the first steps (decision 0054).
+	ChoosePlanAtSignup bool `json:"choosePlanAtSignup"`
 }
 
 // Check says what is wrong with a configuration.

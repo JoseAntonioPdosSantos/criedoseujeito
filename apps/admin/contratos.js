@@ -36,7 +36,7 @@
       metric('Upgrades em 30 dias', n.upgrades30, 'chart', `${n.downgrades30} downgrades, ${n.cancellations30} cancelamentos`));
     const s = data.settings, f = $('commercial-form').elements;
     for (const k of ['graceDays', 'closeAfterDays', 'noticeDays', 'protectionMonths', 'freePlan']) f[k].value = s[k];
-    for (const k of ['paidContracting', 'issueInvoices', 'restrictLate', 'disableExcess']) f[k].checked = s[k];
+    for (const k of ['paidContracting', 'issueInvoices', 'restrictLate', 'disableExcess', 'choosePlanAtSignup']) f[k].checked = s[k];
     $('commercial-document').textContent = `Texto de aceite em uso: ${data.document.version}${data.document.legalReviewed ? '' : ' — MINUTA sem revisão jurídica'}.`;
     return data;
   }
@@ -183,7 +183,7 @@
   $('commercial-form').onsubmit = guard(async e => {
     const f = e.target.elements;
     await api('PUT', '/commercial/settings', {...Object.fromEntries(['graceDays', 'closeAfterDays', 'noticeDays', 'protectionMonths'].map(k => [k, Number(f[k].value)])),
-      freePlan: f.freePlan.value, ...Object.fromEntries(['paidContracting', 'issueInvoices', 'restrictLate', 'disableExcess'].map(k => [k, f[k].checked]))});
+      freePlan: f.freePlan.value, ...Object.fromEntries(['paidContracting', 'issueInvoices', 'restrictLate', 'disableExcess', 'choosePlanAtSignup'].map(k => [k, f[k].checked]))});
     say('Configurações comerciais salvas.');
   });
   $('contract-filter').onsubmit = guard(list);
