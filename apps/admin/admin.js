@@ -612,6 +612,14 @@ $('template-form').onsubmit = guard(async e => {
   await openTemplate(body.key);
 });
 
+// Enter presses the sign-in button itself, without counting on the browser to send the form.
+// click() does nothing while the button is disabled, so one sending at a time still holds.
+$('login-form').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT') return;
+  e.preventDefault();
+  if (!e.repeat) e.currentTarget.querySelector('.enter').click();
+});
+
 $('login-form').onsubmit = guard(async e => {
   const f = e.target, button = f.querySelector('.enter');
   button.disabled = true;
