@@ -79,6 +79,9 @@ type Invoice struct {
 	Credit int64  `json:"creditCents"`
 	DueOn  string `json:"dueOn"`
 	Status string `json:"status"`
+	// Receipt is what became of the last proof sent for this charge, and why.
+	Receipt     string `json:"receipt,omitempty"`
+	ReceiptNote string `json:"receiptNote,omitempty"`
 }
 
 // Acceptance is one evidence; the person shows to the platform and to the shop's owner only.
@@ -137,8 +140,10 @@ func ReadDetail(ctx context.Context, tx pgx.Tx, tenantID string, staff bool) (d 
 		revoked_at IS NOT NULL FROM contract_benefit WHERE contract_id = $1::uuid ORDER BY created_at DESC`, id); err != nil {
 		return d, err
 	}
-	if d.Invoices, err = collect[Invoice](ctx, tx, `SELECT id::text, kind, amount_cents, credit_cents, to_char(due_on, 'YYYY-MM-DD'), status
-		FROM invoice WHERE contract_id = $1::uuid ORDER BY created_at DESC LIMIT 36`, id); err != nil {
+	if d.Invoices, err = collect[Invoice](ctx, tx, `SELECT id::text, kind, amount_cents, credit_cents, to_char(due_on, 'YYYY-MM-DD'), i.status,
+		coalesce(r.status, ''), coalesce(r.reason, '')
+		FROM invoice i LEFT JOIN LATERAL (SELECT status, reason FROM payment_receipt WHERE invoice_id = i.id ORDER BY sent_at DESC LIMIT 1) r ON true
+		WHERE i.contract_id = $1::uuid ORDER BY i.created_at DESC LIMIT 36`, id); err != nil {
 		return d, err
 	}
 	if d.Acceptances, err = collect[Acceptance](ctx, tx, `SELECT a.accepted_at, u.email::text, a.document, a.conditions_hash

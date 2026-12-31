@@ -47,9 +47,10 @@
     mark(null);
     const rows = [['Empresa', company()?.name || (form.kind.value === 'PJ' ? 'Nova empresa (pessoa jurídica)' : 'Seu negócio como pessoa física')],
       ['Nome da loja', form.shopName.value.trim()], ['Unidade', form.unit.value.trim() || '—'],
-      ['Endereço da loja', `${location.origin}/loja/${form.slug.value || slugOf(form.shopName.value)}`],
+      ['Endereço da loja', `${location.origin}/${form.slug.value || slugOf(form.shopName.value)}`],
       ...(form.cnpj.value && kind() === 'PJ' ? [['CNPJ', form.cnpj.value]] : []),
-      ['Plano', `${options.offer.plan} · ${money(options.offer.priceCents)} por mês, com ${options.offer.trialDays} dias de teste`]];
+      ['Plano', options.choosePlan ? 'Você compara os planos e escolhe logo depois de criar a loja.'
+        : `${options.offer.plan} · ${money(options.offer.priceCents)} por mês, com ${options.offer.trialDays} dias de teste`]];
     $('review').replaceChildren(...rows.flatMap(([t, d]) => [el('dt', {textContent: t}), el('dd', {textContent: d})]));
     step(2);
   }
@@ -61,7 +62,7 @@
         shopName: form.shopName.value, unit: form.unit.value, slug: slugTyped ? form.slug.value : ''});
       form.hidden = true;
       $('done').hidden = false;
-      $('go').onclick = guard(() => Contexto.go(made.id));
+      $('go').onclick = guard(() => Contexto.go(made.id, made.next));
       $('go').focus();
     } catch (e) {
       if (e.field) { step(1); mark(e.field); }

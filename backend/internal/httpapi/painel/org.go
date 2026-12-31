@@ -2,6 +2,7 @@ package painel
 
 import (
 	"context"
+	"criedoseujeito/api/internal/contracts"
 	"errors"
 	"net/http"
 	"slices"
@@ -146,7 +147,7 @@ func (s *server) newShopOptions(w http.ResponseWriter, r *http.Request, a org.Ac
 		return
 	}
 	owned := slices.DeleteFunc(view.Companies, func(c org.Company) bool { return c.Role != org.CompanyOwner })
-	comum.WriteJSON(w, http.StatusOK, map[string]any{"companies": owned, "quota": view.Quota, "offer": offer})
+	comum.WriteJSON(w, http.StatusOK, map[string]any{"companies": owned, "quota": view.Quota, "offer": offer, "choosePlan": s.choosesPlan(r)})
 }
 
 func (s *server) createShop(w http.ResponseWriter, r *http.Request, a org.Actor) {
@@ -187,7 +188,11 @@ func (s *server) createShop(w http.ResponseWriter, r *http.Request, a org.Actor)
 	if !made.New {
 		status = http.StatusOK
 	}
-	comum.WriteJSON(w, status, map[string]string{"id": made.ID, "slug": made.Slug})
+	out := map[string]string{"id": made.ID, "slug": made.Slug}
+	if made.New && s.choosesPlan(r) {
+		out["next"] = choosePlanPage
+	}
+	comum.WriteJSON(w, status, out)
 }
 
 func (s *server) askForMore(w http.ResponseWriter, r *http.Request, a org.Actor) {
@@ -574,4 +579,16 @@ func (s *server) unlink(w http.ResponseWriter, r *http.Request, a org.Actor) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// choosePlanPage is where who just opened a shop chooses its plan (decision 0054), for the first shop or another.
+const choosePlanPage = "/painel/plano?escolher=1"
+
+// choosesPlan says whether the platform asks for that choice. Not knowing is not asking: the shop already has a plan.
+func (s *server) choosesPlan(r *http.Request) bool {
+	settings, err := contracts.ReadSettings(r.Context(), s.Pool)
+	if err != nil {
+		s.Log.Warn("commercial settings not read", "requestId", comum.Info(r).ID, "error", err)
+	}
+	return settings.ChoosePlanAtSignup
 }

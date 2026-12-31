@@ -1,6 +1,7 @@
 package painel
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 
 	"github.com/jackc/pgx/v5"
 
@@ -17,6 +19,8 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/plans"
 )
 
 // The shop's side of its contract (decision 0051): only who is responsible for the shop sees it, asks and accepts.
@@ -50,9 +54,12 @@ func (s *server) getContract(w http.ResponseWriter, r *http.Request, p identity.
 		Offers          []contracts.Offer  `json:"offers"`
 		Document        contracts.Document `json:"document"`
 		PaidContracting bool               `json:"paidContracting"`
-		Accepted        bool               `json:"accepted"`
-		State           string             `json:"state"`
-		PaidUntil       string             `json:"paidUntil"`
+		// Pix is where to pay by hand; empty while the platform has no key.
+		PixKey    string `json:"pixKey,omitempty"`
+		PixHolder string `json:"pixHolder,omitempty"`
+		Accepted  bool   `json:"accepted"`
+		State     string `json:"state"`
+		PaidUntil string `json:"paidUntil"`
 	}
 	err = db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) (err error) {
 		if out.Detail, err = contracts.ReadDetail(r.Context(), tx, p.TenantID, false); err != nil {
@@ -72,6 +79,7 @@ func (s *server) getContract(w http.ResponseWriter, r *http.Request, p identity.
 			return err
 		}
 		out.PaidContracting = settings.PaidContracting
+		out.PixKey, out.PixHolder = settings.PixKey, settings.PixHolder
 		out.Accepted = len(out.Acceptances) > 0
 		return tx.QueryRow(r.Context(), `SELECT CASE WHEN state = 'PAGA' AND period_end < $2::date THEN 'EM_ATRASO' ELSE state END, to_char(period_end, 'YYYY-MM-DD')
 			FROM subscription WHERE tenant_id = $1::uuid`, p.TenantID, today).
@@ -105,9 +113,30 @@ func (s *server) contractTx(w http.ResponseWriter, r *http.Request, p identity.P
 	}
 }
 
+// usage is what the shop uses now, for the check of a smaller plan. It answers the failure itself.
+func (s *server) usage(w http.ResponseWriter, r *http.Request, p identity.Principal) (*plans.Usage, bool) {
+	var u plans.Usage
+	if err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
+		u, err = plans.UsageOf(r.Context(), tx, p.TenantID)
+		return err
+	}); err != nil {
+		s.Fail(w, r, err)
+		return nil, false
+	}
+	// Without the worker the connections stay unknown, and a plan that tightens them waits.
+	if list, err := s.WhatsApp.List(r.Context(), p.TenantID); err == nil {
+		u.WhatsApp = len(list)
+	}
+	return &u, true
+}
+
 func (s *server) quoteContract(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	var in contracts.Request
 	if !comum.Decode(w, r, &in) {
+		return
+	}
+	var ok bool
+	if in.Used, ok = s.usage(w, r, p); !ok {
 		return
 	}
 	s.contractTx(w, r, p, func(tx pgx.Tx, c *contracts.Contract) (any, error) {
@@ -140,8 +169,55 @@ func (s *server) requestContract(w http.ResponseWriter, r *http.Request, p ident
 	if !ok {
 		return
 	}
+	if in.Used, ok = s.usage(w, r, p); !ok {
+		return
+	}
 	s.contractTx(w, r, p, func(tx pgx.Tx, c *contracts.Contract) (any, error) {
 		return contracts.Ask(r.Context(), tx, c, in.Request, by, clock.Today())
+	})
+}
+
+// uuidText keeps what cannot be an id away from the database.
+var uuidText = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+// maxReceipt is the largest proof of payment taken.
+const maxReceipt = 5 << 20
+
+// sendReceipt takes the proof of a Pix, as the body of the request, and gives the access at once (decision 0055).
+// A picture is written again; a PDF is kept as sent and only ever downloaded.
+func (s *server) sendReceipt(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	invoice := r.PathValue("id")
+	if !uuidText.MatchString(invoice) {
+		comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Cobrança não encontrada.")
+		return
+	}
+	if !s.byProductPhoto.Allow("receipt:" + p.TenantID) {
+		comum.TooMany(w, r, "Muitos envios. Aguarde alguns minutos.")
+		return
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxReceipt))
+	if err != nil {
+		comum.Problem(w, r, http.StatusRequestEntityTooLarge, "TOO_LARGE", "O arquivo é grande demais (máximo 5 MB).")
+		return
+	}
+	kind := "application/pdf"
+	if !bytes.HasPrefix(data, []byte("%PDF-")) {
+		kind = "image/jpeg"
+		if data, _, _, err = photos.Process(data); err != nil {
+			comum.Problem(w, r, http.StatusUnprocessableEntity, "INVALID_FILE", "Envie o comprovante em PDF, JPEG, PNG ou WebP.")
+			return
+		}
+	}
+	s.contractTx(w, r, p, func(tx pgx.Tx, c *contracts.Contract) (any, error) {
+		settings, err := contracts.ReadSettings(r.Context(), tx)
+		if err != nil {
+			return nil, err
+		}
+		if settings.PixKey == "" {
+			return nil, &contracts.Refusal{Code: "PIX_OFF", Message: "O pagamento por Pix ainda não está disponível. Fale com a plataforma."}
+		}
+		_, err = contracts.SendReceipt(r.Context(), tx, c, invoice, data, kind, p.UserID, clock.Today())
+		return nil, err
 	})
 }
 

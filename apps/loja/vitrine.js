@@ -73,7 +73,18 @@ const commit = (replace = false) => {
 };
 const isHome = () => !state.q && !state.cat && !state.sort && !state.min && !state.max;
 
+// A test link brings its secret after the #: it is traded for a cookie and leaves the address (decision 0055).
+async function testLink() {
+  const token = location.hash.startsWith('#teste=') && location.hash.slice(7);
+  if (!token) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    await fetch(`${api}/test-access`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token})});
+  } catch { /* without it the shop looks as it does to anyone */ }
+}
+
 async function start() {
+  await testLink();
   let res;
   try {
     res = await fetch(api, {headers: {Accept: 'application/json'}});
@@ -127,7 +138,7 @@ function theme() {
   }
 }
 
-const orderable = () => shop.open && (shop.online || !!shop.whatsappUrl);
+const orderable = () => !shop.testView && shop.open && (shop.online || !!shop.whatsappUrl);
 
 function header() {
   $('account').href = `/conta?loja=${encodeURIComponent(shop.slug)}`;
@@ -184,6 +195,12 @@ function notice() {
     const band = el('div', {className: 'faixa-loja', textContent: shop.paused});
     band.setAttribute('role', 'status');
     document.body.prepend(band);
+  }
+  if (shop.testView) {
+    document.body.classList.add('vendo-teste');
+    n.textContent = 'Link de teste: esta loja ainda não está publicada. Dá para olhar os produtos, mas não para pedir.';
+    n.hidden = false;
+    return;
   }
   if (!shop.open || shop.productCount === 0) { n.textContent = 'A loja está preparando o cardápio. Volte em breve.'; n.hidden = false; }
   else if (!orderable()) { n.textContent = 'Esta loja ainda não divulgou um WhatsApp para pedidos. Você pode ver os produtos, mas ainda não dá para pedir por aqui.'; n.hidden = false; }

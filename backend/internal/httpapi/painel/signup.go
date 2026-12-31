@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/catalog"
-	"criedoseujeito/api/internal/contracts"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
@@ -174,10 +173,8 @@ func (s *server) openShop(w http.ResponseWriter, r *http.Request, in tenant.Sign
 	setCookie(w, token, int(identity.SessionTTL.Seconds()))
 	// The shop exists and has the plan of new shops; where the platform asks, its owner now chooses and accepts.
 	next := "/painel/comecar"
-	if settings, err := contracts.ReadSettings(r.Context(), s.Pool); err != nil {
-		s.Log.Error("signup: commercial settings", "requestId", comum.Info(r).ID, "error", err)
-	} else if settings.ChoosePlanAtSignup {
-		next = "/painel/plano?escolher=1"
+	if s.choosesPlan(r) {
+		next = choosePlanPage
 	}
 	comum.WriteJSON(w, http.StatusCreated, map[string]string{"slug": slug, "next": next})
 	return true

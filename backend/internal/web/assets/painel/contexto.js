@@ -130,7 +130,7 @@
     return path;
   }
   // go abre a loja escolhida em uma página nova, depois de o servidor confirmar o acesso. Até lá nada muda aqui.
-  async function go(id) {
+  async function go(id, to) {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 15000);
     try {
@@ -142,7 +142,8 @@
       await raw('/api/v1/shop/me/context', {method: 'PUT', headers, signal: abort.signal}).catch(() => {});
       store.set(id, data?.email);
       dirty = false;
-      location.assign(destination(me.role) + '?loja=' + encodeURIComponent(id));
+      const url = to || destination(me.role);
+      location.assign(url + (url.includes('?') ? '&' : '?') + 'loja=' + encodeURIComponent(id));
     } finally { clearTimeout(timer); }
   }
 

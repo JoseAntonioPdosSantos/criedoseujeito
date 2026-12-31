@@ -12,18 +12,17 @@ Data: 2026-12-31. Estado: aceita. Entrega parcial da especificação recebida (v
 - A escolha de plano reaproveita "Meu plano" e os contratos (0051). Fica **desligada**
   (`choosePlanAtSignup`, em Contratos → Regras comerciais). Lojas existentes não são desviadas.
 - A vaga de WhatsApp do plano é contada e tomada sob um bloqueio por loja.
-- A regra de downgrade já decidida (a loja se adequa antes) foi mantida, embora a
-  especificação peça para não exigir isso. Mudar depende de decisão do proprietário.
+- Sobre o downgrade, ver o 0055: a adequação prévia passou a valer também no pedido da loja.
 
 ## Situação por grupo da especificação
 
 | Grupo | Situação | Falta |
 |---|---|---|
-| CAD | parcial | retomar a escolha interrompida (a loja já tem o plano padrão e fica em "Meu plano"); loja adicional não passa pela escolha |
-| PLAN | parcial | comparação em tabela, ciclo em abas, checkout (não há provedor), conflito de preço entre escolha e aceite não tem teste próprio |
+| CAD | parcial | retomar a escolha interrompida (a loja já tem o plano padrão e fica em "Meu plano"); loja adicional: ver 0055 |
+| PLAN | parcial | ciclo em abas, checkout com provedor (Pix manual e tabela no 0055), conflito de preço entre escolha e aceite não tem teste próprio |
 | ENT | como antes (0050) | nada novo |
 | ON | entregue, com ressalvas | menu continua "Primeiros passos" depois de publicar; métricas além de produtos à venda |
-| PRE | parcial | link de teste compartilhável com validade e revogação; pedido de teste simulado |
+| PRE | parcial | nada: ver 0055 |
 | PUB, POST | regras de publicação inalteradas; visão geral entregue | publicar o catálogo continua na tela do catálogo |
 | W | parcial | API oficial (não há adaptador nem credenciais); permissão e limite por modalidade; escolha de conexões no downgrade; restrição de envio em excedente |
 | SEC, MIG | cobertos no que foi alterado | revisão de segurança dedicada de toda a matriz não foi feita |

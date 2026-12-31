@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,6 +52,9 @@ type Settings struct {
 	DisableExcess bool `json:"disableExcess"`
 	// ChoosePlanAtSignup takes who opens a shop to choose and accept a plan before the first steps (decision 0054).
 	ChoosePlanAtSignup bool `json:"choosePlanAtSignup"`
+	// PixKey and PixHolder are where a shop pays by hand and in whose name; without a key no receipt is taken.
+	PixKey    string `json:"pixKey"`
+	PixHolder string `json:"pixHolder"`
 }
 
 // Check says what is wrong with a configuration.
@@ -58,6 +62,9 @@ func (s Settings) Check() error {
 	if s.GraceDays < 0 || s.GraceDays > 90 || s.CloseAfterDays <= s.GraceDays || s.CloseAfterDays > 365 ||
 		s.NoticeDays < 0 || s.NoticeDays > 120 || s.ProtectionMonths < 0 || s.ProtectionMonths > 60 || len(s.FreePlan) > 40 {
 		return refuse("INVALID", "Confira os prazos: o encerramento vem depois da tolerância, e os valores têm limites.")
+	}
+	if len([]rune(s.PixKey)) > 140 || len([]rune(s.PixHolder)) > 100 || s.PixKey != "" && strings.TrimSpace(s.PixHolder) == "" {
+		return refuse("INVALID", "Confira o Pix: informe a chave (até 140 letras) e o nome de quem recebe (até 100).")
 	}
 	return nil
 }
@@ -268,7 +275,13 @@ func project(ctx context.Context, tx pgx.Tx, c Contract, today string) error {
 	case !errors.Is(err, pgx.ErrNoRows):
 		return err
 	}
-	if restricted {
+	// A blocked receipt holds the shop as late payment does, until its charge is closed.
+	var blocked bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM payment_receipt r JOIN invoice i ON i.id = r.invoice_id
+		WHERE r.contract_id = $1::uuid AND r.status = 'BLOCKED' AND i.status = 'OPEN')`, c.ID).Scan(&blocked); err != nil {
+		return err
+	}
+	if restricted || blocked {
 		s, err := ReadSettings(ctx, tx)
 		if err != nil {
 			return err

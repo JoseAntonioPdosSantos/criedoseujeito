@@ -614,3 +614,19 @@ func TestEachShopHasItsThemeAndTheLastShopFallsBack(t *testing.T) {
 		t.Fatalf("after losing the last shop: %q, want %q", s.Current, a)
 	}
 }
+
+// Decision 0055: where the platform asks for the choice, another shop goes to it as the first one does.
+func TestAnotherShopGoesToTheChoiceOfThePlan(t *testing.T) {
+	t.Setenv("MC_CNPJ_PROVIDER", "")
+	e := setup(t)
+	owner := e.login("a@exemplo.test")
+	company := e.seen(owner).Companies[0].ID
+	e.allow("a@exemplo.test", 3)
+	if out := e.person(201, "POST", "/stores", newShopBody("chave-0001", company, "PF", "", "Loja Dois", "Norte"), owner); strings.Contains(out, "next") {
+		t.Fatalf("with the choice off: %s", out)
+	}
+	e.exec(`UPDATE platform_default SET value = value || '{"choosePlanAtSignup": true}' WHERE key = 'commercial'`)
+	if out := e.person(201, "POST", "/stores", newShopBody("chave-0002", company, "PF", "", "Loja Três", "Sul"), owner); !strings.Contains(out, `"next":"/painel/plano?escolher=1"`) {
+		t.Fatalf("with the choice on: %s", out)
+	}
+}

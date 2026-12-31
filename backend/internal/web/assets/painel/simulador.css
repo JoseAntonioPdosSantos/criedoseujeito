@@ -72,3 +72,11 @@ body.studio main:fullscreen #panel{flex:1}
 @media (prefers-reduced-motion:reduce){
   .studio button,.modes span{transition:none}
 }
+
+.test-link{width:min(92vw,520px);max-height:88dvh;overflow:auto;padding:22px;border:0;border-radius:var(--radius-lg);background:var(--surface);color:var(--ink)}
+.test-link::backdrop{background:rgba(20,10,25,.5)}
+.test-link h2{margin-top:0}
+.test-link-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.test-link button,.test-link select,.test-link input{min-height:44px}
+#test-url-box{display:block;margin-bottom:8px}
+#test-url{width:100%}

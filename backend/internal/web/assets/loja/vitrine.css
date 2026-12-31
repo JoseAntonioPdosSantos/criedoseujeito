@@ -276,3 +276,6 @@ textarea{width:100%;padding:8px 14px;border:1px solid var(--control-border);bord
 
 /* Loja congelada (decisão 0047). */
 .faixa-loja{position:sticky;top:0;z-index:30;padding:10px 16px;background:#fdf0d5;color:#5c3d00;border-bottom:2px solid #5c3d00;font-weight:600;font-size:14px;text-align:center}
+
+/* Through a test link the shop is only looked at. */
+.vendo-teste #rep-write,.vendo-teste #intro-whatsapp,.vendo-teste #whatsapp{display:none!important}

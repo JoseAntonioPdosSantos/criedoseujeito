@@ -76,6 +76,9 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/admin/groups", s.role(safety.Admin, s.adminSaveGroup))
 	mux.Handle("POST /api/v1/admin/groups/{id}/members", s.role(safety.Admin, s.adminGroupMember))
 	mux.Handle("POST /api/v1/admin/groups/{id}/benefits", s.role(safety.Admin, s.adminGroupBenefit))
+	mux.Handle("GET /api/v1/admin/receipts", s.role(safety.Admin, s.adminReceipts))
+	mux.Handle("GET /api/v1/admin/receipts/{id}/file", s.role(safety.Admin, s.adminReceiptFile))
+	mux.Handle("POST /api/v1/admin/receipts/{id}/decision", s.role(safety.Admin, s.adminReceiptDecision))
 	mux.Handle("POST /api/v1/admin/invoices/{id}/paid", s.role(safety.Admin, s.adminInvoicePaid))
 	// The trust and safety center (decision 0042).
 	view, work, rule := safety.Viewer, safety.Analyst, safety.Admin

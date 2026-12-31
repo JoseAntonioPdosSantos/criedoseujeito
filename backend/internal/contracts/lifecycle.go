@@ -255,53 +255,35 @@ func Settle(ctx context.Context, tx pgx.Tx, invoiceID string, amount int64, acto
 	if status == "VOID" {
 		return "VOID_TO_RECONCILE", Event(ctx, tx, c, actor, "PAYMENT_TO_RECONCILE", map[string]any{"amountCents": amount, "invoice": invoiceID})
 	}
-	var periodEnd string
-	if err := tx.QueryRow(ctx, `SELECT to_char(period_end, 'YYYY-MM-DD') FROM subscription WHERE tenant_id = $1::uuid`, tenantID).Scan(&periodEnd); err != nil {
+	// A receipt already gave the access (decision 0055): what is left is to write the payment down.
+	var until string
+	err = tx.QueryRow(ctx, `SELECT to_char(paid_until, 'YYYY-MM-DD') FROM payment_receipt WHERE invoice_id = $1::uuid ORDER BY sent_at DESC LIMIT 1`, invoiceID).Scan(&until)
+	released := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
-	// An upgrade starts today. A renewal pays for its own period, however late it is paid.
-	until := AddMonths(today, n)
-	if kind == "RENEWAL" {
-		var covers string
-		if err := tx.QueryRow(ctx, `SELECT to_char(coalesce((SELECT ends_on FROM contract_term WHERE 'term:' || id = i.dedupe),
-			(i.due_on + make_interval(months => i.months))::date), 'YYYY-MM-DD') FROM invoice i WHERE i.id = $1::uuid`, invoiceID).Scan(&covers); err != nil {
+	// The paid plan already ended: the debt is settled and nothing opens again.
+	if kind == "RENEWAL" && c.Term.Cycle == None {
+		var periodEnd string
+		if err := tx.QueryRow(ctx, `SELECT to_char(period_end, 'YYYY-MM-DD') FROM subscription WHERE tenant_id = $1::uuid`, tenantID).Scan(&periodEnd); err != nil {
 			return "", err
 		}
-		until = max(periodEnd, covers)
-		// The paid plan already ended: the debt is settled and nothing opens again.
-		if c.Term.Cycle == None {
-			if _, err := tx.Exec(ctx, `UPDATE invoice SET status = 'PAID', paid_at = now() WHERE id = $1::uuid`, invoiceID); err != nil {
-				return "", err
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO payment (tenant_id, amount_cents, months, note, paid_until, recorded_by)
-				VALUES ($1::uuid, $2, $3, $4, $5::date, nullif($6, '')::uuid)`, tenantID, amount, n, note, periodEnd, actor); err != nil {
-				return "", err
-			}
-			return "PAID_AFTER_CLOSE", Event(ctx, tx, c, actor, "PAYMENT_TO_RECONCILE", map[string]any{"amountCents": amount, "invoice": invoiceID})
-		}
-	}
-	if _, err := tx.Exec(ctx, `UPDATE invoice SET status = 'PAID', paid_at = now() WHERE id = $1::uuid`, invoiceID); err != nil {
-		return "", err
-	}
-	if kind == "UPGRADE" && change != nil {
-		list, err := Changes(ctx, tx, c.ID, true)
-		if err != nil {
+		if err := paid(ctx, tx, invoiceID, actor); err != nil {
 			return "", err
 		}
-		for _, x := range list {
-			if x.ID == *change {
-				s, err := ReadSettings(ctx, tx)
-				if err != nil {
-					return "", err
-				}
-				if err := apply(ctx, tx, &c, x, today, s); err != nil {
-					return "", err
-				}
-			}
+		if _, err := tx.Exec(ctx, `INSERT INTO payment (tenant_id, amount_cents, months, note, paid_until, recorded_by)
+			VALUES ($1::uuid, $2, $3, $4, $5::date, nullif($6, '')::uuid)`, tenantID, amount, n, note, periodEnd, actor); err != nil {
+			return "", err
 		}
+		return "PAID_AFTER_CLOSE", Event(ctx, tx, c, actor, "PAYMENT_TO_RECONCILE", map[string]any{"amountCents": amount, "invoice": invoiceID})
 	}
-	if _, err := tx.Exec(ctx, `UPDATE subscription SET state = 'PAGA', period_end = $2::date, updated_at = now() WHERE tenant_id = $1::uuid`, tenantID, until); err != nil {
+	if err := paid(ctx, tx, invoiceID, actor); err != nil {
 		return "", err
+	}
+	if !released {
+		if until, err = release(ctx, tx, &c, invoiceID, kind, n, change, today); err != nil {
+			return "", err
+		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO payment (tenant_id, amount_cents, months, note, paid_until, recorded_by)
 		VALUES ($1::uuid, $2, $3, $4, $5::date, nullif($6, '')::uuid)`, tenantID, amount, n, note, until, actor); err != nil {
@@ -311,4 +293,14 @@ func Settle(ctx context.Context, tx pgx.Tx, invoiceID string, amount int64, acto
 		return "", err
 	}
 	return "PAID", Process(ctx, tx, &c, today)
+}
+
+// paid closes a charge and whatever proof of it was waiting.
+func paid(ctx context.Context, tx pgx.Tx, invoiceID, actor string) error {
+	if _, err := tx.Exec(ctx, `UPDATE invoice SET status = 'PAID', paid_at = now() WHERE id = $1::uuid`, invoiceID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE payment_receipt SET status = 'CONFIRMED', decided_by = nullif($2, '')::uuid, decided_at = now()
+		WHERE invoice_id = $1::uuid AND status <> 'CONFIRMED'`, invoiceID, actor)
+	return err
 }

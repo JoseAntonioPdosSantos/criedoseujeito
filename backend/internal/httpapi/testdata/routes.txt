@@ -9,6 +9,8 @@ admin GET /api/v1/admin/defaults/{key}
 admin GET /api/v1/admin/me
 admin GET /api/v1/admin/plans
 admin GET /api/v1/admin/plans/{code}/offers
+admin GET /api/v1/admin/receipts
+admin GET /api/v1/admin/receipts/{id}/file
 admin GET /api/v1/admin/segments
 admin GET /api/v1/admin/shop-deletion-policy
 admin GET /api/v1/admin/shops
@@ -46,6 +48,7 @@ admin POST /api/v1/admin/plans/{code}/archive
 admin POST /api/v1/admin/plans/{code}/default
 admin POST /api/v1/admin/plans/{code}/offers
 admin POST /api/v1/admin/plans/{code}/publish
+admin POST /api/v1/admin/receipts/{id}/decision
 admin POST /api/v1/admin/segments
 admin POST /api/v1/admin/shops
 admin POST /api/v1/admin/shops/{id}/contract/benefits
@@ -97,6 +100,7 @@ loja POST /api/v1/public/shops/{slug}/reviews
 loja POST /api/v1/public/shops/{slug}/reviews/code
 loja POST /api/v1/public/shops/{slug}/reviews/{id}/report
 loja POST /api/v1/public/shops/{slug}/session
+loja POST /api/v1/public/shops/{slug}/test-access
 painel DELETE /api/v1/shop/companies/{id}/members/{user}
 painel DELETE /api/v1/shop/contract/changes/{change}
 painel DELETE /api/v1/shop/flows/{id}
@@ -104,6 +108,7 @@ painel DELETE /api/v1/shop/invitations/{id}
 painel DELETE /api/v1/shop/networks/links/{id}
 painel DELETE /api/v1/shop/products/{id}/photo
 painel DELETE /api/v1/shop/team/{user}
+painel DELETE /api/v1/shop/test-link
 painel DELETE /api/v1/shop/whatsapp/connections/{id}
 painel GET /api/v1/import/capabilities
 painel GET /api/v1/import/status
@@ -155,6 +160,7 @@ painel GET /api/v1/shop/settings
 painel GET /api/v1/shop/storefront-edit
 painel GET /api/v1/shop/stores/new
 painel GET /api/v1/shop/team
+painel GET /api/v1/shop/test-link
 painel GET /api/v1/shop/theme
 painel GET /api/v1/shop/theme-templates
 painel GET /api/v1/shop/whatsapp
@@ -181,6 +187,7 @@ painel POST /api/v1/shop/catalog/preset-estimate
 painel POST /api/v1/shop/catalog/publish
 painel POST /api/v1/shop/companies/{id}/invitations
 painel POST /api/v1/shop/contract/accept
+painel POST /api/v1/shop/contract/invoices/{id}/receipt
 painel POST /api/v1/shop/contract/quote
 painel POST /api/v1/shop/contract/request
 painel POST /api/v1/shop/costs/closings
@@ -224,6 +231,7 @@ painel POST /api/v1/shop/reputation/{id}/report
 painel POST /api/v1/shop/stores
 painel POST /api/v1/shop/team/invitations
 painel POST /api/v1/shop/team/transfer
+painel POST /api/v1/shop/test-link
 painel POST /api/v1/shop/whatsapp/connections
 painel PUT /api/v1/import/products
 painel PUT /api/v1/import/profile

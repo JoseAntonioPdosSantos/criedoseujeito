@@ -42,6 +42,10 @@
     <h2 id="offers-title">Comparar planos</h2>
     <p id="offers-note" class="hint"></p>
     <ul id="offer-list" class="plan-cards"></ul>
+    <details id="compare" hidden>
+      <summary>Ver a tabela de comparação</summary>
+      <div class="compare-scroll" tabindex="0" role="region" aria-label="Comparação dos planos"><table id="compare-table"></table></div>
+    </details>
   </section>
   <section id="history" aria-labelledby="history-title" hidden>
     <h2 id="history-title">Histórico</h2>
@@ -49,6 +53,12 @@
     <h3>Cobranças</h3><ul id="invoices" class="plan-list"></ul>
     <h3>Aceites</h3><ul id="acceptances" class="plan-list"></ul>
   </section>
+  <dialog id="adjust" aria-labelledby="adjust-title">
+    <h2 id="adjust-title"></h2>
+    <p>O pedido é liberado quando tudo couber no novo plano. Nada é apagado.</p>
+    <ul id="adjust-list" class="plan-list"></ul>
+    <div class="plan-actions"><button type="button" id="adjust-close">Fechar</button></div>
+  </dialog>
   <dialog id="confirm" aria-labelledby="confirm-title">
     <form id="confirm-form" method="dialog">
       <h2 id="confirm-title"></h2>
