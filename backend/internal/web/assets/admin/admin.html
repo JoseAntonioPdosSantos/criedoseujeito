@@ -14,26 +14,13 @@
 <link rel="stylesheet" href="/assets/temas.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/acesso-admin.css">
+<link rel="stylesheet" href="/assets/monograma.css">
+<link rel="stylesheet" href="/assets/painel-marca.css">
 </head>
 <body class="adm">
 <div id="login" class="access" hidden>
-  <section class="brand-panel" aria-label="Crie do Seu Jeito — Administração da plataforma">
-    <div class="wordmark">Crie do Seu <span>Jeito</span></div>
-    <div class="artwork" aria-hidden="true">
-      <div class="stage" id="stage">
-        <div class="piece back-copper"><div class="face top"></div><div class="face bend"></div><div class="face front"></div><div class="face edge"></div></div>
-        <div class="piece main-plum"><div class="face top"></div><div class="face curve"></div><div class="face inside"></div><div class="face front"></div><div class="face rim"></div></div>
-        <div class="piece low-plum"><div class="face top"></div><div class="face inside"></div><div class="face front"></div></div>
-        <div class="piece front-copper"><div class="face top"></div><div class="face inside"></div><div class="face face-side"></div><div class="face rim"></div></div>
-      </div>
-    </div>
-    <div class="brand-caption">Administração da plataforma</div>
-    <div class="motion-controls" role="group" aria-label="Controles da animação">
-      <button type="button" id="pause" aria-label="Pausar animação" title="Pausar animação">Ⅱ</button>
-      <button type="button" id="replay" aria-label="Reiniciar animação" title="Reiniciar animação">↺</button>
-    </div>
-  </section>
   <section class="login-panel" aria-labelledby="login-title">
+    <a class="form-logo" href="/admin"><img src="/assets/brand/logo.svg" alt="Crie do Seu Jeito" width="1796" height="764"></a>
     <div class="access-box">
       <p class="eyebrow">Administração</p>
       <h1 id="login-title">Acesse sua conta</h1>
@@ -46,6 +33,7 @@
       </form>
     </div>
   </section>
+  <aside class="marca-painel" aria-label="Crie do Seu Jeito — Administração da plataforma" data-painel="administration"></aside>
 </div>
 <div id="panel" hidden>
 <aside id="adm-side" class="adm-side"></aside>
@@ -365,6 +353,8 @@
 <script src="/assets/tipoeditor.js"></script>
 <script src="/assets/fuso.js"></script>
 <script src="/assets/acesso-admin.js"></script>
+<script src="/assets/monograma.js"></script>
+<script src="/assets/painel-marca.js"></script>
 <script src="/assets/shell.js"></script>
 <script src="/assets/admin.js"></script>
 <script src="/assets/contratos.js"></script>

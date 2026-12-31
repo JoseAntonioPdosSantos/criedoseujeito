@@ -50,13 +50,8 @@ test.afterEach(() => expect(problems).toEqual([]));
 test('the login and the global screens carry only the platform identity', async ({page}) => {
   for (const path of ['/painel', '/cadastro', '/admin']) {
     await page.goto(path);
-    if (path === '/admin') {
-      // Its approved screen writes the platform's name instead of showing the logo.
-      await expect(page.locator('#login .wordmark')).toHaveText('Crie do Seu Jeito');
-    } else {
-      await expect(page.locator('img[src$="/brand/logo.svg"]:visible').first()).toBeVisible();
-      await expect(page.locator('img[alt="Crie do Seu Jeito"]:visible').first()).toBeVisible();
-    }
+    await expect(page.locator('img[src$="/brand/logo.svg"]:visible').first()).toBeVisible();
+    await expect(page.locator('img[alt="Crie do Seu Jeito"]:visible').first()).toBeVisible();
     expect(await nonInstitutional(page), `${path} must not carry a shop's tokens`).toBe('0||');
     await expect(page.locator('#assinatura')).toBeHidden();
   }
@@ -209,7 +204,7 @@ test('a shop publishes its identity in the panel; the login never inherits it, n
   expect(await nonInstitutional(page)).toBe('0||');
   // The panel is put away behind the sign-in, and both carry the platform's mark.
   await expect(page.locator('#brand img[alt="Crie do Seu Jeito"]')).toHaveCount(1);
-  await expect(page.locator('#login .showcase img.logo')).toBeVisible();
+  await expect(page.locator('#login .marca-painel .mp-name')).toHaveText('Crie do Seu Jeito');
   await expect(page.locator('#assinatura')).toBeHidden();
   await page.reload();
   await expect(page.locator('#login')).toBeVisible();
