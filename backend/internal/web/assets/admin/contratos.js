@@ -35,10 +35,32 @@
       metric('Aceites pendentes', n.pendingAcceptance, 'case', `${n.unsigned} contratos sem aceite`),
       metric('Upgrades em 30 dias', n.upgrades30, 'chart', `${n.downgrades30} downgrades, ${n.cancellations30} cancelamentos`));
     const s = data.settings, f = $('commercial-form').elements;
-    for (const k of ['graceDays', 'closeAfterDays', 'noticeDays', 'protectionMonths', 'freePlan']) f[k].value = s[k];
+    for (const k of ['graceDays', 'closeAfterDays', 'noticeDays', 'protectionMonths', 'freePlan', 'pixKey', 'pixHolder']) f[k].value = s[k];
     for (const k of ['paidContracting', 'issueInvoices', 'restrictLate', 'disableExcess', 'choosePlanAtSignup']) f[k].checked = s[k];
     $('commercial-document').textContent = `Texto de aceite em uso: ${data.document.version}${data.document.legalReviewed ? '' : ' — MINUTA sem revisão jurídica'}.`;
+    await receipts();
     return data;
+  }
+
+  // Proofs of Pix of charges still open: the shop already has the access, here it is checked (decision 0055).
+  async function receipts() {
+    const {receipts: list} = await api('GET', '/receipts');
+    const SITUATION = {PENDING: 'A conferir', REFUSED: 'Problema avisado', BLOCKED: 'Bloqueado'};
+    $('receipts-empty').hidden = list.length > 0;
+    $('receipts-list').replaceChildren(...list.map(r => {
+      const reason = el('input', {maxLength: 200, ariaLabel: `Motivo para ${r.shop}`, placeholder: 'Motivo, se houver problema'});
+      const decide = (text, decision, done) => action(text, async () => {
+        await api('POST', `/receipts/${r.id}/decision`, {decision, reason: reason.value});
+        say(done);
+        await overview();
+      });
+      return el('li', {className: 'shop'},
+        el('div', {className: 'shop-main'}, el('strong', {textContent: r.shop}), small(`${r.plan} · ${money(r.amountCents)}`)),
+        cell(tag(SITUATION[r.status], r.status === 'PENDING' ? '' : 'off'), small(Fuso.dateTime(r.sentAt)), r.reason ? small(r.reason) : null),
+        cell(el('a', {href: `/api/v1/admin/receipts/${r.id}/file`, textContent: 'Baixar comprovante', download: ''}), reason),
+        el('div', {className: 'row-actions'}, decide('Confirmar Pix', 'CONFIRM', 'Pagamento confirmado.'), decide('Avisar problema', 'WARN', 'A loja foi avisada.'),
+          decide('Bloquear', 'BLOCK', 'Recursos pagos bloqueados.')));
+    }));
   }
 
   // ---- contracts ----
@@ -183,7 +205,7 @@
   $('commercial-form').onsubmit = guard(async e => {
     const f = e.target.elements;
     await api('PUT', '/commercial/settings', {...Object.fromEntries(['graceDays', 'closeAfterDays', 'noticeDays', 'protectionMonths'].map(k => [k, Number(f[k].value)])),
-      freePlan: f.freePlan.value, ...Object.fromEntries(['paidContracting', 'issueInvoices', 'restrictLate', 'disableExcess', 'choosePlanAtSignup'].map(k => [k, f[k].checked]))});
+      freePlan: f.freePlan.value, pixKey: f.pixKey.value.trim(), pixHolder: f.pixHolder.value.trim(), ...Object.fromEntries(['paidContracting', 'issueInvoices', 'restrictLate', 'disableExcess', 'choosePlanAtSignup'].map(k => [k, f[k].checked]))});
     say('Configurações comerciais salvas.');
   });
   $('contract-filter').onsubmit = guard(list);

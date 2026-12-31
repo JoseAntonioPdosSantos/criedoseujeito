@@ -35,6 +35,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byCodePhone:  identity.NewLimiter(3, time.Hour),
 		byCodeShop:   identity.NewLimiter(300, 24*time.Hour),
 	}
+	mux.HandleFunc("POST /api/v1/public/shops/{slug}/test-access", s.openTestLink)
 	mux.HandleFunc("GET /api/v1/public/shops/{slug}", s.storefront)
 	mux.HandleFunc("GET /api/v1/public/shops/{slug}/reputation", s.publicReputation)
 	mux.HandleFunc("POST /api/v1/public/shops/{slug}/reviews/code", s.externalCode)

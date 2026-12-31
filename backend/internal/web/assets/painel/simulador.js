@@ -213,3 +213,32 @@ document.addEventListener('fullscreenchange', () => {
 const watcher = new ResizeObserver(later);
 for (const node of [studio, $('workspace'), ...document.querySelectorAll('.stage')]) watcher.observe(node);
 guard(load)();
+
+// The test link (decision 0055): a temporary address for someone else to look at the private shop.
+(() => {
+  const el = id => document.getElementById(id);
+  const tell = text => { el('test-status').textContent = text; };
+  async function call(method, body) {
+    const res = await fetch('/api/v1/shop/test-link', {method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body && JSON.stringify(body)});
+    const data = res.status === 204 ? null : await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.errors?.[0]?.message || data.title || 'Não foi possível. Tente de novo.');
+    return data;
+  }
+  function draw(link) {
+    const on = !!link?.expiresAt;
+    el('test-cancel').hidden = !on;
+    el('test-create').textContent = on ? 'Criar outro link' : 'Criar link de teste';
+    tell(on ? `Há um link válido até ${Fuso.dateTime(link.expiresAt)}. Criar outro cancela o anterior.` : 'Nenhum link de teste ativo.');
+    el('test-url-box').hidden = el('test-copy').hidden = !link?.url;
+    el('test-url').value = link?.url || '';
+  }
+  const guarded = fn => async () => { try { await fn(); } catch (e) { tell(e.message); } };
+  el('test-open').onclick = () => el('test-link').showModal();
+  el('test-close').onclick = () => el('test-link').close();
+  el('test-create').onclick = guarded(async () => draw(await call('POST', {days: Number(el('test-days').value)})));
+  el('test-cancel').onclick = guarded(async () => { await call('DELETE'); draw(null); tell('Link cancelado: quem o tinha não vê mais a loja.'); });
+  el('test-copy').onclick = guarded(async () => {
+    try { await navigator.clipboard.writeText(el('test-url').value); tell('Endereço copiado.'); } catch { el('test-url').select(); tell('Selecione e copie o endereço.'); }
+  });
+  guarded(async () => draw(await call('GET')))();
+})();

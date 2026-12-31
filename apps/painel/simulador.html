@@ -29,6 +29,7 @@
       <button type="button" id="nav-toggle" aria-pressed="false">Recolher menu</button>
       <button type="button" id="reload" class="primary">Atualizar</button>
       <button type="button" id="copy" title="Copiar link para abrir no meu celular">Copiar link</button>
+      <button type="button" id="test-open" aria-haspopup="dialog">Link de teste</button>
     </div>
   </header>
   <p id="message" class="message" role="status"></p>
@@ -73,8 +74,22 @@
       </figure>
     </div>
   </div>
+  <dialog class="test-link" id="test-link" aria-labelledby="test-title">
+    <h2 id="test-title">Mandar para alguém ver a loja</h2>
+    <p>Um endereço temporário para um sócio ou amigo ver a loja ainda privada. Quem abre só olha: não faz pedido.</p>
+    <div class="test-link-row">
+      <label>Vale por <select id="test-days"><option value="1">1 dia</option><option value="7" selected>7 dias</option><option value="30">30 dias</option></select></label>
+      <button type="button" id="test-create" class="primary">Criar link de teste</button>
+      <button type="button" id="test-cancel" hidden>Cancelar link</button>
+    </div>
+    <p id="test-status" role="status"></p>
+    <label id="test-url-box" hidden>Endereço (aparece só agora; copie antes de sair)<input id="test-url" readonly></label>
+    <div class="test-link-row"><button type="button" id="test-copy" hidden>Copiar o endereço</button>
+      <button type="button" id="test-close">Fechar</button></div>
+  </dialog>
 </main>
 </div>
+<script src="/assets/fuso.js"></script>
 <script src="/assets/simulador.js"></script>
 <footer class="assinatura" id="assinatura" hidden></footer>
 <script src="/assets/sair.js" defer></script>

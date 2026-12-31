@@ -33,7 +33,7 @@
   const say = (text, error) => { $('message').textContent = text; $('message').classList.toggle('error', !!error); };
 
   // confirm shows what will happen and only goes on with the box ticked.
-  function confirm(title, lines, send) {
+  function confirm(title, lines, send, next = AFTER) {
     const dialog = $('confirm'), form = $('confirm-form');
     $('confirm-title').textContent = title;
     $('confirm-summary').replaceChildren(...lines.map(textContent => el('p', {textContent})));
@@ -45,7 +45,7 @@
       try {
         const done = await send({document: data.document.version, accept: form.elements.accept.checked});
         dialog.close();
-        if (choosing) return void location.assign(AFTER);
+        if (choosing) return void location.assign(next);
         await load();
         say(done);
       } catch (error) { $('confirm-error').textContent = error.message; }
@@ -86,20 +86,83 @@
     }
   }
 
+  // A smaller plan waits for the shop to fit in it: what to do, each with the way to do it.
+  const PLACES = [[/WhatsApp/, '/painel#whatsapp'], [/usuários/, '/painel/empresas'], [/fichas|insumos/, '/painel/custos'], [/produtos|fotos/, '/painel/catalogo']];
+  function adjust(q) {
+    $('adjust-title').textContent = `Antes de passar para o plano ${q.planName}`;
+    $('adjust-list').replaceChildren(...q.todo.map(text => {
+      const to = PLACES.find(([re]) => re.test(text))?.[1];
+      return el('li', {}, el('span', {textContent: text[0].toUpperCase() + text.slice(1)}), to ? el('a', {className: 'button', href: to, textContent: 'Resolver'}) : null);
+    }));
+    $('adjust').showModal();
+  }
+  $('adjust-close').onclick = () => $('adjust').close();
+
   async function choose(planCode, cycle) {
     try {
       const q = await api('POST', '/contract/quote', {planCode, cycle});
+      if (q.todo?.length) return void adjust(q);
       const lines = q.kind === 'UPGRADE'
         ? [`Plano ${q.planName}: ${price(q.priceCents, q.cycle)}.`, `Crédito do que já foi pago e não usado: ${money(q.creditCents)}.`,
-          `A pagar agora: ${money(q.dueCents)}.`, 'O plano muda quando o pagamento for confirmado. Até lá, vale o atual.', `Próxima renovação: ${date(q.nextOn)}.`]
+          `A pagar agora: ${money(q.dueCents)}.`, data.pixKey ? 'Depois de confirmar, pague por Pix e envie o comprovante: o plano é liberado na hora.' : 'O plano muda quando o pagamento for confirmado. Até lá, vale o atual.', `Próxima renovação: ${date(q.nextOn)}.`]
         : [q.kind === 'CANCEL' ? `A assinatura paga termina em ${date(q.effectiveOn)} e a loja continua no plano ${q.planName}.` : `Plano ${q.planName}: ${price(q.priceCents, q.cycle)}, a partir de ${date(q.effectiveOn)}.`,
           'Até essa data você continua com tudo o que tem hoje.', ...impact(q.limits),
           'Nenhum produto, pedido ou configuração é apagado. O que passar do limite do novo plano não poderá ser ampliado.'];
       confirm(q.kind === 'CANCEL' ? 'Cancelar a assinatura paga' : 'Mudar de plano', lines, async by => {
         await api('POST', '/contract/request', {planCode: q.kind === 'CANCEL' && !planCode ? '' : planCode, cycle, ...by});
         return 'Pedido registrado.';
-      });
+        // Something to pay: the Pix and the receipt are on the page of the plan.
+      }, q.dueCents > 0 ? '/painel/plano' : AFTER);
     } catch (error) { say(error.message, true); }
+  }
+
+  // An open charge: the Pix to make and the receipt, which gives the access at once (decision 0055).
+  function charge(i) {
+    const li = el('li', {}, el('h3', {textContent: 'Cobrança em aberto'}), el('p', {textContent: `${money(i.amountCents)}, vencimento em ${date(i.dueOn)}.`}));
+    const hint = textContent => el('p', {className: 'hint', textContent});
+    if (i.receipt === 'PENDING') { li.append(hint('Comprovante enviado e em conferência. O seu acesso já está liberado.')); return li; }
+    if (i.receipt === 'BLOCKED') { li.append(el('p', {className: 'message error', textContent: `Recursos pagos bloqueados: ${i.receiptNote} Fale com a plataforma.`})); return li; }
+    if (i.receipt === 'REFUSED') li.append(el('p', {className: 'message error', textContent: `Há um problema com o comprovante: ${i.receiptNote}`}));
+    if (!data.pixKey) { li.append(hint('O pagamento é combinado com a plataforma; nenhum dado de cartão é pedido aqui.')); return li; }
+    const file = el('input', {type: 'file', accept: 'application/pdf,image/jpeg,image/png,image/webp'});
+    const send = el('button', {type: 'button', className: 'primary', textContent: 'Enviar comprovante', onclick: async () => {
+      if (!file.files[0]) return say('Escolha o arquivo do comprovante.', true);
+      send.disabled = true;
+      try {
+        const res = await fetch(`/api/v1/shop/contract/invoices/${i.id}/receipt`, {method: 'POST', headers: {'Content-Type': file.files[0].type || 'application/octet-stream'}, body: file.files[0]});
+        if (!res.ok) throw new Error((await res.json()).title);
+        await load();
+        say('Comprovante enviado. O seu acesso já está liberado enquanto conferimos o Pix.');
+      } catch (error) { say(error.message, true); send.disabled = false; }
+    }});
+    const copy = el('button', {type: 'button', textContent: 'Copiar chave Pix', onclick: async () => {
+      try { await navigator.clipboard.writeText(data.pixKey); say('Chave Pix copiada.'); } catch { say(`Chave Pix: ${data.pixKey}`); }
+    }});
+    li.append(el('p', {}, 'Chave Pix: ', el('strong', {textContent: data.pixKey})), el('p', {textContent: `Em nome de ${data.pixHolder}.`}), copy,
+      el('label', {}, 'Comprovante (PDF ou foto, até 5 MB)', file), send);
+    return li;
+  }
+
+  // The plans side by side, from the same offers as the cards (decision 0055).
+  function compare(term) {
+    const plans = [...new Map(data.offers.map(o => [o.planCode, o])).values()];
+    $('compare').hidden = plans.length < 2;
+    if (plans.length < 2) return;
+    const of = (code, cycle) => data.offers.find(o => o.planCode === code && o.cycle === cycle);
+    const many = (v, unlimited) => v === undefined || v >= unlimited ? 'Sem limite' : String(v);
+    const has = (l, key) => l.features?.[key] === false ? 'Não' : 'Sim';
+    const rows = [
+      ['Por mês', p => { const o = of(p.planCode, 'MONTHLY') || of(p.planCode, 'NONE'); return o ? (o.priceCents ? money(o.priceCents) : 'Grátis') : '—'; }],
+      ['Por ano', p => { const o = of(p.planCode, 'ANNUAL'); return o ? money(o.priceCents) : '—'; }],
+      ['Produtos ativos', p => many(p.limits.maxProducts, 1000)], ['Produtos com foto', p => many(p.limits.maxProductPhotos, 1000)],
+      ['Categorias', p => many(p.limits.maxCategories, 100)], ['Encomendas por mês', p => many(p.limits.maxMonthlyOrders, 5000)],
+      ['Usuários', p => many(p.limits.maxUsers, 1e9)], ['Conexões de WhatsApp', p => many(p.limits.maxWhatsApp, 1e9)],
+      ['Controle de CMV', p => has(p.limits, 'costControl')], ['Fichas técnicas', p => has(p.limits, 'sheets')], ['Gestão de insumos', p => has(p.limits, 'supplies')],
+    ];
+    const cell = (tag, textContent, props) => el(tag, {textContent, ...props});
+    $('compare-table').replaceChildren(
+      el('thead', {}, el('tr', {}, cell('th', 'O que inclui', {scope: 'col'}), ...plans.map(p => cell('th', p.planCode === term.planCode ? `${p.planName} (seu plano)` : p.planName, {scope: 'col'})))),
+      el('tbody', {}, ...rows.map(([label, value]) => el('tr', {}, cell('th', label, {scope: 'row'}), ...plans.map(p => cell('td', value(p)))))));
   }
 
   function contract() {
@@ -140,8 +203,7 @@
       pending.push(el('li', {}, el('h3', {textContent: CHANGE[c.status]}), el('p', {textContent: `${what}, a partir de ${date(c.effectiveOn)}.`}),
         c.note ? el('p', {className: 'hint', textContent: c.note}) : null, ...actions));
     }
-    for (const i of data.invoices.filter(i => i.status === 'OPEN')) pending.push(el('li', {}, el('h3', {textContent: 'Cobrança em aberto'}),
-      el('p', {textContent: `${money(i.amountCents)}, vencimento em ${date(i.dueOn)}.`}), el('p', {className: 'hint', textContent: 'O pagamento é combinado com a plataforma; nenhum dado de cartão é pedido aqui.'})));
+    for (const i of data.invoices.filter(i => i.status === 'OPEN')) pending.push(charge(i));
     $('pending-list').replaceChildren(...pending);
     $('pending').hidden = !pending.length;
 
@@ -170,6 +232,7 @@
       return li;
     }));
     $('offers').hidden = !data.offers.length;
+    compare(t);
     if (choosing) return void choice(t);
 
     const rows = (id, list, text, empty) => $(id).replaceChildren(...(list.length ? list.map(x => el('li', {textContent: text(x)})) : [el('li', {textContent: empty})]));

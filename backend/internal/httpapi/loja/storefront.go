@@ -83,6 +83,8 @@ type storefrontView struct {
 	// (a filter by price means nothing otherwise).
 	Price    *priceRange   `json:"price,omitempty"`
 	Branding branding.View `json:"branding"`
+	// TestView: seen through a test link, which only looks.
+	TestView bool `json:"testView,omitempty"`
 }
 
 // storefrontTenant finds an active shop by its address.
@@ -100,7 +102,7 @@ func (s *server) storefrontTenantWith(w http.ResponseWriter, r *http.Request, li
 	var id string
 	var public bool
 	err := s.Pool.QueryRow(r.Context(), `SELECT t.id::text, `+shoplife.Visible+` FROM tenant t WHERE t.slug = $1 AND t.status = 'ATIVA'`, r.PathValue("slug")).Scan(&id, &public)
-	if err == nil && !public && !s.ownShop(r, id) {
+	if err == nil && !public && !s.ownShop(r, id) && !s.testVisit(r, id) {
 		err = pgx.ErrNoRows // a shop not published looks like none, but to its own staff
 	}
 	if err != nil {
@@ -127,7 +129,12 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.visit(r, id, false)
+	test := s.testVisit(r, id) && !s.ownShop(r, id)
+	if test {
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		s.visit(r, id, false)
+	}
 	out := storefrontView{Categories: []storefrontCategory{}, Featured: []storefrontProduct{}, Online: s.WhatsApp.Status(r.Context(), id).State == whatsapp.StateConnected}
 	err := db.WithTenant(r.Context(), s.Pool, id, func(tx pgx.Tx) error {
 		cfg, err := tenant.Get(r.Context(), tx)
@@ -138,6 +145,14 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 			out.Paused = shoplife.NotTaking
 		} else if err != nil {
 			return err
+		}
+		if test {
+			// Once published, the link shows nothing anyone would not see: it is the shop as it is.
+			var public bool
+			if err := tx.QueryRow(r.Context(), `SELECT `+shoplife.Visible+` FROM tenant t WHERE t.id = $1::uuid`, id).Scan(&public); err != nil {
+				return err
+			}
+			out.TestView = !public
 		}
 		out.Slug, out.Name, out.City, out.About = cfg.Slug, cfg.DisplayName, cfg.City, cfg.AboutText
 		out.Pickup, out.Hours, out.Payment = cfg.Pickup, cfg.Hours, cfg.Payment

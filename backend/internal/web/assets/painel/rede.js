@@ -7,7 +7,7 @@
   function unit(u, after) {
     const label = [u.shop, u.unit].filter(Boolean).join(' · ');
     return el('li', {}, el('div', {}, el('strong', {textContent: label}), el('small', {textContent: [u.city, `Operada por ${u.operator}`, `na rede desde ${when(u.since)}`].filter(Boolean).join(' · ')})),
-      el('div', {className: 'linha-acoes'}, u.slug ? el('a', {className: 'button', href: `/loja/${u.slug}`, target: '_blank', rel: 'noopener', textContent: 'Ver página pública'}) : null,
+      el('div', {className: 'linha-acoes'}, u.slug ? el('a', {className: 'button', href: `/${u.slug}`, target: '_blank', rel: 'noopener', textContent: 'Ver página pública'}) : null,
         confirmed('Desvincular', `Tirar ${label} da rede? A loja continua funcionando.`, async () => {
           await api('DELETE', `/networks/links/${u.linkId}`);
           say('Loja desvinculada.');

@@ -364,6 +364,8 @@ func Withdraw(ctx context.Context, tx pgx.Tx, c Contract, changeID, who, actor s
 type Request struct {
 	PlanCode string `json:"planCode"`
 	Cycle    string `json:"cycle"`
+	// Used is what the shop uses now, counted by the server; a smaller plan is checked against it.
+	Used *plans.Usage `json:"-"`
 }
 
 // Quote says what a request would do, before it is accepted.
@@ -378,7 +380,9 @@ type Quote struct {
 	EffectiveOn string       `json:"effectiveOn"`
 	NextOn      *string      `json:"nextOn,omitempty"`
 	Limits      plans.Limits `json:"limits"`
-	offer       Offer
+	// Todo is what the shop has to give up before this smaller plan can be asked for (decision 0055).
+	Todo  []string `json:"todo,omitempty"`
+	offer Offer
 }
 
 // Price tells what a request costs and when it takes effect. Going up is at once, with the unused part of what was
@@ -444,6 +448,14 @@ func Price(ctx context.Context, tx pgx.Tx, c Contract, in Request, today string)
 		if o.Cycle != None && !s.PaidContracting {
 			return q, refuse("PAID_OFF", "A contratação pelo painel ainda não está liberada. Fale com a plataforma.")
 		}
+		// Going down asks the shop to fit first. Cancelling is never held back: what is over only stops growing.
+		if q.Kind == "PLAN" && in.Used != nil {
+			now, err := plans.Of(ctx, tx, c.TenantID)
+			if err != nil {
+				return q, err
+			}
+			q.Todo = plans.Excess(now.Limits, q.Limits, *in.Used)
+		}
 	}
 	return q, nil
 }
@@ -454,6 +466,9 @@ func Ask(ctx context.Context, tx pgx.Tx, c *Contract, in Request, by Signature, 
 	q, err := Price(ctx, tx, *c, in, today)
 	if err != nil {
 		return q, err
+	}
+	if len(q.Todo) > 0 {
+		return q, refuse("NOT_FITTING", (&plans.Downgrade{Todo: q.Todo}).Error())
 	}
 	list, err := Changes(ctx, tx, c.ID, true)
 	if err != nil {

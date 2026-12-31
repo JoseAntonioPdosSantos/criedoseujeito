@@ -178,7 +178,12 @@
         <button type="button" role="tab" data-tab="ajustes-comerciais">Regras comerciais</button>
       </div>
 
-      <div data-panel="geral" role="tabpanel"><ul id="commercial-facts" class="facts"></ul></div>
+      <div data-panel="geral" role="tabpanel">
+        <ul id="commercial-facts" class="facts"></ul>
+        <h2>Comprovantes de Pix</h2>
+        <p id="receipts-empty" class="hint" hidden>Nenhum comprovante em aberto.</p>
+        <ul id="receipts-list" class="shops"></ul>
+      </div>
 
       <div data-panel="contratos" role="tabpanel" hidden>
         <form id="contract-filter" class="card fields">
@@ -239,6 +244,8 @@
           <label>Avisar renovação anual com (dias)<input type="number" name="noticeDays" min="0" max="120" required></label>
           <label>Meses de proteção do preço mensal<input type="number" name="protectionMonths" min="0" max="60" required></label>
           <label>Código do plano gratuito de retorno<input name="freePlan" maxlength="40"></label>
+          <label>Chave Pix da plataforma (vazia: sem envio de comprovante)<input name="pixKey" maxlength="140" autocomplete="off"></label>
+          <label>Nome de quem recebe o Pix<input name="pixHolder" maxlength="100" autocomplete="off"></label>
           <button class="primary">Salvar regras</button>
         </form>
       </div>
