@@ -97,10 +97,53 @@ test('who asks for less movement sees both sign-ins assembled and still', async 
   }
 });
 
-test('the recovery and the signup keep their own panel', async ({page}) => {
-  for (const path of ['/painel/recuperar', '/cadastro']) {
-    await page.goto(path);
-    await expect(page.locator('aside.showcase cs-monograma')).toHaveCount(1);
-    await expect(page.locator('.marca-painel')).toHaveCount(0);
+test('the signup shows the same panel, with its own steps under the words', async ({page}) => {
+  const problems = [];
+  page.on('pageerror', e => problems.push(e.message));
+  // Asking who is signed in answers 401 to a visitor: the browser logs that one by itself.
+  page.on('console', m => { if (m.type() === 'error' && !/status of 401/.test(m.text())) problems.push(m.text()); });
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({width, height});
+    await open(page, '/painel');
+    await expect.poll(async () => +(await layout(page)).stage[0]).toBeGreaterThan(0);
+    const signIn = await layout(page);
+    await page.goto('/cadastro');
+    const panel = page.locator('.marca-painel');
+    expect((await panel.locator('.mp-copy').locator('h2, p').allTextContents()).map(t => t.replace(/\s+/g, ' ').trim())).toEqual(SCREENS[0].words);
+    expect((await panel.locator('.how li').allTextContents()).map(t => t.replace(/\s+/g, ' ').trim()))
+      .toEqual(['1 Crie sua loja', '2 Configure seus produtos', '3 Compartilhe seu link']);
+    await expect.poll(async () => +(await layout(page)).stage[0]).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}`).toBeLessThanOrEqual(0);
+    const now = await layout(page), steps = await panel.locator('.how').boundingBox(), at = await panel.boundingBox();
+    const [, wordsY, , wordsH] = now.words, [, buttonsY, , buttonsH] = now.controls;
+    expect(wordsY + wordsH, `${width}: words over the buttons`).toBeLessThanOrEqual(buttonsY);
+    expect(buttonsY + buttonsH, `${width}: buttons over the steps`).toBeLessThanOrEqual(steps.y - at.y);
+    // On a wide screen it is the sign-in's panel to the pixel: symbol, sculpture and place.
+    if (width > 900) expect([now.panel, now.symbol, now.name, now.stage]).toEqual([signIn.panel, signIn.symbol, signIn.name, signIn.stage]);
   }
+  expect(problems).toEqual([]);
+});
+
+test('the signup keeps its panel in view, its own timing and one pair of buttons', async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 700});
+  await page.goto('/cadastro');
+  const mark = page.locator('.marca-painel cs-monograma');
+  expect(await mark.locator('g.piece').first().evaluate(p => getComputedStyle(p).animationDuration)).toBe('4.8s');
+  await page.getByRole('button', {name: 'Pausar animação'}).click();
+  await expect.poll(async () => await running(page, '.marca-painel .stage') + await running(page, '.marca-painel cs-monograma')).toBe(0);
+  await page.getByRole('button', {name: 'Continuar animação'}).click();
+  await expect.poll(() => running(page, '.marca-painel cs-monograma')).toBeGreaterThan(0);
+  // The second step is longer than the screen.
+  await page.getByText('Pessoa física').click();
+  await page.getByLabel('Nome da loja').fill('Loja da Rolagem');
+  await page.getByRole('button', {name: 'Continuar'}).click();
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  expect((await page.locator('.marca-painel').boundingBox()).y).toBe(0);
+});
+
+test('the recovery keeps its own panel', async ({page}) => {
+  await page.goto('/painel/recuperar');
+  await expect(page.locator('aside.showcase cs-monograma')).toHaveCount(1);
+  await expect(page.locator('.marca-painel')).toHaveCount(0);
 });

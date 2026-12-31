@@ -25,7 +25,7 @@ async function audit(page, name, width) {
     for (const e of document.querySelectorAll('body *')) {
       if (!visible(e) || e.closest('[hidden]') || e.closest('.sr') || e.closest('details:not([open])')) continue;
       const r = e.getBoundingClientRect();
-      if (r.right > innerWidth + 1 && !e.closest('.cake-stage,svg,canvas')) out.push(`passa da tela: ${e.tagName.toLowerCase()} "${label(e)}" (${Math.round(r.right)}px)`);
+      if (r.right > innerWidth + 1 && !e.closest('.cake-stage,.marca-painel .artwork,svg,canvas')) out.push(`passa da tela: ${e.tagName.toLowerCase()} "${label(e)}" (${Math.round(r.right)}px)`);
     }
     for (const e of document.querySelectorAll('button,a[href],input:not([type=hidden]),select,textarea,summary,[role=radio],[role=button]')) {
       if (!visible(e) || e.closest('[hidden]') || e.closest('details:not([open])')) continue;

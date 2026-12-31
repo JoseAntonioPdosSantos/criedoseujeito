@@ -1,5 +1,5 @@
-/* The brand panel of the two sign-ins: the shop's and the platform's (painel-marca.js builds it).
-   The same composition on both; only the words change. */
+/* The brand panel of the sign-ins and of the signup (painel-marca.js builds it).
+   The same composition on all; only the words change. */
 .marca-painel{position:relative;isolation:isolate;container-type:inline-size;box-sizing:border-box;min-width:0;min-height:100svh;margin:0;padding:0;overflow:hidden;color:#fcf2ec;background:radial-gradient(ellipse at 30% 75%,#4d1d50 0%,#311136 40%,#230a29 74%,#1f0823 100%)}
 .marca-painel *{box-sizing:border-box}
 .marca-painel::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(160deg,rgba(0,0,0,.11),transparent 37%,transparent 76%,rgba(14,3,17,.2))}
@@ -66,6 +66,14 @@
 /* On a narrow screen the panel comes after the form, with the same composition. */
 @media (max-width:900px){.marca-painel{min-height:clamp(440px,118vw,580px)}
 .marca-painel .mp-copy{bottom:78px}}
+/* ---- the signup's steps, under the words: these and the buttons go up to make room ---- */
+.marca-painel .how{position:absolute;left:var(--how-edge,16px);right:var(--how-edge,16px);bottom:18px;z-index:5;padding:14px 0 0}
+.marca-painel:has(.how) .motion-controls{bottom:78px}
+.marca-painel:has(.how) .mp-copy{bottom:132px}
+.marca-painel:has(.how) .artwork::after{background:linear-gradient(180deg,transparent 50%,rgba(37,11,43,.8) 66%,#250b2b 80%),linear-gradient(90deg,transparent 78%,rgba(37,11,43,.88) 100%)}
+@media (max-width:900px){.marca-painel:has(.how){min-height:clamp(520px,136vw,640px)}}
+/* The signup's form is longer than the screen: the panel stays in view while it is filled. */
+@media (min-width:901px){.marca-painel:has(.how){--how-edge:clamp(24px,4vw,64px);position:sticky;top:0;align-self:start;height:100svh}}
 @media (prefers-reduced-motion:reduce){.marca-painel .stage .piece{animation:none!important;opacity:1;transform:none}
 .marca-painel .stage.reset .piece{opacity:1!important}
 .marca-painel .motion-controls{display:none}}

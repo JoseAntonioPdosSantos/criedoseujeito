@@ -274,18 +274,19 @@ test('the signup screen links to the terms and the privacy policy', async ({page
 test('the monogram plays once, can be paused and played again, and keeps still for whoever asks', async ({page}) => {
   await page.setViewportSize({width: 1280, height: 800});
   await page.goto('/cadastro');
-  const mark = page.locator('cs-monograma'), control = mark.getByRole('button');
+  const mark = page.locator('cs-monograma');
+  // The panel's buttons command the symbol and the sculpture together.
+  const controls = page.getByRole('group', {name: 'Controles da animação'});
   const title = page.getByRole('heading', {name: 'Construir é transformar.'});
   await expect(mark.locator('.piece')).toHaveCount(5);
-  await control.click(); // Pausar
-  await expect(control).toHaveAccessibleName('Continuar animação');
+  await controls.getByRole('button', {name: 'Pausar animação'}).click();
   const at = () => mark.evaluate(el => el.getAnimations({subtree: true}).filter(a => a instanceof CSSAnimation).map(a => a.currentTime).join());
   await page.waitForTimeout(100); // a pausa vale a partir do próximo quadro
   const still = await at();
   await page.waitForTimeout(300);
   expect(await at()).toBe(still);
-  await control.click();
-  await expect(control).toHaveAccessibleName('Reproduzir animação novamente', {timeout: 10000});
+  await controls.getByRole('button', {name: 'Continuar animação'}).click();
+  await expect(mark).toHaveJSProperty('state', 'finished', {timeout: 10000});
   await expect(title).toHaveCSS('opacity', '1');
   // Using the form does not start it over.
   const state = () => mark.evaluate(el => el.getAnimations({subtree: true}).filter(a => a instanceof CSSAnimation && a.playState === 'running').length);
@@ -294,13 +295,13 @@ test('the monogram plays once, can be paused and played again, and keeps still f
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
   await expect(mark.locator('.piece').first()).toHaveCSS('transform', 'none');
   expect(await state()).toBe(0);
-  await control.click(); // only when asked
-  await expect(control).toHaveAccessibleName('Pausar animação');
+  await controls.getByRole('button', {name: 'Reiniciar animação'}).click(); // only when asked
+  await expect(mark).toHaveJSProperty('state', 'playing');
   expect(await state()).toBeGreaterThan(0);
   await page.emulateMedia({reducedMotion: 'reduce'});
   await page.reload();
   await expect(title).toHaveCSS('opacity', '1');
-  await expect(mark.locator('.mg-control')).toBeHidden();
+  await expect(controls).toBeHidden();
   expect(await state()).toBe(0);
 });
 

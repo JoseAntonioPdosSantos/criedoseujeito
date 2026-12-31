@@ -1,14 +1,19 @@
-// The brand panel of the sign-ins: <aside class="marca-painel" data-painel="establishment|administration">.
+// The brand panel of the sign-ins and of the signup:
+// <aside class="marca-painel" data-painel="establishment|administration|signup">. What the page already wrote
+// inside it (the signup's steps) stays there.
 // The symbol is <cs-monograma> (monograma.js) in the corner; the sculpture is drawn by painel-marca.css;
 // one pair of buttons pauses and starts over both.
 (() => {
   'use strict';
   // Only fixed text of ours goes into the page.
-  const SCREENS = {
-    establishment: {once: 'cs.marca.v1', words: `
+  const SHOP = `
       <h2 class="reveal-title"><span class="title-first">Construir é</span> <span class="title-second">transformar.</span></h2>
-      <p class="reveal-subtitle">Uma identidade que ganha forma<br> a partir de escolhas.</p>`},
-    administration: {once: 'cs.marca.admin.v1', words: `
+      <p class="reveal-subtitle">Uma identidade que ganha forma<br> a partir de escolhas.</p>`;
+  // The sign-ins assemble the symbol once a session, in less time; the signup keeps the drawing's own time.
+  const SCREENS = {
+    establishment: {once: 'cs.marca.v1', motion: '2.8s', words: SHOP},
+    signup: {words: SHOP},
+    administration: {once: 'cs.marca.admin.v1', motion: '2.8s', words: `
       <h2 class="reveal-title"><span class="title-first">Administração da plataforma</span></h2>`},
   };
   const piece = (name, faces) => `<div class="piece ${name}">${faces.map(f => `<div class="face ${f}"></div>`).join('')}</div>`;
@@ -19,18 +24,18 @@
 
   for (const panel of document.querySelectorAll('[data-painel]')) {
     const screen = SCREENS[panel.dataset.painel];
-    panel.innerHTML = `<div class="artwork" aria-hidden="true"><div class="stage">${SCULPTURE}</div></div>
-      <cs-monograma mark once="${screen.once}">
+    panel.insertAdjacentHTML('afterbegin', `<div class="artwork" aria-hidden="true"><div class="stage">${SCULPTURE}</div></div>
+      <cs-monograma mark${screen.once ? ` once="${screen.once}"` : ''}>
         <p class="mp-name"><span>Crie do</span> <b>Seu Jeito</b></p>
         <div class="mp-copy">${screen.words}</div>
       </cs-monograma>
       <div class="motion-controls" role="group" aria-label="Controles da animação">
         <button type="button" data-motion="pause" aria-label="Pausar animação" title="Pausar animação">Ⅱ</button>
         <button type="button" data-motion="replay" aria-label="Reiniciar animação" title="Reiniciar animação">↺</button>
-      </div>`;
+      </div>`);
     const artwork = panel.querySelector('.artwork'), stage = panel.querySelector('.stage');
     const mark = panel.querySelector('cs-monograma');
-    mark.style.setProperty('--motion', '2.8s');
+    if (screen.motion) mark.style.setProperty('--motion', screen.motion);
 
     // As in the approved model: the sculpture fits the panel and leaves it on the right. Its faces end at the
     // stage's right edge, so that edge is put on the panel's, never inside it.
