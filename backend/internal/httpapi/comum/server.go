@@ -55,6 +55,8 @@ type Server struct {
 	Phone     verify.PhoneSender   // nil: phones cannot be confirmed
 	Turnstile *antiabuse.Turnstile // nil: not configured
 	PublicURL string               // where the system is reached, for links and QR codes
+	// ShopDomain is where the shops' addresses are announced (MC_SHOP_DOMAIN); empty when there is none to announce.
+	ShopDomain string
 }
 
 // StaffCookie carries the session of a shop's staff.
@@ -73,6 +75,7 @@ func (s *Server) trustFromEnv() error {
 		return err
 	}
 	s.PublicURL = strings.TrimRight(os.Getenv("MC_PUBLIC_URL"), "/")
+	s.ShopDomain = shopDomain(os.Getenv("MC_SHOP_DOMAIN"), s.PublicURL)
 	s.Companies = &safety.Companies{Pool: s.Pool, Registry: provider}
 	s.Rules = safety.Rules{
 		Gate:         os.Getenv("MC_PUBLICATION_GATE") != "off",

@@ -25,7 +25,8 @@ test('o cadastro formata os campos, mede a senha e diz o endereço que será mes
 
   await page.getByRole('radio', {name: /Pessoa física/}).check();
   await page.getByLabel('Nome da loja').fill(`Doce Lua ${stamp}`);
-  await expect(page.locator('#shopName-hint')).toContainText(`Endereço previsto: ${new URL(page.url()).host}/doce-lua-${stamp}`);
+  await expect(page.locator('.address-url')).toHaveText(`criedoseujeito.example/doce-lua-${stamp}`);
+  await expect(page.locator('#address-state')).toHaveText('Endereço disponível');
   await page.getByRole('button', {name: 'Continuar'}).click();
   const phone = page.getByLabel('Celular');
   await expect(phone).toHaveAttribute('placeholder', '(99) 9 9999-9999');
@@ -51,7 +52,7 @@ test('o cadastro formata os campos, mede a senha e diz o endereço que será mes
   await shot(page, 'cadastro-senha-390');
 
   // O mesmo nome, depois de a loja existir: a prévia avisa e mostra o endereço livre.
-  await page.getByLabel('Seu nome completo').fill('Ana Souza');
+  await page.getByLabel('Nome completo').fill('Ana Souza');
   await page.getByLabel('E-mail').fill(`lua-${stamp}@exemplo.test`);
   await phone.fill('67999991234');
   await page.getByRole('checkbox').check();
@@ -60,7 +61,8 @@ test('o cadastro formata os campos, mede a senha e diz o endereço que será mes
   const other = await (await browser.newContext()).newPage();
   await other.goto('/cadastro');
   await other.getByLabel('Nome da loja').fill(`Doce Lua ${stamp}`);
-  await expect(other.locator('#shopName-hint')).toContainText(`já está em uso. O seu será ${new URL(page.url()).host}/doce-lua-${stamp}-2`);
+  await expect(other.locator('#address-state')).toHaveText('Este endereço já está em uso.');
+  await expect(other.locator('#address-suggestion')).toHaveText(`Sugestão: doce-lua-${stamp}-2`);
 });
 
 test('a jornada vai da loja nova à conclusão, só com o que aconteceu de verdade', async ({page}) => {

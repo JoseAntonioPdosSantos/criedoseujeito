@@ -107,7 +107,7 @@ test('each answer of the company register has its own words, and a new company o
   await expect(state).toContainText('BOLOS E SISTEMAS LTDA');
   await page.getByLabel('Nome da loja').fill('Sistema de Bolos');
   await page.getByRole('button', {name: 'Continuar'}).click();
-  await page.getByLabel('Seu nome completo').fill('Caio Lima');
+  await page.getByLabel('Nome completo').fill('Caio Lima');
   await page.getByLabel('E-mail').fill('caio@exemplo.test');
   await page.getByLabel('Celular').fill('67 98222-3333');
   await page.getByLabel('Senha', {exact: true}).fill('uma-senha-bem-longa-7');

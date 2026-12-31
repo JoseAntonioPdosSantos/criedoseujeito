@@ -17,7 +17,7 @@ function say(text, error, where = 'message', field) {
 }
 
 // The field a message is about gets the focus, so a person on a phone sees what to fix.
-const FIELDS = {kind: 'kind', cnpj: 'cnpj', shopName: 'shopName', ownerName: 'ownerName', phone: 'phone', email: 'email', password: 'password', acceptTerms: 'terms', captcha: 'captcha'};
+const FIELDS = {kind: 'kind', cnpj: 'cnpj', shopName: 'shopName', slug: 'shopName', ownerName: 'ownerName', phone: 'phone', email: 'email', password: 'password', acceptTerms: 'terms', captcha: 'captcha'};
 const FIRST = ['kind', 'cnpj', 'shopName']; // the fields of the first step
 const kind = () => $('form').querySelector('input[name=kind]:checked')?.value || '';
 const bare = v => v.toUpperCase().replace(/[^0-9A-Z]/g, '');
@@ -62,13 +62,25 @@ $('reveal').onclick = () => {
 };
 
 // ---- the two steps ----
+// The one way of changing step, for the button, the back button and the finished step of the marker.
 function page(number, focus) {
+  const changed = $('step-' + number).hidden;
   $('step-1').hidden = number !== 1;
   $('step-2').hidden = number !== 2;
-  $('mark-1').toggleAttribute('aria-current', number === 1);
-  $('mark-2').toggleAttribute('aria-current', number === 2);
+  for (const n of [1, 2]) {
+    if (n === number) $('mark-' + n).setAttribute('aria-current', 'step');
+    else $('mark-' + n).removeAttribute('aria-current');
+  }
+  $('mark-1').classList.toggle('done', number === 2);
+  $('goto-1').disabled = number !== 2;
+  if (number === 2) $('goto-1').setAttribute('aria-label', 'Seu negócio, etapa concluída: voltar');
+  else $('goto-1').removeAttribute('aria-label');
   if (number === 2) captcha();
-  if (focus) $(focus).focus();
+  if (changed) {
+    $('step-' + number).classList.add('enter');
+    if ($('steps').getBoundingClientRect().top < 0) $('steps').scrollIntoView();
+  }
+  if (focus) $(focus).focus({preventScroll: !changed});
 }
 function firstStepProblem() {
   if (!kind()) return ['kind', 'Escolha se o negócio é de pessoa física ou jurídica.'];
@@ -77,17 +89,31 @@ function firstStepProblem() {
   const name = CHECKS.shopName($('shopName').value);
   return name ? ['shopName', name] : null;
 }
-$('next').onclick = () => {
+function show(problem) {
+  say(problem[1], true, 'message', problem[0]);
+  (problem[0] === 'kind' ? $('form').querySelector('input[name=kind]') : $(problem[0])).focus();
+}
+let going = false;
+$('next').onclick = async () => {
+  if (going) return;
   const problem = firstStepProblem();
-  if (problem) {
-    say(problem[1], true, 'message', problem[0]);
-    (problem[0] === 'kind' ? $('form').querySelector('input[name=kind]') : $(problem[0])).focus();
+  if (problem) { show(problem); return; }
+  going = true;
+  await checkAddress(); // an answer still on its way is waited for
+  going = false;
+  if (address.state === 'checking') return; // the name changed while waiting: its answer is still to come
+  if (address.state === 'taken') {
+    say(address.suggestion ? 'Este endereço já está em uso. Use a sugestão ou mude o nome da loja.'
+      : 'Este endereço já está em uso. Mude o nome da loja.', true, 'message', 'shopName');
+    $(address.suggestion ? 'address-accept' : 'shopName').focus();
     return;
   }
   say('');
   page(2, 'ownerName');
 };
-$('previous').onclick = () => { say(''); page(1, 'shopName'); };
+function back() { say(''); page(1, 'shopName'); }
+$('previous').onclick = back;
+$('goto-1').onclick = back;
 
 // ---- the company ----
 let found = '', asked = '', typedName = false;
@@ -131,26 +157,79 @@ for (const radio of $('form').querySelectorAll('input[name=kind]')) radio.onchan
   say('');
 };
 
-// The address the name would get, asked to the server so it is the same rule.
-let waiting;
+// ---- the address ----
+// The server says which address a name gets, with the rules it will apply again when the shop is made.
+const MESSAGES = {
+  idle: 'Este será o endereço público da sua loja.',
+  checking: 'Verificando disponibilidade...',
+  free: 'Endereço disponível',
+  taken: 'Este endereço já está em uso.',
+  error: 'Não foi possível verificar o endereço. Tente novamente.',
+};
+let address = {name: '', state: 'idle', slug: '', suggestion: ''};
+let waiting, asking;
+function drawAddress(next) {
+  address = next;
+  $('address').dataset.state = next.state;
+  $('address-slug').textContent = next.slug || 'nome-da-loja';
+  if ($('address-state').textContent !== MESSAGES[next.state]) $('address-state').textContent = MESSAGES[next.state];
+  $('address-suggestion').hidden = $('address-accept').hidden = !(next.state === 'taken' && next.suggestion);
+  $('address-suggestion').querySelector('strong').textContent = next.suggestion;
+  $('address-retry').hidden = next.state !== 'error';
+}
+const shopName = () => $('shopName').value.trim();
+// Settles the address of the name that is there now; an answer about another name is dropped.
+function checkAddress() {
+  clearTimeout(waiting);
+  const name = shopName();
+  if (!name || CHECKS.shopName(name)) { asking?.stop.abort(); asking = null; drawAddress({name, state: 'idle', slug: '', suggestion: ''}); return Promise.resolve(); }
+  if (address.name === name && ['free', 'taken'].includes(address.state)) return Promise.resolve();
+  if (asking?.name === name) return asking.done;
+  asking?.stop.abort();
+  const stop = new AbortController(), mine = {name, stop};
+  asking = mine;
+  drawAddress({name, state: 'checking', slug: address.slug, suggestion: ''});
+  mine.done = (async () => {
+    let answer = null;
+    try {
+      const res = await fetch('/api/v1/public/signup/slug?name=' + encodeURIComponent(name), {signal: AbortSignal.any([stop.signal, AbortSignal.timeout(8000)])});
+      if (res.ok) answer = await res.json();
+    } catch { /* told apart from a taken address below */ }
+    if (asking !== mine) return;
+    asking = null;
+    const {slug = '', wanted = ''} = answer || {};
+    drawAddress(!answer ? {name, state: 'error', slug: '', suggestion: ''}
+      : !wanted ? {name, state: 'idle', slug: '', suggestion: ''}
+        : slug === wanted ? {name, state: 'free', slug, suggestion: ''}
+          : {name, state: 'taken', slug: wanted, suggestion: slug});
+  })();
+  return mine.done;
+}
 function preview() {
   clearTimeout(waiting);
-  waiting = setTimeout(async () => {
-    const name = $('shopName').value.trim(), hint = $('shopName-hint');
-    const res = name && await fetch('/api/v1/public/signup/slug?name=' + encodeURIComponent(name)).catch(() => null);
-    const {slug = '', wanted = ''} = res?.ok ? await res.json() : {};
-    if (name !== $('shopName').value.trim()) return; // an answer about a name that is no longer there
-    hint.textContent = !wanted ? 'É o nome que seus clientes veem. O endereço da loja será criado a partir dele.'
-      : slug === wanted ? `Endereço previsto: ${location.host}/${slug}`
-        : slug ? `O endereço ${location.host}/${wanted} já está em uso. O seu será ${location.host}/${slug}, e você pode mudá-lo antes de publicar.`
-          : `O endereço ${location.host}/${wanted} já está em uso. Vamos completá-lo para ficar só seu.`;
-  }, 300);
+  const name = shopName();
+  if (!name || CHECKS.shopName(name)) { checkAddress(); return; }
+  if (name === address.name && address.state !== 'error') return;
+  asking?.stop.abort();
+  asking = null;
+  drawAddress({name: '', state: 'checking', slug: address.slug, suggestion: ''});
+  waiting = setTimeout(checkAddress, 400);
 }
+$('address-accept').onclick = () => {
+  drawAddress({...address, state: 'free', slug: address.suggestion, suggestion: ''});
+  say('');
+  $('next').focus();
+};
+$('address-retry').onclick = () => { address.name = ''; checkAddress(); };
 $('shopName').addEventListener('input', () => { typedName = $('shopName').value !== ''; preview(); });
+addEventListener('pageshow', () => { if (shopName()) preview(); }); // a name the browser brought back
 
 // ---- the challenge against robots, when the platform has one ----
 let siteKey = '', token = '', widget;
-fetch('/api/v1/public/signup/options').then(r => r.json()).then(o => { siteKey = o.turnstileSiteKey || ''; }).catch(() => {});
+fetch('/api/v1/public/signup/options').then(r => r.json()).then(o => {
+  siteKey = o.turnstileSiteKey || '';
+  $('address-domain').textContent = (o.shopDomain || '') + '/';
+}).catch(() => {});
 function captcha() {
   if (!siteKey || widget !== undefined) return;
   widget = null;
@@ -162,7 +241,8 @@ function captcha() {
 }
 
 const body = () => ({kind: kind(), cnpj: kind() === 'PJ' ? $('cnpj').value : '', shopName: $('shopName').value, ownerName: $('ownerName').value,
-  phone: $('phone').value, email: $('email').value, password: $('password').value, acceptTerms: $('terms').checked, captcha: token});
+  phone: $('phone').value, email: $('email').value, password: $('password').value, acceptTerms: $('terms').checked, captcha: token,
+  slug: address.state === 'free' && address.name === shopName() ? address.slug : ''});
 
 async function post(path, value) {
   const res = await fetch('/api/v1/public/signup' + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(value)});
@@ -188,8 +268,19 @@ async function request(where) {
       $('code').focus();
       return;
     }
+    // Someone else got the address between the check and now: back to the first step, asking again.
+    if (data.code === 'SLUG_TAKEN') {
+      if (widget) { turnstile.reset(widget); token = ''; }
+      step(false);
+      page(1);
+      address.name = '';
+      checkAddress();
+      say(data.title, true, 'message', 'shopName');
+      $('shopName').focus();
+      return;
+    }
     const e = data.errors?.[0];
-    const field = res.status === 409 ? 'email' : e && FIELDS[e.field];
+    const field = data.code === 'EMAIL_TAKEN' ? 'email' : e && FIELDS[e.field];
     // A token of the challenge serves once.
     if (widget) { turnstile.reset(widget); token = ''; }
     if (FIRST.includes(field)) page(1);
@@ -225,6 +316,16 @@ $('confirm').onsubmit = async event => {
   try {
     const {res, data} = await post('/confirm', {email: $('email').value, password: $('password').value, code});
     if (res.ok) { location.assign(data.next || '/painel/comecar'); return; }
+    if (data.code === 'SLUG_TAKEN') {
+      step(false);
+      page(1);
+      address.name = '';
+      checkAddress();
+      say(data.title, true, 'message', 'shopName');
+      $('shopName').focus();
+      $('confirm-submit').disabled = false;
+      return;
+    }
     say(data.errors?.[0]?.message || data.title || 'Não foi possível criar a loja. Tente de novo.', true, 'confirm-message');
   } catch {
     say('Sem conexão. Confira a internet e tente de novo.', true, 'confirm-message');

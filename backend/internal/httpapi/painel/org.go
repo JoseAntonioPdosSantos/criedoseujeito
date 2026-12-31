@@ -12,6 +12,7 @@ import (
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/org"
+	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/registry"
 	"criedoseujeito/api/internal/tenant"
 )
@@ -58,6 +59,9 @@ func (s *server) orgError(w http.ResponseWriter, r *http.Request, err error) {
 		comum.Problem(w, r, http.StatusForbidden, "FORBIDDEN", "Seu perfil não permite esta ação")
 	case errors.Is(err, org.ErrLimit):
 		comum.Problem(w, r, http.StatusConflict, "SHOP_LIMIT", "Você chegou ao número de lojas liberado para a sua conta. Peça mais lojas para continuar.")
+	case errors.Is(err, plans.ErrClosed), errors.Is(err, plans.ErrUnknown):
+		s.Log.Error("new shop refused: the plan of new shops does not take them", "requestId", comum.Info(r).ID, "error", err)
+		comum.Problem(w, r, http.StatusServiceUnavailable, "SIGNUP_UNAVAILABLE", "A abertura de novas lojas está indisponível no momento. Tente novamente mais tarde.")
 	case errors.Is(err, org.ErrInvitation):
 		comum.Problem(w, r, http.StatusGone, "INVITATION_INVALID", "Este convite não vale mais. Peça um novo a quem convidou você.")
 	default:

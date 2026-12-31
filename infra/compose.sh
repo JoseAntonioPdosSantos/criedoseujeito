@@ -8,6 +8,7 @@
 # passwords, the key of the links and the secret of the passwords come from the .env of this repository.
 # instance.env:
 #   MC_PUBLIC_URL=https://...   address that goes inside the customers' links
+#   MC_SHOP_DOMAIN=...          optional: commercial domain shown at signup (default: the host above)
 #   MC_SIGNUP_CONFIRM_EMAIL=on   a shop is only opened after the code sent by e-mail (off by default)
 #   MC_SMTP_URL=smtp://user:password@host:587   to send the activation codes (smtps:// for 465)
 #   MC_MAIL_FROM=Nome <endereco@dominio>        who they come from

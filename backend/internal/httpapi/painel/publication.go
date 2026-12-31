@@ -35,11 +35,16 @@ func (s *server) signupOptions(w http.ResponseWriter, r *http.Request) {
 	if s.Turnstile != nil {
 		site = s.Turnstile.SiteKey
 	}
-	comum.WriteJSON(w, http.StatusOK, map[string]any{"turnstileSiteKey": site, "companyLookup": s.Companies.Registry != nil, "termsVersion": tenant.TermsVersion})
+	comum.WriteJSON(w, http.StatusOK, map[string]any{"turnstileSiteKey": site, "companyLookup": s.Companies.Registry != nil, "shopDomain": s.ShopDomain, "termsVersion": tenant.TermsVersion})
 }
 
 // signupSlug previews the address a shop of this name would get: the one asked for and the first free one.
 func (s *server) signupSlug(w http.ResponseWriter, r *http.Request) {
+	// Asked while a name is typed, so the room is wide; still, addresses are not to be swept.
+	if !s.bySlug.Allow(comum.ClientIP(r)) {
+		comum.TooMany(w, r, "Muitas consultas em pouco tempo. Tente de novo mais tarde.")
+		return
+	}
 	free, wanted, err := tenant.FreeSlug(r.Context(), s.Pool, r.URL.Query().Get("name"))
 	if err != nil {
 		s.Fail(w, r, err)
