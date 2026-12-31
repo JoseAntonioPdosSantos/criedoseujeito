@@ -46,18 +46,18 @@ test('a new shop signs up alone and is guided to its first steps', async ({page}
   await page.getByLabel('Nome da loja').blur();
   await expect(page.getByRole('alert')).toContainText('precisa começar por letra ou número');
   await page.getByLabel('Nome da loja').fill('Doces da Ana');
-  await expect(page.locator('#shopName-hint')).toContainText('/doces-da-ana');
+  await expect(page.locator('#address-slug')).toHaveText(/^doces-da-ana/);
   await page.getByRole('button', {name: 'Continuar'}).click();
-  await expect(page.getByLabel('Seu nome completo')).toBeFocused();
+  await expect(page.getByLabel('Nome completo')).toBeFocused();
   await page.getByLabel('E-mail').fill('  mm');
   await page.getByLabel('E-mail').blur();
   await expect(page.getByRole('alert')).toContainText('Informe um e-mail válido');
   // Sending says what is wrong with the first field, even with the cursor on another one.
   await page.getByRole('button', {name: 'Criar minha loja'}).click();
-  await expect(page.getByLabel('Seu nome completo')).toBeFocused();
+  await expect(page.getByLabel('Nome completo')).toBeFocused();
   await expect(page.getByRole('alert')).toContainText('Informe seu nome completo');
   // Going back keeps what was typed.
-  await page.getByRole('button', {name: 'Voltar para Seu negócio'}).click();
+  await page.getByRole('button', {name: 'Voltar', exact: true}).click();
   await expect(page.getByLabel('Nome da loja')).toHaveValue('Doces da Ana');
   await page.getByRole('button', {name: 'Continuar'}).click();
   // The password can be shown, which neither sends the form nor changes it.

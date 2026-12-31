@@ -29,6 +29,19 @@ const (
 // account is never reused, so a signup cannot take over someone else's login.
 var ErrEmailTaken = errors.New("tenant: email already has an account")
 
+// ErrSlugTaken is a signup whose chosen address someone else got after it was shown as free.
+var ErrSlugTaken = errors.New("tenant: address taken")
+
+var slugEnding = regexp.MustCompile(`^[a-z0-9]{1,5}$`)
+
+// ChosenSlug says whether a signup may ask for this address for a shop of this name: the name's own, or one of the
+// ones offered when that is taken (NthSlug). Any other address is chosen later, by the owner, in the panel.
+func ChosenSlug(name, slug string) bool {
+	base := SlugFor(name)
+	ending, numbered := strings.CutPrefix(slug, base+"-")
+	return ValidSlug(slug) && (slug == base || numbered && slugEnding.MatchString(ending))
+}
+
 // Signup is what it takes to open a shop. The password arrives hashed.
 type Signup struct {
 	Details
@@ -169,6 +182,8 @@ type Details struct {
 	Kind      string `json:"kind,omitempty"` // PF or PJ
 	CNPJ      string `json:"cnpj,omitempty"`
 	Phone     string `json:"phone,omitempty"` // E.164
+	// Address is the one the person saw as free and asked for; empty takes the first free one of the name.
+	Address string `json:"address,omitempty"`
 	// LegalName is what the public register answered, never what was typed.
 	LegalName     string `json:"legalName,omitempty"`
 	TermsVersion  string `json:"termsVersion,omitempty"`
@@ -187,6 +202,9 @@ func (in *Signup) CheckSelf() error {
 	}
 	if err := in.Check(); err != nil {
 		return err
+	}
+	if in.Address != "" && !ChosenSlug(in.ShopName, in.Address) {
+		return &FieldError{"slug", "Esse endereço não corresponde ao nome da loja. Confira e tente de novo."}
 	}
 	if len(strings.Fields(in.OwnerName)) < 2 {
 		return &FieldError{"ownerName", "Informe seu nome completo."}
@@ -223,6 +241,9 @@ func Register(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error
 	}
 	for attempt := 0; attempt < 8; attempt++ {
 		slug := NthSlug(base, attempt)
+		if in.Address != "" {
+			slug = in.Address
+		}
 		err := db.PlatformTx(ctx, pool, func(tx pgx.Tx) error {
 			_, err := OpenShop(ctx, tx, Shop{Slug: slug, Name: in.ShopName, OwnerName: in.OwnerName, Email: in.Email,
 				PasswordHash: in.PasswordHash, Source: in.Source, Details: in.Details}, planVersion)
@@ -231,6 +252,9 @@ func Register(ctx context.Context, pool *pgxpool.Pool, in Signup) (string, error
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23505" {
 			if strings.Contains(pg.ConstraintName, "slug") {
+				if in.Address != "" {
+					return "", ErrSlugTaken
+				}
 				continue // someone has the address: try the next
 			}
 			return "", ErrEmailTaken

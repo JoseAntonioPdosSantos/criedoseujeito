@@ -45,7 +45,7 @@ do mesmo `MC_UPLOAD_DIR`. Só um `worker` roda por banco. Reiniciar uma área n�
 Tudo roda em contêineres (`infra/compose.yml` e `infra/compose.app.yml`): o banco, um por programa e as migrações. Eles
 voltam sozinhos quando a máquina liga ou um programa cai. Só o `proxy` abre porta, e só para a própria máquina.
 
-Uma instância é uma pasta com um `instance.env` (`MC_PUBLIC_URL`, e opcionalmente `MC_PORT` e `MC_DB`); ali ficam as
+Uma instância é uma pasta com um `instance.env` (`MC_PUBLIC_URL`, e opcionalmente `MC_PORT`, `MC_DB` e `MC_SHOP_DOMAIN`); ali ficam as
 fotos, os backups e os *sockets*. As senhas vêm do `.env` do repositório.
 
 ```bash
@@ -92,6 +92,12 @@ Mais detalhes em `docs/decisions/0005-pagina-do-cliente-e-3d.md`.
 O link recebido aponta para `127.0.0.1`: ele só abre no próprio computador. Abrir
 no celular precisa de um endereço **HTTPS** (hospedagem ou túnel) em `MC_PUBLIC_URL`,
 porque o navegador recusa o cookie de sessão em `http` fora do próprio computador.
+
+`MC_SHOP_DOMAIN` (ex.: `criedoseujeito.com.br`) é o domínio comercial mostrado no
+cadastro como endereço das lojas. Sem ele vale o host de `MC_PUBLIC_URL`, a não ser que
+seja provisório (túnel `trycloudflare.com`, IP, `localhost`): aí a tela mostra só
+`/nome-da-loja`. Configurar o nome não cria DNS nem certificado; o domínio precisa
+apontar para a instância antes.
 
 ## Vendo como o cliente
 

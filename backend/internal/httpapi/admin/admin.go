@@ -14,6 +14,7 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/tenant"
 )
 
@@ -220,6 +221,9 @@ func (s *server) adminCreateShop(w http.ResponseWriter, r *http.Request, _ ident
 		return
 	case errors.Is(err, tenant.ErrEmailTaken):
 		comum.Problem(w, r, http.StatusConflict, "EMAIL_TAKEN", "Este e-mail já tem cadastro.")
+		return
+	case errors.Is(err, plans.ErrClosed), errors.Is(err, plans.ErrUnknown):
+		comum.Problem(w, r, http.StatusConflict, "DEFAULT_PLAN_CLOSED", "O plano das lojas novas está fechado. Reabra-o em Planos, sem data de fim, ou escolha outro.")
 		return
 	case err != nil:
 		s.Fail(w, r, err)

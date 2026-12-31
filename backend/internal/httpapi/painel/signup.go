@@ -12,6 +12,7 @@ import (
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/registry"
 	"criedoseujeito/api/internal/shoplife"
 	"criedoseujeito/api/internal/tenant"
@@ -28,6 +29,7 @@ type signupRequest struct {
 	CNPJ        string `json:"cnpj"`
 	Phone       string `json:"phone"`
 	Captcha     string `json:"captcha"`
+	Slug        string `json:"slug"` // the address shown as free on the page
 }
 
 // signup takes the request of the public page. With the e-mail confirmation on, it sends a code and creates nothing
@@ -47,7 +49,7 @@ func (s *server) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pending := tenant.Signup{ShopName: in.ShopName, OwnerName: in.OwnerName, Email: in.Email, Source: tenant.SourceSelf,
-		Details: tenant.Details{Kind: in.Kind, CNPJ: in.CNPJ, Phone: in.Phone, TermsVersion: tenant.TermsVersion, Unpublished: s.Rules.Gate}}
+		Details: tenant.Details{Kind: in.Kind, CNPJ: in.CNPJ, Phone: in.Phone, Address: in.Slug, TermsVersion: tenant.TermsVersion, Unpublished: s.Rules.Gate}}
 	var field *tenant.FieldError
 	if err := pending.CheckSelf(); errors.As(err, &field) {
 		s.FieldProblem(w, r, field.Field, field.Message)
@@ -148,6 +150,14 @@ func (s *server) openShop(w http.ResponseWriter, r *http.Request, in tenant.Sign
 	switch {
 	case errors.Is(err, tenant.ErrEmailTaken):
 		emailTaken(w, r)
+		return false
+	case errors.Is(err, tenant.ErrSlugTaken):
+		comum.Problem(w, r, http.StatusConflict, "SLUG_TAKEN", "Este endereço acabou de ser usado por outra loja. Escolha outro.")
+		return false
+	case errors.Is(err, plans.ErrClosed), errors.Is(err, plans.ErrUnknown):
+		// A setting of the platform, not something the person can fix: said plainly, and logged to be seen.
+		s.Log.Error("signup closed: the plan of new shops does not take them", "requestId", comum.Info(r).ID, "error", err)
+		comum.Problem(w, r, http.StatusServiceUnavailable, "SIGNUP_UNAVAILABLE", "O cadastro de novas lojas está indisponível no momento. Tente novamente mais tarde.")
 		return false
 	case err != nil:
 		s.Fail(w, r, err)

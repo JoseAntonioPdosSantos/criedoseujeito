@@ -6,7 +6,7 @@ export async function fillSignup(page, {shop, email, password = 'uma-senha-bem-l
   await page.getByRole('radio', {name: /Pessoa física/}).check();
   await page.getByLabel('Nome da loja').fill(shop);
   await page.getByRole('button', {name: 'Continuar'}).click();
-  await page.getByLabel('Seu nome completo').fill(owner);
+  await page.getByLabel('Nome completo').fill(owner);
   await page.getByLabel('E-mail').fill(email);
   await page.getByLabel('Celular').fill(phone);
   await page.getByLabel('Senha', {exact: true}).fill(password);

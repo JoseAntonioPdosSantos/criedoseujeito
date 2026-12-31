@@ -23,18 +23,17 @@
   <div class="sheet">
     <h1>Crie sua loja</h1>
     <p class="lead">Transforme escolhas em pedidos. Do seu jeito.</p>
-    <p class="note">Comece agora, sem precisar cadastrar um cartão de crédito.</p>
     <form id="form" novalidate>
-      <ol class="steps-mark" aria-label="Etapas do cadastro">
-        <li id="mark-1" aria-current="step">Seu negócio</li>
-        <li id="mark-2">Seu acesso</li>
+      <ol class="steps-mark" id="steps" aria-label="Etapas do cadastro">
+        <li id="mark-1" aria-current="step"><button type="button" id="goto-1" disabled><span class="dot" aria-hidden="true"><b>1</b><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>Seu negócio</button></li>
+        <li id="mark-2"><span class="step-name"><span class="dot" aria-hidden="true"><b>2</b></span>Seu acesso</span></li>
       </ol>
       <section id="step-1" aria-label="Seu negócio">
       <div class="fields">
       <fieldset class="field kinds" id="kind">
-        <legend>Como você vende?</legend>
-        <label class="kind"><input type="radio" name="kind" value="PF"><span><strong>Pessoa física</strong><small>Vendo no meu nome.</small></span></label>
-        <label class="kind"><input type="radio" name="kind" value="PJ"><span><strong>Pessoa jurídica</strong><small>Tenho CNPJ, inclusive MEI.</small></span></label>
+        <legend>Tipo de cadastro</legend>
+        <label class="kind"><input type="radio" name="kind" value="PF"><svg class="kind-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg><span><strong>Pessoa física</strong><small>Cadastro com CPF</small></span></label>
+        <label class="kind"><input type="radio" name="kind" value="PJ"><svg class="kind-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/></svg><span><strong>Pessoa jurídica</strong><small>Cadastro com CNPJ, incluindo MEI</small></span></label>
       </fieldset>
       <div class="field" id="company" hidden>
         <label for="cnpj">CNPJ</label>
@@ -50,16 +49,27 @@
       </div>
       <div class="field">
         <label for="shopName">Nome da loja</label>
-        <input id="shopName" name="shopName" autocomplete="organization" maxlength="80" required placeholder="Ex.: Minha Loja" aria-describedby="shopName-hint">
-        <small id="shopName-hint" class="hint">É o nome que seus clientes veem. O endereço da loja será criado a partir dele.</small>
+        <input id="shopName" name="shopName" autocomplete="organization" maxlength="80" required placeholder="Informe o nome da sua loja" aria-describedby="address-state">
+      </div>
+      <div class="address" id="address" data-state="idle">
+        <svg class="globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 2.6 15.3 0 18M12 3c-2.6 2.7-2.6 15.3 0 18"/></svg>
+        <div>
+          <p class="address-label">Endereço da sua loja</p>
+          <p class="address-url"><span id="address-domain">/</span><wbr><strong id="address-slug">nome-da-loja</strong></p>
+          <p class="address-state" id="address-state" aria-live="polite">Este será o endereço público da sua loja.</p>
+          <p class="address-suggestion" id="address-suggestion" hidden>Sugestão: <strong></strong></p>
+          <button type="button" id="address-accept" hidden>Usar este endereço</button>
+          <button type="button" id="address-retry" hidden>Tentar novamente</button>
+        </div>
       </div>
       </div>
-      <button id="next" type="button" class="primary wide">Continuar</button>
+      <button id="next" type="button" class="primary wide">Continuar<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </section>
       <section id="step-2" aria-label="Seu acesso" hidden>
+      <div class="back-row"><button id="previous" type="button" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Voltar</button></div>
       <div class="fields">
       <div class="field">
-        <label for="ownerName">Seu nome completo</label>
+        <label for="ownerName">Nome completo</label>
         <input id="ownerName" name="ownerName" autocomplete="name" maxlength="80" required placeholder="Nome e sobrenome">
       </div>
       <div class="field">
@@ -100,7 +110,6 @@
       <div id="captcha"></div>
       <p id="message" class="message" role="alert"></p>
       <button id="submit" class="primary wide">Criar minha loja</button>
-      <p class="again"><button id="previous" type="button" class="link">Voltar para Seu negócio</button></p>
       </section>
     </form>
     <form id="confirm" novalidate hidden>

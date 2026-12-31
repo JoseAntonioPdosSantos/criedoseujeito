@@ -32,6 +32,7 @@ type server struct {
 	byRefresh *identity.Limiter
 
 	// Shops opened and invitations sent, per person.
+	bySlug    *identity.Limiter
 	byNewShop *identity.Limiter
 	byInvite  *identity.Limiter
 }
@@ -55,6 +56,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byCode:         identity.NewLimiter(5, time.Hour),
 		byRefresh:      identity.NewLimiter(5, time.Hour),
 		byNewShop:      identity.NewLimiter(signupsPerIP(), time.Hour),
+		bySlug:         identity.NewLimiter(600, time.Hour),
 		byInvite:       identity.NewLimiter(30, time.Hour),
 	}
 	owner, desk := identity.RoleOwner, identity.RoleAttendant
