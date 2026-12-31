@@ -596,3 +596,5 @@ button.primary:disabled{box-shadow:none}
 .feedback details{margin:6px 0}
 .feedback summary{min-height:44px;cursor:pointer;display:flex;align-items:center}
 .past-items li>span:last-child{white-space:nowrap;flex:none}
+.preview-back{margin:4px auto 0;width:min(100% - 24px,1176px);text-align:center}
+.preview-back a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--control);border-radius:999px;color:var(--ink);font-weight:700;text-decoration:none}
