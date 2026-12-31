@@ -38,3 +38,13 @@ As imagens usam dados fictícios. Em cada uma, `before` é a tela anterior e `af
 - Suíte completa de navegador: 187 passaram, 1 ignorado e 3 falharam. Duas eram testes de tema que procuravam o
   painel anterior; foram atualizados e passam. A terceira, de fluxos de atendimento, passou nas quatro repetições
   seguintes e foi tratada como intermitente. A suíte completa não foi repetida depois dos dois ajustes de teste.
+
+## Cadastro
+
+O `/cadastro` recebeu o mesmo painel, com os textos que já tinha.
+
+- ![Cadastro, antes e depois](comparacao-cadastro.jpg)
+
+No computador, símbolo, geometria e posição são iguais aos do login, conferidos pelo teste. A lista "Como começar"
+fica embaixo; as frases e os botões sobem para dar lugar. O símbolo mantém os 4,8 s, e o botão único do monograma deu
+lugar ao par pausar e reiniciar. A recuperação de senha não mudou.
