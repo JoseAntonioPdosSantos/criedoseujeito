@@ -241,7 +241,9 @@ test('a new shop starts with the default intro and the owner edits it in the pan
   await emptied;
   await expect(page.locator('#about-note')).toContainText('Apresentação salva');
   await visitor.reload();
-  await expect(visitor.locator('#lead')).toBeHidden();
+  // A new shop uses a template with a title of its own: the shop's name, never a phrase of ours.
+  await expect(visitor.locator('#lead')).toHaveText(`Casa Lia ${stamp}`);
+  await expect(visitor.locator('#intro-about')).toBeHidden();
   await visitor.context().close();
 });
 
