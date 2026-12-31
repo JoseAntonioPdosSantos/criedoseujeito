@@ -1,113 +1,174 @@
 'use strict';
+// Primeiros passos (decision 0054): six steps, each done only by what the server says is so. Nothing here marks a
+// step: visiting one changes nothing.
 const $ = id => document.getElementById(id);
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children.filter(c => c !== null && c !== undefined && c !== false)); // a missing child is nothing, never the word "null"
   return node;
 }
+const link = (text, href, primary) => el('a', {className: 'button' + (primary ? ' primary' : ''), href, textContent: text});
 
-// The guide: what a new shop does to start taking orders, in the order that works. Every state comes from the server;
-// a step that depends on another says so.
+let shop = null, publication = null, chosen = null, reviewing = false;
+
+const IDENTITY = ['cpf', 'email', 'phone', 'company'];
+function identified() {
+  return !!publication && publication.requirements.every(r => !IDENTITY.includes(r.id) || r.done || !r.required);
+}
 function stepsOf(s) {
-  const pending = s.problemCount;
-  // One way into each product on sale; step 1 is the list, this one is each product.
   const onSale = s.onSale || [];
-  const todo = onSale.find(p => p.pending);
-  const items = onSale.map(p => ({href: `/painel/modelos/editar?id=${encodeURIComponent(p.id)}`,
-    text: `${p.pending ? 'Completar' : 'Revisar'} ${p.name}`}));
-  const personalized = s.products && s.ready;
   return [
-    {done: s.products, icon: 'package', title: 'Construa seu catálogo', href: '/painel/catalogo', action: 'Configurar produtos',
-      why: 'Selecione os produtos que deseja oferecer e comece a construir um catálogo alinhado à proposta do seu negócio.'},
-    {done: personalized, icon: 'sliders-horizontal', title: 'Personalize seus produtos', links: items, group: 'Personalizar produtos',
-      why: 'Defina opções de personalização, preços e informações sobre alergênicos. Ofereça aos seus clientes clareza e liberdade de escolha.',
-      locked: !onSale.length && 'Disponível após a configuração dos produtos.',
-      doing: onSale.length > 0,
-      note: onSale.length && pending > 0 ? `${pending} ${pending === 1 ? 'pendência' : 'pendências'} em preços ou alergênicos.${todo ? ` Comece por ${todo.name}.` : ''}` : ''},
-    {done: s.schedule, icon: 'calendar-days', title: 'Organize sua disponibilidade', href: '/painel/agenda', action: 'Configurar agenda',
-      why: 'Configure seus dias de atendimento, capacidade de produção e horários de entrega ou retirada.'},
-    {done: s.published, icon: 'store', title: 'Apresente seus produtos ao mundo', href: '/painel/catalogo', action: 'Publicar catálogo',
-      why: 'Publique seu catálogo e disponibilize seus produtos aos clientes. Você poderá atualizar suas escolhas sempre que precisar.',
-      locked: !(onSale.length && s.ready) && 'Disponível após a personalização dos produtos.'},
-    {done: s.link, icon: 'shopping-bag', title: 'Experimente a jornada do seu cliente', href: '/painel', action: 'Gerar link de teste',
-      why: 'Gere um link de atendimento e simule uma encomenda para conhecer a experiência de compra, da personalização à gestão do pedido.',
-      locked: !s.published && 'Disponível após a publicação do catálogo.',
-      note: s.published && !s.visible ? 'Com a loja ainda privada, o link abre somente neste aparelho, com a sua conta.' : ''},
-    {done: s.whatsapp, optional: true, icon: 'message-circle', title: 'Conecte-se aos seus clientes', href: '/painel', action: 'Conectar WhatsApp',
-      why: 'Integre o WhatsApp à sua loja e ofereça um atendimento mais ágil, automatizando o envio de links para novas encomendas.'},
+    {key: 'identity', name: 'Identificação', title: 'Confirme sua identidade', text: 'Confirme quem responde pela loja para poder publicá-la.',
+      done: identified()},
+    {key: 'catalog', name: 'Catálogo', title: 'Construa seu catálogo', text: 'Comece com um modelo ou crie os seus próprios produtos.',
+      done: s.products},
+    {key: 'products', name: 'Personalização', title: 'Personalize seus produtos', text: 'Defina preços, opções e informações que os seus clientes vão ver.',
+      done: s.products && s.ready && onSale.length > 0, needs: !onSale.length && ['Requer catálogo', 'Crie um produto e coloque-o à venda primeiro.', 'catalog']},
+    {key: 'schedule', name: 'Disponibilidade', title: 'Organize sua disponibilidade', text: 'Dias de atendimento, capacidade de produção e horários de entrega ou retirada.',
+      done: s.schedule},
+    {key: 'review', name: 'Revisão e teste', title: 'Experimente sua loja', text: 'Veja a loja como o seu cliente vai ver. É recomendado, não obrigatório.',
+      done: s.reviewed || s.reviewSkipped || s.visible, state: s.reviewed ? 'Prévia aberta' : s.reviewSkipped ? 'Revisão dispensada' : ''},
+    {key: 'publish', name: 'Publicação', title: 'Publique sua loja', text: 'Confira o que falta e disponibilize o catálogo e a loja ao público.',
+      done: s.published && s.visible},
   ];
 }
 
-const stateOf = x => x.done ? ['done', 'Concluída'] : x.locked ? ['locked', 'Bloqueada'] : x.doing ? ['doing', 'Em andamento']
-  : x.optional ? ['optional', 'Opcional'] : ['open', 'Disponível'];
-
-function stepNode(x, i, next) {
-  const [state, label] = stateOf(x);
-  const links = x.links || [{href: x.href, text: x.done ? 'Revisar' : x.action}];
-  return el('li', {className: `step ${state}${x.optional ? ' extra' : ''}${x === next ? ' next' : ''}`},
-    el('span', {className: 'mark'}, MnIcone(x.done ? 'package-check' : x.icon)),
-    el('div', {className: 'step-body'},
-      el('p', {className: 'step-head'},
-        el('span', {className: 'eyebrow', textContent: x.optional ? 'Integração opcional' : `Etapa ${String(i + 1).padStart(2, '0')}`}),
-        el('span', {className: `badge ${state}`, textContent: x.optional && state !== 'done' ? 'Opcional' : label})),
-      el('h3', {textContent: x.title}),
-      el('p', {textContent: x.why}),
-      !x.done && x.locked ? el('p', {className: 'step-note', textContent: x.locked}) : null,
-      x.note ? el('p', {className: 'step-note', textContent: x.note}) : null,
-      x.group && links.length ? el('p', {className: 'step-group', textContent: x.group}) : null,
-      ...links.map((l, n) => el('a', {className: 'button' + (x === next && n === 0 ? ' primary' : ''), href: l.href, textContent: l.text}))));
-}
-
-// "Ready" is said only when a customer can really order: every required step, the shop visible and something on sale.
-function conclude(s, allDone) {
-  const box = $('conclusion');
-  box.hidden = !allDone;
-  if (!allDone) return;
-  const selling = (s.onSale || []).length > 0;
-  if (s.visible && selling && s.ready) {
-    box.replaceChildren(
-      el('p', {className: 'eyebrow', textContent: 'Um novo capítulo'}),
-      el('h2', {id: 'conclusion-title', textContent: 'Você deu forma ao seu negócio.'}),
-      el('p', {textContent: 'Sua loja está pronta para receber encomendas, criar novas experiências e transformar escolhas em possibilidades.'}),
-      el('p', {className: 'lede', textContent: 'O próximo passo é seu.'}),
-      el('p', {className: 'actions'},
-        el('a', {className: 'button primary', href: `/${s.slug}`, target: '_blank', rel: 'noopener', textContent: 'Ir para minha loja'}),
-        el('a', {className: 'button', href: '/painel', textContent: 'Acessar painel de gestão'})));
-    return;
-  }
-  const [why, href, action] = !s.visible ? ['A loja ainda não está visível ao público. Veja a situação em Identidade e segurança.', '#publication', 'Ver a publicação']
-    : !selling ? ['Nenhum produto está à venda. Ative ao menos um no catálogo para receber encomendas.', '/painel/catalogo', 'Abrir o catálogo']
-      : ['Há pendências nos produtos. Resolva-as para receber encomendas.', '/painel/catalogo', 'Abrir o catálogo'];
-  box.replaceChildren(el('h2', {id: 'conclusion-title', textContent: 'Configuração concluída.'}), el('p', {textContent: why}),
-    el('p', {className: 'actions'}, el('a', {className: 'button primary', href, textContent: action})));
-}
-
-function draw(s) {
-  const steps = stepsOf(s);
-  const required = steps.filter(x => !x.optional), done = required.filter(x => x.done).length;
-  const next = required.find(x => !x.done && !x.locked);
+function hero(steps) {
+  const done = steps.filter(x => x.done).length, live = shop.visible && shop.published;
+  $('shop-name').textContent = shop.name;
+  $('hero-title').textContent = live ? 'Sua loja está no ar.' : done === 0 ? 'Sua loja começa aqui.' : done >= 4 ? 'Quase pronto.' : 'Sua loja está ganhando forma.';
+  $('hero-text').textContent = live ? 'Compartilhe o seu endereço e receba os seus pedidos.'
+    : done >= 4 ? 'Revise o que falta para publicar.' : 'Configure o essencial. Cuide dos detalhes no seu ritmo.';
   $('progress').hidden = false;
-  $('progress-text').textContent = `${done} de ${required.length} etapas concluídas`;
-  $('progress-bar').style.width = `${done / required.length * 100}%`;
+  $('progress-percent').textContent = `${Math.round(done / steps.length * 100)}%`;
+  $('progress-text').textContent = `${done} de ${steps.length} etapas concluídas${shop.reviewSkipped && !shop.reviewed ? ' · Revisão dispensada' : ''}`;
   const bar = $('progress').querySelector('[role=progressbar]');
-  bar.setAttribute('aria-valuemax', String(required.length));
+  bar.replaceChildren(...steps.map(x => el('span', {className: x.done ? 'done' : ''})));
   bar.setAttribute('aria-valuenow', String(done));
   bar.setAttribute('aria-valuetext', $('progress-text').textContent);
-  $('steps').replaceChildren(...steps.map((x, i) => stepNode(x, i, next)));
-  $('journey').hidden = false;
-  conclude(s, done === required.length);
+  $('preview').hidden = publication?.state === 'BLOCKED';
 }
 
-// Ready models for what the shop sells: offered to who has not chosen products yet, never added by itself.
+function overview() {
+  const box = $('overview'), live = shop.visible && shop.published;
+  box.hidden = !live;
+  if (!live) return;
+  const address = `${location.origin}/${shop.slug}`;
+  const copy = el('button', {type: 'button', textContent: 'Copiar endereço', onclick: async () => {
+    try { await navigator.clipboard.writeText(address); copy.textContent = 'Endereço copiado'; } catch { copy.textContent = 'Copie o endereço acima'; }
+  }});
+  const selling = (shop.onSale || []).length;
+  box.replaceChildren(el('h2', {id: 'overview-title', textContent: 'Visão geral'}),
+    el('p', {className: 'start-address', textContent: address}),
+    el('p', {textContent: selling && shop.ready ? `${selling} ${selling === 1 ? 'produto à venda' : 'produtos à venda'}.`
+      : !selling ? 'Nenhum produto está à venda. Ative ao menos um no catálogo para receber encomendas.' : 'Há pendências nos produtos. Resolva-as para receber encomendas.'}),
+    el('p', {className: 'actions'}, link('Ir para minha loja', `/${shop.slug}`, true), copy, link('Ver pedidos', '/painel/pedidos'), link('Gerenciar catálogo', '/painel/catalogo'),
+      el('button', {type: 'button', id: 'review-setup', textContent: 'Rever configuração', onclick: () => { reviewing = true; draw(); $('panel-title').focus(); }})));
+}
+
+function open(key) {
+  chosen = key;
+  draw();
+  $('panel-title').focus({preventScroll: true});
+  if (matchMedia('(max-width: 760px)').matches) $('publication').scrollIntoView();
+}
+
+function panel(steps, i) {
+  const step = steps[i];
+  $('panel-title').textContent = step.title;
+  $('panel-count').textContent = `${i + 1} de ${steps.length}`;
+  $('panel-text').textContent = step.text;
+  for (const k of ['identity', 'catalog', 'products', 'review', 'publish']) $('panel-' + k).hidden = k !== step.key;
+  $('step-back').hidden = i === 0;
+  $('step-back').onclick = () => open(steps[i - 1].key);
+  $('publish-shop').style.display = step.key === 'publish' ? '' : 'none';
+  const actions = [];
+  if (step.key === 'identity') {
+    const mine = publication?.requirements.filter(r => IDENTITY.includes(r.id)) || [];
+    $('identity-list').replaceChildren(...mine.map(r => el('li', {className: r.done ? 'done' : r.required ? 'missing' : 'optional',
+      textContent: `${r.done ? '✓' : r.required ? '○' : '–'} ${r.label}${r.done ? '' : r.required ? ' (pendente)' : ' (não obrigatório)'}`})));
+    if (step.done) actions.push(el('button', {type: 'button', className: 'primary', textContent: 'Continuar', onclick: () => open('catalog')}));
+  } else if (step.key === 'catalog') {
+    $('catalog-state').textContent = shop.products ? `Catálogo salvo, com ${(shop.onSale || []).length} à venda.` : 'Você ainda não salvou o seu catálogo.';
+    if (shop.products) actions.push(link('Gerenciar catálogo', '/painel/catalogo', true));
+  } else if (step.key === 'products') {
+    const onSale = shop.onSale || [];
+    $('panel-products').replaceChildren(...onSale.map(p => el('li', {},
+      el('span', {}, el('strong', {textContent: p.name}), el('small', {textContent: p.pending ? 'Preço ou alergênicos pendentes' : 'Configurado'})),
+      link(`${p.pending ? 'Completar' : 'Revisar'} ${p.name}`, `/painel/modelos/editar?id=${encodeURIComponent(p.id)}`))));
+    if (step.needs) actions.push(el('button', {type: 'button', className: 'primary', textContent: 'Ir para o catálogo', onclick: () => open('catalog')}));
+    else if (shop.problemCount) $('panel-text').textContent += ` ${shop.problemCount} ${shop.problemCount === 1 ? 'pendência' : 'pendências'} em preços ou alergênicos.`;
+    if (step.needs) $('panel-text').textContent = step.needs[1];
+  } else if (step.key === 'schedule') {
+    actions.push(link(step.done ? 'Revisar agenda' : 'Configurar agenda', '/painel/agenda', true));
+  } else if (step.key === 'review') {
+    actions.push(el('button', {type: 'button', className: 'primary', textContent: 'Abrir a prévia', onclick: preview}));
+    if (!step.done) actions.push(el('button', {type: 'button', textContent: 'Pular por agora', onclick: skip}));
+  } else if (step.key === 'publish') {
+    const missing = steps.slice(0, 4).filter(x => !x.done);
+    $('missing-steps').replaceChildren(...missing.map(x => el('li', {className: 'missing'},
+      el('span', {textContent: `○ ${x.name}`}), el('button', {type: 'button', textContent: `Resolver ${x.name.toLowerCase()}`, onclick: () => open(x.key)}))));
+    if (!shop.published) actions.push(link('Publicar catálogo', '/painel/catalogo', !missing.length));
+  }
+  $('panel-main').replaceChildren(...actions, $('publish-shop'));
+}
+
+function draw() {
+  if (!shop) return;
+  const steps = stepsOf(shop);
+  // A shop off the air or under analysis has its answer on the publication step.
+  const held = ['BLOCKED', 'IN_REVIEW'].includes(publication?.state);
+  const recommended = held ? steps.at(-1) : steps.find(x => !x.done) || steps.at(-1);
+  const live = shop.visible && shop.published;
+  const current = steps.find(x => x.key === chosen) || recommended;
+  hero(steps);
+  overview();
+  $('journey').hidden = live && !reviewing;
+  $('steps').replaceChildren(...steps.map((x, i) => {
+    const state = x.state || (x.done ? 'Concluída' : x === recommended ? 'Próximo passo' : x.needs ? x.needs[0] : 'Disponível');
+    const button = el('button', {type: 'button', onclick: () => open(x.key)},
+      el('span', {className: 'dot', ariaHidden: 'true', textContent: x.done ? '✓' : String(i + 1)}),
+      el('span', {className: 'step-name'}, el('strong', {textContent: x.name}), el('small', {textContent: state})));
+    if (x === current) button.setAttribute('aria-current', 'step');
+    return el('li', {className: x.done ? 'done' : ''}, button);
+  }));
+  panel(steps, steps.indexOf(current));
+}
+
+// The private preview: the shop as a customer sees it, opened only by who entered with this account.
+async function preview() {
+  const tab = window.open('', '_blank'); // asked for now, while the click still counts
+  try {
+    const res = await fetch('/api/v1/shop/preview', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.title);
+    if (tab) { tab.opener = null; tab.location = data.url; } else location.assign(data.url);
+    await load();
+  } catch (e) {
+    tab?.close();
+    $('publication-message').textContent = e.message || 'Não foi possível abrir a prévia. Tente novamente.';
+    $('publication-message').classList.add('error');
+  }
+}
+async function skip() {
+  const res = await fetch('/api/v1/shop/onboarding/review/skip', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => null);
+  if (!res?.ok) {
+    $('publication-message').textContent = 'Não foi possível salvar. Tente novamente.';
+    return;
+  }
+  chosen = 'publish';
+  await load();
+}
+$('preview').onclick = preview;
+
+// Ready models for what the shop sells: offered, never added by itself.
 async function suggest() {
-  $('suggested').hidden = false;
   const res = await fetch('/api/v1/shop/onboarding/suggestions').catch(() => null);
   const list = $('suggested-list');
-  const toggle = () => {
+  $('explore').onclick = () => {
     $('suggested-box').hidden = !$('suggested-box').hidden;
     $('explore').setAttribute('aria-expanded', String(!$('suggested-box').hidden));
   };
-  $('explore').onclick = toggle;
   if (!res?.ok) {
     $('segment').closest('label').hidden = true;
     list.replaceChildren(el('li', {textContent: 'Os modelos não puderam ser carregados agora. Recarregue a página ou crie do zero.'}));
@@ -128,7 +189,28 @@ async function suggest() {
   show();
 }
 
-let offered = false;
+// WhatsApp is optional and never counts for the progress.
+async function channels() {
+  const res = await fetch('/api/v1/shop/whatsapp').catch(() => null);
+  const box = $('channels'), text = $('channels-text'), go = $('channels-link');
+  box.hidden = false;
+  if (!res?.ok) {
+    text.textContent = 'O serviço de WhatsApp não respondeu agora. Isso não impede o resto da configuração.';
+    return;
+  }
+  const {items, max} = await res.json();
+  if (max === 0 && !items.length) {
+    text.textContent = 'O seu plano não inclui conexões WhatsApp.';
+    go.textContent = 'Conhecer planos';
+    go.href = '/painel/plano';
+    return;
+  }
+  const on = items.filter(c => c.state === 'CONNECTED').length;
+  text.textContent = `Conexões do plano: ${items.length} de ${max} utilizadas${items.length ? ` · ${on} conectada${on === 1 ? '' : 's'}` : ''}.`;
+  go.textContent = items.length ? 'Gerenciar conexões' : 'Adicionar conexão';
+}
+
+let asked = false;
 async function load() {
   $('retry').hidden = true;
   $('message').classList.remove('error');
@@ -137,10 +219,10 @@ async function load() {
     if (res.status === 401) { location.assign('/painel'); return; }
     if (res.status === 403) { $('message').textContent = 'Os primeiros passos são configurados por quem responde pela loja.'; return; }
     if (!res.ok) throw new Error();
-    const shop = await res.json();
+    shop = await res.json();
     $('message').textContent = '';
-    draw(shop);
-    if (!shop.products && !offered) { offered = true; void suggest(); }
+    draw();
+    if (!asked) { asked = true; void suggest(); void channels(); }
   } catch {
     $('message').textContent = 'Não foi possível carregar os seus primeiros passos. Tente novamente.';
     $('message').classList.add('error');
@@ -148,6 +230,11 @@ async function load() {
   }
 }
 $('retry').onclick = load;
+document.addEventListener('situacao', e => {
+  publication = e.detail;
+  $('publication-state').textContent = {PUBLISHED: 'Loja publicada', IN_REVIEW: 'Loja em análise', BLOCKED: 'Loja fora do ar'}[publication.state] || 'Loja privada';
+  draw();
+});
 // Publishing the shop changes what is ready.
 document.addEventListener('publicacao', load);
 void load();

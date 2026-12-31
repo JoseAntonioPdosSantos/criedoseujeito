@@ -1,0 +1,45 @@
+/* Primeiros passos (decision 0054): a short hero, the six steps and the one in hand. Colours are the panel's own. */
+.start .start-hero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:22px;align-items:center;margin:0 0 22px;padding:24px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--chosen)}
+.start-hero h1{margin:4px 0;font-size:clamp(26px,3.4vw,36px);text-wrap:balance}
+.start-hero p{margin:0}
+.start-state{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px!important}
+.start-state>*{margin:0}
+.start-progress p{display:flex;justify-content:space-between;gap:10px;margin:0;font-size:14px}
+.start-progress .segments{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin:8px 0}
+.segments span{height:8px;border-radius:4px;background:var(--line);transition:background .3s}
+.segments span.done{background:var(--accent)}
+.start .workspace{display:grid;grid-template-columns:minmax(210px,260px) minmax(0,1fr);gap:16px;align-items:start}
+.start .step-list{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.step-list button{display:flex;gap:11px;align-items:center;width:100%;min-height:52px;margin:0;padding:8px 10px;border:1px solid transparent;border-radius:var(--radius);background:none;color:var(--ink);text-align:left}
+.step-list button[aria-current]{border-color:var(--accent);background:var(--chosen)}
+.step-list .dot{display:grid;place-items:center;flex:none;width:26px;height:26px;border:1px solid var(--line);border-radius:50%;font-weight:700;font-size:13px}
+.step-list li.done .dot{border-color:var(--accent);background:var(--accent);color:var(--on-accent,#fff)}
+.step-list .step-name{display:grid;min-width:0}
+.step-list small{color:var(--muted);font-size:12px}
+.start .step-panel{margin:0;padding:20px;border:1px solid var(--line);border-radius:var(--radius-lg);min-width:0}
+.panel-head{display:flex;gap:10px;justify-content:space-between;align-items:baseline}
+.panel-head h2{margin:0}
+.panel-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.panel-actions .actions{margin:0 0 0 auto!important}
+.panel-actions button,.panel-actions .button{margin:0}
+.start-products,#missing-steps{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.start-products li,#missing-steps li{display:flex!important;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.start-products small{display:block;color:var(--muted)}
+.start-products .button,#missing-steps button{margin:0}
+.start-overview{padding:20px;border:1px solid var(--line);border-radius:var(--radius-lg)}
+.start-overview h2{margin-top:0}
+.start-address{font-weight:700;overflow-wrap:anywhere}
+.start .start-channels{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:center;margin-top:16px;padding:18px 20px;border:1px solid var(--line);border-radius:var(--radius-lg)}
+.start-channels h2{margin:0;font-size:17px}
+.start-channels h2 small{color:var(--muted);font-weight:500;font-size:12px}
+.start-channels p{margin:2px 0}
+@media (max-width:760px){
+  .start .start-hero,.start .workspace{grid-template-columns:minmax(0,1fr)}
+  .start .start-hero{padding:18px}
+  .start .step-list{grid-template-columns:1fr 1fr}
+  .step-list button{gap:7px;padding:8px 6px}
+  .step-list .dot{width:22px;height:22px}
+  .step-list strong{font-size:13px;overflow-wrap:normal}
+  .start .step-panel{padding:16px}
+}
+@media (prefers-reduced-motion:reduce){.segments span{transition:none}}

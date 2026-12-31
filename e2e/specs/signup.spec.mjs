@@ -70,16 +70,16 @@ test('a new shop signs up alone and is guided to its first steps', async ({page}
 
   await signUp(page, `Doces da Ana ${stamp}`, `ana-${stamp}@exemplo.test`);
   await expect(page).toHaveURL(/\/painel\/comecar$/);
-  await expect(page.getByRole('heading', {name: 'Grandes negócios começam com boas escolhas.'})).toBeVisible();
-  await expect(page.locator('#progress-text')).toHaveText('0 de 5 etapas concluídas');
-  await expect(page.locator('.step')).toHaveCount(6);
-  await expect(page.locator('.step.next')).toContainText('Construa seu catálogo');
-  await expect(page.locator('.step.next .primary')).toHaveText('Configurar produtos');
+  await expect(page.getByRole('heading', {name: 'Sua loja começa aqui.'})).toBeVisible();
+  await expect(page.locator('#progress-text')).toHaveText('0 de 6 etapas concluídas');
+  await expect(page.locator('#steps li')).toHaveCount(6);
+  await expect(page.locator('#steps [aria-current=step]')).toContainText('Identificação');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await serious(page)).toEqual([]);
 
-  // The first step leads to the catalogue, already open for this new shop.
-  await page.getByRole('link', {name: 'Configurar produtos'}).click();
+  // The catalogue step leads to the catalogue, already open for this new shop.
+  await page.locator('#steps').getByRole('button', {name: /Catálogo/}).click();
+  await page.getByRole('link', {name: 'Criar do zero'}).click();
   await expect(page).toHaveURL(/\/painel\/catalogo/);
   await expect(page.getByRole('heading', {name: 'Meus produtos'})).toBeVisible();
   // The guide stays one tap away.

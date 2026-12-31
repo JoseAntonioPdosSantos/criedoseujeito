@@ -191,15 +191,19 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 		WhatsappOn  bool               `json:"whatsapp"`  // paired
 		ProblemsLen int                `json:"problemCount"`
 		OnSale      []catalog.SaleItem `json:"onSale"` // the products switched on
+		// The optional review: the private preview was opened, or the owner said it is not needed now.
+		Reviewed      bool `json:"reviewed"`
+		ReviewSkipped bool `json:"reviewSkipped"`
 	}
 	err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(r.Context(), `
 			SELECT t.slug, t.display_name,
 			  coalesce(p.city <> '' OR p.whatsapp_e164 IS NOT NULL, false),
 			  EXISTS (SELECT 1 FROM catalog WHERE revision > 1 OR status <> 'DRAFT'), EXISTS (SELECT 1 FROM catalog WHERE status = 'PUBLISHED'),
-			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link WHERE NOT preview), `+shoplife.Visible+`
+			  EXISTS (SELECT 1 FROM schedule), EXISTS (SELECT 1 FROM customer_link WHERE NOT preview), `+shoplife.Visible+`,
+			  EXISTS (SELECT 1 FROM customer_link WHERE preview), t.review_skipped_at IS NOT NULL
 			FROM tenant t LEFT JOIN store_profile p ON p.tenant_id = t.id WHERE t.id = nullif(current_setting('app.tenant_id', true), '')::uuid`).
-			Scan(&out.Slug, &out.Name, &out.Profile, &out.Products, &out.Published, &out.Schedule, &out.Link, &out.Visible); err != nil {
+			Scan(&out.Slug, &out.Name, &out.Profile, &out.Products, &out.Published, &out.Schedule, &out.Link, &out.Visible, &out.Reviewed, &out.ReviewSkipped); err != nil {
 			return err
 		}
 		view, err := viewCatalog(r, tx)
@@ -217,4 +221,18 @@ func (s *server) onboarding(w http.ResponseWriter, r *http.Request, p identity.P
 	}
 	out.WhatsappOn = s.WhatsApp.Status(r.Context(), p.TenantID).State == whatsapp.StateConnected
 	comum.WriteJSON(w, http.StatusOK, out)
+}
+
+// skipReview records that the owner chose to go on without trying the shop. It never blocks publishing.
+func (s *server) skipReview(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	err := s.shopTx(r, p, "REVIEW_SKIPPED", func(tx pgx.Tx) error {
+		_, err := tx.Exec(r.Context(), `UPDATE tenant SET review_skipped_at = coalesce(review_skipped_at, now())
+			WHERE id = nullif(current_setting('app.tenant_id', true), '')::uuid`)
+		return err
+	})
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

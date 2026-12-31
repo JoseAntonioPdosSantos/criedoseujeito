@@ -7,16 +7,20 @@ test('the second step opens each product on sale, never the list again', async (
   await signUp(page, {shop: `Passos ${stamp}`, email: `passos-${stamp}@exemplo.test`});
 
   // Step 2 never repeats step 1: it has one button for each product on sale.
-  const second = page.locator('.step').nth(1);
-  await expect(second).toContainText('Disponível após a configuração dos produtos.');
+  const second = page.locator('#panel-products');
+  const open = () => page.locator('#steps').getByRole('button', {name: /Personalização/}).click();
+  await open();
+  await expect(page.locator('#panel-text')).toContainText('Crie um produto');
   await expect(second.getByRole('link')).toHaveCount(0);
-  await page.getByRole('link', {name: 'Configurar produtos'}).click();
+  await page.getByRole('button', {name: 'Ir para o catálogo'}).click();
+  await page.getByRole('link', {name: 'Criar do zero'}).click();
   await page.locator('#kind-bolo-tradicional input[type=checkbox]').check();
   await expect(page.locator('#kind-bolo-tradicional')).toContainText('a resolver');
   await page.locator('#kind-bolo-mini input[type=checkbox]').check();
   await expect(page.locator('#kind-bolo-mini')).toContainText('a resolver');
 
   await page.goto('/painel/comecar');
+  await open();
   await expect(second.getByRole('link')).toHaveText(['Completar Bolo Tradicional', 'Completar Bolo Mini']);
   await second.getByRole('link', {name: 'Completar Bolo Mini'}).click();
   await expect(page).toHaveURL(/\/painel\/modelos\/editar\?id=bolo-mini$/);
