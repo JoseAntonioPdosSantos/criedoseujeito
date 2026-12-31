@@ -63,6 +63,10 @@ func eraseOrders(ctx context.Context, tx pgx.Tx, ids []string, now time.Time) (n
 	if _, err = tx.Exec(ctx, `UPDATE order_delivery SET comment = '' WHERE order_id::text = ANY($1)`, ids); err != nil {
 		return 0, nil, err
 	}
+	// An erased order no longer says for whom the present was.
+	if _, err = tx.Exec(ctx, `UPDATE order_gift SET grant_id = NULL WHERE order_id::text = ANY($1)`, ids); err != nil {
+		return 0, nil, err
+	}
 	if gone, err = deletePhotos(ctx, tx, `order_id::text = ANY($1)`, ids); err != nil {
 		return 0, nil, err
 	}
@@ -299,6 +303,16 @@ func Sweep(ctx context.Context, pool *pgxpool.Pool, store *photos.Store, log *sl
 		return err
 	}
 	var failed error
+	// Invitations and permissions that ended say who knows whom: nothing needs them any more (decision 0058).
+	for _, q := range []string{
+		`DELETE FROM gift_invite WHERE used_at IS NOT NULL OR revoked_at IS NOT NULL OR expires_at <= $1`,
+		`DELETE FROM gift_grant WHERE revoked_at IS NOT NULL OR expires_at <= $1`,
+	} {
+		if _, err := pool.Exec(ctx, q, now); err != nil {
+			log.Error("retention of gifts failed", "error", err)
+			failed = err
+		}
+	}
 	for _, id := range tenants {
 		var r Report
 		var gone []Gone

@@ -10,6 +10,7 @@ import (
 
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/ordering"
@@ -89,7 +90,17 @@ func (s *server) listOrders(w http.ResponseWriter, r *http.Request, p identity.P
 		Orders []ordering.Order `json:"orders"`
 	}
 	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
-		out.Orders, err = ordering.Recent(r.Context(), tx, time.Now())
+		if out.Orders, err = ordering.Recent(r.Context(), tx, time.Now()); err != nil {
+			return err
+		}
+		f, err := s.Gift.Features(r.Context(), tx)
+		if err != nil || !f.Gifts {
+			return err
+		}
+		presents, err := gift.Presents(r.Context(), tx)
+		for i := range out.Orders {
+			out.Orders[i].Gift = presents[out.Orders[i].ID]
+		}
 		return err
 	})
 	if err != nil {
@@ -100,7 +111,11 @@ func (s *server) listOrders(w http.ResponseWriter, r *http.Request, p identity.P
 }
 
 func (s *server) decideOrder(w http.ResponseWriter, r *http.Request, p identity.Principal) {
-	var in ordering.Decision
+	var in struct {
+		ordering.Decision
+		// GiftChecked: the shop looked at composition and preparation of a present.
+		GiftChecked bool `json:"giftChecked"`
+	}
 	if !comum.Decode(w, r, &in) {
 		return
 	}
@@ -115,7 +130,17 @@ func (s *server) decideOrder(w http.ResponseWriter, r *http.Request, p identity.
 		if shop, err = shopName(r.Context(), tx); err != nil {
 			return err
 		}
-		out.Order, err = ordering.Decide(r.Context(), tx, r.PathValue("id"), p.UserID, in, time.Now())
+		if in.Action == "confirm" {
+			// A present is judged again, against what is true now, before it is accepted.
+			before, err := ordering.Get(r.Context(), tx, r.PathValue("id"), time.Now())
+			if err != nil {
+				return err
+			}
+			if err := s.Gift.Accept(r.Context(), tx, before.ID, p.UserID, before.Snapshot.Lines, in.GiftChecked); err != nil {
+				return err
+			}
+		}
+		out.Order, err = ordering.Decide(r.Context(), tx, r.PathValue("id"), p.UserID, in.Decision, time.Now())
 		if err != nil {
 			return err
 		}
@@ -125,7 +150,15 @@ func (s *server) decideOrder(w http.ResponseWriter, r *http.Request, p identity.
 		}
 		return nil
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, gift.ErrStale):
+		comum.Problem(w, r, http.StatusConflict, "GIFT_STALE",
+			"Não é possível confirmar este presente como foi escolhido. Recuse o pedido e combine um novo com o cliente.")
+		return
+	case errors.Is(err, gift.ErrCheck):
+		comum.Problem(w, r, http.StatusConflict, "GIFT_CHECK", "Marque que você conferiu a composição e o preparo deste presente.")
+		return
+	case err != nil:
 		s.OrderError(w, r, err)
 		return
 	}

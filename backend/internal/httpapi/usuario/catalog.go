@@ -21,12 +21,23 @@ func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
 		// Photos are the shop's photo of each product that has one, by product.
 		Photos map[string]string `json:"photos"`
 	}
+	who, ok := s.whoChooses(w, r)
+	if !ok {
+		return
+	}
 	err := s.Links.Within(r.Context(), comum.CustomerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
-		v, err := catalog.Shown(r.Context(), tx, c.Preview)
-		out.Version = catalog.Version{Version: v.Version, Document: v.Document.Offered()}
+		choice, err := s.choice(r, tx, c, who)
 		if err != nil {
 			return err
 		}
+		v, err := catalog.Shown(r.Context(), tx, c.Preview)
+		if err != nil {
+			return err
+		}
+		if choice != nil {
+			v.Document = choice.Shape(v.Document)
+		}
+		out.Version = catalog.Version{Version: v.Version, Document: v.Document.Offered()}
 		out.Popular, err = catalog.PopularIDs(r.Context(), tx, 2, 40)
 		if err != nil {
 			return err
@@ -34,7 +45,7 @@ func (s *server) publicCatalog(w http.ResponseWriter, r *http.Request) {
 		return s.fillPhotos(r, tx, &out.Photos)
 	})
 	if err != nil {
-		s.CatalogError(w, r, err)
+		s.choiceError(w, r, who, err, s.CatalogError)
 		return
 	}
 	comum.WriteJSON(w, http.StatusOK, out)
@@ -61,10 +72,21 @@ func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
 		Cart           pricing.CartResult `json:"cart"`
 	}
 	cart := pricing.Cart{Selection: in.Selection, Extras: in.Extras}
+	who, ok := s.whoChooses(w, r)
+	if !ok {
+		return
+	}
 	err := s.Links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) error {
+		choice, err := s.choice(r, tx, c, who)
+		if err != nil {
+			return err
+		}
 		v, err := catalog.Shown(r.Context(), tx, c.Preview)
 		if err != nil {
 			return err
+		}
+		if choice != nil {
+			v.Document = choice.Shape(v.Document)
 		}
 		out.CatalogVersion = v.Version
 		out.Cart, err = pricing.ComputeCart(&v.Document, cart)
@@ -85,7 +107,7 @@ func (s *server) pricePreview(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		s.CatalogError(w, r, err)
+		s.choiceError(w, r, who, err, s.CatalogError)
 		return
 	}
 	comum.WriteJSON(w, http.StatusOK, out)

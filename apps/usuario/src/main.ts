@@ -7,6 +7,7 @@ import {isDrawn} from './cake';
 import {icon} from './icons';
 import {productsOf, typeOf, type ConfiguredLine} from './configured';
 import {$, el} from './dom';
+import {chooseFor} from './gift';
 import {again as restoreOrder, pastOrders} from './again';
 import {claimCart, lines, loadLines, setLines} from './extras';
 import {myOrders, type SentOrder} from './order';
@@ -103,7 +104,9 @@ async function open() {
       : await json('/api/v1/public/me');
     setViewerZone(customer.timezone);
     // What this device was putting together for someone else is not handed over.
-    claimCart(slug + (customer.preview ? '~previa' : ''), customer.cartKey);
+    const choosing = !customer.choose || customer.preview || customer.closed ? '' : await chooseFor(slug);
+    // Nor what was put together while choosing for someone else.
+    claimCart(slug + (customer.preview ? '~previa' : ''), choosing ? `${customer.cartKey}|${choosing}` : customer.cartKey);
     if (customer.closed) { stop('LINK_UNAVAILABLE'); return; }
     if (customer.preview) {
       // The shop looking at its own page: what is picked here is kept apart.
@@ -135,6 +138,10 @@ async function open() {
       const shopOf = new URL(panelPage(), location.origin).search;
       $('message').after(el('p', {className: 'warning'}, 'Nenhum produto está à venda, por isso a loja aparece vazia. ',
         el('a', {href: `/painel/catalogo${shopOf}`, textContent: 'Ativar produtos no catálogo'})));
+    }
+    if (choosing && !productsOf(menu.document).length) {
+      $('message').after(el('p', {className: 'warning', role: 'status', textContent:
+        'Não conseguimos disponibilizar uma configuração adequada para esta criação. Você pode buscar outra opção ou conversar com a loja.'}));
     }
     const popular = new Set(menu.popular || []);
     const orders = await myOrders();

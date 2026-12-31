@@ -22,6 +22,8 @@ type server struct {
 	byCode *identity.Limiter
 	// tries at an @, per account and per address: it is the only way to learn whether one is free
 	byHandle, byHandleIP *identity.Limiter
+	// invitations made and accepted, per account and per address
+	byInvite, byRedeem, byRedeemIP *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -37,7 +39,12 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byHandleIP: identity.NewLimiter(30, time.Hour),
 
 		byFeedback: identity.NewLimiter(30, 15*time.Minute),
+
+		byInvite:   identity.NewLimiter(10, time.Hour),
+		byRedeem:   identity.NewLimiter(10, time.Hour),
+		byRedeemIP: identity.NewLimiter(30, time.Hour),
 	}
+	s.giftRoutes(mux)
 	mux.HandleFunc("GET /api/v1/public/orders/{protocol}/feedback", s.orderFeedback)
 	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/delivery/code", s.deliveryCode)
 	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/delivery", s.answerDelivery)

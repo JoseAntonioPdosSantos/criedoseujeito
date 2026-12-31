@@ -598,3 +598,6 @@ button.primary:disabled{box-shadow:none}
 .past-items li>span:last-child{white-space:nowrap;flex:none}
 .preview-back{margin:4px auto 0;width:min(100% - 24px,1176px);text-align:center}
 .preview-back a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--control);border-radius:999px;color:var(--ink);font-weight:700;text-decoration:none}
+
+/* For whom the order is being chosen (decision 0058): made only while the function is on. */
+#choosing{margin:8px 16px 0}

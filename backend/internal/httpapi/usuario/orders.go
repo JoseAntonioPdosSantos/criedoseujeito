@@ -10,6 +10,7 @@ import (
 
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/ordering"
 	"criedoseujeito/api/internal/photos"
@@ -41,10 +42,21 @@ func (s *server) availability(w http.ResponseWriter, r *http.Request) {
 		// Timezone is the shop's, in which days and windows are written.
 		Timezone string `json:"timezone"`
 	}{Open: true}
+	who, ok := s.whoChooses(w, r)
+	if !ok {
+		return
+	}
 	err := s.Links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) error {
+		choice, err := s.choice(r, tx, c, who)
+		if err != nil {
+			return err
+		}
 		v, err := catalog.Shown(r.Context(), tx, c.Preview)
 		if err != nil {
 			return err
+		}
+		if choice != nil {
+			v.Document = choice.Shape(v.Document)
 		}
 		zone, err := scheduling.ZoneOf(r.Context(), tx)
 		if err != nil {
@@ -59,7 +71,7 @@ func (s *server) availability(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		s.OrderError(w, r, err)
+		s.choiceError(w, r, who, err, s.OrderError)
 		return
 	}
 	comum.WriteJSON(w, http.StatusOK, out)
@@ -150,7 +162,18 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 	var created bool
 	var customer attendance.Customer
 	var tenantID string
+	who, ok := s.whoChooses(w, r)
+	if !ok {
+		return
+	}
 	err := s.Links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) (err error) {
+		choice, err := s.choice(r, tx, c, who)
+		if err != nil {
+			return err
+		}
+		if choice != nil {
+			in.Shape, in.Choosing = choice.Shape, choice.Key()
+		}
 		customer = c
 		if err := tx.QueryRow(r.Context(), `SELECT nullif(current_setting('app.tenant_id', true), '')::uuid`).Scan(&tenantID); err != nil {
 			return err
@@ -162,6 +185,9 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 			return errSimulated
 		}
 		order, created, err = ordering.Submit(r.Context(), tx, c.LinkID, c.Phone, r.Header.Get("Idempotency-Key"), in, time.Now())
+		if err == nil && created {
+			err = gift.Mark(r.Context(), tx, order.ID, choice)
+		}
 		return err
 	})
 	if errors.Is(err, errSimulated) {
@@ -169,7 +195,7 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.OrderError(w, r, err)
+		s.choiceError(w, r, who, err, s.OrderError)
 		return
 	}
 	comum.Info(r).TenantID = tenantID

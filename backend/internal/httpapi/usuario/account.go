@@ -103,7 +103,10 @@ func (s *server) accountLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) accountMe(w http.ResponseWriter, r *http.Request) {
 	if a, _, ok := s.accountOf(w, r); ok {
-		comum.WriteJSON(w, http.StatusOK, a)
+		comum.WriteJSON(w, http.StatusOK, struct {
+			account.Account
+			Gifts bool `json:"gifts,omitempty"`
+		}{a, s.choosingOn(r)})
 	}
 }
 

@@ -75,6 +75,10 @@ type Request struct {
 	PhotoIDs       []string                 `json:"photoIds"`
 	// Timezone is where the customer is, to write them the time they will read.
 	Timezone string `json:"timezone,omitempty"`
+	// Shape takes out of the menu what cannot be offered for whom the order is chosen, and Choosing names that
+	// choice (decision 0058). Both come from the server, never from the body.
+	Shape    func(catalog.Document) catalog.Document `json:"-"`
+	Choosing string                                  `json:"-"`
 }
 
 // Item is one line of what was chosen, in the words of that day.
@@ -132,6 +136,8 @@ type Order struct {
 	// Ready is what a ready-made reservation holds, by item, to reserve it again.
 	Ready  []ReadyLine `json:"-"`
 	Erased bool        `json:"erased"` // the personal data was erased
+	// Gift is set only in the shop's panel: a present, to be checked before it is accepted.
+	Gift bool `json:"gift,omitempty"`
 }
 
 // Availability lists the days that take the order being built. With nothing in
@@ -280,7 +286,8 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	if err != nil {
 		return o, false, err
 	}
-	sum := sha256.Sum256(raw)
+	// The same body for another person is another order.
+	sum := sha256.Sum256(append(raw, req.Choosing...))
 
 	// One submission of a link at a time: a double tap waits here and then
 	// finds the first order.
@@ -316,6 +323,9 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	}
 	if version.Version != req.CatalogVersion {
 		return o, false, ErrCatalogChanged
+	}
+	if req.Shape != nil {
+		version.Document = req.Shape(version.Document)
 	}
 	cart := pricing.Cart{Selection: req.Selection, Extras: req.Extras}
 	quote, err := pricing.ComputeCart(&version.Document, cart)

@@ -33,6 +33,9 @@ x-env: &env
   MC_PUBLIC_URL: "${MC_PUBLIC_URL:?}"
   # Domain the shops' addresses are announced under; empty uses the host above, unless it is only temporary.
   MC_SHOP_DOMAIN: "${MC_SHOP_DOMAIN:-}"
+  # Presents and declared allergies (decision 0058): off. They wait for legal and food safety review.
+  MC_FEATURE_GIFTS: "${MC_FEATURE_GIFTS:-}"
+  MC_FEATURE_HEALTH: "${MC_FEATURE_HEALTH:-}"
   MC_UPLOAD_DIR: /data/uploads
   MC_RUN_DIR: /run/mc
   MC_WORKER_SOCKET: /run/mc/worker.sock

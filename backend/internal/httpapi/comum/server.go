@@ -15,6 +15,7 @@ import (
 	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/antiabuse"
 	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/mailer"
 	"criedoseujeito/api/internal/photos"
@@ -57,6 +58,8 @@ type Server struct {
 	PublicURL string               // where the system is reached, for links and QR codes
 	// ShopDomain is where the shops' addresses are announced (MC_SHOP_DOMAIN); empty when there is none to announce.
 	ShopDomain string
+	// Gift is the consumer's gifts, tastes and declared allergies, off unless switched on (decision 0058).
+	Gift *gift.Service
 }
 
 // StaffCookie carries the session of a shop's staff.
@@ -109,6 +112,7 @@ func NewServer(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *
 		ByLink:  identity.NewLimiter(linksPerIP(), 15*time.Minute),
 		ByIP:    identity.NewLimiter(loginsPerIP(), 15*time.Minute),
 		ByLogin: identity.NewLimiter(5, 15*time.Minute),
+		Gift:    gift.New(pool, links.Vault),
 	}
 	return s, s.trustFromEnv()
 }
