@@ -51,6 +51,8 @@ for n in 1 2; do
 done
 # the password of this one is changed by the recovery test
 "$work/bin/ferramentas" create-shop -slug esqueci -name "Loja do Esquecido" -email esqueci@exemplo.test >/dev/null
+# contracts: a shop whose plan the test changes
+"$work/bin/ferramentas" create-shop -slug contrato -name "Loja do Contrato" -email contrato@exemplo.test >/dev/null
 "$work/bin/ferramentas" create-shop -slug modelos -name "Casa dos Modelos" -email modelos@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug modelos -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/bin/ferramentas" create-shop -slug confianca -name "Confeitaria Confiança" -email confianca@exemplo.test >/dev/null

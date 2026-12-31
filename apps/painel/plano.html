@@ -12,6 +12,7 @@
 <script src="/assets/contexto.js"></script>
 <script src="/assets/tema.js"></script>
 <link rel="stylesheet" href="/assets/entrada.css">
+<link rel="stylesheet" href="/assets/plano.css">
 </head>
 <body>
 <div class="shell">
@@ -22,17 +23,45 @@
 <main class="guide">
   <header class="page-head"><div><h1>Meu plano</h1><p class="sub">O que o seu plano inclui e quanto você já usa.</p></div></header>
   <p id="message" class="message" role="status">Carregando…</p>
+  <section id="notices" class="plan-notices" aria-label="Avisos do plano" hidden></section>
   <section id="plan" aria-labelledby="plan-name" hidden>
     <h2 id="plan-name"></h2>
     <p id="plan-price"></p>
+    <dl id="contract-facts" class="plan-facts" hidden></dl>
     <h3>Uso</h3>
     <ul id="usage" class="plan-list"></ul>
     <h3 id="features-title">Recursos</h3>
     <ul id="features" class="plan-list"></ul>
-    <p class="hint">Para mudar de plano, fale com a plataforma.</p>
+    <p id="owner-only" class="hint">Só quem é responsável pela loja contrata ou muda o plano.</p>
   </section>
+  <section id="pending" aria-labelledby="pending-title" hidden>
+    <h2 id="pending-title">Pendências</h2>
+    <ul id="pending-list" class="plan-cards"></ul>
+  </section>
+  <section id="offers" aria-labelledby="offers-title" hidden>
+    <h2 id="offers-title">Comparar planos</h2>
+    <p id="offers-note" class="hint"></p>
+    <ul id="offer-list" class="plan-cards"></ul>
+  </section>
+  <section id="history" aria-labelledby="history-title" hidden>
+    <h2 id="history-title">Histórico</h2>
+    <h3>Vigências</h3><ul id="terms" class="plan-list"></ul>
+    <h3>Cobranças</h3><ul id="invoices" class="plan-list"></ul>
+    <h3>Aceites</h3><ul id="acceptances" class="plan-list"></ul>
+  </section>
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <form id="confirm-form" method="dialog">
+      <h2 id="confirm-title"></h2>
+      <div id="confirm-summary"></div>
+      <details><summary>Ler as condições</summary><p id="confirm-document" class="plan-document"></p></details>
+      <label class="check"><input type="checkbox" name="accept">Li e aceito as condições</label>
+      <p id="confirm-error" class="message error" role="alert"></p>
+      <div class="plan-actions"><button type="button" id="confirm-cancel">Voltar</button><button class="primary">Confirmar</button></div>
+    </form>
+  </dialog>
 </main>
 </div>
+<script src="/assets/fuso.js"></script>
 <script src="/assets/plano.js"></script>
 <script src="/assets/sair.js" defer></script>
 </body>

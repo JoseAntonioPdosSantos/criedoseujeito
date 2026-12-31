@@ -59,3 +59,6 @@ checagem automática de acessibilidade (falhas sérias e críticas) em 390 e 144
 ## Depois da paridade
 
 - Empresas: remover uma loja, com prazo ou de imediato, e cancelar a remoção com prazo (decisão 0049).
+- Planos: situação de catálogo, publicar, arquivar, preços por periodicidade e plano substituto (decisão 0051).
+- Contratos `#contratos`: visão geral, lista e detalhe, reajustes, grupos e benefícios e regras comerciais
+  (`/admin/commercial`, `/contracts`, `/adjustments`, `/groups`; teste `contratos`).

@@ -7,7 +7,7 @@ const AREAS = [
   ['/admin', 'visao', 'Visão geral'], ['/admin', 'empresas', 'Empresas'], ['/admin', 'cobranca', 'Cobrança e vendas'],
   ['/admin/confianca', 'overview', 'Central de confiança e segurança'], ['/admin/confianca', 'cases', 'Casos e análises'], ['/admin/confianca', 'shops', 'Lojas e risco'],
   ['/admin/confianca', 'people', 'Pessoas, empresas e franquias'], ['/admin/confianca', 'simulator', 'Simulador de risco'], ['/admin/confianca', 'policy', 'Regras'], ['/admin/confianca', 'audit', 'Auditoria'],
-  ['/admin', 'planos', 'Planos'], ['/admin', 'temas', 'Temas de identidade'], ['/admin', 'biblioteca', 'Biblioteca de modelos'],
+  ['/admin', 'planos', 'Planos'], ['/admin', 'contratos', 'Contratos'], ['/admin', 'temas', 'Temas de identidade'], ['/admin', 'biblioteca', 'Biblioteca de modelos'],
   ['/admin', 'configuracoes', 'Configurações gerais'], ['/admin', 'exclusao', 'Política de exclusão'],
 ];
 

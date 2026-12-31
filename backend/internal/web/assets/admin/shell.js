@@ -6,7 +6,7 @@ window.AdminShell = (() => {
     ['Operação', '/admin', [['visao', 'Visão geral', 'grid'], ['empresas', 'Empresas', 'store'], ['cobranca', 'Cobrança e vendas', 'chart']]],
     ['Confiança e segurança', '/admin/confianca', [['overview', 'Central de confiança', 'shield'], ['cases', 'Casos e análises', 'case'], ['shops', 'Lojas e risco', 'store'],
       ['people', 'Pessoas e empresas', 'people'], ['simulator', 'Simulador de risco', 'sliders'], ['policy', 'Regras', 'rules'], ['audit', 'Auditoria', 'clock']]],
-    ['Gestão da plataforma', '/admin', [['planos', 'Planos', 'card'], ['temas', 'Temas de identidade', 'palette'], ['biblioteca', 'Biblioteca de modelos', 'books']]],
+    ['Gestão da plataforma', '/admin', [['planos', 'Planos', 'card'], ['contratos', 'Contratos', 'case'], ['temas', 'Temas de identidade', 'palette'], ['biblioteca', 'Biblioteca de modelos', 'books']]],
     ['Configurações', '/admin', [['configuracoes', 'Configurações gerais', 'gear'], ['exclusao', 'Política de exclusão', 'trash']]],
   ];
   const ICONS = {

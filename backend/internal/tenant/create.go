@@ -2,6 +2,7 @@ package tenant
 
 import (
 	"context"
+	"criedoseujeito/api/internal/contracts"
 	"errors"
 	"fmt"
 	"time"
@@ -102,7 +103,9 @@ func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (stri
 	}
 	end := day.AddDate(0, 0, trial).Format(clock.DateLayout)
 	tag, err := tx.Exec(ctx, `INSERT INTO subscription (tenant_id, state, period_end, plan_version_id, plan, price_cents)
-		SELECT $1::uuid, 'TESTE', $2::date, id, name, price_cents FROM plan_version WHERE id = $3::uuid`, tenantID, end, planVersion)
+		SELECT $1::uuid, 'TESTE', $2::date, v.id, v.name, CASE WHEN v.price_cents = 0 THEN 0 ELSE coalesce((SELECT o.price_cents FROM plan_offer o
+		  WHERE o.plan_id = v.plan_id AND o.cycle = 'MONTHLY' AND o.off_sale_at IS NULL AND o.starts_on <= $4::date ORDER BY o.starts_on DESC LIMIT 1), v.price_cents) END
+		FROM plan_version v WHERE v.id = $3::uuid`, tenantID, end, planVersion, clock.Today())
 	if err != nil {
 		return "", err
 	}
@@ -111,6 +114,14 @@ func OpenShop(ctx context.Context, tx pgx.Tx, in Shop, planVersion string) (stri
 	}
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenantID); err != nil {
 		return "", err
+	}
+	// The contract starts with the shop. Accepting its conditions is the owner's act, later: nothing is assumed here.
+	origin := "SIGNUP"
+	if in.Source == SourceAdmin {
+		origin = "PLATFORM"
+	}
+	if _, err := contracts.Sync(ctx, tx, tenantID, origin, "", clock.Today()); err != nil {
+		return "", fmt.Errorf("open the contract: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO store_profile (tenant_id, about_text, legal_name, responsible_name, document, contact_email, contact_phone)
 		SELECT $1, coalesce(value->>'aboutText', ''), $2, $3, $4, $5, $6 FROM platform_default WHERE key = 'shop'`,

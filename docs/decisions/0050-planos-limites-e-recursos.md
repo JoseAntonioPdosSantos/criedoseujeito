@@ -18,6 +18,8 @@ insumos, permissões, exportação e automações). Versão que não diz um dele
   no futuro. Fechar outro plano só impede lojas novas; quem está nele continua com preço, limites e recursos.
 - Assinatura de valor zero está sempre em dia: não vence nem fica inadimplente.
 
+A recusa de downgrade vale para a troca imediata; o pedido da dona para o fim do período segue a 0051.
+
 ## Etapas
 
 1. Cadastro dos planos e escolha do plano das lojas novas (feita). Só produtos e fotos são aplicados, como antes.

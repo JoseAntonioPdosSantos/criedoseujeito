@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"criedoseujeito/api/internal/contracts"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -225,7 +226,7 @@ func (s *server) adminPayment(w http.ResponseWriter, r *http.Request, a identity
 }
 
 // adminSubscription sets plan, price, state and due date by hand.
-func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
+func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, a identity.Admin) {
 	var in struct {
 		PlanCode     string
 		MoveToLatest bool
@@ -233,6 +234,7 @@ func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, _ ide
 		State        string
 		PeriodEnd    string
 		GraceDays    int
+		Cycle        string
 	}
 	if !comum.Decode(w, r, &in) {
 		return
@@ -248,6 +250,9 @@ func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, _ ide
 		return
 	case in.State != "TESTE" && in.State != "PAGA" && in.State != "CANCELADA":
 		s.FieldProblem(w, r, "state", "Use TESTE, PAGA ou CANCELADA.")
+		return
+	case in.Cycle != "" && in.Cycle != contracts.Monthly && in.Cycle != contracts.Annual:
+		s.FieldProblem(w, r, "cycle", "Use mensal ou anual.")
 		return
 	case endErr != nil:
 		s.FieldProblem(w, r, "periodEnd", "Informe a data de vencimento.")
@@ -278,11 +283,32 @@ func (s *server) adminSubscription(w http.ResponseWriter, r *http.Request, _ ide
 		used.WhatsApp = len(list)
 	}
 	err = db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) error {
-		return plans.Assign(r.Context(), tx, id, plans.Subscription{PlanCode: in.PlanCode, MoveToLatest: in.MoveToLatest,
-			PriceCents: in.PriceCents, State: in.State, PeriodEnd: end.Format(dateLayout), GraceDays: in.GraceDays}, used)
+		// The price of a contract stays protected: raising it goes through a programmed change.
+		c, err := contracts.Get(r.Context(), tx, id, true)
+		if err != nil && !errors.Is(err, contracts.ErrNone) {
+			return err
+		}
+		if t := c.Term; err == nil && t.Cycle != contracts.None && t.ProtectedUntil != nil && *t.ProtectedUntil > clock.Today() {
+			cycle := in.Cycle
+			if cycle == "" {
+				cycle = t.Cycle
+			}
+			if contracts.MonthlyCents(cycle, in.PriceCents) > contracts.MonthlyCents(t.Cycle, t.PriceCents) {
+				return &contracts.Refusal{Code: "PRICE_PROTECTED", Message: "O preço desta loja está protegido até " + *t.ProtectedUntil + ". Programe o reajuste em Renovações."}
+			}
+		}
+		if err := plans.Assign(r.Context(), tx, id, plans.Subscription{Cycle: in.Cycle, PlanCode: in.PlanCode, MoveToLatest: in.MoveToLatest,
+			PriceCents: in.PriceCents, State: in.State, PeriodEnd: end.Format(dateLayout), GraceDays: in.GraceDays}, used); err != nil {
+			return err
+		}
+		_, err = contracts.Sync(r.Context(), tx, id, "PLATFORM", a.UserID, clock.Today())
+		return err
 	})
 	var smaller *plans.Downgrade
+	var refusal *contracts.Refusal
 	switch {
+	case errors.As(err, &refusal):
+		comum.Problem(w, r, http.StatusConflict, refusal.Code, refusal.Message)
 	case errors.As(err, &smaller):
 		comum.Problem(w, r, http.StatusConflict, "PLAN_DOWNGRADE", smaller.Error())
 	case err == nil:

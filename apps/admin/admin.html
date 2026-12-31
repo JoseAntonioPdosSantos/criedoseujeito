@@ -180,6 +180,81 @@
       <div class="card"><h2>Planos da plataforma</h2><p class="hint">Limites, vigência, versões e valores.</p><div class="grid-table plan-table"><div class="list-head" aria-hidden="true"><span>Plano</span><span>Valor mensal</span><span>Limites</span><span>Vigência</span><span>Assinantes</span><span>Situação</span><span>Ações</span></div><ul id="plans" class="shops"></ul></div></div>
     </section>
 
+    <section id="contracts-box" data-view="contratos">
+      <header class="page-head"><div><h1>Contratos</h1><p>O que cada loja contratou, o que muda na renovação e o que está pendente.</p></div></header>
+      <div id="contracts-tabs" class="adm-tabs" role="tablist" aria-label="Gestão comercial">
+        <button type="button" role="tab" data-tab="geral">Visão geral</button>
+        <button type="button" role="tab" data-tab="contratos">Contratos</button>
+        <button type="button" role="tab" data-tab="reajustes">Renovações e reajustes</button>
+        <button type="button" role="tab" data-tab="grupos">Grupos e benefícios</button>
+        <button type="button" role="tab" data-tab="ajustes-comerciais">Regras comerciais</button>
+      </div>
+
+      <div data-panel="geral" role="tabpanel"><ul id="commercial-facts" class="facts"></ul></div>
+
+      <div data-panel="contratos" role="tabpanel" hidden>
+        <form id="contract-filter" class="card fields">
+          <label>Loja ou empresa<input name="q" maxlength="60"></label>
+          <label>Situação<select name="status"><option value="">Todas</option><option value="ACTIVE">Ativo</option><option value="AWAITING">Aguardando aceite</option><option value="SUSPENDED">Restrito</option><option value="ENDED">Encerrado</option></select></label>
+          <label>Renovam em<select name="due"><option value="">Qualquer data</option><option value="7">7 dias</option><option value="30">30 dias</option><option value="90">90 dias</option></select></label>
+          <label class="check"><input type="checkbox" name="pending">Com aceite pendente</label>
+          <button class="primary">Filtrar</button>
+        </form>
+        <p id="contracts-empty" class="hint" hidden>Nenhum contrato com esses filtros.</p>
+        <div class="card"><div class="grid-table contract-table"><div class="list-head" aria-hidden="true"><span>Loja</span><span>Plano</span><span>Preço</span><span>Vigência</span><span>Situação</span><span>Ações</span></div><ul id="contracts-list" class="shops"></ul></div></div>
+      </div>
+
+      <div data-panel="reajustes" role="tabpanel" hidden>
+        <form id="adjust-form" class="card fields">
+          <p class="hint">Sem uma mudança programada, a renovação mantém o plano, o preço e os limites de cada contrato. Simule antes: nada é gravado até confirmar.</p>
+          <label>Loja<select name="shop"></select></label>
+          <label>Plano atual<select name="planCode"></select></label>
+          <label>Periodicidade<select name="cycle"><option value="">Todas</option><option value="MONTHLY">Mensal</option><option value="ANNUAL">Anual</option></select></label>
+          <label>Grupo<select name="groupId"></select></label>
+          <label>Contratados antes de<input type="date" name="signedBefore"></label>
+          <label>O que muda<select name="kind"><option value="PRICE">Preço</option><option value="VERSION">Versão do plano</option><option value="PLAN">Plano</option><option value="NO_RENEW">Não renovar</option></select></label>
+          <label>Reajuste por<select name="mode"><option value="percent">Percentual (%)</option><option value="value">Novo valor (R$)</option></select></label>
+          <label>Percentual ou valor<input name="value" inputmode="decimal"></label>
+          <label>Plano ou versão de destino<select name="target"></select></label>
+          <label>A partir de (opcional)<input type="date" name="on"></label>
+          <label>Motivo<input name="description" maxlength="300"></label>
+          <label class="check"><input type="checkbox" name="needsAcceptance" checked>Só vale com o aceite da loja</label>
+          <button class="primary">Simular</button>
+        </form>
+        <div id="adjust-result" class="card" hidden>
+          <h2>Resultado</h2><p id="adjust-summary" role="status"></p><ul id="adjust-effects" class="stat-list"></ul>
+          <button id="adjust-program" type="button" class="primary">Confirmar e programar</button>
+        </div>
+      </div>
+
+      <div data-panel="grupos" role="tabpanel" hidden>
+        <form id="group-form" class="card fields">
+          <label>Nome do grupo<input name="name" required minlength="2" maxlength="60"></label>
+          <label>Observação<input name="note" maxlength="300"></label>
+          <button class="primary">Criar grupo</button>
+        </form>
+        <p id="groups-empty" class="hint" hidden>Nenhum grupo ainda.</p>
+        <ul id="groups-list" class="shops"></ul>
+      </div>
+
+      <div data-panel="ajustes-comerciais" role="tabpanel" hidden>
+        <form id="commercial-form" class="card fields">
+          <p id="commercial-document" class="hint"></p>
+          <p class="hint">As quatro opções abaixo começam desligadas. Ligue só depois de decidir a política e revisar o texto de aceite.</p>
+          <label class="check"><input type="checkbox" name="paidContracting">A loja pode contratar plano pago pelo painel</label>
+          <label class="check"><input type="checkbox" name="issueInvoices">Gerar cobrança a cada renovação</label>
+          <label class="check"><input type="checkbox" name="restrictLate">Restringir quem está em atraso</label>
+          <label class="check"><input type="checkbox" name="disableExcess">Desativar produtos além do limite após downgrade</label>
+          <label>Dias de tolerância<input type="number" name="graceDays" min="0" max="90" required></label>
+          <label>Dias em atraso até encerrar o plano pago<input type="number" name="closeAfterDays" min="1" max="365" required></label>
+          <label>Avisar renovação anual com (dias)<input type="number" name="noticeDays" min="0" max="120" required></label>
+          <label>Meses de proteção do preço mensal<input type="number" name="protectionMonths" min="0" max="60" required></label>
+          <label>Código do plano gratuito de retorno<input name="freePlan" maxlength="40"></label>
+          <button class="primary">Salvar regras</button>
+        </form>
+      </div>
+    </section>
+
     <section id="themes" data-view="temas">
       <header class="page-head"><div><h1>Temas de identidade</h1><p>Pontos de partida de quatro cores para os estabelecimentos.</p></div><button id="new-theme" type="button" class="primary">Novo tema</button></header>
       <p class="hint">As empresas escolhem um tema em Aparência e marca e recebem uma <strong>cópia</strong> das cores: publicar uma versão nova ou arquivar um tema <strong>não muda a identidade de quem já escolheu</strong>. Nada além de cores #RRGGBB é aceito.</p>
@@ -292,6 +367,7 @@
 <script src="/assets/acesso-admin.js"></script>
 <script src="/assets/shell.js"></script>
 <script src="/assets/admin.js"></script>
+<script src="/assets/contratos.js"></script>
 <script src="/assets/admin-temas.js"></script>
 </body>
 </html>

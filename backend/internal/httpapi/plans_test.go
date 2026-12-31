@@ -294,14 +294,14 @@ func TestPlanLimitsFeaturesAndDefault(t *testing.T) {
 	if w := e.do("POST", "/api/v1/admin/plans", spec("ruim", `{"branding":"X","reports":"BASIC","support":"AUTO"}`), chief); w.Code != http.StatusBadRequest {
 		t.Errorf("unknown branding: %d %s", w.Code, w.Body)
 	}
-	if w := e.do("POST", "/api/v1/admin/plans", spec("essential", good), chief); w.Code != http.StatusCreated {
+	if w := e.do("POST", "/api/v1/admin/plans", spec("basico", good), chief); w.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
-	if w := e.do("POST", "/api/v1/admin/plans/essential/default", "", chief); w.Code != http.StatusNoContent {
+	if w := e.do("POST", "/api/v1/admin/plans/basico/default", "", chief); w.Code != http.StatusNoContent {
 		t.Fatalf("default: %d %s", w.Code, w.Body)
 	}
 	out := e.do("GET", "/api/v1/admin/plans", "", chief).Body.String()
-	for _, want := range []string{`"default":"essential"`, `"maxMonthlyOrders":30`, `"reports":"BASIC"`} {
+	for _, want := range []string{`"default":"basico"`, `"maxMonthlyOrders":30`, `"reports":"BASIC"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s in %s", want, out)
 		}

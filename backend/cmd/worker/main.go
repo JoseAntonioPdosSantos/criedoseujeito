@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"criedoseujeito/api/internal/contracts"
+	"criedoseujeito/api/internal/mailer"
 	"errors"
 	"fmt"
 	"os"
@@ -122,6 +124,13 @@ func run(ctx context.Context) error {
 		return err
 	}
 	go safety.Run(ctx, pool, &safety.Companies{Pool: pool, Registry: provider}, log, 30*time.Second)
+
+	// Contracts: renewals, programmed changes, what is owed and what has to be told (decision 0051).
+	mail, err := mailer.FromEnv()
+	if err != nil {
+		return err
+	}
+	go contracts.Run(ctx, pool, mail, log, time.Hour)
 
 	socket := process.WorkerSocket()
 	listener, err := process.Listen(socket)
