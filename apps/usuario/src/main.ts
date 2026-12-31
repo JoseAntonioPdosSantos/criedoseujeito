@@ -8,7 +8,7 @@ import {icon} from './icons';
 import {productsOf, typeOf, type ConfiguredLine} from './configured';
 import {$, el} from './dom';
 import {again as restoreOrder, pastOrders} from './again';
-import {lines, loadLines, setLines} from './extras';
+import {claimCart, lines, loadLines, setLines} from './extras';
 import {myOrders, type SentOrder} from './order';
 import {readyMade} from './ready';
 import {createShop} from './shop';
@@ -102,6 +102,8 @@ async function open() {
       ? await json('/api/v1/public/sessions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token})})
       : await json('/api/v1/public/me');
     setViewerZone(customer.timezone);
+    // What this device was putting together for someone else is not handed over.
+    claimCart(slug + (customer.preview ? '~previa' : ''), customer.cartKey);
     if (customer.closed) { stop('LINK_UNAVAILABLE'); return; }
     if (customer.preview) {
       // The shop looking at its own page: what is picked here is kept apart.
@@ -187,9 +189,11 @@ async function open() {
       made.start();
       made.again(again, lead);
     }
+    // An earlier order chosen in the person's own space, to be ordered again.
+    const asked = new URLSearchParams(location.search).get('repetir');
     // A shop with a single product, with a drawing, opens straight on it.
     const [first, ...others] = productsOf(menu.document);
-    if (first && !others.length && isDrawn(first) && !first.presets?.length && !lines().length) {
+    if (first && !others.length && isDrawn(first) && !first.presets?.length && !lines().length && !asked) {
       greet(customer.name || '', 'Monte o bolo do seu jeito.');
       openBuilder(first.id);
       return;
@@ -215,7 +219,13 @@ async function open() {
     // Coming from the shop's public page with a product already chosen.
     const wanted = new URLSearchParams(location.search).get('produto');
     const model = new URLSearchParams(location.search).get('modelo');
-    if (wanted) {
+    if (asked) {
+      history.replaceState(null, '', location.pathname);
+      const order = orders.find(o => o.protocol === asked);
+      if (order) repeat(order);
+      else $('message').after(el('p', {className: 'warning', role: 'alert', id: 'again-trouble',
+        textContent: 'Este pedido é antigo demais para repetir daqui. Monte um novo.'}));
+    } else if (wanted) {
       history.replaceState(null, '', location.pathname);
       if (/^[a-z0-9-]{1,40}$/.test(wanted)) shop.pick(wanted, model && /^[a-z0-9-]{1,40}$/.test(model) ? model : undefined);
     } else if (first && !others.length && first.presets?.length) {

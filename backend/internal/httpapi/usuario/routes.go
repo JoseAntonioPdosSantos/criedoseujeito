@@ -20,6 +20,8 @@ type server struct {
 	byFeedback *identity.Limiter
 	// codes that confirm a change in an account
 	byCode *identity.Limiter
+	// tries at an @, per account and per address: it is the only way to learn whether one is free
+	byHandle, byHandleIP *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -30,6 +32,9 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byOrder: identity.NewLimiter(20, 15*time.Minute),
 		byPhoto: identity.NewLimiter(12, 15*time.Minute),
 		byCode:  identity.NewLimiter(5, time.Hour),
+
+		byHandle:   identity.NewLimiter(10, time.Hour),
+		byHandleIP: identity.NewLimiter(30, time.Hour),
 
 		byFeedback: identity.NewLimiter(30, 15*time.Minute),
 	}
@@ -64,4 +69,10 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("GET /api/v1/account/shops", s.accountShops)
 	mux.HandleFunc("POST /api/v1/account/shops/{slug}/open", s.accountOpenShop)
 	mux.HandleFunc("DELETE /api/v1/account", s.accountDelete)
+	// The person's own space (decision 0057): the @, the orders of every shop and the open sessions.
+	mux.HandleFunc("PUT /api/v1/account/handle", s.accountHandle)
+	mux.HandleFunc("GET /api/v1/account/orders", s.accountOrders)
+	mux.HandleFunc("GET /api/v1/account/orders/{shop}/{protocol}", s.accountOrder)
+	mux.HandleFunc("GET /api/v1/account/sessions", s.accountSessions)
+	mux.HandleFunc("DELETE /api/v1/account/sessions", s.accountEndSessions)
 }

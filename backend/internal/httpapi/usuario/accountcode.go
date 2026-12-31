@@ -58,6 +58,9 @@ func (s *server) accountCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, shop := range shops {
+		if !shop.Available {
+			continue
+		}
 		tenantID, _, err := s.Accounts.ShopLink(r.Context(), a.ID, shop.Slug)
 		if err != nil {
 			s.Fail(w, r, err)

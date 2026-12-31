@@ -589,6 +589,27 @@ func OfLink(ctx context.Context, tx pgx.Tx, linkID string, now time.Time) ([]Ord
 	return list(ctx, tx, now, `WHERE o.link_id = $1 ORDER BY o.created_at DESC LIMIT 20`, linkID)
 }
 
+// HistoryOfLink is one page of what a customer ordered in the shop, the newest
+// first: those made before the order (before, beforeID), of one status when given.
+func HistoryOfLink(ctx context.Context, tx pgx.Tx, linkID, status string, before time.Time, beforeID string, limit int, now time.Time) ([]Order, error) {
+	return list(ctx, tx, now, `WHERE o.link_id = $1 AND ($2 = '' OR o.status = $2) AND (o.created_at, o.id::text) < ($3, $4)
+		ORDER BY o.created_at DESC, o.id::text DESC LIMIT $5`, linkID, status, before, beforeID, limit)
+}
+
+// OfProtocol reads one order of one customer, with when the shop answered it.
+func OfProtocol(ctx context.Context, tx pgx.Tx, linkID, protocol string, now time.Time) (Order, *time.Time, error) {
+	found, err := list(ctx, tx, now, `WHERE o.link_id = $1 AND o.protocol = $2`, linkID, protocol)
+	if err != nil {
+		return Order{}, nil, err
+	}
+	if len(found) == 0 {
+		return Order{}, nil, ErrNotFound
+	}
+	var decided *time.Time
+	err = tx.QueryRow(ctx, `SELECT decided_at FROM customer_order WHERE id = $1`, found[0].ID).Scan(&decided)
+	return found[0], decided, err
+}
+
 // Decision is the shop's answer to an order.
 type Decision struct {
 	Action string `json:"action"` // confirm, refuse or cancel

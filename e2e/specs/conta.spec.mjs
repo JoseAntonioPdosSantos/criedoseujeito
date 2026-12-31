@@ -22,9 +22,12 @@ test('the link opens the shop and the account; the address alone asks for e-mail
   // The person's account has both shops, a photo can be set and a login registered.
   await page.getByRole('link', {name: 'Minha conta'}).click();
   await expect(page.getByRole('heading', {name: 'Dona Rita'})).toBeVisible();
+  const section = name => page.getByRole('navigation', {name: 'Meu Espaço'}).getByRole('link', {name}).click();
+  await section('Minhas lojas');
   await expect(page.locator('.shop')).toHaveCount(2);
   await expect(page.locator('.shop').first()).toContainText('Doceria 1');
   await expect(page.locator('.shop').nth(1)).toContainText('Doceria 2');
+  await section('Perfil');
   await page.setInputFiles('#photo-input', {name: 'eu.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64')});
   await expect(page.locator('#avatar img')).toBeVisible();
   await page.setInputFiles('#photo-input', {name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.from('olá')});
@@ -38,6 +41,7 @@ test('the link opens the shop and the account; the address alone asks for e-mail
     return [small.width, small.height];
   });
   expect(sent).toEqual([1600, 1200]);
+  await section('Segurança');
   await page.locator('#creds-email').fill('rita@exemplo.test');
   await page.locator('#creds-password').fill('uma-senha-bem-longa-7');
   // The link alone does not register a password: it takes the code sent to the phone. There is no WhatsApp
@@ -58,6 +62,7 @@ test('the link opens the shop and the account; the address alone asks for e-mail
   expect(results.violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', '))).toEqual([]);
 
   // From the account into the other shop.
+  await section('Minhas lojas');
   await page.getByRole('button', {name: 'Abrir loja Doceria 2'}).click();
   await expect(page).toHaveURL(/\/conta2\/a$/);
   await expect(page.locator('#shop')).toHaveText('Doceria 2');
@@ -83,7 +88,7 @@ test('the link opens the shop and the account; the address alone asks for e-mail
   await expect(stranger.locator('#shop')).toHaveText('Doceria 1');
 
   // Leaving the account closes the way in.
-  await stranger.goto('/conta');
+  await stranger.goto('/conta#seguranca');
   await stranger.getByRole('button', {name: 'Sair da conta'}).click();
   await expect(stranger.getByRole('heading', {name: 'Entrar na minha conta'})).toBeVisible();
   expect(problems).toEqual([]);

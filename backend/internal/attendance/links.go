@@ -222,6 +222,9 @@ type Customer struct {
 	// and Verified says this link may open it (see Ensure).
 	AccountID string `json:"-"`
 	Verified  bool   `json:"-"`
+	// CartKey tells the page whose cart it is holding, so another person on the same
+	// device does not inherit it. It says nothing about who the person is.
+	CartKey string `json:"cartKey"`
 }
 
 // Open exchanges a link token for a session.
@@ -359,6 +362,7 @@ func lookup(ctx context.Context, tx pgx.Tx, linkID string, records bool) (Custom
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrUnavailable
 	}
+	c.CartKey = hex.EncodeToString(hash("cart|" + c.LinkID)[:12])
 	if enabled {
 		c.InstagramURL = "https://www.instagram.com/" + instagram + "/"
 	}

@@ -146,3 +146,12 @@ func loginsPerIP() int {
 	}
 	return 30
 }
+
+// linksPerIP is how many customer links one address may open in 15 minutes.
+// MC_LINK_IP_LIMIT raises it for the browser tests, which open them all from one address.
+func linksPerIP() int {
+	if n, err := strconv.Atoi(os.Getenv("MC_LINK_IP_LIMIT")); err == nil && n >= 60 {
+		return n
+	}
+	return 60
+}
