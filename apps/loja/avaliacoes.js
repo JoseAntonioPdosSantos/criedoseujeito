@@ -3,7 +3,7 @@
 // bought outside the platform, and the reports. Text written by people is only ever set as text.
 (() => {
   // The link and the QR code a shop hands out end in #avaliar.
-  const asked = location.hash === '#avaliar';
+  const asked = location.hash === '#avaliar' && !askedDraft;
   const node = id => document.getElementById(id);
   const stars = n => '★★★★★'.slice(0, Math.round(n)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(n));
   const average = n => n.toLocaleString('pt-BR', {minimumFractionDigits: 1, maximumFractionDigits: 1});

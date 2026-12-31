@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/entrada.css">
 <link rel="stylesheet" href="/assets/temas.css">
+<link rel="stylesheet" href="/assets/modelos-vitrine.css">
 <script src="/assets/contexto.js"></script>
 <script src="/assets/tema.js"></script>
 </head>
@@ -21,15 +22,34 @@
 </nav>
 <script src="/assets/nav.js"></script>
 <main class="wide-main">
-  <header class="page-head"><div><h1>Aparência e marca</h1><p class="sub">O nome, o logo e as cores da sua loja. Você vê tudo aqui antes de publicar; só depois de publicar os seus clientes passam a ver.</p></div></header>
+  <header class="page-head"><div><h1>Aparência e marca</h1><p class="sub">O nome, o logo, as cores e o modelo da vitrine da sua loja. Você vê tudo aqui antes de publicar; só depois de publicar os seus clientes passam a ver.</p></div></header>
   <p id="message" class="message" role="status"></p>
 
   <div class="savebar" role="group" aria-label="Rascunho">
     <span id="state" class="badge" aria-live="polite">Carregando…</span>
     <button id="save" type="button">Salvar rascunho</button>
     <button id="publish" type="button" class="primary">Publicar</button>
+    <button id="discard" type="button" hidden>Descartar alterações</button>
     <button id="reset" type="button">Voltar ao padrão</button>
   </div>
+
+  <section id="templates" aria-labelledby="tpl-title">
+    <h2 id="tpl-title">Modelo da vitrine</h2>
+    <p class="hint">Como a sua página pública é organizada. Os produtos, os preços, o pedido e as suas cores são os mesmos em todos: só muda a composição. Escolher aqui vale para o rascunho; os clientes só veem depois de publicar.</p>
+    <fieldset class="tpl-fieldset"><legend class="sr">Modelo da vitrine</legend><div id="tpl-pick" class="tpl-pick"></div></fieldset>
+    <button id="tpl-preview" type="button">Ver prévia da vitrine (computador e celular)</button>
+  </section>
+
+  <dialog id="store-preview" class="store-preview" aria-labelledby="sp-title">
+    <div class="sp-bar">
+      <h2 id="sp-title">Prévia</h2>
+      <button type="button" data-device="desktop" aria-pressed="true">Computador</button>
+      <button type="button" data-device="phone" aria-pressed="false">Celular</button>
+      <button type="button" id="sp-close">Fechar</button>
+    </div>
+    <p id="sp-note" class="hint" role="status"></p>
+    <div id="sp-stage" class="sp-stage"><div id="sp-device" class="sp-device"><iframe id="sp-frame" title="Prévia da vitrine" sandbox="allow-scripts allow-same-origin" src="about:blank"></iframe></div></div>
+  </dialog>
 
   <div class="ap">
     <div class="ap-form">
@@ -120,6 +140,7 @@
 <footer class="assinatura" id="assinatura" hidden></footer>
 <script src="/assets/fuso.js"></script>
 <script src="/assets/foto.js"></script>
+<script src="/assets/modelos-vitrine.js"></script>
 <script src="/assets/aparencia.js"></script>
 <script src="/assets/sair.js" defer></script>
 </body>

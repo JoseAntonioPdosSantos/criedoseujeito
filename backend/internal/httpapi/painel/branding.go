@@ -32,6 +32,9 @@ type brandingView struct {
 	Preview   branding.View       `json:"preview"`
 	Findings  []branding.Finding  `json:"findings"`
 	History   []branding.Revision `json:"history"`
+	// The shop's address, for the preview of its public page, and the template it shows while none is chosen.
+	Slug            string `json:"slug"`
+	DefaultTemplate string `json:"defaultTemplate"`
 }
 
 func viewBranding(r *http.Request, tx pgx.Tx) (brandingView, error) {
@@ -48,7 +51,14 @@ func viewBranding(r *http.Request, tx pgx.Tx) (brandingView, error) {
 	if v.Findings, err = branding.Check(r.Context(), tx, v.Draft.Config); err != nil {
 		return v, err
 	}
-	v.History, err = branding.Revisions(r.Context(), tx, 20)
+	if v.History, err = branding.Revisions(r.Context(), tx, 20); err != nil {
+		return v, err
+	}
+	if v.DefaultTemplate, err = branding.DefaultTemplate(r.Context(), tx); err != nil {
+		return v, err
+	}
+	st, err := tenant.Get(r.Context(), tx)
+	v.Slug = st.Slug
 	return v, err
 }
 

@@ -82,6 +82,16 @@ function panelPage() {
   return /^\/painel(\/[a-z-]+)*(\?[\w=&-]*)?$/.test(from) ? from : '/painel/comecar';
 }
 
+// Who came from the shop's public page goes back to it as they left it: same search, same filter.
+function backToShop() {
+  const home = `/${slug}`;
+  let url = '';
+  try { url = String(JSON.parse(sessionStorage.getItem('mc_vitrine') || 'null')?.url || ''); } catch { return; }
+  // Only an address of this shop's own page is followed.
+  if (url !== home && !(url.startsWith(`${home}?`) && /^[\w=&%+.-]*$/.test(url.slice(home.length + 1)))) return;
+  $('message').before(el('p', {className: 'preview-back'}, el('a', {href: url, textContent: '← Voltar à vitrine'})));
+}
+
 async function open() {
   // The token travels in the fragment, which never reaches server logs; it is
   // removed from the address as soon as it is read.
@@ -104,11 +114,12 @@ async function open() {
     // The shop froze (decision 0047): the orders made can be seen, a new one is refused.
     if (customer.paused) $('message').before(el('p', {className: 'preview-note', role: 'status', textContent: customer.paused}));
     $('account-link').hidden = !!customer.preview; // a shop looking at its own page has no account
+    if (!customer.preview) backToShop();
     const shopName = await applyBrand(customer.shopName);
     $('shop').textContent = shopName;
     // What is ready today does not wait for the menu, nor depend on it.
     const readyUi = readyMade(customer.name || '');
-    document.title = `Monte seu bolo · ${shopName}`;
+    document.title = `Faça seu pedido · ${shopName}`;
     if (customer.instagramUrl) {
       const link = $<HTMLAnchorElement>('instagram');
       link.href = customer.instagramUrl;

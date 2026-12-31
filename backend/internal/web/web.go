@@ -35,7 +35,7 @@ var slugShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // addresses of the API that have "/assets/" in the middle are not one.
 var assetRef = regexp.MustCompile("([\"'`(])/assets/")
 
-// appPage is the customer's app, the one page the panel may frame.
+// appPage is the customer's app. It and the shop's public page are the pages the panel may frame.
 const appPage = "app/index.html"
 
 // pages are each area's addresses and the file of its folder that answers them.
@@ -85,10 +85,10 @@ func Register(mux *http.ServeMux, areas ...string) {
 			})
 		}
 		contentType := contentTypes[ext]
-		// Only the panel's simulator, on this same address, may frame a page,
-		// and only the customer's.
+		// Only the panel, on this same address (the simulator and the preview of the
+		// shop page), may frame a page, and only those two.
 		framedBy := "'none'"
-		if strings.HasSuffix(source, "/"+appPage) {
+		if strings.HasSuffix(source, "/"+appPage) || strings.HasSuffix(source, "/vitrine.html") {
 			framedBy = "'self'"
 		}
 		// The signup and the public forms of the storefront ask Cloudflare's challenge when it is set up; only those

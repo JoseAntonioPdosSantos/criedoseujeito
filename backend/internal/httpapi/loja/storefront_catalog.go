@@ -14,6 +14,7 @@ import (
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
+	"criedoseujeito/api/internal/product"
 )
 
 // The catalogue of the public shop (decision 0023): everything the shop offers,
@@ -42,7 +43,9 @@ func shopProducts(r *http.Request, tx pgx.Tx, slug string) (items, featured []st
 		featured bool
 		position int
 	}{}
+	drawn := map[string]struct{ buildable, cake bool }{}
 	for _, t := range v.Document.ProductTypes {
+		drawn[t.ID] = struct{ buildable, cake bool }{isDrawn(t), isCake(t)}
 		var base int64
 		if t.BaseCents != nil && *t.BaseCents > 0 {
 			base = *t.BaseCents
@@ -55,7 +58,8 @@ func shopProducts(r *http.Request, tx pgx.Tx, slug string) (items, featured []st
 	}
 	for _, t := range v.Document.Offered().ProductTypes {
 		item := storefrontProduct{ID: t.ID, Name: t.Name, Summary: t.Summary, Drawing: t.Drawing,
-			Category: strings.TrimSpace(t.Category), BaseCents: raw[t.ID].base, OnRequest: t.PriceOnRequest, order: raw[t.ID].position}
+			Category: strings.TrimSpace(t.Category), BaseCents: raw[t.ID].base, OnRequest: t.PriceOnRequest, order: raw[t.ID].position,
+			buildable: drawn[t.ID].buildable, cake: drawn[t.ID].cake}
 		if at, ok := photos[t.ID]; ok {
 			item.PhotoURL = comum.ProductPhotoURL(slug, t.ID, at)
 		}
@@ -74,6 +78,48 @@ func shopProducts(r *http.Request, tx pgx.Tx, slug string) (items, featured []st
 		}
 	}
 	return items, featured, nil
+}
+
+// isDrawn is the rule of the customer's app (cake.ts): a product with a sponge or a frosting is built beside its drawing.
+func isDrawn(t product.Type) bool {
+	return slices.ContainsFunc(t.Attributes, func(a product.Attribute) bool { return a.Visual == catalog.Sponge || a.Visual == catalog.Frosting })
+}
+
+// isCake says whether the page may call the product a cake; a shop of anything else never reads "bolo".
+func isCake(t product.Type) bool {
+	switch t.Drawing {
+	case "cake", "wedding", "traditional", "mini", "pot":
+		return true
+	case "":
+		return strings.Contains(fold(t.Name), "bolo") || (t.Origin != nil && strings.HasPrefix(t.Origin.TemplateKey, "bolo-"))
+	}
+	return false
+}
+
+// maxBuilders is how many products the hero offers to choose from.
+const maxBuilders = 12
+
+// buildersOf lists the products that can be built, in the shop's order.
+func buildersOf(items []storefrontProduct) []storefrontBuilder {
+	out := []storefrontBuilder{}
+	for _, it := range items {
+		if it.buildable && len(out) < maxBuilders {
+			out = append(out, storefrontBuilder{ID: it.ID, Name: it.Name, Cake: it.cake, Drawing: it.Drawing, PhotoURL: it.PhotoURL})
+		}
+	}
+	return out
+}
+
+// heroPhoto is a picture the shop sent of something it offers: of a highlight first. Never a stock picture.
+func heroPhoto(featured, items []storefrontProduct) string {
+	for _, list := range [][]storefrontProduct{featured, items} {
+		for _, it := range list {
+			if it.PhotoURL != "" {
+				return it.PhotoURL
+			}
+		}
+	}
+	return ""
 }
 
 // categoriesOf lists the headings the offered products name, with how many each

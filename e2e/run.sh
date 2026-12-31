@@ -56,6 +56,11 @@ done
 "$work/bin/ferramentas" create-shop -slug contrato -name "Loja do Contrato" -email contrato@exemplo.test >/dev/null
 "$work/bin/ferramentas" create-shop -slug modelos -name "Casa dos Modelos" -email modelos@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug modelos -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+# the templates of the shop page: a bakery and a shop of another niche
+for s in moldes joias; do
+  "$work/bin/ferramentas" create-shop -slug $s -name "Loja $s" -email $s@exemplo.test >/dev/null
+  "$work/bin/ferramentas" load-catalog -slug $s -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+done
 "$work/bin/ferramentas" create-shop -slug confianca -name "Confeitaria Confiança" -email confianca@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug confianca -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/bin/ferramentas" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null

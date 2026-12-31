@@ -13,6 +13,11 @@ const KEYS = new Set(['--brand-primary', '--brand-secondary', '--brand-accent', 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const slug = location.pathname.split('/').filter(Boolean)[0] || '';
 const api = `/api/v1/public/shops/${encodeURIComponent(slug)}`;
+// The templates arrange this one page (decision 0056); anything else is shown as the classic one.
+const TEMPLATES = ['classic', 'atelier', 'gallery', 'essential', 'studio'];
+// The shop's staff may ask for the brand draft, in the panel's preview; the server decides who may.
+const askedDraft = new URLSearchParams(location.search).get('previa') === 'rascunho';
+const askedTemplate = new URLSearchParams(location.search).get('vitrine');
 const brl = cents => (cents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
 const fold = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const el = (tag, props = {}, ...kids) => {
@@ -24,7 +29,7 @@ const el = (tag, props = {}, ...kids) => {
 const initialsOf = name => { const w = name.split(/\s+/).filter(Boolean); return ((w[0]?.[0] ?? '?') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };
 const NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
-  cake: '<path d="M4 20h16M5 20v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6M8 12V9m4 3V8m4 4V9M8 6.5c.6-.7.6-1.3 0-2M12 5.5c.6-.7.6-1.3 0-2M16 6.5c.6-.7.6-1.3 0-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  picture: '<path d="M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm-1 11 5-5 4 4 3-3 4 4M15 9h.01" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
   pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
   arrow: '<path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
@@ -44,7 +49,7 @@ const lum = hex => {
 };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-let shop, entered = false, chosen = '';
+let shop, entered = false, chosen = '', tpl = 'classic', preview = false;
 const state = {q: '', cat: '', sort: '', min: 0, max: 0};
 let items = [], total = 0, page = 1, hasMore = false, ticket = 0, aborter = null;
 
@@ -68,7 +73,9 @@ const query = () => {
   return p;
 };
 const commit = (replace = false) => {
-  const qs = query().toString();
+  const p = query();
+  if (preview) { p.set('previa', 'rascunho'); if (askedTemplate) p.set('vitrine', askedTemplate); }
+  const qs = p.toString();
   history[replace ? 'replaceState' : 'pushState'](null, '', location.pathname + (qs ? `?${qs}` : ''));
 };
 const isHome = () => !state.q && !state.cat && !state.sort && !state.min && !state.max;
@@ -87,7 +94,7 @@ async function start() {
   await testLink();
   let res;
   try {
-    res = await fetch(api, {headers: {Accept: 'application/json'}});
+    res = await fetch(api + (askedDraft ? '?previa=rascunho' : ''), {headers: {Accept: 'application/json'}});
     if (res.status === 404) { document.title = 'Loja não encontrada · Crie do Seu Jeito'; show('missing'); return; }
     if (!res.ok) throw new Error(String(res.status));
     shop = await res.json();
@@ -95,19 +102,50 @@ async function start() {
     $('loading').textContent = res?.status === 429 ? 'Muitas consultas. Tente de novo em alguns minutos.' : 'Não foi possível carregar. Confira a internet e tente de novo.';
     return;
   }
+  preview = shop.draftPreview === true;
+  template();
   theme();
   header();
-  try {
+  if (!preview) try {
     const me = await fetch('/api/v1/public/me', {headers: {Accept: 'application/json'}});
     if (me.ok) entered = (await me.json()).shopName === shop.name;
   } catch { /* browsing does not need it */ }
   notice();
   footer();
-  await ownerMode();
+  hero();
+  if (preview) previewOnly(); else await ownerMode();
   fromUrl();
   sync();
   show('shop');
-  void load(true);
+  await load(true);
+  comeBack();
+}
+
+// Which layout: the server's, or in the preview the one being tried.
+function template() {
+  const wanted = preview && TEMPLATES.includes(askedTemplate) ? askedTemplate : shop.template;
+  tpl = TEMPLATES.includes(wanted) ? wanted : 'classic';
+  document.body.dataset.tpl = tpl;
+  // A dense list shows the products before the highlights.
+  if (tpl === 'essential') $('main').insertBefore($('featured'), $('reputacao'));
+}
+
+// The preview only looks: nothing is ordered, written or sent, and no link leaves the page.
+function previewOnly() {
+  const n = $('preview-note');
+  n.textContent = 'Prévia do rascunho: nada é publicado, pedido ou enviado.';
+  n.hidden = false;
+  addEventListener('click', e => {
+    const to = e.target.closest?.('a[target=_blank], #account, #bn-account, #rep-write, #complain-open, #follow-open, .sf-review button, .sf-made a, .sf-btn[href="/conta"]');
+    if (!to) return;
+    e.preventDefault();
+    e.stopPropagation();
+    previewSaid();
+  }, true);
+}
+function previewSaid() {
+  $('preview-note').textContent = 'Na prévia esta ação fica desligada: nada é pedido nem enviado.';
+  scrollTo({top: 0});
 }
 
 function theme() {
@@ -118,7 +156,7 @@ function theme() {
   }
   // A shop's colours may not read well together: the pairs this page paints are checked.
   const get = name => getComputedStyle(root).getPropertyValue(name).trim();
-  for (const [bg, fg] of [['--primary-action', '--on-primary'], ['--accent', '--accent-foreground'], ['--surface', '--text-primary'], ['--background', '--text-primary']]) {
+  for (const [bg, fg] of [['--primary-action', '--on-primary'], ['--accent', '--accent-foreground'], ['--surface', '--text-primary'], ['--surface-soft', '--text-primary'], ['--background', '--text-primary']]) {
     const [x, y] = [get(bg), get(fg)];
     if (HEX.test(x) && HEX.test(y) && ratio(x, y) < 4.5) root.style.setProperty(fg, ratio(x, '#FFFFFF') >= ratio(x, '#000000') ? '#FFFFFF' : '#000000');
   }
@@ -208,13 +246,18 @@ function notice() {
 
 function intro() {
   const about = (shop.about || '').trim();
-  $('lead').textContent = about;
-  $('lead').hidden = !about;
-  $('lead').classList.toggle('long', about.length > 110);
+  // A template always has a title: what the shop says about itself when it fits one, else its name.
+  const titled = tpl !== 'classic';
+  const lead = titled && (!about || about.length > 90) ? $('name').textContent : about;
+  $('lead').textContent = lead;
+  $('lead').hidden = !lead;
+  $('lead').classList.toggle('long', !titled && about.length > 110);
+  $('intro-about').textContent = titled && lead !== about ? about : '';
+  $('intro-about').hidden = !titled || lead === about || !about;
   if (shop.city) { $('eyebrow').textContent = shop.city; $('eyebrow').hidden = false; }
   if (shop.whatsappUrl) { $('intro-whatsapp').href = shop.whatsappUrl; $('intro-whatsapp').hidden = false; }
   if (shop.instagramUrl?.startsWith('https://www.instagram.com/')) { $('intro-instagram').href = shop.instagramUrl; $('intro-instagram').textContent = shop.instagramLabel || 'Instagram'; $('intro-instagram').hidden = false; }
-  $('intro').hidden = !about && !shop.city && !shop.whatsappUrl && !shop.instagramUrl;
+  $('intro').hidden = !titled && !about && !shop.city && !shop.whatsappUrl && !shop.instagramUrl;
   for (const [key, text] of [['address', shop.address], ['pickup', shop.pickup], ['hours', shop.hours], ['payment', shop.payment]]) {
     $('info-' + key).hidden = !text;
     $('info-' + key).querySelector('dd').textContent = text || '';
@@ -230,6 +273,67 @@ function footer() {
   if (shop.whatsappUrl) { $('whatsapp').href = shop.whatsappUrl; $('whatsapp').hidden = false; }
 }
 
+// ---- the top of a template: a picture of the shop's own, the builder and the catalogue ----
+const ownPhoto = url => typeof url === 'string' && url.startsWith(`/api/v1/public/shops/${slug}/products/`);
+
+function hero() {
+  if (tpl === 'classic') return;
+  const builders = shop.builders || [];
+  const canBuild = builders.length > 0 && orderable() && (!shop.paused || entered);
+  const build = $('hero-build'), browse = $('hero-browse');
+  $('hero-actions').hidden = !canBuild && !shop.productCount;
+  build.hidden = !canBuild;
+  // "bolo" is only said of a cake; a shop of anything else is not a bakery.
+  build.textContent = !shop.online ? 'Pedir pelo WhatsApp' : builders.every(b => b.cake) ? 'Montar meu bolo' : 'Começar minha criação';
+  build.onclick = () => {
+    if (builders.length === 1 || !shop.online) { order(builders[0].id); return; }
+    $('choose-list').replaceChildren(...builders.map(b => el('li', {}, el('button', {type: 'button', className: 'sf-btn', textContent: b.name, onclick: () => { $('choose').close(); order(b.id); }}))));
+    $('choose').showModal();
+  };
+  browse.hidden = !shop.productCount;
+  browse.classList.toggle('sf-primary', !canBuild);
+  browse.onclick = () => $('catalogo').scrollIntoView({block: 'start'});
+  if (tpl === 'studio' && canBuild && shop.online && $('intro-about').hidden && $('lead').textContent === $('name').textContent) {
+    $('intro-about').textContent = 'Escolha cada detalhe, acompanhe a prévia e envie o pedido.';
+    $('intro-about').hidden = false;
+  }
+  heroArt(canBuild ? builders : []);
+}
+
+// The essential template has no picture; the others show a photo the shop sent. Only the studio stands a
+// drawing in for it, said to be an illustration.
+function heroArt(builders) {
+  const art = $('hero-art');
+  if (tpl === 'essential') return;
+  const studio = tpl === 'studio';
+  let url = studio ? builders.map(b => b.photoUrl).find(ownPhoto) : '';
+  let drawing = '';
+  if (!url && studio) drawing = builders.map(b => b.drawing || (b.cake ? 'cake' : '')).find(d => /^[a-z0-9-]+$/.test(d)) || '';
+  if (!url && !drawing && ownPhoto(shop.heroPhotoUrl)) url = shop.heroPhotoUrl;
+  if (!url && !drawing) return;
+  const img = el('img', {alt: '', decoding: 'async', width: 800, height: 600, onerror: () => { art.hidden = true; $('intro').classList.remove('with-art'); }});
+  img.fetchPriority = 'high';
+  img.src = url || `/assets/desenhos/${drawing}.png`;
+  art.classList.toggle('drawing', !url);
+  art.replaceChildren(img, ...(url ? [] : [el('figcaption', {textContent: 'Ilustração'})]));
+  art.hidden = false;
+  $('intro').classList.add('with-art');
+}
+
+// ---- back from the builder to where the person was ----
+const WHERE = 'mc_vitrine';
+function leaveForBuilder() {
+  try { sessionStorage.setItem(WHERE, JSON.stringify({url: location.pathname + location.search, y: Math.round(scrollY)})); } catch { /* private mode */ }
+}
+function comeBack() {
+  try {
+    const was = JSON.parse(sessionStorage.getItem(WHERE) || 'null');
+    if (!was || was.url !== location.pathname + location.search) return;
+    sessionStorage.removeItem(WHERE);
+    if (Number.isFinite(was.y)) scrollTo({top: was.y});
+  } catch { /* nothing to restore */ }
+}
+
 // ---- what the page shows for the state: title, nav, highlights, tools ----
 function sync() {
   $('search').value = state.q;
@@ -243,6 +347,7 @@ function sync() {
   $('crumb-here').textContent = state.cat;
   $('crumb-all').onclick = $('back').onclick = e => { e?.preventDefault?.(); pickCategory(''); };
   $('crumb-all').href = location.pathname;
+  document.body.classList.toggle('sf-searching', !isHome()); // the picture gives way to the results
   featured();
   tools();
 }
@@ -352,7 +457,7 @@ $('more').onclick = () => { page += 1; void load(false); };
 function photo(p, eager) {
   const box = document.createElement('div');
   box.style.display = 'contents';
-  const fallback = () => box.replaceChildren(el('span', {className: 'ph', 'aria-hidden': 'true'}, icon('cake', 44)));
+  const fallback = () => box.replaceChildren(el('span', {className: 'ph', 'aria-hidden': 'true'}, icon('picture', 44)));
   const url = photoOf(p);
   if (url.startsWith(`/api/v1/public/shops/${slug}/products/`) || (owner && url.startsWith('/api/v1/shop/products/'))) {
     const img = el('img', {alt: '', width: 400, height: 300, decoding: 'async', onerror: fallback});
@@ -436,11 +541,12 @@ let phone = '', cooldown;
 const target = () => `/${shop.slug}/a` + (/^[a-z0-9-]{1,40}$/.test(chosen) ? `?produto=${chosen}` : '');
 
 function order(productId) {
+  if (preview) { previewSaid(); return; }
   chosen = productId || '';
   // With a session, the page of the link still shows the orders already made; it refuses new ones.
   if (shop.paused && !entered) { document.querySelector('.faixa-loja')?.scrollIntoView({block: 'start'}); return; }
   if (!shop.online) { if (shop.whatsappUrl) window.open(shop.whatsappUrl, '_blank', 'noopener'); return; }
-  if (entered) { location.assign(target()); return; }
+  if (entered) { leaveForBuilder(); location.assign(target()); return; }
   $('phone-form').hidden = false; $('code-form').hidden = true;
   say('phone-message', '');
   $('wa-help').hidden = true;
@@ -509,6 +615,7 @@ $('code-form').onsubmit = async e => {
   say('code-message', 'Confirmando…', false);
   try {
     await post('/session', {phone, name: $('who').value, code});
+    leaveForBuilder();
     location.assign(target());
   } catch (err) {
     say('code-message', err.message);

@@ -41,6 +41,8 @@ type storefrontProduct struct {
 	BaseCents int64 `json:"baseCents,omitempty"`
 	// OnRequest: the shop prices it with each customer ("valor combinado").
 	OnRequest bool `json:"onRequest,omitempty"`
+	// buildable: it has a drawing, so it is built step by step in the builder; cake: what is built is a cake.
+	buildable, cake bool
 	// order is the product's place in the shop's own order.
 	order int
 }
@@ -53,6 +55,14 @@ type storefrontCategory struct {
 type priceRange struct {
 	MinCents int64 `json:"minCents"`
 	MaxCents int64 `json:"maxCents"`
+}
+
+type storefrontBuilder struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Cake     bool   `json:"cake,omitempty"`
+	Drawing  string `json:"drawing,omitempty"`
+	PhotoURL string `json:"photoUrl,omitempty"`
 }
 
 type storefrontView struct {
@@ -83,6 +93,14 @@ type storefrontView struct {
 	// (a filter by price means nothing otherwise).
 	Price    *priceRange   `json:"price,omitempty"`
 	Branding branding.View `json:"branding"`
+	// Template is how the page is arranged (decision 0056).
+	Template string `json:"template"`
+	// Builders are the products that open in the builder; empty means the page offers the catalogue.
+	Builders []storefrontBuilder `json:"builders"`
+	// HeroPhotoURL is a photo of the shop's own, for the top of the page.
+	HeroPhotoURL string `json:"heroPhotoUrl,omitempty"`
+	// DraftPreview: the shop's staff looking at the brand draft; the page sends nothing.
+	DraftPreview bool `json:"draftPreview,omitempty"`
 	// TestView: seen through a test link, which only looks.
 	TestView bool `json:"testView,omitempty"`
 }
@@ -122,6 +140,20 @@ func (s *server) ownShop(r *http.Request, tenantID string) bool {
 	return err == nil
 }
 
+// draftViewer says whether this request asks to see the brand draft and comes from who may read it: the
+// owner or the attendant of this shop. Anyone else gets the published page, as if they had not asked.
+func (s *server) draftViewer(r *http.Request, tenantID string) bool {
+	if r.URL.Query().Get("previa") != "rascunho" {
+		return false
+	}
+	c, err := r.Cookie(comum.StaffCookie)
+	if err != nil {
+		return false
+	}
+	p, err := s.Identity.Authenticate(r.Context(), c.Value, tenantID)
+	return err == nil && (p.Role == identity.RoleOwner || p.Role == identity.RoleAttendant)
+}
+
 func assetBase(slug string) string { return "/api/v1/public/shops/" + slug + "/branding/assets/" }
 
 func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
@@ -135,7 +167,8 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.visit(r, id, false)
 	}
-	out := storefrontView{Categories: []storefrontCategory{}, Featured: []storefrontProduct{}, Online: s.WhatsApp.Status(r.Context(), id).State == whatsapp.StateConnected}
+	draft := s.draftViewer(r, id)
+	out := storefrontView{Categories: []storefrontCategory{}, Featured: []storefrontProduct{}, Builders: []storefrontBuilder{}, DraftPreview: draft, Online: s.WhatsApp.Status(r.Context(), id).State == whatsapp.StateConnected}
 	err := db.WithTenant(r.Context(), s.Pool, id, func(tx pgx.Tx) error {
 		cfg, err := tenant.Get(r.Context(), tx)
 		if err != nil {
@@ -182,7 +215,27 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		if draft {
+			d, err := branding.GetDraft(r.Context(), tx)
+			if err != nil {
+				return err
+			}
+			pub = &branding.Revision{Version: d.Revision, Config: d.Config}
+		}
 		out.Branding = branding.Project(pub, assetBase(cfg.Slug), false)
+		if draft && out.Branding.LogoURL != nil {
+			u := *out.Branding.LogoURL + "&previa=rascunho" // the draft's logo may not be public yet
+			out.Branding.LogoURL = &u
+		}
+		fallback, err := branding.DefaultTemplate(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		var chosen branding.Config
+		if pub != nil {
+			chosen = pub.Config
+		}
+		out.Template = branding.Template(chosen, fallback)
 		items, featured, err := shopProducts(r, tx, cfg.Slug)
 		switch {
 		case errors.Is(err, catalog.ErrNotPublished):
@@ -194,6 +247,8 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 		out.ProductCount = len(items)
 		out.Categories = categoriesOf(items)
 		out.Price = priceSpan(items)
+		out.Builders = buildersOf(items)
+		out.HeroPhotoURL = heroPhoto(featured, items)
 		if featured != nil {
 			out.Featured = featured
 		}
@@ -203,7 +258,11 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-cache")
+	if draft {
+		w.Header().Set("Cache-Control", "no-store")
+	} else if !test {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
 	comum.WriteJSON(w, http.StatusOK, out)
 }
 
@@ -212,9 +271,13 @@ func (s *server) storefrontAsset(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	read := branding.ReadPublishedAsset
+	if s.draftViewer(r, tenantID) {
+		read = branding.ReadAsset
+	}
 	var a branding.Asset
 	err := db.WithTenant(r.Context(), s.Pool, tenantID, func(tx pgx.Tx) (err error) {
-		a, err = branding.ReadPublishedAsset(r.Context(), tx, r.PathValue("id"))
+		a, err = read(r.Context(), tx, r.PathValue("id"))
 		return err
 	})
 	if err != nil {

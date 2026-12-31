@@ -53,14 +53,24 @@
     </div>
   </div>
 
+  <p id="preview-note" class="sf-preview-note" role="status" hidden></p>
+
   <section class="sf-intro" id="intro">
     <div class="sf-wrap sf-intro-in">
-      <p id="eyebrow" class="sf-eyebrow" hidden></p>
-      <h1 id="lead" class="sf-lead"></h1>
-      <p class="sf-intro-links" id="intro-links">
-        <a id="intro-whatsapp" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Falar no WhatsApp</a>
-        <a id="intro-instagram" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Instagram</a>
-      </p>
+      <div class="sf-intro-text">
+        <p id="eyebrow" class="sf-eyebrow" hidden></p>
+        <h1 id="lead" class="sf-lead"></h1>
+        <p id="intro-about" class="sf-about" hidden></p>
+        <p id="hero-actions" class="sf-hero-actions" hidden>
+          <button id="hero-build" type="button" class="sf-btn sf-primary" hidden></button>
+          <button id="hero-browse" type="button" class="sf-btn">Explorar catálogo</button>
+        </p>
+        <p class="sf-intro-links" id="intro-links">
+          <a id="intro-whatsapp" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Falar no WhatsApp</a>
+          <a id="intro-instagram" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Instagram</a>
+        </p>
+      </div>
+      <figure id="hero-art" class="sf-hero-art" hidden></figure>
     </div>
   </section>
 
@@ -145,6 +155,12 @@
     <a href="/conta" id="bn-account">Conta</a>
   </nav>
 </div>
+
+<dialog id="choose" class="sf-dialog" aria-labelledby="choose-title">
+  <h2 id="choose-title">O que você quer montar?</h2>
+  <ul id="choose-list" class="sf-choose"></ul>
+  <form method="dialog" class="sf-actions-row"><button class="sf-btn sf-ghost">Fechar</button></form>
+</dialog>
 
 <dialog id="edit" class="sf-dialog" aria-labelledby="edit-title">
   <form id="edit-form" method="dialog" novalidate>
