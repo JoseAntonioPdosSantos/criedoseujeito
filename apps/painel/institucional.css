@@ -100,6 +100,7 @@
 @media (min-width:901px){
   .inst{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr)}
   .inst .form-panel{grid-area:1/2;padding:28px clamp(28px,4.5vw,74px) 32px}
+  .inst .marca-painel{grid-area:1/1}
   .inst .showcase{grid-area:1/1;padding:clamp(32px,4vw,56px) clamp(32px,4.5vw,68px) 38px}
   .inst .top{justify-content:flex-end;min-height:44px}
   .inst .top .logo{display:none}

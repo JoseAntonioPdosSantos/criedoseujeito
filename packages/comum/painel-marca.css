@@ -1,0 +1,71 @@
+/* The brand panel of the two sign-ins: the shop's and the platform's (painel-marca.js builds it).
+   The same composition on both; only the words change. */
+.marca-painel{position:relative;isolation:isolate;container-type:inline-size;box-sizing:border-box;min-width:0;min-height:100svh;margin:0;padding:0;overflow:hidden;color:#fcf2ec;background:radial-gradient(ellipse at 30% 75%,#4d1d50 0%,#311136 40%,#230a29 74%,#1f0823 100%)}
+.marca-painel *{box-sizing:border-box}
+.marca-painel::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;background:linear-gradient(160deg,rgba(0,0,0,.11),transparent 37%,transparent 76%,rgba(14,3,17,.2))}
+
+/* ---- the sculpture ---- */
+.marca-painel .artwork{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.marca-painel .stage{--scale:1;position:absolute;left:50%;top:54%;width:720px;height:860px;transform:translate(-50%,-50%) scale(var(--scale));transform-origin:center;isolation:isolate;}
+.marca-painel .stage .piece{position:absolute;inset:0;transform-origin:center;will-change:transform;animation-duration:7.2s,19s;animation-delay:0s,7.2s;animation-timing-function:cubic-bezier(.2,.72,.2,1),ease-in-out;animation-iteration-count:1,infinite;animation-fill-mode:both,none;filter:drop-shadow(2px 9px 12px rgba(15,2,17,.21))}
+.marca-painel .face{position:absolute;inset:0;transform:translateZ(0)}
+.marca-painel .back-copper{animation-name:back-in,back-idle;z-index:1}
+.marca-painel .back-copper .top{clip-path:path("M 167 352 C 170 318 187 300 214 288 L 577 124 L 772 236 L 398 407 L 246 471 L 167 423 Z");background:linear-gradient(153deg,#ffd4bd 11%,#b97559 51%,#df9c7b 78%,#8e4a3d 100%)}
+.marca-painel .back-copper .bend{clip-path:path("M 167 352 C 167 323 181 309 205 297 L 589 124 L 590 160 L 213 333 C 193 343 184 365 184 397 L 184 654 L 166 665 Z");background:linear-gradient(90deg,#f0bba1,#ffa98b 17%,#d28b70 29%,#86453e 62%,#6f3431)}
+.marca-painel .back-copper .front{clip-path:path("M 184 397 C 184 367 193 343 213 333 L 392 417 L 392 660 L 166 753 L 166 466 C 166 439 171 416 184 397 Z");background:linear-gradient(145deg,#c08d7d,#905346 52%,#5f2c2d 84%);box-shadow:inset 0 0 25px rgba(255,220,197,.2)}
+.marca-painel .back-copper .edge{clip-path:path("M 213 332 L 589 160 L 591 162 L 215 335 C 196 344 187 362 184 395 L 181 396 C 184 359 194 343 213 332 Z");background:linear-gradient(135deg,#fff0d9,#f6c2a4 40%,transparent 72%);opacity:.75}
+.marca-painel .main-plum{animation-name:plum-in,plum-idle;z-index:2}
+.marca-painel .main-plum .top{clip-path:path("M 337 307 C 338 247 365 218 415 195 L 810 14 L 925 98 L 537 288 C 485 313 462 363 462 411 L 462 642 L 337 583 Z");background:linear-gradient(151deg,#5c295e 4%,#8c5388 29%,#a86aa3 38%,#753c76 53%,#49224b 69%,#2f1233 100%)}
+.marca-painel .main-plum .curve{clip-path:path("M 337 307 C 338 247 365 218 415 195 L 810 14 L 823 24 L 425 211 C 382 232 356 272 355 321 L 355 607 L 337 583 Z");background:linear-gradient(114deg,#f0bde5 1%,#b67bb4 21%,#6e3a70 42%,#5d285f 79%,#351338 100%);opacity:.9}
+.marca-painel .main-plum .inside{clip-path:path("M 462 411 C 462 358 488 312 537 288 L 925 98 L 925 406 L 540 590 L 540 718 L 462 681 Z");background:linear-gradient(150deg,#552555 0%,#351338 28%,#220b27 66%,#180719 100%)}
+.marca-painel .main-plum .front{clip-path:path("M 337 307 C 338 266 351 241 377 223 C 361 248 355 281 355 321 L 355 607 L 337 583 Z");background:linear-gradient(90deg,#b27ab0,#6f3f75);opacity:.8}
+.marca-painel .main-plum .rim{clip-path:path("M 337 307 C 338 247 365 218 415 195 L 810 14 L 812 17 L 416 198 C 367 221 341 249 340 307 L 340 583 L 337 583 Z");background:linear-gradient(120deg,#e6b5e2,rgba(246,193,233,.38) 35%,transparent 68%);opacity:.72}
+.marca-painel .low-plum{animation-name:low-in,low-idle;z-index:3}
+.marca-painel .low-plum .top{clip-path:path("M 24 627 C 28 576 60 541 103 520 L 337 413 L 486 486 L 252 596 C 204 619 178 660 178 709 L 178 860 L 24 789 Z");background:linear-gradient(151deg,#5a2b61 12%,#b279ac 34%,#96538e 46%,#59285e 63%,#2e1134 91%)}
+.marca-painel .low-plum .inside{clip-path:path("M 178 709 C 178 659 204 619 252 596 L 486 486 L 486 651 L 255 761 L 255 891 L 178 860 Z");background:linear-gradient(147deg,#623363 1%,#3c173e 45%,#230927 77%,#18051b)}
+.marca-painel .low-plum .front{clip-path:path("M 24 627 C 28 576 60 541 103 520 L 337 413 L 339 416 L 105 524 C 62 545 31 578 28 627 L 28 789 L 24 789 Z");background:linear-gradient(120deg,#cf9bc8,#8f5d97 48%,#512c5b 85%);opacity:.6}
+.marca-painel .front-copper{animation-name:front-in,front-idle;z-index:4}
+.marca-painel .front-copper .top{clip-path:path("M 310 714 C 311 665 335 635 379 614 L 806 418 L 925 488 L 502 684 C 461 704 439 737 439 782 L 439 944 L 310 885 Z");background:linear-gradient(153deg,#8c4c42 0%,#d99b7c 29%,#ffd4b7 41%,#d98e6e 54%,#b36b55 74%,#754035 94%)}
+.marca-painel .front-copper .inside{clip-path:path("M 439 782 C 439 737 461 704 502 684 L 925 488 L 925 700 L 507 897 L 507 971 L 439 944 Z");background:linear-gradient(153deg,#c17f66 0%,#855044 32%,#63352f 58%,#3b1c23 85%)}
+.marca-painel .front-copper .face-side{clip-path:path("M 310 714 C 311 665 335 635 379 614 L 437 587 L 437 792 L 310 852 Z");background:linear-gradient(99deg,#e9ac8e 0%,#ac6a55 15%,#6f3d37 55%,#47252a 100%);opacity:.78}
+.marca-painel .front-copper .rim{clip-path:path("M 310 714 C 311 665 335 635 379 614 L 806 418 L 808 420 L 381 617 C 338 638 314 666 313 714 L 313 854 L 310 855 Z");background:linear-gradient(135deg,#fff0d9 3%,#ffdbb8 40%,rgba(255,210,183,.04) 78%);opacity:.86}
+.marca-painel .stage::after{content:"";position:absolute;z-index:5;inset:0;pointer-events:none;background:linear-gradient(180deg,transparent 65%,rgba(36,9,42,.12) 79%,rgba(33,8,38,.9) 100%);mask-image:linear-gradient(to bottom,black,black)}
+@keyframes back-in{0%{transform:translate(105px,-54px) rotate(-4deg);opacity:0}12%{opacity:1}42%{transform:translate(0,0) rotate(0)}100%{transform:translate(0,0) rotate(0)}}
+@keyframes plum-in{0%{transform:translate(126px,-124px) rotate(5deg);opacity:0}9%{opacity:0}25%{opacity:1}61%,100%{transform:translate(0,0) rotate(0)}}
+@keyframes low-in{0%{transform:translate(-110px,128px) rotate(-6deg);opacity:0}23%{opacity:0}39%{opacity:1}74%,100%{transform:translate(0,0) rotate(0)}}
+@keyframes front-in{0%{transform:translate(110px,140px) rotate(7deg);opacity:0}37%{opacity:0}50%{opacity:1}87%,100%{transform:translate(0,0) rotate(0)}}
+@keyframes back-idle{0%,100%{transform:translate(0,0)}50%{transform:translate(4px,-3px)}}
+@keyframes plum-idle{0%,100%{transform:translate(0,0)}50%{transform:translate(6px,-7px)}}
+@keyframes low-idle{0%,100%{transform:translate(0,0)}50%{transform:translate(-4px,3px)}}
+@keyframes front-idle{0%,100%{transform:translate(0,0)}50%{transform:translate(5px,5px)}}
+.marca-painel .stage.paused .piece{animation-play-state:paused,paused}
+.marca-painel .stage.reset .piece{animation:none!important;opacity:0}
+/* The screens have their own rules for classes such as .top: none of them reaches a face. */
+.marca-painel .stage .face{display:block;margin:0;padding:0;min-width:0;min-height:0}
+/* The pieces run out of the panel; they fade before reaching the words. */
+.marca-painel .artwork::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 60%,rgba(37,11,43,.78) 74%,#250b2b 86%),linear-gradient(90deg,transparent 78%,rgba(37,11,43,.88) 100%)}
+
+/* ---- the symbol and the name ---- */
+.marca-painel cs-monograma{position:absolute;inset:0;z-index:4;pointer-events:none;--mark:clamp(56px,11cqw,84px);--edge:clamp(24px,7.5cqw,64px)}
+.marca-painel cs-monograma .mg-art{position:absolute;left:var(--edge);top:var(--edge);width:var(--mark);height:calc(var(--mark) * 1.12)}
+.marca-painel cs-monograma .mg-control{display:none}
+.marca-painel .mp-name{position:absolute;left:calc(var(--edge) + var(--mark) + 10px);top:var(--edge);display:flex;flex-direction:column;justify-content:center;height:calc(var(--mark) * 1.12);margin:0;color:#fff8f1;font:700 calc(var(--mark) * .36)/1.08 'Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:-.035em;white-space:nowrap}
+.marca-painel .mp-name b{font-weight:800;font-size:1.14em}
+
+/* ---- the words: a box of fixed height, so a longer text moves nothing ---- */
+.marca-painel .mp-copy{position:absolute;left:0;right:0;bottom:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;height:128px;padding:0 20px;text-align:center}
+.marca-painel .mp-copy h2{margin:0;padding:0;color:#fff8f1;font:700 clamp(22px,4.5cqw,40px)/1.16 'Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:-.035em;text-wrap:balance}
+.marca-painel .mp-copy p{max-width:380px;margin:12px auto 0;color:#e6d3e2;font:400 clamp(14px,2.2cqw,18px)/1.5 'Plus Jakarta Sans',system-ui,sans-serif}
+
+/* ---- the controls of both animations ---- */
+.marca-painel .motion-controls{position:absolute;right:clamp(16px,3cqw,34px);bottom:24px;z-index:6;display:flex;gap:7px}
+.marca-painel .motion-controls button{display:grid;place-items:center;width:44px;height:44px;min-height:0;margin:0;padding:0;color:#f9e6e0;background:rgba(255,255,255,.065);border:1px solid rgba(255,255,255,.16);border-radius:50%;box-shadow:none;font:400 16px/1 system-ui,sans-serif;cursor:pointer;transition:background .18s ease}
+.marca-painel .motion-controls button:hover{background:rgba(255,255,255,.15)}
+.marca-painel .motion-controls button:focus-visible{outline:2px solid #f5ad90;outline-offset:3px}
+@media (min-width:901px){.marca-painel .motion-controls button{width:36px;height:36px}}
+/* On a narrow screen the panel comes after the form, with the same composition. */
+@media (max-width:900px){.marca-painel{min-height:clamp(440px,118vw,580px)}
+.marca-painel .mp-copy{bottom:78px}}
+@media (prefers-reduced-motion:reduce){.marca-painel .stage .piece{animation:none!important;opacity:1;transform:none}
+.marca-painel .stage.reset .piece{opacity:1!important}
+.marca-painel .motion-controls{display:none}}

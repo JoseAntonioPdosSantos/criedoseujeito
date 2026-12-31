@@ -1,6 +1,7 @@
 // The animated monogram: <cs-monograma></cs-monograma>, with monograma.css. Five pieces come together
 // into the C and J and stay. It plays once, when first seen; a small button pauses it, and plays it again
 // only when asked. Elements already inside it with .reveal-title or .reveal-subtitle appear with the drawing.
+// With the mark attribute the drawing is cut close to the letters, to be used as a logo.
 // Styles are all in the sheet: the pages allow none inline.
 (() => {
   'use strict';
@@ -16,12 +17,12 @@
   // Each element gets its own ids, so two on one page do not borrow each other's paint.
   let count = 0;
 
-  function drawing(n) {
+  function drawing(n, box) {
     const id = name => `mg${n}-${name}`, paint = name => `url(#${id(name)})`;
     const pieces = Object.entries(PIECES).map(([name, [material, d]]) => `<g class="piece ${name}">
       <path d="${d}" fill="${paint('depth')}" transform="translate(8 9)" stroke="#4b1830" stroke-width="2"/>
       <path d="${d}" fill="${paint(material)}" stroke="${paint('rim')}" stroke-width="1.7"/></g>`).join('');
-    return `<svg viewBox="0 0 760 506" role="img" aria-label="Símbolo C e J formado por peças em cobre, marfim e ameixa" focusable="false"><defs>
+    return `<svg viewBox="${box}" role="img" aria-label="Símbolo C e J formado por peças em cobre, marfim e ameixa" focusable="false"><defs>
       ${gradient(id('ivory'), 'x1="0" y1="0" x2="1" y2="1"', [[0, '#fff7e9'], [.38, '#e9cdbd'], [.73, '#c49a82'], [1, '#f2d4be']])}
       ${gradient(id('copper'), 'x1="0" y1=".2" x2=".9" y2=".8"', [[0, '#ffe2bd'], [.2, '#dc9a63'], [.47, '#aa542e'], [.65, '#f4b781'], [1, '#8d4026']])}
       ${gradient(id('plum'), 'x1="0" y1="0" x2=".85" y2="1"', [[0, '#9c436e'], [.33, '#35113c'], [.53, '#1d091e'], [.82, '#711950'], [1, '#bf5780']])}
@@ -45,7 +46,7 @@
       if (this.control) return; // moved, not new: never draw or play again
       const art = document.createElement('div');
       art.className = 'mg-art';
-      art.innerHTML = drawing(++count);
+      art.innerHTML = drawing(++count, this.hasAttribute('mark') ? '160 44 400 448' : '0 0 760 506');
       this.prepend(art);
       this.control = document.createElement('button');
       this.control.type = 'button';
@@ -71,7 +72,8 @@
         try { if (key) sessionStorage.setItem(key, '1'); } catch { /* no storage */ }
         this.follow();
       }, {threshold: 0.35});
-      this.watch.observe(art);
+      // As a logo it is small and at the top: what counts is the block it opens, words included.
+      this.watch.observe(this.hasAttribute('mark') ? this : art);
     }
     disconnectedCallback() { this.watch?.disconnect(); }
     show(state) {
@@ -89,6 +91,21 @@
         this.classList.add('done');
         this.show('finished');
       }, () => {}); // cancelled: it was started over
+    }
+    // For a page with its own buttons, which command this and other animations together.
+    pause(value) {
+      if (!this.control || this.state === 'finished') return;
+      this.classList.toggle('paused', value);
+      this.show(value ? 'paused' : 'playing');
+    }
+    replay() {
+      if (!this.control) return;
+      this.classList.add('done');
+      void this.offsetWidth;
+      this.classList.add('seen');
+      this.classList.remove('done', 'paused');
+      this.show('playing');
+      this.follow();
     }
     press() {
       if (this.state === 'finished') {
