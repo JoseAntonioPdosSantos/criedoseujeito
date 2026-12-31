@@ -136,21 +136,22 @@ function draw() {
   panel(steps, steps.indexOf(current));
 }
 
-// The private preview: the shop as a customer sees it, opened only by who entered with this account.
+// The private preview: the shop as a customer sees it, opened only by who entered with this account. It opens
+// here, so going back returns to the step; the preview also shows the way back, to the address kept now.
 async function preview() {
-  const tab = window.open('', '_blank'); // asked for now, while the click still counts
   try {
     const res = await fetch('/api/v1/shop/preview', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
     const data = await res.json();
     if (!res.ok) throw new Error(data.title);
-    if (tab) { tab.opener = null; tab.location = data.url; } else location.assign(data.url);
-    await load();
+    sessionStorage.setItem('mc_volta', location.pathname + location.search);
+    location.assign(data.url);
   } catch (e) {
-    tab?.close();
     $('publication-message').textContent = e.message || 'Não foi possível abrir a prévia. Tente novamente.';
     $('publication-message').classList.add('error');
   }
 }
+// Coming back with the browser's button may bring the page as it was left: what the preview changed is read again.
+addEventListener('pageshow', e => { if (e.persisted) load(); });
 async function skip() {
   const res = await fetch('/api/v1/shop/onboarding/review/skip', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => null);
   if (!res?.ok) {

@@ -76,6 +76,12 @@ async function json(url: string, init?: RequestInit) {
   return data;
 }
 
+// The page of the panel the preview was opened from; only an address of the panel is followed.
+function panelPage() {
+  const from = sessionStorage.getItem('mc_volta') || '';
+  return /^\/painel(\/[a-z-]+)*(\?[\w=&-]*)?$/.test(from) ? from : '/painel/comecar';
+}
+
 async function open() {
   // The token travels in the fragment, which never reaches server logs; it is
   // removed from the address as soon as it is read.
@@ -91,8 +97,9 @@ async function open() {
       // The shop looking at its own page: what is picked here is kept apart.
       slug += '~previa';
       $('message').before(el('p', {className: 'preview-note'}, icon('sparkle'), 'Prévia: é o seu rascunho. Nada é enviado.'));
-      // Inside the panel's simulator: like a phone, without a scroll bar taking width.
+      // Inside the panel's simulator: like a phone, without a scroll bar taking width. Outside it, the way back.
       if (window !== parent) document.documentElement.classList.add('framed');
+      else $('message').before(el('p', {className: 'preview-back'}, el('a', {href: panelPage(), textContent: '← Voltar ao painel'})));
     }
     // The shop froze (decision 0047): the orders made can be seen, a new one is refused.
     if (customer.paused) $('message').before(el('p', {className: 'preview-note', role: 'status', textContent: customer.paused}));
@@ -110,6 +117,12 @@ async function open() {
       link.hidden = false;
     }
     const menu: { version: number; document: Catalog; popular?: string[]; photos?: Record<string, string> } = await json('/api/v1/public/catalog');
+    // Said to the shop only: a preview with nothing to show looks broken without the reason and what to do.
+    if (customer.preview && window === parent && !productsOf(menu.document).length) {
+      const shopOf = new URL(panelPage(), location.origin).search;
+      $('message').after(el('p', {className: 'warning'}, 'Nenhum produto está à venda, por isso a loja aparece vazia. ',
+        el('a', {href: `/painel/catalogo${shopOf}`, textContent: 'Ativar produtos no catálogo'})));
+    }
     const popular = new Set(menu.popular || []);
     const orders = await myOrders();
     const ready = await readyUi;
