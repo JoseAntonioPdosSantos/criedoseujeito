@@ -208,6 +208,7 @@ painel POST /api/v1/shop/links/{id}/revoke
 painel POST /api/v1/shop/networks
 painel POST /api/v1/shop/networks/{id}/invitations
 painel POST /api/v1/shop/networks/{id}/units
+painel POST /api/v1/shop/onboarding/review/skip
 painel POST /api/v1/shop/orders/{id}/decision
 painel POST /api/v1/shop/orders/{id}/delivered
 painel POST /api/v1/shop/preview

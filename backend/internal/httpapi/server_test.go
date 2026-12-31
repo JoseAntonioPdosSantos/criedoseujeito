@@ -3,11 +3,13 @@ package httpapi_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -35,6 +37,9 @@ type fakeWhatsApp struct {
 	online bool
 	// connections are what List returns, for the tests that need some.
 	connections []whatsapp.Connection
+	// keep makes a pairing show up in the list, as the worker does.
+	keep bool
+	mu   sync.Mutex
 }
 
 func (f *fakeWhatsApp) Send(_ context.Context, id, phone, text string) error {
@@ -52,6 +57,8 @@ func (f *fakeWhatsApp) Status(_ context.Context, id string) whatsapp.Status {
 	return whatsapp.Status{State: whatsapp.StateDisconnected}
 }
 func (f *fakeWhatsApp) List(_ context.Context, id string) ([]whatsapp.Connection, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, "list "+id)
 	if f.connections != nil {
 		return f.connections, nil
@@ -59,7 +66,12 @@ func (f *fakeWhatsApp) List(_ context.Context, id string) ([]whatsapp.Connection
 	return []whatsapp.Connection{}, nil
 }
 func (f *fakeWhatsApp) Pair(_ context.Context, id, label string) (whatsapp.Connection, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls = append(f.calls, "pair "+id)
+	if f.keep {
+		f.connections = append(f.connections, whatsapp.Connection{ID: fmt.Sprint(len(f.connections))})
+	}
 	return whatsapp.Connection{ID: "c1", Label: label, Status: whatsapp.Status{State: whatsapp.StatePairing}}, nil
 }
 func (f *fakeWhatsApp) Rename(_ context.Context, id, conn, label string) (whatsapp.Connection, error) {

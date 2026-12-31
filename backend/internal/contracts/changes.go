@@ -12,13 +12,15 @@ import (
 
 // Offer is a plan as it is sold now.
 type Offer struct {
-	ID         string       `json:"id,omitempty"`
-	PlanCode   string       `json:"planCode"`
-	PlanName   string       `json:"planName"`
-	Cycle      string       `json:"cycle"`
-	PriceCents int          `json:"priceCents"`
-	Limits     plans.Limits `json:"limits"`
-	VersionID  string       `json:"-"`
+	ID       string `json:"id,omitempty"`
+	PlanCode string `json:"planCode"`
+	PlanName string `json:"planName"`
+	// Description is what the platform wrote about the plan.
+	Description string       `json:"description,omitempty"`
+	Cycle       string       `json:"cycle"`
+	PriceCents  int          `json:"priceCents"`
+	Limits      plans.Limits `json:"limits"`
+	VersionID   string       `json:"-"`
 }
 
 const onSale = `NOT p.draft AND p.archived_at IS NULL AND p.active AND v.starts_on <= $1::date AND (v.ends_on IS NULL OR v.ends_on >= $1::date)`
@@ -28,7 +30,7 @@ const latestVersion = `v.version = (SELECT max(version) FROM plan_version WHERE 
 // Offers is what a shop can contract today: the free plan once, and each paid plan per cycle with the price in force.
 func Offers(ctx context.Context, tx pgx.Tx, today string) ([]Offer, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT coalesce(o.id::text, ''), p.code, v.name, coalesce(o.cycle, 'NONE'), coalesce(o.price_cents, 0), v.limits, v.id::text
+		SELECT coalesce(o.id::text, ''), p.code, v.name, coalesce(o.cycle, 'NONE'), coalesce(o.price_cents, 0), v.limits, v.id::text, v.description
 		FROM plan p JOIN plan_version v ON v.plan_id = p.id AND `+latestVersion+`
 		LEFT JOIN LATERAL (SELECT DISTINCT ON (cycle) id, cycle, price_cents FROM plan_offer
 		  WHERE plan_id = p.id AND off_sale_at IS NULL AND starts_on <= $1::date ORDER BY cycle, starts_on DESC) o ON v.price_cents > 0
@@ -38,7 +40,7 @@ func Offers(ctx context.Context, tx pgx.Tx, today string) ([]Offer, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (o Offer, err error) {
-		err = row.Scan(&o.ID, &o.PlanCode, &o.PlanName, &o.Cycle, &o.PriceCents, &o.Limits, &o.VersionID)
+		err = row.Scan(&o.ID, &o.PlanCode, &o.PlanName, &o.Cycle, &o.PriceCents, &o.Limits, &o.VersionID, &o.Description)
 		return o, err
 	})
 }

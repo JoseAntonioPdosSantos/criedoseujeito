@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/chat"
@@ -130,30 +131,39 @@ func (s *server) whatsappPair(w http.ResponseWriter, r *http.Request, p identity
 		comum.Problem(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "O nome da conexão tem até 40 letras")
 		return
 	}
-	if err := s.shopTx(r, p, "WHATSAPP_PAIR", func(pgx.Tx) error { return nil }); err != nil {
-		s.Fail(w, r, err)
-		return
-	}
-	cur, err := plans.Of(r.Context(), s.Pool, p.TenantID)
-	if err != nil {
-		s.Fail(w, r, err)
-		return
-	}
-	if cur.Limits.MaxWhatsApp != nil {
-		list, err := s.WhatsApp.List(r.Context(), p.TenantID)
+	// Counting and linking happen under one lock of the shop, so that two requests at once cannot both take the last
+	// place of the plan, whichever server answers them.
+	var c whatsapp.Connection
+	var allowed *int
+	full := errors.New("plan limit")
+	err := s.shopTx(r, p, "WHATSAPP_PAIR", func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtext('whatsapp' || $1))`, p.TenantID); err != nil {
+			return err
+		}
+		cur, err := plans.Of(r.Context(), tx, p.TenantID)
 		if err != nil {
-			s.whatsappUnreachable(w, r, err)
-			return
+			return err
 		}
-		if plans.Full(cur.Limits.MaxWhatsApp, len(list)) {
-			comum.Problem(w, r, http.StatusConflict, "PLAN_LIMIT", fmt.Sprintf("O seu plano permite %d conexão(ões) de WhatsApp. Para conectar outra, fale com a plataforma.", *cur.Limits.MaxWhatsApp))
-			return
+		if allowed = cur.Limits.MaxWhatsApp; allowed != nil {
+			list, err := s.WhatsApp.List(r.Context(), p.TenantID)
+			if err != nil {
+				return err
+			}
+			if plans.Full(allowed, len(list)) {
+				return full
+			}
 		}
-	}
-	c, err := s.WhatsApp.Pair(r.Context(), p.TenantID, in.Label)
+		c, err = s.WhatsApp.Pair(r.Context(), p.TenantID, in.Label)
+		return err
+	})
+	var database *pgconn.PgError
 	switch {
+	case errors.Is(err, full):
+		comum.Problem(w, r, http.StatusConflict, "PLAN_LIMIT", fmt.Sprintf("O seu plano permite %d conexão(ões) de WhatsApp. Para conectar outra, fale com a plataforma.", *allowed))
 	case errors.Is(err, whatsapp.ErrTooManyConnections):
 		comum.Problem(w, r, http.StatusConflict, "TOO_MANY_CONNECTIONS", fmt.Sprintf("Cada loja pode ter até %d conexões de WhatsApp", whatsapp.MaxConnections))
+	case errors.As(err, &database):
+		s.Fail(w, r, err)
 	case err != nil:
 		s.whatsappUnreachable(w, r, err)
 	default:

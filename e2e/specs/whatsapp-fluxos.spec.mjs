@@ -65,7 +65,7 @@ test('cada conexão mostra o seu fluxo; trocar pede confirmação e só vale dep
   await expect(rows.nth(2).getByRole('button', {name: /Alterar fluxo/})).toHaveCount(0);
   await expect(rows.nth(2)).toContainText('Aguardando leitura do QR Code');
   await expect(page.getByText('Escolha o fluxo de atendimento de cada conexão. Por padrão, as conexões usam o fluxo da empresa.')).toBeVisible();
-  await expect(page.getByText('Integração não oficial do WhatsApp.')).toBeVisible();
+  await expect(page.getByText('Integração não oficial do WhatsApp, por vinculação de dispositivo.')).toBeVisible();
 
   const open = rows.nth(1).getByRole('button', {name: 'Alterar fluxo de Balcão'});
   await open.click();

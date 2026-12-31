@@ -44,10 +44,8 @@
     }
     return [r.label, r.note || ''];
   }
-  let shop = '';
   function draw(p) {
     const [label, text] = STATES[p.state];
-    $('publication').hidden = false;
     $('publication').dataset.state = p.state;
     $('publication-state').textContent = label;
     $('publication-text').textContent = p.state === 'BLOCKED' && p.blockedReason ? `${text} Motivo: ${p.blockedReason}. Você pode contestar abaixo.` : text;
@@ -55,6 +53,7 @@
     if (p.note) $('publication-text').textContent += ` A plataforma pede que você confira: ${p.note}`;
     const open = p.state === 'PENDING' || p.state === 'READY' || p.state === 'IN_REVIEW';
     $('requirements').hidden = !open;
+    $('publication-state').dataset.state = p.state;
     $('requirements').replaceChildren(...p.requirements.map(r => {
       const [title, text] = detail(r, p);
       const li = document.createElement('li');
@@ -83,7 +82,7 @@
     $('publish-shop').hidden = !(p.state === 'READY' || p.state === 'PENDING');
     $('publish-shop').disabled = p.state !== 'READY';
     if (p.state === 'PENDING') $('publish-shop').setAttribute('aria-describedby', 'publication-text');
-    $('preview-shop').hidden = p.state === 'BLOCKED' || !shop;
+    document.dispatchEvent(new CustomEvent('situacao', {detail: p})); // the first steps draw from the same answer
   }
   const run = async (fn, done) => {
     say('');
@@ -129,11 +128,8 @@
     try {
       const guide = await fetch('/api/v1/shop/onboarding');
       if (!guide.ok) return; // only the owner publishes
-      shop = (await guide.json()).slug;
-      $('preview-shop').href = '/' + shop;
       draw(await call('GET', ''));
     } catch {
-      $('publication').hidden = false;
       say('Não foi possível carregar a situação da publicação. Recarregue a página.', true);
     }
   })();

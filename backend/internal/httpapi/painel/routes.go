@@ -189,6 +189,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/shop/branding/restore", s.staff(s.restoreBranding, owner))
 	mux.Handle("POST /api/v1/shop/branding/reset", s.staff(s.resetBranding, owner))
 	mux.Handle("GET /api/v1/shop/onboarding", s.staff(s.onboarding, identity.RoleOwner))
+	mux.Handle("POST /api/v1/shop/onboarding/review/skip", s.staff(s.skipReview, owner))
 	// What customers say (decision 0042).
 	mux.Handle("GET /api/v1/shop/reputation", s.staff(s.shopReputation, owner, desk))
 	mux.Handle("GET /api/v1/shop/reputation/qr", s.staff(s.reviewQR, owner, desk))
