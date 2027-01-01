@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/connect/outbox"
 	"criedoseujeito/api/internal/pricing"
 	"criedoseujeito/api/internal/scheduling"
 	"criedoseujeito/api/internal/shoplife"
@@ -417,6 +418,9 @@ func Reserve(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Read
 		RETURNING id`,
 		linkID, protocol(), Sent, sales.Day, "até "+sales.Closes, taken, total, encoded, hold, key, sum[:], now, Ready, sales.ClosesAt(), customer).Scan(&id)
 	if err != nil {
+		return o, false, err
+	}
+	if err := outbox.Order(ctx, tx, outbox.Created, id); err != nil {
 		return o, false, err
 	}
 	if err := trackDaily(ctx, tx, id, 1, 0); err != nil {

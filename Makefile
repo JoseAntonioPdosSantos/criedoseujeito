@@ -1,7 +1,7 @@
 COMPOSE = docker compose --env-file .env -f infra/compose.yml
 LOAD    = set -a && . ./.env && set +a
 
-.PHONY: env up down migrate run proto shop catalog test check web e2e
+.PHONY: env up down migrate run proto shop catalog test check web e2e sdk
 BUN = $(shell command -v bun || echo $(HOME)/.bun/bin/bun)
 
 env: ## completa o .env com senhas e chaves aleatórias (não sobrescreve)
@@ -47,3 +47,7 @@ web: ## monta as telas de todas as áreas (o resultado é versionado)
 e2e: up ## testes de navegador, com servidor e banco próprios
 	cd e2e && $(BUN) install --frozen-lockfile
 	sh e2e/run.sh
+
+sdk: ## testa os kits para desenvolvedores (Go e TypeScript)
+	cd sdk/go && go vet ./... && go test ./...
+	cd sdk/typescript && $(BUN) test

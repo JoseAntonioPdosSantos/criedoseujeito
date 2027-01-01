@@ -20,6 +20,7 @@ import (
 
 	"criedoseujeito/api/internal/catalog"
 	platform "criedoseujeito/api/internal/clock"
+	"criedoseujeito/api/internal/connect/outbox"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/pricing"
 	"criedoseujeito/api/internal/safety"
@@ -421,6 +422,9 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	if err != nil {
 		return o, false, err
 	}
+	if err := outbox.Order(ctx, tx, outbox.Created, id); err != nil {
+		return o, false, err
+	}
 	if err := trackDaily(ctx, tx, id, 1, 0); err != nil {
 		return o, false, err
 	}
@@ -528,8 +532,16 @@ const selectOrder = `
 
 func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...any) ([]Order, error) {
 	// Holds that ran out are marked when someone looks.
-	if _, err := tx.Exec(ctx, `UPDATE customer_order SET status = $1 WHERE status = $2 AND hold_expires_at <= $3`,
-		Expired, Sent, now); err != nil {
+	ran, err := tx.Query(ctx, `UPDATE customer_order SET status = $1 WHERE status = $2 AND hold_expires_at <= $3 RETURNING id::text`,
+		Expired, Sent, now)
+	if err != nil {
+		return nil, err
+	}
+	expired, err := pgx.CollectRows(ran, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	if err := outbox.Order(ctx, tx, outbox.Expired, expired...); err != nil {
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, selectOrder+where, args...)
@@ -677,6 +689,9 @@ func Decide(ctx context.Context, tx pgx.Tx, id, userID string, d Decision, now t
 	if _, err := tx.Exec(ctx, `
 		UPDATE customer_order SET status = $2, decided_at = $3, decided_by = $4, decision_note = $5 WHERE id::text = $1`,
 		id, next, now, userID, d.Note); err != nil {
+		return Order{}, err
+	}
+	if err := outbox.Order(ctx, tx, map[string]string{Confirmed: outbox.Confirmed, Refused: outbox.Refused, Cancelled: outbox.Cancelled}[next], id); err != nil {
 		return Order{}, err
 	}
 	switch next {

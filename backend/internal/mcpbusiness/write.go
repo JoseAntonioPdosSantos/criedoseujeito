@@ -166,6 +166,7 @@ func decision(ctx context.Context, c *Call, protocol, action, note string, agree
 func arguments[T any](c *Call) (in T, err error) { return in, c.decode(&in) }
 
 var changes = map[string]change{
+	"connect_preparar_revogacao":    {"integrations:write", revocationPlan},
 	"supply_solicitar_cotacao":      {"supply:write", quotePlan},
 	"supply_aderir_compra_coletiva": {"supply:write", pledgePlan},
 	"rfq_preparar_proposta":         {"rfq:write", proposalPlan},

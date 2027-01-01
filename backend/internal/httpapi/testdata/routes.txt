@@ -210,6 +210,10 @@ painel GET /api/v1/shop/test-link
 painel GET /api/v1/shop/theme
 painel GET /api/v1/shop/theme-templates
 painel GET /api/v1/shop/whatsapp
+painel GET /desenvolvedores
+painel GET /desenvolvedores/aplicativos
+painel GET /desenvolvedores/estilo.css
+painel GET /desenvolvedores/openapi.json
 painel GET /fornecedor
 painel GET /fornecedor/estilo.css
 painel GET /oauth/acoes/{id}
@@ -223,6 +227,7 @@ painel GET /painel/cozinha.css
 painel GET /painel/descoberta
 painel GET /painel/descoberta.css
 painel GET /painel/insumos
+painel GET /painel/integracoes
 painel GET /painel/mercado
 painel GET /painel/mercado/demanda.csv
 painel GET /painel/orcamentos
@@ -298,6 +303,7 @@ painel POST /api/v1/shop/team/invitations
 painel POST /api/v1/shop/team/transfer
 painel POST /api/v1/shop/test-link
 painel POST /api/v1/shop/whatsapp/connections
+painel POST /desenvolvedores/aplicativos
 painel POST /fornecedor
 painel POST /mcp/business
 painel POST /mcp/commerce
@@ -310,6 +316,7 @@ painel POST /painel/campanhas
 painel POST /painel/cozinha
 painel POST /painel/descoberta
 painel POST /painel/insumos
+painel POST /painel/integracoes
 painel POST /painel/mercado
 painel POST /painel/orcamentos
 painel PUT /api/v1/import/products

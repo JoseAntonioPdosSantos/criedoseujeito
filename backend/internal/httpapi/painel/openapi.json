@@ -1,0 +1,80 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Crie do Seu Jeito: APIs para integrações",
+    "version": "1",
+    "description": "Busca pública entre lojas e avisos (webhooks) de pedidos. Mudança incompatível muda a versão. Os dados privados de uma loja só são acessíveis por MCP com autorização da pessoa."
+  },
+  "paths": {
+    "/api/v1/public/discover": {
+      "get": {
+        "summary": "Busca pública entre lojas (existe onde a busca está ligada)",
+        "parameters": [
+          {"name": "cidade", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "uf", "in": "query", "schema": {"type": "string", "minLength": 2, "maxLength": 2}},
+          {"name": "bairro", "in": "query", "schema": {"type": "string", "maxLength": 80}},
+          {"name": "data", "in": "query", "schema": {"type": "string", "format": "date"}},
+          {"name": "texto", "in": "query", "schema": {"type": "string", "maxLength": 80}},
+          {"name": "orcamento", "in": "query", "schema": {"type": "number", "exclusiveMinimum": 0}},
+          {"name": "modalidade", "in": "query", "schema": {"type": "string", "enum": ["retirada", "entrega"]}},
+          {"name": "limite", "in": "query", "schema": {"type": "integer", "maximum": 50}},
+          {"name": "cursor", "in": "query", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "Resultados", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SearchPage"}}}},
+          "400": {"description": "Dados inválidos"},
+          "404": {"description": "Busca desligada"},
+          "429": {"description": "Limite de consultas"}
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "order": {
+      "post": {
+        "summary": "Aviso de pedido, assinado",
+        "description": "Responda 2xx em até 5 segundos. Confira a assinatura sobre o corpo recebido, sem reformatar, recuse o que tiver mais de 5 minutos e ignore um id já visto: a entrega pode se repetir. Novas tentativas em 1 min, 5 min, 30 min, 2 h e 6 h. Redirecionamentos não são seguidos.",
+        "parameters": [
+          {"name": "X-CDSJ-Signature", "in": "header", "required": true, "schema": {"type": "string"}, "description": "t=<unix>,v1=<hex de HMAC-SHA256(segredo, t + \".\" + corpo)>; na troca de segredo há dois v1"},
+          {"name": "X-CDSJ-Event-Id", "in": "header", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        ],
+        "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/OrderEvent"}}}},
+        "responses": {"200": {"description": "Recebido"}}
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "OrderEvent": {
+        "type": "object",
+        "required": ["id", "type", "version", "occurredAt", "data"],
+        "properties": {
+          "id": {"type": "string", "format": "uuid"},
+          "type": {"type": "string", "enum": ["order.created", "order.confirmed", "order.refused", "order.cancelled", "order.expired"]},
+          "version": {"type": "integer", "const": 1},
+          "occurredAt": {"type": "string", "format": "date-time"},
+          "data": {
+            "type": "object",
+            "required": ["protocol", "status", "day"],
+            "properties": {
+              "protocol": {"type": "string"},
+              "status": {"type": "string", "enum": ["ENVIADO", "CONFIRMADO", "RECUSADO", "EXPIRADO", "CANCELADO"]},
+              "day": {"type": "string", "format": "date"}
+            }
+          }
+        }
+      },
+      "SearchPage": {
+        "type": "object",
+        "required": ["criterios", "resultados", "total"],
+        "properties": {
+          "criterios": {"type": "string"},
+          "resultados": {"type": "array", "items": {"type": "object"}},
+          "total": {"type": "integer"},
+          "proximo_cursor": {"type": "string"},
+          "parcial": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}

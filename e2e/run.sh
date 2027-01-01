@@ -40,6 +40,8 @@ export MC_FEATURE_MCP=
 export MC_FEATURE_DISCOVER= MC_FEATURE_COMMERCE= MC_FEATURE_MCP_WRITE= MC_FEATURE_MCP_ALERTS=
 # Personal space, kitchen protection, campaigns, quotes and party plans (decisions 0068 to 0072): espaco.spec turns them on.
 export MC_FEATURE_PERSONAL= MC_FEATURE_PROTECT= MC_FEATURE_GROWTH= MC_FEATURE_RFQ= MC_FEATURE_EVENTS= MC_CAMPAIGN_DIR=
+# Supplies, demand and integrations (decisions 0073 to 0075), also turned on by espaco.spec alone.
+export MC_FEATURE_SUPPLY= MC_FEATURE_SUPPLY_GROUP= MC_FEATURE_INTELLIGENCE= MC_FEATURE_CONNECT= MC_WEBHOOK_TEST_HOSTS= MC_CONNECT_SANDBOX=
 
 (cd backend && go build -o "$work/bin/" ./cmd/...)
 "$work/bin/ferramentas" migrate

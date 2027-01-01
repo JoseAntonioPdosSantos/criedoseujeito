@@ -135,6 +135,8 @@ func TestEveryTableIsClassified(t *testing.T) {
 	global = append(global, "group_lot", "supplier_account", "supplier_session", "supply_offer")
 	// Counts without anyone in them (decision 0074).
 	global = append(global, "intelligence_cell", "intelligence_month", "search_signal")
+	// Applications of developers and their use, of no shop (decision 0075).
+	global = append(global, "connect_app_log", "ext_app")
 	slices.Sort(global)
 	rows, err := conn.Query(ctx, `
 		SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace

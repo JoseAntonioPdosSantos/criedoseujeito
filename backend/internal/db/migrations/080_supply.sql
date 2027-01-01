@@ -134,14 +134,14 @@ BEGIN
 END $$;
 
 -- The supplier's side: open requests of its state and the ones it quoted; its own quotes; the pledges of its lots.
-CREATE POLICY supplier_reads ON supply_request FOR SELECT USING (
+CREATE POLICY supplier_reads ON supply_request FOR SELECT TO mc_app USING (
   EXISTS (SELECT 1 FROM supplier_account s WHERE s.id = NULLIF(current_setting('app.supplier_id', true), '')::uuid
     AND s.status = 'APPROVED'
     AND (supply_request.status = 'OPEN' AND supply_request.uf = s.uf
       OR EXISTS (SELECT 1 FROM supply_quote q WHERE q.request_id = supply_request.id AND q.supplier_id = s.id))));
-CREATE POLICY supplier_own ON supply_quote
+CREATE POLICY supplier_own ON supply_quote TO mc_app
   USING (supplier_id = NULLIF(current_setting('app.supplier_id', true), '')::uuid)
   WITH CHECK (supplier_id = NULLIF(current_setting('app.supplier_id', true), '')::uuid);
-CREATE POLICY supplier_lots ON group_pledge FOR SELECT USING (
+CREATE POLICY supplier_lots ON group_pledge FOR SELECT TO mc_app USING (
   EXISTS (SELECT 1 FROM group_lot l WHERE l.id = group_pledge.lot_id
     AND l.supplier_id = NULLIF(current_setting('app.supplier_id', true), '')::uuid));

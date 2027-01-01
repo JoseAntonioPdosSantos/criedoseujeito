@@ -49,13 +49,23 @@ type Client struct {
 	ID           string
 	Name         string
 	RedirectURIs []string
+	// Allowed are the scopes it was reviewed for (decision 0075); nil: any.
+	Allowed []string
+}
+
+// Within is what of the scopes the application may carry.
+func (c Client) Within(scopes []string) []string {
+	if c.Allowed == nil {
+		return scopes
+	}
+	return slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return !slices.Contains(c.Allowed, s) })
 }
 
 // GetClient reads an application that may ask for access.
 func GetClient(ctx context.Context, pool *pgxpool.Pool, id string) (Client, error) {
 	c := Client{ID: id}
-	err := pool.QueryRow(ctx, `SELECT name, redirect_uris FROM mcp_client c WHERE id = $1 AND disabled_at IS NULL
-		AND NOT EXISTS (SELECT 1 FROM mcp_block b WHERE b.kind = 'CLIENT' AND b.value = c.id)`, id).Scan(&c.Name, &c.RedirectURIs)
+	err := pool.QueryRow(ctx, `SELECT name, redirect_uris, allowed_scopes FROM mcp_client c WHERE id = $1 AND disabled_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM mcp_block b WHERE b.kind = 'CLIENT' AND b.value = c.id)`, id).Scan(&c.Name, &c.RedirectURIs, &c.Allowed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrClient
 	}
@@ -152,7 +162,12 @@ func Open(ctx context.Context, pool *pgxpool.Pool, c Consent) (code, grantID str
 		if err != nil {
 			return err
 		}
-		scopes := purpose.Within(Allowed(role, c.Scopes))
+		// Read again: what the application was reviewed for is not taken from the caller.
+		registered, err := GetClient(ctx, pool, c.Client.ID)
+		if err != nil {
+			return err
+		}
+		scopes := registered.Within(purpose.Within(Allowed(role, c.Scopes)))
 		if len(scopes) == 0 {
 			return ErrDenied
 		}
@@ -363,7 +378,8 @@ func Authenticate(ctx context.Context, pool *pgxpool.Pool, token, resource strin
 	if err != nil {
 		return Principal{}, err
 	}
-	if _, err := GetClient(ctx, pool, p.ClientID); err != nil {
+	application, err := GetClient(ctx, pool, p.ClientID)
+	if err != nil {
 		return Principal{}, err
 	}
 	if err := shopAllowed(ctx, pool, p.TenantID); err != nil {
@@ -377,7 +393,7 @@ func Authenticate(ctx context.Context, pool *pgxpool.Pool, token, resource strin
 	if !known {
 		return Principal{}, ErrDenied
 	}
-	p.Limits, p.Scopes = cur.Limits, what.Within(Allowed(p.Role, scopes))
+	p.Limits, p.Scopes = cur.Limits, application.Within(what.Within(Allowed(p.Role, scopes)))
 	if len(p.Scopes) == 0 {
 		return Principal{}, ErrDenied
 	}

@@ -291,6 +291,8 @@ func (a *assistants) read(w http.ResponseWriter, r *http.Request, v url.Values) 
 			q.Scopes = append(q.Scopes, s.Name)
 		}
 	}
+	// An application reviewed for some permissions shows and gets only those (decision 0075).
+	q.Scopes = client.Within(q.Scopes)
 	if len(q.Scopes) == 0 {
 		return refuse("invalid_scope")
 	}

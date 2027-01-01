@@ -146,3 +146,14 @@ estourou o prazo de 150 s; passou sozinho em 18 s e na repetição completa. A c
 
 `intelligence_demanda_regional`, `intelligence_buscas_sem_oferta` e `intelligence_tendencias`: escopo
 `intelligence:read`, só dona, plano com a função. Só leitura, agregados de meses fechados.
+
+## Integrações (decisão 0075, desligado)
+
+| Ferramenta | Escopo | Perfis |
+|---|---|---|
+| `connect_listar_integracoes` | `integrations:read` | dona |
+| `connect_status_webhooks` | `webhooks:read` | dona |
+| `connect_preparar_revogacao` (prepara) | `integrations:write` | dona |
+
+Aplicativos de terceiros registram-se em `/desenvolvedores` e só pedem os escopos aprovados na revisão
+(`ferramentas connect`).

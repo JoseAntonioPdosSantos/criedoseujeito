@@ -58,6 +58,9 @@ x-env: &env
   # Market intelligence (decision 0074) and the platform for integrations (0075): off.
   MC_FEATURE_INTELLIGENCE: "${MC_FEATURE_INTELLIGENCE:-}"
   MC_FEATURE_CONNECT: "${MC_FEATURE_CONNECT:-}"
+  # Webhooks leave only to these test destinations (host:port); the sandbox banner of the developers' pages.
+  MC_WEBHOOK_TEST_HOSTS: "${MC_WEBHOOK_TEST_HOSTS:-}"
+  MC_CONNECT_SANDBOX: "${MC_CONNECT_SANDBOX:-}"
   # Containment of the customer's global identity (decision 0061): on unless set to off.
   MC_FEATURE_SPACE: "${MC_FEATURE_SPACE:-}"
   MC_FEATURE_PLATFORM_PROOF: "${MC_FEATURE_PLATFORM_PROOF:-}"

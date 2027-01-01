@@ -23,7 +23,7 @@ var content = []string{
 	"cost_consumption_history", "cost_consumption", "cost_reference", "cost_policy_history", "cost_policy",
 	"cost_closing_history", "cost_closing", "ready_stock", "ready_day", "ready_item",
 	"import_item", "import_batch", "import_photo", "product_image", "brand_draft", "brand_revision", "brand_asset",
-	"catalog", "schedule", "store_profile", "shop_visitor", "company_claim", "commerce_quote", "mcp_action", "mcp_grant", "discovery_event", "discovery_profile", "discovery_listing", "supply_quote", "supply_request", "group_pledge", "intelligence_optin", "membership",
+	"catalog", "schedule", "store_profile", "shop_visitor", "company_claim", "commerce_quote", "mcp_action", "mcp_grant", "discovery_event", "discovery_profile", "discovery_listing", "supply_quote", "supply_request", "group_pledge", "intelligence_optin", "webhook_delivery", "webhook_subscription", "membership",
 }
 
 func erase(ctx context.Context, tx pgx.Tx, tenantID string, now time.Time) error {

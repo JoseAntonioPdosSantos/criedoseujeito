@@ -22,7 +22,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"criedoseujeito/api/internal/connect"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/feature"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/mcpauth"
 	"criedoseujeito/api/internal/mcpbusiness"
@@ -61,7 +63,7 @@ type server struct {
 	Config
 	tools []*mcpbusiness.Tool
 	// Requests per consent and per shop, and credentials that fail per address.
-	byGrant, byShop, byFail *identity.Limiter
+	byGrant, byShop, byFail, byClient *identity.Limiter
 }
 
 type key struct{}
@@ -74,9 +76,10 @@ type caller struct {
 // New builds the handler of the Business endpoint.
 func New(cfg Config) http.Handler {
 	s := &server{Config: cfg, tools: mcpbusiness.With(mcpauth.Alerting(), mcpauth.Writing()),
-		byGrant: identity.NewDurable(cfg.Pool, "mcp-grant", 60, time.Minute),
-		byShop:  identity.NewDurable(cfg.Pool, "mcp-shop", 120, time.Minute),
-		byFail:  identity.NewDurable(cfg.Pool, "mcp-fail", 30, 15*time.Minute),
+		byGrant:  identity.NewDurable(cfg.Pool, "mcp-grant", 60, time.Minute),
+		byClient: identity.NewDurable(cfg.Pool, "mcp-client", 300, time.Minute),
+		byShop:   identity.NewDurable(cfg.Pool, "mcp-shop", 120, time.Minute),
+		byFail:   identity.NewDurable(cfg.Pool, "mcp-fail", 30, 15*time.Minute),
 	}
 	instructions := "Consultas somente de leitura sobre uma loja: produção, pedidos, agenda, cardápio, avaliações, valores e custos. Nada é alterado. "
 	if mcpauth.Writing() {
@@ -165,7 +168,8 @@ func (s *server) guard(next http.Handler) http.Handler {
 			return
 		}
 		s.Seen(r, p.TenantID, p.UserID)
-		if !s.byGrant.Allow(p.GrantID) || !s.byShop.Allow(p.TenantID) {
+		// An application has its own quota across the shops it serves (decision 0075).
+		if !s.byGrant.Allow(p.GrantID) || !s.byShop.Allow(p.TenantID) || !s.byClient.Allow(p.ClientID) {
 			s.limited(w)
 			return
 		}
@@ -299,6 +303,11 @@ func (s *server) call(t *mcpbusiness.Tool) mcp.ToolHandler {
 		}); err != nil {
 			s.Log.Error("mcp audit failed", "requestId", c.requestID, "error", err)
 			return nil, errors.New("temporarily unavailable")
+		}
+		if feature.Env(feature.Connect) {
+			if err := connect.Used(context.WithoutCancel(ctx), s.Pool, p.ClientID, t.Name, outcome); err != nil {
+				s.Log.Warn("application count", "requestId", c.requestID, "error", err)
+			}
 		}
 		raw, err := json.Marshal(answer)
 		if err != nil {

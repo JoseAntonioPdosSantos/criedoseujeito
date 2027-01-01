@@ -1,4 +1,5 @@
-// The person's space, the kitchen's page, campaigns, quote requests and party plans (decisions 0068 to 0072). All off
+// The person's space, the kitchen's page, campaigns, quote requests and party plans (decisions 0068 to 0072), and
+// supplies, demand and integrations (0073 to 0075). All off
 // by default: the first test shows the suite's own programs answer nothing of it; the other runs a second set with it
 // on and walks every new screen on a phone and on a wide screen.
 import {test, expect} from './base.mjs';
@@ -19,6 +20,7 @@ test.beforeAll(async () => {
   mkdirSync(`${work}/run-espaco`, {recursive: true});
   const env = {...process.env, MC_FEATURE_PERSONAL: 'on', MC_FEATURE_GIFTS: 'on', MC_FEATURE_HEALTH: 'on', MC_FEATURE_PROTECT: 'on',
     MC_FEATURE_GROWTH: 'on', MC_FEATURE_RFQ: 'on', MC_FEATURE_EVENTS: 'on', MC_FEATURE_DISCOVER: 'on',
+    MC_FEATURE_SUPPLY: 'on', MC_FEATURE_SUPPLY_GROUP: 'on', MC_FEATURE_INTELLIGENCE: 'on', MC_FEATURE_CONNECT: 'on', MC_CONNECT_SANDBOX: 'on',
     MC_ADDR: '127.0.0.1:8100', MC_PUBLIC_URL: ON, MC_RUN_DIR: `${work}/run-espaco`};
   programs = ['usuario', 'loja', 'painel', 'admin', 'proxy'].map(name => {
     const log = openSync(`${work}/${name}-espaco.log`, 'w');
@@ -39,7 +41,8 @@ async function checked(page, what) {
 
 test('off by default: nothing answers', async ({request}) => {
   expect((await request.post('/api/v1/shop/auth/login', {data: {email: 'espaco@exemplo.test', password}})).ok()).toBeTruthy();
-  for (const path of ['/painel/cozinha', '/painel/campanhas', '/painel/orcamentos']) {
+  for (const path of ['/painel/cozinha', '/painel/campanhas', '/painel/orcamentos', '/painel/insumos', '/painel/mercado', '/painel/integracoes',
+    '/fornecedor', '/desenvolvedores']) {
     expect((await request.get(path)).status(), path).toBe(404);
   }
 });
@@ -121,4 +124,73 @@ test('the new sections of the account and the new pages of the panel', async ({p
   }
   await page.getByRole('button', {name: 'Participar'}).click();
   await expect(page.getByText('Participando', {exact: true})).toBeVisible();
+});
+
+test('supplies, demand of the city, integrations, the supplier and the developer pages', async ({page, browser}) => {
+  test.setTimeout(150_000);
+  const api = page.context().request;
+  expect((await api.post(`${ON}/api/v1/shop/auth/login`, {data: {email: 'espaco@exemplo.test', password}})).ok()).toBeTruthy();
+  const email = `forno-${Date.now()}@exemplo.test`;
+  const made = execFileSync(resolve('.server/bin/ferramentas'), ['supplier', 'add', '-email', email, '-name', 'Moinho de Teste', '-city', 'Olinda', '-uf', 'PE']).toString();
+  const secret = made.trim().split(' ').pop();
+  const valid = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+
+  const supplier = await browser.newContext({viewport: sizes[0][1], hasTouch: true});
+  const portal = await supplier.newPage();
+  await portal.goto(`${ON}/fornecedor`);
+  await checked(portal, 'fornecedor entrada');
+  await portal.getByLabel('E-mail').fill(email);
+  await portal.getByLabel('Senha').fill(secret);
+  await portal.getByRole('button', {name: 'Entrar'}).click();
+  await portal.getByLabel('Insumo', {exact: true}).fill('Farinha de trigo');
+  await portal.locator('#pack-offer').fill('5');
+  await portal.locator('#price-offer').fill('30,00');
+  await portal.locator('#valid-offer').fill(valid);
+  await portal.getByRole('button', {name: 'Publicar'}).click();
+  await expect(portal.getByText('Feito.')).toBeVisible();
+
+  await page.goto(`${ON}/painel/insumos`);
+  await page.getByRole('heading', {name: 'Pedir cotação'}).scrollIntoViewIfNeeded();
+  const ask = page.locator('form', {has: page.getByRole('button', {name: 'Enviar pedido de cotação'})});
+  await ask.getByLabel('Insumo').fill('Farinha de trigo');
+  await ask.getByLabel('Quantidade').fill('12');
+  await ask.getByLabel('Cidade').fill('Olinda');
+  await ask.getByLabel('Estado (UF)').fill('PE');
+  await ask.getByLabel('Para quando').fill(valid);
+  await ask.getByRole('button', {name: 'Enviar pedido de cotação'}).click();
+  await expect(page.getByText('Aberto', {exact: true}).first()).toBeVisible();
+
+  await portal.goto(`${ON}/fornecedor`);
+  await expect(portal.getByText('Doceria do Espaço')).toHaveCount(0);
+  await portal.getByText('Cotar este pedido').first().click();
+  const quote = portal.locator('details[open] form');
+  await quote.getByLabel('Quanto vem na embalagem').fill('5');
+  await quote.getByLabel('Preço da embalagem (R$)').fill('31,00');
+  await quote.getByLabel('Vale até').fill(valid);
+  await quote.getByRole('button', {name: 'Enviar cotação'}).click();
+  await expect(portal.getByText('Feito.')).toBeVisible();
+  for (const [size, viewport] of sizes) {
+    await portal.setViewportSize(viewport);
+    await checked(portal, `fornecedor ${size}`);
+  }
+  await supplier.close();
+
+  for (const [size, viewport] of sizes) {
+    await page.setViewportSize(viewport);
+    for (const [path, heading] of [['/painel/insumos', 'Insumos e compras'], ['/painel/mercado?cidade=Olinda&uf=PE', 'Demanda da cidade'],
+      ['/painel/integracoes', 'Integrações'], ['/desenvolvedores', 'Para desenvolvedores'], ['/desenvolvedores/aplicativos', 'Seus aplicativos']]) {
+      await page.goto(ON + path);
+      await expect(page.getByRole('heading', {level: 1, name: heading})).toBeVisible();
+      await checked(page, `${path.split('/').pop().split('?')[0]} ${size}`);
+    }
+  }
+  await page.goto(`${ON}/painel/mercado?cidade=Olinda&uf=PE`);
+  await expect(page.getByText('Amostra insuficiente no período.').first()).toBeVisible();
+  await page.goto(`${ON}/desenvolvedores`);
+  await expect(page.getByText('Ambiente de teste.')).toBeVisible();
+  await page.goto(`${ON}/painel`);
+  await page.setViewportSize(sizes[1][1]);
+  for (const name of ['Insumos e compras', 'Demanda da cidade', 'Integrações']) {
+    await expect(page.getByRole('link', {name}).first()).toBeAttached();
+  }
 });

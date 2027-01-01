@@ -20,6 +20,7 @@ import (
 
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/chat"
+	"criedoseujeito/api/internal/connect"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/feature"
 	"criedoseujeito/api/internal/growth"
@@ -174,6 +175,13 @@ func run(ctx context.Context) error {
 			return nil
 		}
 		return intelligence.Compile(ctx, pool, time.Now())
+	})
+	// Signed notices waiting to be sent, only to released addresses (decision 0075).
+	go every(ctx, 10*time.Second, log, "webhooks", func() error {
+		if !feature.On(ctx, pool, feature.Connect) {
+			return nil
+		}
+		return connect.Deliver(ctx, pool, links.Vault, time.Now())
 	})
 	// Reminders of dates, to who asked for them (decision 0068). Off unless turned on.
 	go personal.Run(ctx, pool, mail, publicURL, log)

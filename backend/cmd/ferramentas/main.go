@@ -75,6 +75,8 @@ func run(ctx context.Context, args []string) error {
 		return reservedAddresses(ctx)
 	case "supplier":
 		return supplierAdmin(ctx, args[1:])
+	case "connect":
+		return connectAdmin(ctx, args[1:])
 	case "group-lot":
 		return groupLot(ctx, args[1:])
 	case "rfq-hold":

@@ -97,20 +97,25 @@ func Connections(ctx context.Context, pool *pgxpool.Pool, userID, tenantID strin
 // Revoke ends a consent, at once: the owner any of the shop, the others their own.
 func Revoke(ctx context.Context, pool *pgxpool.Pool, userID, tenantID, grantID string) error {
 	return db.WithTenant(ctx, pool, tenantID, func(tx pgx.Tx) error {
-		role, err := memberRole(ctx, tx, userID, tenantID)
-		if err != nil {
-			return err
-		}
-		var found bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM mcp_grant WHERE id::text = $1 AND ($3 OR user_id = $2) AND revoked_at IS NULL)`,
-			grantID, userID, role == identity.RoleOwner).Scan(&found); err != nil {
-			return err
-		}
-		if !found {
-			return ErrNotFound
-		}
-		return end(ctx, tx, grantID, userID, "PERSON")
+		return RevokeIn(ctx, tx, userID, tenantID, grantID)
 	})
+}
+
+// RevokeIn is Revoke inside the shop's transaction.
+func RevokeIn(ctx context.Context, tx pgx.Tx, userID, tenantID, grantID string) error {
+	role, err := memberRole(ctx, tx, userID, tenantID)
+	if err != nil {
+		return err
+	}
+	var found bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM mcp_grant WHERE id::text = $1 AND ($3 OR user_id = $2) AND revoked_at IS NULL)`,
+		grantID, userID, role == identity.RoleOwner).Scan(&found); err != nil {
+		return err
+	}
+	if !found {
+		return ErrNotFound
+	}
+	return end(ctx, tx, grantID, userID, "PERSON")
 }
 
 // Shop is one a person may connect an assistant to.
