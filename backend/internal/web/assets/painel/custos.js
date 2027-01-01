@@ -2,11 +2,13 @@
 // Custos e rentabilidade: por enquanto, o cadastro de insumos. O custo de cada insumo é calculado
 // pelo servidor; a prévia do formulário usa a mesma conta (inteiros, arredondando meio para cima).
 const $ = id => document.getElementById(id);
-const KIND = {mass: 'Peso', volume: 'Volume', unit: 'Unidade'};
-const UNITS = {mass: ['kg', 'g'], volume: ['L', 'ml'], unit: ['un']};
-const FACTOR = {kg: 1000n, g: 1n, L: 1000n, ml: 1n, un: 1n};
-const CANON = {mass: 'g', volume: 'ml', unit: 'un'};
-const SHOW = {mass: ['kg', 1000n], volume: ['L', 1000n], unit: ['un', 1n]}; // unidade em que o custo é mostrado
+const KIND = {mass: 'Peso', volume: 'Volume', unit: 'Unidade', time: 'Tempo', length: 'Comprimento'};
+const UNITS = {mass: ['kg', 'g'], volume: ['L', 'ml'], unit: ['un'], time: ['h', 'min'], length: ['m', 'cm']};
+const FACTOR = {kg: 1000n, g: 1n, L: 1000n, ml: 1n, un: 1n, h: 60n, min: 1n, m: 100n, cm: 1n};
+const CANON = {mass: 'g', volume: 'ml', unit: 'un', time: 'min', length: 'cm'};
+const UNIT_LABEL = {kg: 'kg (quilo)', g: 'g (grama)', L: 'L (litro)', ml: 'ml (mililitro)', un: 'un (unidade)', h: 'h (hora)', min: 'min (minuto)', m: 'm (metro)', cm: 'cm (centímetro)'};
+const CATEGORY = {material: 'Ingrediente ou material', packaging: 'Embalagem', labor: 'Mão de obra', energy: 'Energia', service: 'Serviço', other: 'Outro'};
+const SHOW = {mass: ['kg', 1000n], volume: ['L', 1000n], unit: ['un', 1n], time: ['h', 60n], length: ['m', 100n]}; // unidade em que o custo é mostrado
 const PAGE = 25;
 const SEARCH = {timer: 0};
 let items = [], total = 0, offset = 0, editing = null, opener = null, requestNo = 0;
@@ -126,7 +128,7 @@ function row(i) {
   edit.setAttribute('aria-label', `Editar ${i.name}`);
   const fact = (label, ...value) => el('div', {className: 'fact'}, el('dt', {textContent: label}), el('dd', {}, ...value));
   return el('li', {className: 'cost-row' + (i.active ? '' : ' off')},
-    el('div', {className: 'c-name'}, el('strong', {textContent: i.name}), el('span', {className: 'chip', textContent: KIND[i.kind]}), i.active ? null : el('span', {className: 'chip off', textContent: 'Inativo'})),
+    el('div', {className: 'c-name'}, el('strong', {textContent: i.name}), el('span', {className: 'chip', textContent: KIND[i.kind]}), i.category && i.category !== 'material' ? el('span', {className: 'chip', textContent: CATEGORY[i.category]}) : null, i.active ? null : el('span', {className: 'chip off', textContent: 'Inativo'})),
     el('dl', {className: 'facts'},
       fact('Compra', `${qty(i.packQty)} ${i.purchaseUnit} por `, el('span', {className: 'nw', textContent: `R$ ${Dinheiro.format(i.priceCents)}`})),
       fact('Custo utilizável', el('strong', {textContent: perDisplay(i)}), el('small', {textContent: perCanon(i)})),
@@ -163,7 +165,7 @@ const sheet = $('sheet');
 let unit = 'kg';
 Dinheiro.attach($('f-price'), () => refresh());
 function fillUnits(kind, chosen) {
-  $('f-unit').replaceChildren(...UNITS[kind].map(u => el('option', {value: u, textContent: {kg: 'kg (quilo)', g: 'g (grama)', L: 'L (litro)', ml: 'ml (mililitro)', un: 'un (unidade)'}[u]})));
+  $('f-unit').replaceChildren(...UNITS[kind].map(u => el('option', {value: u, textContent: UNIT_LABEL[u]})));
   unit = UNITS[kind].includes(chosen) ? chosen : UNITS[kind][0];
   $('f-unit').value = unit;
 }
@@ -177,7 +179,7 @@ function refresh() {
 function note(text) { $('sheet-note').textContent = text || ''; $('sheet-note').hidden = !text; }
 function mark(field) {
   for (const n of sheet.querySelectorAll('[aria-invalid]')) n.removeAttribute('aria-invalid');
-  const input = {name: 'f-name', kind: 'f-kind', purchaseUnit: 'f-unit', packQty: 'f-qty', priceCents: 'f-price', yieldPercent: 'f-yield', source: 'f-source', validFrom: 'f-from'}[field];
+  const input = {name: 'f-name', kind: 'f-kind', purchaseUnit: 'f-unit', packQty: 'f-qty', priceCents: 'f-price', yieldPercent: 'f-yield', source: 'f-source', validFrom: 'f-from', category: 'f-category', behaviour: 'f-behaviour'}[field];
   if (input) { $(input).setAttribute('aria-invalid', 'true'); $(input).focus(); }
 }
 function openSheet(i, from) {
@@ -193,6 +195,9 @@ function openSheet(i, from) {
   $('f-price').value = i ? Dinheiro.format(i.priceCents) : '';
   $('f-yield').value = i ? qty(i.yieldPercent) : '100';
   $('f-source').value = i?.source || '';
+  $('f-category').value = i?.category || 'material';
+  $('f-behaviour').value = i?.behaviour || 'variable';
+  $('f-impact').replaceChildren();
   $('f-from').value = i?.validFrom || '';
   Fuso.shopToday().then(day => {
     $('f-from').max = day;
@@ -234,7 +239,7 @@ function body() {
   const cents = Dinheiro.parse($('f-price').value);
   return {name: $('f-name').value, kind: $('f-kind').value, purchaseUnit: $('f-unit').value, packQty: $('f-qty').value,
     priceCents: cents === null || Number.isNaN(cents) ? null : cents, yieldPercent: $('f-yield').value, source: $('f-source').value,
-    validFrom: $('f-from').value, revision: editing?.revision || 0};
+    validFrom: $('f-from').value, category: $('f-category').value, behaviour: $('f-behaviour').value, revision: editing?.revision || 0};
 }
 async function saved(message) {
   closeSheet();
@@ -247,6 +252,8 @@ $('form').onsubmit = async e => {
   $('save').disabled = true;
   try {
     const b = body();
+    // A change of price shows what it reaches before it is saved.
+    if (editing && b.priceCents !== null && (b.priceCents !== editing.priceCents || decimal(b.packQty, 3) !== decimal(editing.packQty, 3)) && await showImpact(editing.id, b)) return;
     if (editing) await api('PUT', `/costs/ingredients/${editing.id}`, b); else await api('POST', '/costs/ingredients', b);
     await saved(editing ? 'Insumo salvo.' : 'Insumo cadastrado.');
   } catch (err) {
@@ -258,6 +265,21 @@ $('form').onsubmit = async e => {
     }
   } finally { $('save').disabled = false; }
 };
+let impactSeen = '';
+// Returns true when the save has to wait for the owner to confirm what was shown.
+async function showImpact(id, b) {
+  const key = JSON.stringify(b);
+  if (impactSeen === key) return false;
+  const r = await api('POST', `/costs/ingredients/${id}/impact`, b);
+  if (!r.products.length) return false;
+  impactSeen = key;
+  const c = v => v === null ? 'desconhecido' : `R$ ${Dinheiro.format(v)}`;
+  $('f-impact').replaceChildren(el('div', {className: 'sim-card', role: 'status'}, el('h3', {textContent: 'O que muda com este preço'}),
+    el('ul', {className: 'uses'}, ...r.products.map(p => el('li', {textContent: `${p.name}: custo de ${c(p.beforeCents)} para ${c(p.afterCents)} no modelo de referência`}))),
+    r.kitchenReview ? el('p', {className: 'hint', textContent: 'O nome ou a origem do insumo mudou: se o material é outro, confira a composição e os alergênicos do produto.'}) : null,
+    el('p', {className: 'hint', textContent: 'Os preços do cardápio e os pedidos já confirmados não mudam. Toque em Salvar de novo para confirmar.'})));
+  return true;
+}
 $('toggle-active').onclick = async () => {
   const id = editing.id, on = !editing.active;
   const go = async confirm => { await api('POST', `/costs/ingredients/${id}/${on ? 'reactivate' : 'deactivate'}`, confirm ? {confirm: true} : undefined); await saved(on ? 'Insumo reativado.' : 'Insumo inativado. Ele continua no histórico e pode ser reativado.'); };
@@ -272,4 +294,45 @@ function showUses(box, uses, confirm) {
   box.append(el('ul', {className: 'uses'}, ...uses.map(u => el('li', {textContent: u.label}))), el('button', {type: 'button', className: 'danger', textContent: 'Inativar mesmo assim', onclick: confirm}));
 }
 
+// ---- revisões abertas por mudança de preço ----
+async function loadReviews() {
+  try {
+    const {reviews} = await api('GET', '/costs/reviews');
+    $('reviews-area').replaceChildren(...(reviews.length ? [el('details', {className: 'cost-more'}, el('summary', {textContent: `${reviews.length} ${reviews.length === 1 ? 'produto para revisar' : 'produtos para revisar'} depois de mudança de preço`}),
+      el('ul', {className: 'uses'}, ...reviews.map(v => {
+        const done = el('button', {type: 'button', textContent: 'Marcar como conferido', onclick: async () => {
+          try { await api('POST', '/costs/reviews/done', {productId: v.productId, ingredientId: v.ingredientId, revision: v.revision, note: 'Conferido no painel'}); await loadReviews(); }
+          catch (e) { say(e.message, true); }
+        }});
+        return el('li', {}, `${v.name || v.productId}: mudou o preço de ${v.ingredient} `, done);
+      })))] : []));
+  } catch { $('reviews-area').replaceChildren(); } // o plano pode não incluir fichas
+}
+
+// ---- importação ----
+$('imp-file').onchange = async () => {
+  const file = $('imp-file').files[0], box = $('imp-result');
+  if (!file) return;
+  if (file.size > 256 * 1024) return void box.replaceChildren(el('p', {className: 'message error', role: 'alert', textContent: 'O arquivo é grande demais (até 256 KB).'}));
+  const csv = await file.text();
+  try {
+    const plan = await api('POST', '/costs/import/preview', {csv});
+    if (plan.applied) return void box.replaceChildren(el('p', {className: 'hint', textContent: 'Este mesmo arquivo já foi importado. Nada a fazer.'}));
+    const go = el('button', {type: 'button', className: 'primary', textContent: `Gravar ${plan.valid} ${plan.valid === 1 ? 'linha' : 'linhas'}`, disabled: plan.invalid > 0});
+    go.onclick = async () => {
+      go.disabled = true;
+      try {
+        const done = await api('POST', '/costs/import', {csv, hash: plan.hash});
+        box.replaceChildren(el('p', {className: 'hint', textContent: `Importação concluída: ${done.created} cadastrados e ${done.updated} alterados.`}));
+        await load(); await loadReviews();
+      } catch (e) { say(e.message, true); go.disabled = false; }
+    };
+    box.replaceChildren(el('ul', {className: 'uses'}, ...plan.rows.map(r => el('li', {textContent: r.action === 'error' ? `Linha ${r.line} (${r.name}): ${r.error}`
+      : `Linha ${r.line}: ${r.action === 'create' ? 'cadastrar' : 'alterar'} ${r.name}, ${r.oldPriceCents === null ? '' : `de R$ ${Dinheiro.format(r.oldPriceCents)} `}por R$ ${Dinheiro.format(r.newPriceCents)}`}))),
+      plan.invalid ? el('p', {className: 'message error', textContent: 'Corrija as linhas com erro: nada é gravado enquanto houver alguma.'}) : null, go);
+  } catch (e) { box.replaceChildren(el('p', {className: 'message error', role: 'alert', textContent: e.message})); }
+  finally { $('imp-file').value = ''; }
+};
+
 load();
+loadReviews();

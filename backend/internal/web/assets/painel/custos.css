@@ -175,3 +175,10 @@ button.danger{border-color:var(--err);color:var(--err);margin-top:4px}
 .cl-items h4{margin:0 0 4px;font:600 15px var(--sans)}
 .cl-items p{margin:3px 0}
 .cl-items button{margin-top:6px}
+
+/* Secondary actions of the cost screens: imports, plans, declarations. */
+.cost-more{margin:var(--sp-4,16px) 0}
+.cost-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.cost-more textarea{width:100%;font:inherit}
+.cost-link{display:inline-flex;align-items:center;min-height:44px}
+.f-declare{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:8px 0}

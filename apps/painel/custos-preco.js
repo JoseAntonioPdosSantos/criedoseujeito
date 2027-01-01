@@ -14,7 +14,9 @@ async function loadPreco() {
     P.products = targets.products.filter(p => p.active); P.policy = policy;
     const keep = $('sim-product').value;
     $('sim-product').replaceChildren(...P.products.map(p => el('option', {value: p.id, textContent: p.name})));
-    if (P.products.some(p => p.id === keep)) $('sim-product').value = keep;
+    const wanted = P.wanted || keep;
+    P.wanted = '';
+    if (P.products.some(p => p.id === wanted)) $('sim-product').value = wanted;
     if (!P.loaded) fillPolicy(policy);
     P.loaded = true;
     fillPresets();
@@ -31,6 +33,7 @@ function fillPolicy(p) {
   $('pol-fixed').value = p.saved && p.fixedCents ? Dinheiro.format(p.fixedCents) : '';
   $('pol-cmv').value = bpsText(p.targetCmvBps);
   $('pol-margin').value = bpsText(p.targetMarginBps);
+  $('pol-contrib').value = bpsText(p.targetContributionBps);
 }
 function fillPresets() {
   const prod = P.products.find(p => p.id === $('sim-product').value);
@@ -40,9 +43,11 @@ function fillPresets() {
   $('sim-preset').disabled = !presets.length;
 }
 
+const expenses = () => { const v = Dinheiro.parse($('sim-expenses').value); return v === null || Number.isNaN(v) ? null : v; };
+const change = () => { const v = Number($('sim-change').value.replace(',', '.')); return Number.isFinite(v) ? Math.round(v * 100) : 0; };
 function policyBody() {
   const fixed = Dinheiro.parse($('pol-fixed').value);
-  return {variableRate: $('pol-var').value, fixedCents: fixed === null || Number.isNaN(fixed) ? 0 : fixed, targetCmv: $('pol-cmv').value, targetMargin: $('pol-margin').value};
+  return {variableRate: $('pol-var').value, fixedCents: fixed === null || Number.isNaN(fixed) ? 0 : fixed, targetCmv: $('pol-cmv').value, targetMargin: $('pol-margin').value, targetContribution: $('pol-contrib').value};
 }
 function simulate() {
   clearTimeout(P.timer);
@@ -56,7 +61,7 @@ async function run() {
   area.setAttribute('aria-busy', 'true');
   try {
     const sim = await api('POST', '/costs/simulate', {productId: $('sim-product').value, presetId: $('sim-preset').value,
-      priceCents: price && !Number.isNaN(price) ? price : null, policy: policyBody()});
+      priceCents: price && !Number.isNaN(price) ? price : null, policy: policyBody(), fixedExpensesCents: expenses(), costChangeBps: change()});
     if (no !== P.no) return;
     drawSim(sim);
   } catch (e) {
@@ -95,6 +100,13 @@ function drawSim(sim) {
     sim.price.source === 'informed' && sim.price.engineCents !== null ? el('p', {className: 'hint', textContent: `No cardápio, esta configuração custa ${brl(sim.price.engineCents)}.`}) : null));
   if (sim.metrics) parts.push(el('div', {className: 'sim-card wide'}, el('h3', {textContent: 'Resultado da venda'}), metricsList(sim.metrics)));
   if (sim.alerts.length) parts.push(el('div', {role: 'status', className: 'sim-wide'}, el('ul', {className: 'sim-alerts'}, ...sim.alerts.map(t => el('li', {textContent: t})))));
+  if (sim.byContribution && sim.byContribution.priceCents !== null) parts.push(el('div', {className: 'sim-card wide'}, el('h3', {textContent: 'Para a meta de contribuição'}),
+    suggestion(`Para contribuição de ${pctBps(sim.policy.targetContributionBps)}`, sim.byContribution)));
+  const sc = sim.scenarios;
+  if (sc) parts.push(el('div', {className: 'sim-card wide'}, el('h3', {textContent: 'Cenários'}), el('dl', {className: 'sim-stats'},
+    stat('Maior desconto possível', sc.maxDiscountCents === null ? 'Nenhum' : brl(sc.maxDiscountCents), `mantendo contribuição de ${pctBps(sc.discountFloorBps)}`),
+    sc.fixedExpensesCents === null ? null : stat('Ponto de equilíbrio', sc.breakEvenUnits === null ? 'Não existe' : `${sc.breakEvenUnits} un.`, sc.breakEvenUnits === null ? 'cada venda não deixa contribuição' : 'só deste produto'),
+    sc.changed ? stat(`Custos ${sc.costChangeBps > 0 ? '+' : ''}${pctBps(sc.costChangeBps)}`, brl(sc.changed.resultCents), `resultado; contribuição ${pctBps(sc.changed.contributionBps)}`) : null)));
   if (sim.byCmv || sim.byMargin) parts.push(el('div', {className: 'sim-card wide'}, el('h3', {textContent: 'Preços sugeridos'}),
     el('div', {className: 'sim-sugs'}, suggestion(sim.policy.targetCmvBps ? `Para CMV de ${pctBps(sim.policy.targetCmvBps)}` : 'Para a meta de CMV', sim.byCmv),
       suggestion(sim.policy.targetMarginBps !== null ? `Para margem de ${pctBps(sim.policy.targetMarginBps)}` : 'Para a meta de margem', sim.byMargin)),
@@ -105,9 +117,34 @@ function drawSim(sim) {
 
 $('sim-product').onchange = () => { fillPresets(); run(); };
 for (const id of ['sim-preset']) $(id).onchange = run;
-for (const id of ['sim-price', 'pol-var', 'pol-cmv', 'pol-margin']) $(id).oninput = simulate;
+for (const id of ['sim-price', 'pol-var', 'pol-cmv', 'pol-margin', 'pol-contrib', 'sim-change']) $(id).oninput = simulate;
 Dinheiro.attach($('sim-price'), simulate);
 Dinheiro.attach($('pol-fixed'), simulate);
+Dinheiro.attach($('sim-expenses'), simulate);
+
+// ---- plano de despesas fixas ----
+const DRIVER = {units: 'unidade', orders: 'pedido', hours: 'hora'};
+function drawPlans(plans) {
+  $('fp-result').replaceChildren(...plans.slice(0, 5).map(p => el('p', {className: 'hint'},
+    el('strong', {textContent: `${p.from.split('-').reverse().join('/')} a ${p.to.split('-').reverse().join('/')}: ${brl(p.totalCents)}`}),
+    p.allotment ? ` = ${brl(p.allotment.perUnitCents)} por ${DRIVER[p.driver]} (volume ${p.volume})` : ' · sem volume previsto: não há rateio')));
+}
+async function loadPlans() {
+  try { drawPlans((await api('GET', '/costs/fixed-plans')).plans); } catch (e) { say(e.message, true); }
+}
+$('fp').addEventListener('toggle', () => { if ($('fp').open) loadPlans(); });
+$('fp-form').onsubmit = async e => {
+  e.preventDefault(); e.stopPropagation();
+  const items = $('fp-items').value.split('\n').filter(l => l.trim()).map(l => {
+    const at = l.lastIndexOf(';'), cents = Dinheiro.parse(l.slice(at + 1).trim());
+    return {name: l.slice(0, Math.max(at, 0)).trim(), cents: cents === null || Number.isNaN(cents) ? -1 : cents};
+  });
+  try {
+    await api('POST', '/costs/fixed-plans', {from: $('fp-from').value, to: $('fp-to').value, driver: $('fp-driver').value, volume: Number($('fp-volume').value || 0), items});
+    say('Plano de despesas salvo. O rateio por venda da política não muda sozinho.');
+    await loadPlans();
+  } catch (err) { say(err.message, true); }
+};
 $('sim-form').onsubmit = e => { e.preventDefault(); run(); };
 $('pol-save').onclick = async () => {
   try {
