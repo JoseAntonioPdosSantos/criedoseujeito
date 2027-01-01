@@ -76,6 +76,8 @@ test('the platform number is paired, a visitor enters by writing to it and a lin
   await linked.getByRole('button', {name: 'Confirmar pelo WhatsApp'}).click();
   const confirm = linked.locator('#confirm-proof');
   await expect(confirm.locator('.prova-code')).toBeVisible();
+  // The link and the button beside it have one shape.
+  await expect(confirm.getByRole('link', {name: 'Abrir o WhatsApp e enviar'})).toHaveCSS('border-radius', '999px');
   await checked(linked, 'confirm code 320');
   // Somebody else's number releases nothing.
   expect(await writes('+5581911110000', await message(confirm))).toContain('não vale');

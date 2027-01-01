@@ -18,3 +18,5 @@
 .guia input:not([type=checkbox]):not([type=radio]),.guia select,.guia textarea{width:100%;box-sizing:border-box}
 .guia-context{margin:0 0 16px;display:grid;gap:8px}
 .guia-context .guia-card{border-left:4px solid var(--gold)}
+/* Links in the text take the platform's colour, not the browser's blue. */
+.guia #view a:not(.button){color:var(--action)}

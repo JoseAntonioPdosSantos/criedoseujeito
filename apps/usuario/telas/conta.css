@@ -36,6 +36,8 @@ body.entry main:has(>.space:not([hidden])){max-width:960px}
   .space [data-view]{grid-column:2;grid-row:4;margin-top:12px}
 }
 .space h2:focus{outline:none}
+/* Links in the text take the platform's colour, not the browser's blue. */
+.space :where(p,small,dd,span) a:not(.button){color:var(--action)}
 .space h3{margin:20px 0 4px;font-size:17px}
 .filters{display:flex;flex-wrap:wrap;gap:0 12px}
 .filters label{flex:1 1 200px;min-width:0}

@@ -195,6 +195,7 @@ test.describe('with the guide on', () => {
       await expect(page.getByText('Orientação oficial', {exact: true})).toBeVisible();
       await expect(page.getByRole('link', {name: /Ver fonte oficial/})).toHaveAttribute('href', 'https://www.gov.br/teste-sintetico');
       await expect(page.getByRole('link', {name: /Ver fonte oficial/})).toHaveAttribute('rel', 'noopener noreferrer');
+      await expect(page.getByRole('link', {name: '← Biblioteca'})).not.toHaveCSS('color', 'rgb(0, 0, 238)');
       await checked(page, `topico ${width}`);
     });
   }
