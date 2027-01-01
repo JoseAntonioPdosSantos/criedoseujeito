@@ -1,0 +1,20 @@
+/* O Guia da Loja (decisão 0059). Sem animação: nada aqui precisa de movimento para ser entendido. */
+.guia-tabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
+.guia-tabs a{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;border-radius:999px;color:var(--ink);text-decoration:none;border:1px solid var(--line)}
+.guia-tabs a[aria-current=page]{background:var(--action);border-color:var(--action);color:var(--on-primary);font-weight:700}
+.guia{min-width:0}
+.guia h2{font-size:22px}
+.guia h3{margin:0 0 4px}
+.guia ul.cards{list-style:none;margin:0 0 20px;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))}
+.guia-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);padding:16px;min-width:0;overflow-wrap:anywhere}
+.guia-card p{margin:6px 0}
+.guia-nature{display:inline-block;border:1px solid var(--control);border-radius:999px;padding:2px 12px;font-size:12px;font-weight:700}
+.guia-warn{border-left:4px solid var(--gold);padding:8px 12px;background:var(--surface);overflow-wrap:anywhere}
+.guia-actions{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.guia article{max-width:70ch;overflow-wrap:anywhere}
+.guia article li{margin:6px 0}
+.guia-filters{display:grid;gap:0 12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr))}
+.guia-filters label,.guia form label{display:block;min-width:0}
+.guia input:not([type=checkbox]):not([type=radio]),.guia select,.guia textarea{width:100%;box-sizing:border-box}
+.guia-context{margin:0 0 16px;display:grid;gap:8px}
+.guia-context .guia-card{border-left:4px solid var(--gold)}

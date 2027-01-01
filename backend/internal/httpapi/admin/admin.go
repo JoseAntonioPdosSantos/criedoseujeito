@@ -12,6 +12,7 @@ import (
 	"criedoseujeito/api/internal/billing"
 	"criedoseujeito/api/internal/clock"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/guide"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/plans"
@@ -88,8 +89,15 @@ func (s *server) adminLogout(w http.ResponseWriter, r *http.Request, _ identity.
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *server) adminMe(w http.ResponseWriter, _ *http.Request, a identity.Admin) {
-	comum.WriteJSON(w, http.StatusOK, map[string]string{"email": a.Email})
+func (s *server) adminMe(w http.ResponseWriter, r *http.Request, a identity.Admin) {
+	out := map[string]any{"email": a.Email}
+	// The menu shows the curation of the guide only when it is on (decision 0059).
+	if on, err := guide.On(r.Context(), s.Pool); err != nil {
+		s.Log.Error("read the guide switch", "error", err)
+	} else if on {
+		out["guide"] = true
+	}
+	comum.WriteJSON(w, http.StatusOK, out)
 }
 
 type shopRow struct {

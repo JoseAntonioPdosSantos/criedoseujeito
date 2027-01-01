@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"criedoseujeito/api/internal/guide"
 )
 
 //go:embed assets
@@ -53,8 +55,9 @@ var pages = map[string]map[string]string{
 		"/painel/empresas": "empresas.html", "/painel/empresas/nova-loja": "nova-loja.html", "/painel/rede": "rede.html",
 		"/painel/convite":   "convite.html",
 		"/painel/simulador": "simulador.html",
+		"/painel/guia":      "guia.html",
 	},
-	"admin": {"/admin": "admin.html", "/admin/confianca": "central.html"},
+	"admin": {"/admin": "admin.html", "/admin/confianca": "central.html", "/admin/guia": "guia.html"},
 }
 
 // Register adds the pages and supporting files of the given areas to the mux.
@@ -119,6 +122,10 @@ func Register(mux *http.ServeMux, areas ...string) {
 	}
 	for _, area := range areas {
 		for address, file := range pages[area] {
+			// The shop's guide and its curation have no page while off (decision 0059).
+			if file == "guia.html" && !guide.Enabled() {
+				continue
+			}
 			handler := page(area, "assets/"+area+"/"+file, "")
 			// The shop's public page is at its own address. Only a shape that can be
 			// a shop's address gets it; a robot's file or a typo is a plain 404.

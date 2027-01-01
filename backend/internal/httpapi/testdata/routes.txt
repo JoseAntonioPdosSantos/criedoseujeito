@@ -1,3 +1,4 @@
+admin DELETE /api/v1/admin/guide/gaps/{id}
 admin DELETE /api/v1/admin/shops/{id}/contract/benefits/{benefit}
 admin DELETE /api/v1/admin/shops/{id}/contract/changes/{change}
 admin DELETE /api/v1/admin/shops/{id}/import-key
@@ -6,6 +7,8 @@ admin GET /api/v1/admin/commercial
 admin GET /api/v1/admin/contracts
 admin GET /api/v1/admin/defaults
 admin GET /api/v1/admin/defaults/{key}
+admin GET /api/v1/admin/guide
+admin GET /api/v1/admin/guide/topics/{id}
 admin GET /api/v1/admin/me
 admin GET /api/v1/admin/plans
 admin GET /api/v1/admin/plans/{code}/offers
@@ -40,6 +43,11 @@ admin POST /api/v1/admin/auth/logout
 admin POST /api/v1/admin/groups
 admin POST /api/v1/admin/groups/{id}/benefits
 admin POST /api/v1/admin/groups/{id}/members
+admin POST /api/v1/admin/guide/gaps
+admin POST /api/v1/admin/guide/sources
+admin POST /api/v1/admin/guide/topics
+admin POST /api/v1/admin/guide/topics/{id}/submit
+admin POST /api/v1/admin/guide/versions/{id}/{move}
 admin POST /api/v1/admin/invoices/{id}/paid
 admin POST /api/v1/admin/offers/{id}/off-sale
 admin POST /api/v1/admin/plans
@@ -73,6 +81,10 @@ admin POST /api/v1/admin/trust/shops/{id}/sessions/revoke
 admin POST /api/v1/admin/trust/simulate
 admin PUT /api/v1/admin/commercial/settings
 admin PUT /api/v1/admin/defaults/{key}
+admin PUT /api/v1/admin/guide/feedback/{id}
+admin PUT /api/v1/admin/guide/people/{id}/roles
+admin PUT /api/v1/admin/guide/sources/{id}/check
+admin PUT /api/v1/admin/guide/topics/{id}/draft
 admin PUT /api/v1/admin/me/timezone
 admin PUT /api/v1/admin/plans/{code}
 admin PUT /api/v1/admin/plans/{code}/substitute
@@ -135,6 +147,10 @@ painel GET /api/v1/shop/costs/targets
 painel GET /api/v1/shop/deliveries
 painel GET /api/v1/shop/flows
 painel GET /api/v1/shop/flows/{id}
+painel GET /api/v1/shop/guide
+painel GET /api/v1/shop/guide/context
+painel GET /api/v1/shop/guide/topics
+painel GET /api/v1/shop/guide/topics/{slug}
 painel GET /api/v1/shop/identity
 painel GET /api/v1/shop/library
 painel GET /api/v1/shop/library/{key}/changes
@@ -201,6 +217,8 @@ painel POST /api/v1/shop/costs/sheets/{id}/deactivate
 painel POST /api/v1/shop/costs/sheets/{id}/reactivate
 painel POST /api/v1/shop/costs/simulate
 painel POST /api/v1/shop/flows
+painel POST /api/v1/shop/guide/state
+painel POST /api/v1/shop/guide/topics/{slug}/feedback
 painel POST /api/v1/shop/invitations/accept
 painel POST /api/v1/shop/invitations/decline
 painel POST /api/v1/shop/invitations/look
@@ -247,6 +265,7 @@ painel PUT /api/v1/shop/costs/policy
 painel PUT /api/v1/shop/costs/reference
 painel PUT /api/v1/shop/costs/sheets/{id}
 painel PUT /api/v1/shop/flows/{id}
+painel PUT /api/v1/shop/guide/profile
 painel PUT /api/v1/shop/identity
 painel PUT /api/v1/shop/links/{id}/limit
 painel PUT /api/v1/shop/me/context

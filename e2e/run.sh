@@ -33,6 +33,8 @@ export MC_LOGIN_IP_LIMIT=300 MC_SIGNUP_IP_LIMIT=300 MC_LINK_IP_LIMIT=300 MC_ADDR
 export MC_PASSWORD_PEPPER=segredo-so-dos-testes-0123456789abcdef
 # Gifts and allergies are off, whatever the .env says: presentes.spec turns them on in a set of programs of its own.
 export MC_FEATURE_GIFTS= MC_FEATURE_HEALTH=
+# The shop's guide too: guia.spec turns it on in programs of its own.
+export MC_FEATURE_GUIDE=
 
 (cd backend && go build -o "$work/bin/" ./cmd/...)
 "$work/bin/ferramentas" migrate
@@ -66,6 +68,9 @@ done
 # presents: the spec reviews its menu itself
 "$work/bin/ferramentas" create-shop -slug presente -name "Ateliê do Presente" -email presente@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug presente -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+# the shop's guide and its curation
+"$work/bin/ferramentas" create-shop -slug guia -name "Loja do Guia" -email guia@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug guia -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/bin/ferramentas" create-shop -slug confianca -name "Confeitaria Confiança" -email confianca@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug confianca -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/bin/ferramentas" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null

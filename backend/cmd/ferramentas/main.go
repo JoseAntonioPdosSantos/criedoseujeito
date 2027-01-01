@@ -303,8 +303,8 @@ func openContracts(ctx context.Context, args []string) error {
 
 // switchFeature turns gifts or health off at once, or gives them back to the environment (decision 0058).
 func switchFeature(ctx context.Context, args []string) error {
-	if len(args) != 2 || (args[0] != "gifts" && args[0] != "health") || (args[1] != "off" && args[1] != "env") {
-		return errors.New("use: ferramentas switch gifts|health off|env")
+	if len(args) != 2 || (args[0] != "gifts" && args[0] != "health" && args[0] != "guide") || (args[1] != "off" && args[1] != "env") {
+		return errors.New("use: ferramentas switch gifts|health|guide off|env")
 	}
 	url, err := process.Env("MC_DATABASE_URL")
 	if err != nil {

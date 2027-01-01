@@ -16,6 +16,7 @@ import (
 // its addresses, what was charged and paid, the audit, the complaints and the trust records.
 var content = []string{
 	"payment_receipt", "test_link", "order_photo", "order_delivery", "order_cost_snapshot", "order_gift", "customer_order", "review",
+	"guide_feedback", "guide_progress", "guide_profile",
 	"account_shop", "customer_session", "phone_code", "customer_link",
 	"chat_flow_contact", "chat_contact", "chat_device", "chat_flow", "chat_menu",
 	"cost_sheet_history", "cost_sheet_line", "cost_sheet", "cost_ingredient_history", "cost_ingredient",

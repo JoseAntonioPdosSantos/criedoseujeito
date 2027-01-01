@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crie do Seu Jeito — Curadoria do Guia</title>
+<link rel="icon" href="/assets/brand/favicon.ico" sizes="48x48">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/icone-180.png">
+<link rel="stylesheet" href="/assets/marca.css">
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/entrada.css">
+<link rel="stylesheet" href="/assets/admin.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/guia-admin.css">
+</head>
+<body class="adm">
+<aside id="adm-side" class="adm-side"></aside>
+<div id="adm-overlay" hidden></div>
+<div class="adm-work">
+<div class="adm-top"><button type="button" id="adm-menu" aria-controls="adm-side" aria-expanded="false">Menu</button><div id="adm-crumb"></div></div>
+<main class="adm-main">
+  <p id="message" class="message" role="status"></p>
+  <div id="center" data-view="guia" hidden>
+    <header class="page-head"><div><h1>Curadoria do Guia</h1><p>Rascunho, revisão, publicação e retirada. Quem escreve um tópico não o revisa nem publica.</p></div></header>
+    <p id="mine" class="hint"></p>
+
+    <section class="card" aria-labelledby="topics-title">
+      <div class="card-head"><div><h2 id="topics-title">Tópicos</h2></div><button type="button" id="new-topic" class="primary">Novo rascunho</button></div>
+      <ul id="topics" class="shops"></ul>
+    </section>
+
+    <section class="card" id="editor" aria-labelledby="editor-title" tabindex="-1" hidden>
+      <h2 id="editor-title">Rascunho</h2>
+      <form id="draft" class="fields"></form>
+      <div id="versions"></div>
+    </section>
+
+    <section class="card" aria-labelledby="sources-title">
+      <div class="card-head"><div><h2 id="sources-title">Fontes oficiais</h2><p class="hint">Só endereços https de portais .gov.br e .leg.br. O sistema não busca a página: quem confere é uma pessoa.</p></div></div>
+      <ul id="sources" class="shops"></ul>
+      <details><summary>Cadastrar fonte</summary><form id="source-form" class="fields">
+        <label>Órgão<input name="authority" required maxlength="120"></label>
+        <label>Título do documento<input name="title" required maxlength="200"></label>
+        <label>Número<input name="docRef" maxlength="80"></label>
+        <label>Endereço oficial<input name="url" type="url" required maxlength="500"></label>
+        <label>Natureza<select name="nature"><option value="NORMA">Norma</option><option value="ORIENTACAO_OFICIAL">Orientação oficial</option><option value="EM_ELABORACAO">Em elaboração (proposta, consulta, notícia)</option></select></label>
+        <label>Esfera<select name="sphere"><option value="FEDERAL">Federal</option><option value="STATE">Estadual</option><option value="MUNICIPAL">Municipal</option></select></label>
+        <label>Estado (sigla)<input name="uf" maxlength="2"></label>
+        <label>Cidade<input name="city" maxlength="80"></label>
+        <label>Publicada em<input name="publishedOn" type="date"></label>
+        <label>Edição ou versão<input name="edition" maxlength="80"></label>
+        <button>Cadastrar fonte</button>
+      </form></details>
+    </section>
+
+    <section class="card" aria-labelledby="feedback-title"><h2 id="feedback-title">Retornos das lojas</h2><ul id="feedback" class="shops"></ul></section>
+
+    <section class="card" aria-labelledby="gaps-title"><h2 id="gaps-title">Lacunas conhecidas</h2><ul id="gaps" class="shops"></ul>
+      <form id="gap-form" class="sub-form"><label>Âmbito<input name="scope" required maxlength="120"></label><label>O que falta<input name="note" required maxlength="500"></label><button>Registrar</button></form>
+    </section>
+
+    <section class="card" aria-labelledby="stats-title"><h2 id="stats-title">Uso nos últimos 90 dias</h2><ul id="stats" class="plain"></ul></section>
+
+    <section class="card" aria-labelledby="people-title"><h2 id="people-title">Funções editoriais</h2><p class="hint">Só o perfil administrador concede. O perfil de leitura não recebe função.</p><ul id="people" class="shops"></ul></section>
+  </div>
+</main>
+</div>
+<script src="/assets/shell.js"></script>
+<script src="/assets/fuso.js"></script>
+<script src="/assets/guia-admin.js"></script>
+</body>
+</html>

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"criedoseujeito/api/internal/guide"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/shoplife"
@@ -16,10 +17,17 @@ import (
 type lifecycleView struct {
 	shoplife.State
 	Owner bool `json:"owner"`
+	Guide bool `json:"guide,omitempty"`
 }
 
 func (s *server) getLifecycle(w http.ResponseWriter, r *http.Request, p identity.Principal) {
 	out := lifecycleView{Owner: p.Role == identity.RoleOwner}
+	// The menu of the panel reads this to show the guide's entry (decision 0059). A failure to know is "off".
+	if on, err := guide.On(r.Context(), s.Pool); err != nil {
+		s.Log.Error("read the guide switch", "error", err)
+	} else {
+		out.Guide = on
+	}
 	err := s.shopTx(r, p, "", func(tx pgx.Tx) (err error) {
 		out.State, err = shoplife.Read(r.Context(), tx, time.Now())
 		return err

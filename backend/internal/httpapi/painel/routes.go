@@ -35,6 +35,8 @@ type server struct {
 	bySlug    *identity.Limiter
 	byNewShop *identity.Limiter
 	byInvite  *identity.Limiter
+
+	byGuideFeedback *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -58,6 +60,8 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byNewShop:      identity.NewLimiter(signupsPerIP(), time.Hour),
 		bySlug:         identity.NewLimiter(600, time.Hour),
 		byInvite:       identity.NewLimiter(30, time.Hour),
+
+		byGuideFeedback: identity.NewLimiter(20, time.Hour),
 	}
 	owner, desk := identity.RoleOwner, identity.RoleAttendant
 	mux.HandleFunc("POST /api/v1/shop/auth/login", s.login)
@@ -225,6 +229,14 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("GET /api/v1/import/status", s.agent(s.importStatus))
 	mux.Handle("POST /api/v1/import/theme/analyze", s.agent(s.importThemeAnalyze))
 	mux.Handle("PUT /api/v1/import/theme", s.agent(s.importThemeApply))
+	// The shop's guide (decision 0059): 404 while off. The production role has no screens.
+	mux.Handle("GET /api/v1/shop/guide", s.guided(s.staff(s.guideOverview, owner, desk)))
+	mux.Handle("GET /api/v1/shop/guide/topics", s.guided(s.staff(s.guideTopics, owner, desk)))
+	mux.Handle("GET /api/v1/shop/guide/topics/{slug}", s.guided(s.staff(s.guideTopic, owner, desk)))
+	mux.Handle("GET /api/v1/shop/guide/context", s.guided(s.staff(s.guideContext, owner, desk)))
+	mux.Handle("PUT /api/v1/shop/guide/profile", s.guided(s.staff(s.putGuideProfile, owner)))
+	mux.Handle("POST /api/v1/shop/guide/state", s.guided(s.staff(s.guideState, owner, desk)))
+	mux.Handle("POST /api/v1/shop/guide/topics/{slug}/feedback", s.guided(s.staff(s.guideFeedback, owner, desk)))
 	mux.HandleFunc("GET /api/v1/public/branding", s.publicBranding)
 	mux.HandleFunc("GET /api/v1/public/branding/assets/{id}", s.publicBrandAsset)
 }
