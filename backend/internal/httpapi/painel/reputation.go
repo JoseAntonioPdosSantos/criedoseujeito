@@ -10,6 +10,7 @@ import (
 	"rsc.io/qr"
 
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/reputation"
@@ -23,9 +24,19 @@ func (s *server) declareDelivered(w http.ResponseWriter, r *http.Request, p iden
 		s.Feedback(w, r, reputation.ErrNotFound)
 		return
 	}
+	var held bool
 	err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) error {
+		// A present held for a new check is not handed over before it.
+		review, err := gift.Review(r.Context(), tx)
+		if held = review[id]; err != nil || held {
+			return err
+		}
 		return reputation.Declare(r.Context(), tx, id, p.UserID)
 	})
+	if held {
+		comum.Problem(w, r, http.StatusConflict, "GIFT_REVIEW", "Reconfira a composição e o preparo deste presente antes de entregar.")
+		return
+	}
 	if err != nil {
 		s.Feedback(w, r, err)
 		return

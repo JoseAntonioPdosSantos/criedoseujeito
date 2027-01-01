@@ -279,6 +279,14 @@ func (s *Service) prove(ctx context.Context, a Account, p Proof) error {
 	return err
 }
 
+// CheckPassword asks a session opened with the password to type it again.
+func (s *Service) CheckPassword(ctx context.Context, a Account, password string) error {
+	if a.Via != ViaPassword {
+		return ErrNeedCurrent
+	}
+	return s.prove(ctx, a, Proof{Current: password})
+}
+
 // SetCredentials registers the e-mail and password that let the person enter without a link, and changes them. A
 // forgotten password is recovered by entering with a link and the code. The other sessions end.
 func (s *Service) SetCredentials(ctx context.Context, a Account, token, email, password string, proof Proof) error {

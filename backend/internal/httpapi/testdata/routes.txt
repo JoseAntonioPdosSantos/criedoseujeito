@@ -85,6 +85,7 @@ admin POST /api/v1/admin/trust/simulate
 admin PUT /api/v1/admin/commercial/settings
 admin PUT /api/v1/admin/defaults/{key}
 admin PUT /api/v1/admin/guide/feedback/{id}
+admin PUT /api/v1/admin/guide/monitor/{id}
 admin PUT /api/v1/admin/guide/people/{id}/roles
 admin PUT /api/v1/admin/guide/sources/{id}/check
 admin PUT /api/v1/admin/guide/topics/{id}/draft
@@ -242,6 +243,7 @@ painel POST /api/v1/shop/networks/{id}/units
 painel POST /api/v1/shop/onboarding/review/skip
 painel POST /api/v1/shop/orders/{id}/decision
 painel POST /api/v1/shop/orders/{id}/delivered
+painel POST /api/v1/shop/orders/{id}/gift-check
 painel POST /api/v1/shop/preview
 painel POST /api/v1/shop/publication/company/refresh
 painel POST /api/v1/shop/publication/contest
@@ -289,9 +291,11 @@ painel PUT /api/v1/shop/team/{user}
 painel PUT /api/v1/shop/timezone
 painel PUT /api/v1/shop/whatsapp/connections/{id}/flow
 usuario DELETE /api/v1/account
+usuario DELETE /api/v1/account/gifts/blocks/{id}
 usuario DELETE /api/v1/account/gifts/grants/{id}
 usuario DELETE /api/v1/account/gifts/invites/{id}
 usuario DELETE /api/v1/account/photo
+usuario DELETE /api/v1/account/privacy/consents/{purpose}
 usuario DELETE /api/v1/account/sessions
 usuario DELETE /api/v1/public/photos/{id}
 usuario GET /api/v1/account/gifts
@@ -301,6 +305,7 @@ usuario GET /api/v1/account/number
 usuario GET /api/v1/account/orders
 usuario GET /api/v1/account/orders/{shop}/{protocol}
 usuario GET /api/v1/account/photo
+usuario GET /api/v1/account/privacy
 usuario GET /api/v1/account/proof
 usuario GET /api/v1/account/sessions
 usuario GET /api/v1/account/shops
@@ -312,6 +317,7 @@ usuario GET /api/v1/public/orders/{protocol}/feedback
 usuario GET /api/v1/public/ready
 usuario POST /api/v1/account/code
 usuario POST /api/v1/account/confirm
+usuario POST /api/v1/account/gifts/grants/{id}/block
 usuario POST /api/v1/account/gifts/invites
 usuario POST /api/v1/account/gifts/later
 usuario POST /api/v1/account/gifts/redeem
@@ -321,6 +327,7 @@ usuario POST /api/v1/account/number
 usuario POST /api/v1/account/number/code
 usuario POST /api/v1/account/number/verify
 usuario POST /api/v1/account/photo
+usuario POST /api/v1/account/privacy/export
 usuario POST /api/v1/account/proof
 usuario POST /api/v1/account/proof/confirm
 usuario POST /api/v1/account/shops/{slug}/open

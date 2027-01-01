@@ -248,6 +248,7 @@ type State struct {
 	Invites  []Invite     `json:"invites"`
 	Given    []Permission `json:"given"`    // who may choose presents for the person
 	Received []Permission `json:"received"` // for whom the person may choose
+	Blocked  []Permission `json:"blocked"`  // whose invitations acceptance the person refuses
 }
 
 // The other person by their @ or, without one, the first word of their name.
@@ -265,7 +266,7 @@ const receivedSQL = `SELECT g.id::text, ` + calledSQL + `, '' FROM gift_grant g 
 	WHERE g.giver_id = $1 AND g.revoked_at IS NULL ORDER BY g.created_at`
 
 func (s *Service) State(ctx context.Context, accountID string) (State, error) {
-	out := State{Consents: []string{}, Likes: []string{}, Avoids: []string{}, Invites: []Invite{}}
+	out := State{Consents: []string{}, Likes: []string{}, Avoids: []string{}, Invites: []Invite{}, Blocked: []Permission{}}
 	have, err := consents(ctx, s.pool, accountID)
 	if err != nil {
 		return out, err
@@ -293,7 +294,11 @@ func (s *Service) State(ctx context.Context, accountID string) (State, error) {
 		WHERE g.owner_id = $1 AND g.revoked_at IS NULL ORDER BY g.created_at`, accountID); err != nil {
 		return out, err
 	}
-	out.Received, err = permissions(ctx, s.pool, receivedSQL, accountID)
+	if out.Received, err = permissions(ctx, s.pool, receivedSQL, accountID); err != nil {
+		return out, err
+	}
+	out.Blocked, err = permissions(ctx, s.pool, `SELECT g.id::text, `+calledSQL+`, g.label
+		FROM gift_block g JOIN customer_account a ON a.id = g.blocked_id WHERE g.owner_id = $1 ORDER BY g.created_at`, accountID)
 	return out, err
 }
 
@@ -505,6 +510,14 @@ func (s *Service) Redeem(ctx context.Context, giverID, token string) error {
 		if !have[Receive] {
 			return ErrNotFound
 		}
+		// A blocked person is answered as if the invitation did not exist, and it stays open for who it was meant for.
+		var blocked bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM gift_block WHERE owner_id = $1 AND blocked_id = $2)`, owner, giverID).Scan(&blocked); err != nil {
+			return err
+		}
+		if blocked {
+			return ErrNotFound
+		}
 		if _, err := tx.Exec(ctx, `UPDATE gift_grant SET revoked_at = now() WHERE owner_id = $1 AND giver_id = $2 AND revoked_at IS NULL`, owner, giverID); err != nil {
 			return err
 		}
@@ -620,6 +633,35 @@ func Mark(ctx context.Context, tx pgx.Tx, orderID string, c *Choice) error {
 // Presents says which of the orders of the shop are presents.
 func Presents(ctx context.Context, tx pgx.Tx) (map[string]bool, error) {
 	rows, err := tx.Query(ctx, `SELECT order_id::text FROM order_gift`)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out := map[string]bool{}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
+}
+
+// Review says which confirmed presents of the shop have to be looked at again before they are made or handed
+// over: something they were judged on changed after the check. It covers a permission that ended, what the person
+// declares, the published menu and the shop's ingredients and recipes (a new supplier or recipe is recorded there).
+// It never says which, so that it tells nothing about the person.
+func Review(ctx context.Context, tx pgx.Tx) (map[string]bool, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT o.order_id::text FROM order_gift o
+		JOIN customer_order c ON c.tenant_id = o.tenant_id AND c.id = o.order_id
+		JOIN order_pii p ON p.tenant_id = o.tenant_id AND p.order_id = o.order_id AND p.erased_at IS NULL
+		LEFT JOIN gift_grant g ON g.id = o.grant_id
+		LEFT JOIN order_delivery d ON d.tenant_id = o.tenant_id AND d.order_id = o.order_id
+		WHERE c.status = 'CONFIRMADO' AND d.declared_at IS NULL AND o.checked_at IS NOT NULL AND (
+		  g.id IS NULL OR g.revoked_at IS NOT NULL
+		  OR EXISTS (SELECT 1 FROM account_consent x WHERE x.account_id = g.owner_id AND x.revoked_at > o.checked_at)
+		  OR EXISTS (SELECT 1 FROM account_restriction x WHERE x.account_id = g.owner_id AND x.updated_at > o.checked_at)
+		  OR EXISTS (SELECT 1 FROM catalog x WHERE x.published_at > o.checked_at)
+		  OR EXISTS (SELECT 1 FROM cost_ingredient x WHERE x.updated_at > o.checked_at)
+		  OR EXISTS (SELECT 1 FROM cost_sheet x WHERE x.updated_at > o.checked_at))`)
 	if err != nil {
 		return nil, err
 	}

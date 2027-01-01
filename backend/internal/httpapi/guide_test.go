@@ -597,3 +597,68 @@ func routeLines(t *testing.T) []string {
 	}
 	return strings.Split(strings.TrimSpace(string(raw)), "\n")
 }
+
+// E-V2-11: nobody grants themselves a part, addresses of colleagues are for who manages them, the manager's allergen
+// warning is the owner's, reports are kept apart by the database and triaged by someone with a role.
+func TestGuideSegregationAndWhoSeesWhat(t *testing.T) {
+	g := newGuideEnv(t)
+	g.adm(g.boss, "PUT", "/people/"+g.ids["boss"]+"/roles", map[string]any{"roles": []string{"PUBLISHER"}}, 409)
+	if n := g.count(`SELECT count(*) FROM guide_role WHERE user_id = $1`, g.ids["boss"]); n != 0 {
+		t.Errorf("granted to oneself: %d", n)
+	}
+
+	mails := func(c *http.Cookie) string {
+		raw, _ := json.Marshal(g.adm(c, "GET", "", nil, 200)["people"])
+		return string(raw)
+	}
+	if !strings.Contains(mails(g.boss), "legal@exemplo.test") {
+		t.Error("the administrator cannot tell who is who")
+	}
+	if got := mails(g.analyst); strings.Contains(got, "legal@exemplo.test") || !strings.Contains(got, "analyst@exemplo.test") {
+		t.Errorf("addresses shown to an analyst: %s", got)
+	}
+
+	// A catalog with something unreviewed: the card is for who can solve it.
+	doc := reviewed(t)
+	for _, options := range doc.Options {
+		options[0].Reviewed = false
+		break
+	}
+	g.catalog("PUT", "", map[string]any{"revision": 0, "document": doc}, g.owner, 200)
+	if !strings.Contains(g.shop(g.owner, "GET", "", "", 200), "sys:allergens") {
+		t.Fatal("the owner has no allergen card")
+	}
+	for _, path := range []string{"", "/context?place=PRODUCT"} {
+		if strings.Contains(g.shop(g.attendant, "GET", path, "", 200), "sys:allergens") {
+			t.Errorf("the attendant was shown the owner's warning at %q", path)
+		}
+	}
+	g.shop(g.attendant, "POST", "/state", `{"item":"sys:allergens","version":1,"action":"dismiss"}`, 404)
+
+	source := g.source("ORIENTACAO_OFICIAL", true)
+	g.published("segregacao", synthetic("Segregação", source, "OFFICIAL"))
+	g.shop(g.owner, "POST", "/topics/segregacao/feedback", `{"version":1,"kind":"OUTDATED","comment":"conferir"}`, 204)
+	var report string
+	if err := g.env.admin.QueryRow(context.Background(), `SELECT id::text FROM guide_feedback`).Scan(&report); err != nil {
+		t.Fatal(err)
+	}
+	g.adm(g.boss, "PUT", "/feedback/"+report, map[string]any{"note": "x"}, 403)
+	g.adm(g.legal, "PUT", "/feedback/"+report, map[string]any{"note": "visto"}, 204)
+	if n := g.count(`SELECT count(*) FROM guide_feedback WHERE status = 'TRIAGED' AND triaged_by = $1`, g.ids["legal"]); n != 1 {
+		t.Errorf("triage: %d", n)
+	}
+
+	// The database refuses a report written in another shop's name, whatever the program asks.
+	ctx := context.Background()
+	tx, err := g.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, g.env.ids["a"]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO guide_feedback (tenant_id, topic_id, version, kind) SELECT $1, id, 1, 'USEFUL' FROM guide_topic`, g.env.ids["b"]); err == nil || !strings.Contains(err.Error(), "row-level security") {
+		t.Errorf("another shop's report: %v", err)
+	}
+}

@@ -138,6 +138,8 @@ type Order struct {
 	Erased bool        `json:"erased"` // the personal data was erased
 	// Gift is set only in the shop's panel: a present, to be checked before it is accepted.
 	Gift bool `json:"gift,omitempty"`
+	// GiftReview: something a confirmed present was judged on changed; it is held until the shop looks again.
+	GiftReview bool `json:"giftReview,omitempty"`
 }
 
 // Availability lists the days that take the order being built. With nothing in

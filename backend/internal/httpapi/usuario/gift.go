@@ -27,6 +27,8 @@ func (s *server) giftRoutes(mux comum.Mux) {
 	mux.HandleFunc("DELETE /api/v1/account/gifts/invites/{id}", s.gifted(gifts, s.giftEndInvite))
 	mux.HandleFunc("POST /api/v1/account/gifts/redeem", s.gifted(gifts, s.giftRedeem))
 	mux.HandleFunc("DELETE /api/v1/account/gifts/grants/{id}", s.gifted(gifts, s.giftEndPermission))
+	mux.HandleFunc("POST /api/v1/account/gifts/grants/{id}/block", s.gifted(gifts, s.giftBlock))
+	mux.HandleFunc("DELETE /api/v1/account/gifts/blocks/{id}", s.gifted(gifts, s.giftUnblock))
 	mux.HandleFunc("GET /api/v1/account/health", s.gifted(health, s.healthShow))
 	mux.HandleFunc("PUT /api/v1/account/health", s.gifted(health, s.healthSave))
 	mux.HandleFunc("GET /api/v1/public/gifts", s.gifted(gift.Features.Any, s.giftChoices))
@@ -101,7 +103,7 @@ func (s *server) giftState(w http.ResponseWriter, r *http.Request, a account.Acc
 	state.Consents = slices.DeleteFunc(state.Consents, func(p string) bool { return !f.Allowed(p) })
 	if !f.Gifts {
 		state = gift.State{Consents: state.Consents, Likes: []string{}, Avoids: []string{}, Invites: []gift.Invite{},
-			Given: []gift.Permission{}, Received: []gift.Permission{}}
+			Given: []gift.Permission{}, Received: []gift.Permission{}, Blocked: []gift.Permission{}}
 	}
 	out := struct {
 		gift.Features
@@ -226,6 +228,29 @@ func (s *server) giftEndPermission(w http.ResponseWriter, r *http.Request, a acc
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// Blocking and undoing it ask for the password: a forwarded link must not decide who may choose for someone.
+func (s *server) giftBlock(w http.ResponseWriter, r *http.Request, a account.Account, _ gift.Features) {
+	if needsPassword(w, r, a) {
+		return
+	}
+	if err := s.Gift.Block(r.Context(), a.ID, r.PathValue("id")); err != nil {
+		s.giftError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) giftUnblock(w http.ResponseWriter, r *http.Request, a account.Account, _ gift.Features) {
+	if needsPassword(w, r, a) {
+		return
+	}
+	if err := s.Gift.Unblock(r.Context(), a.ID, r.PathValue("id")); err != nil {
+		s.giftError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *server) healthShow(w http.ResponseWriter, r *http.Request, a account.Account, _ gift.Features) {
 	if needsPassword(w, r, a) {
 		return
@@ -329,6 +354,10 @@ func (s *server) choice(r *http.Request, tx pgx.Tx, c attendance.Customer, who c
 		return nil, err
 	}
 	if !ok || c.Preview {
+		return nil, gift.ErrUnavailable
+	}
+	// Choosing for someone is bounded, so it cannot be used to ask the same thing over and over.
+	if who.value != gift.Self && !s.byChoosing.Allow(who.account.ID+"|"+who.value) {
 		return nil, gift.ErrUnavailable
 	}
 	return s.Gift.Resolve(r.Context(), tx, who.account.ID, who.value, who.account.Via == account.ViaPassword)

@@ -235,7 +235,7 @@ func (s *server) guideOverview(w http.ResponseWriter, r *http.Request, p identit
 			Total int `json:"total"`
 		} `json:"progress"`
 	}{Notice: guideNotice, Owner: p.Role == identity.RoleOwner, ProfileSet: v.set, Profile: v.profile, Actions: []guideCard{}, Themes: []themeRow{}, Updates: []update{}}
-	if card, ok := v.allergenCard(); ok {
+	if card, ok := v.allergenCard(); ok && out.Owner {
 		out.Actions = append(out.Actions, card)
 	}
 	if !v.set && out.Owner {
@@ -378,7 +378,7 @@ func (s *server) guideContext(w http.ResponseWriter, r *http.Request, p identity
 		return
 	}
 	cards := []guideCard{}
-	if card, ok := v.allergenCard(); ok && place != "SHEET" {
+	if card, ok := v.allergenCard(); ok && place != "SHEET" && p.Role == identity.RoleOwner {
 		cards = append(cards, card)
 	}
 	for _, i := range v.items {
@@ -430,7 +430,7 @@ func (s *server) guideState(w http.ResponseWriter, r *http.Request, p identity.P
 				}
 			}
 		}
-		if topic == "" && (in.Item != systemAllergens || in.Version < 1 || in.Version > v.pending || (in.Action != "dismiss" && in.Action != "snooze")) {
+		if topic == "" && (in.Item != systemAllergens || p.Role != identity.RoleOwner || in.Version < 1 || in.Version > v.pending || (in.Action != "dismiss" && in.Action != "snooze")) {
 			return guide.ErrNotFound
 		}
 		if event := guideEvents[in.Action]; event != "" && topic != "" {

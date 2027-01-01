@@ -26,6 +26,10 @@ type server struct {
 	byInvite, byRedeem, byRedeemIP *identity.Limiter
 	// codes shown to be sent to the platform, per account and per address
 	byProof, byProofIP *identity.Limiter
+	// requests made while choosing for someone, per account and permission
+	byChoosing *identity.Limiter
+	// copies of one's own data
+	byExport *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -48,8 +52,15 @@ func Register(mux comum.Mux, base *comum.Server) {
 
 		byProof:   identity.NewDurable(base.Pool, "account-proof", 10, time.Hour),
 		byProofIP: identity.NewDurable(base.Pool, "account-proof-ip", 30, time.Hour),
+
+		byChoosing: identity.NewDurable(base.Pool, "gift-choosing", 300, time.Hour),
+		byExport:   identity.NewDurable(base.Pool, "export", 5, time.Hour),
 	}
 	s.giftRoutes(mux)
+	// The rights of the person over their own data, whatever is switched on.
+	mux.HandleFunc("GET /api/v1/account/privacy", s.privacyShow)
+	mux.HandleFunc("POST /api/v1/account/privacy/export", s.privacyExport)
+	mux.HandleFunc("DELETE /api/v1/account/privacy/consents/{purpose}", s.privacyRevoke)
 	mux.HandleFunc("GET /api/v1/public/orders/{protocol}/feedback", s.orderFeedback)
 	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/delivery/code", s.deliveryCode)
 	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/delivery", s.answerDelivery)

@@ -181,6 +181,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("PUT /api/v1/shop/ready/items/{id}", s.staff(s.saveReadyItem, owner))
 	mux.Handle("GET /api/v1/shop/orders", s.staff(s.listOrders, owner, desk))
 	mux.Handle("POST /api/v1/shop/orders/{id}/decision", s.staff(s.decideOrder, owner, desk))
+	mux.Handle("POST /api/v1/shop/orders/{id}/gift-check", s.staff(s.checkGift, owner, desk))
 	mux.Handle("GET /api/v1/shop/orders/{id}/photos/{photo}", s.staff(s.orderPhoto, owner, desk))
 	mux.Handle("PUT /api/v1/shop/products/{id}/photo", s.staff(s.putProductPhoto, owner))
 	mux.Handle("DELETE /api/v1/shop/products/{id}/photo", s.staff(s.deleteProductPhoto, owner))
