@@ -621,8 +621,9 @@ func TestGuideSegregationAndWhoSeesWhat(t *testing.T) {
 	// A catalog with something unreviewed: the card is for who can solve it.
 	doc := reviewed(t)
 	for _, options := range doc.Options {
-		options[0].Reviewed = false
-		break
+		for i := range options {
+			options[i].Reviewed = false
+		}
 	}
 	g.catalog("PUT", "", map[string]any{"revision": 0, "document": doc}, g.owner, 200)
 	if !strings.Contains(g.shop(g.owner, "GET", "", "", 200), "sys:allergens") {
@@ -636,7 +637,13 @@ func TestGuideSegregationAndWhoSeesWhat(t *testing.T) {
 	g.shop(g.attendant, "POST", "/state", `{"item":"sys:allergens","version":1,"action":"dismiss"}`, 404)
 
 	source := g.source("ORIENTACAO_OFICIAL", true)
-	g.published("segregacao", synthetic("Segregação", source, "OFFICIAL"))
+	ahead := synthetic("Segregação", source, "OFFICIAL")
+	ahead["legalFrom"] = "2099-01-01"
+	g.published("segregacao", ahead)
+	// A rule with a date of its own ahead reaches the shop with that date, so that it is said as a future change.
+	if got := g.shop(g.owner, "GET", "/topics/segregacao", "", 200); !strings.Contains(got, `"legalFrom":"2099-01-01"`) {
+		t.Errorf("the future date is lost: %s", got)
+	}
 	g.shop(g.owner, "POST", "/topics/segregacao/feedback", `{"version":1,"kind":"OUTDATED","comment":"conferir"}`, 204)
 	var report string
 	if err := g.env.admin.QueryRow(context.Background(), `SELECT id::text FROM guide_feedback`).Scan(&report); err != nil {
@@ -661,4 +668,13 @@ func TestGuideSegregationAndWhoSeesWhat(t *testing.T) {
 	if _, err := tx.Exec(ctx, `INSERT INTO guide_feedback (tenant_id, topic_id, version, kind) SELECT $1, id, 1, 'USEFUL' FROM guide_topic`, g.env.ids["b"]); err == nil || !strings.Contains(err.Error(), "row-level security") {
 		t.Errorf("another shop's report: %v", err)
 	}
+}
+
+// A part taken back stops counting at the next request.
+func TestAGuideRoleTakenBackStopsAtOnce(t *testing.T) {
+	g := newGuideEnv(t)
+	source := g.source("ORIENTACAO_OFICIAL", true)
+	topic := g.adm(g.author, "POST", "/topics", map[string]any{"slug": "retirada", "content": synthetic("Retirada", source, "OFFICIAL")}, 200)["id"].(string)
+	g.adm(g.boss, "PUT", "/people/"+g.ids["author"]+"/roles", map[string]any{"roles": []string{}}, 204)
+	g.adm(g.author, "POST", "/topics/"+topic+"/submit", map[string]any{"revision": 1}, 403)
 }
