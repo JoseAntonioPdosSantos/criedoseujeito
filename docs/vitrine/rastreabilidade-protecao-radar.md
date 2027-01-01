@@ -12,6 +12,10 @@ A revisão independente (COMPL-08) **não foi feita**: quem implementou foi quem
 Testes: `protect_test.go`, `protect_gaps_test.go`, `regulatory_test.go`, `monitor_test.go`, `guide_test.go` (em
 `backend/internal/httpapi`), `backend/internal/regmonitor/*_test.go`, `e2e/specs/espaco.spec.mjs` e `guia.spec.mjs`.
 
+Conferência em 2027-01-01, na branch `feat/prontidao`, depois do último commit de código: `make web`; `make check`
+(gofmt, vet e testes com `-race`) sem falha; `sh e2e/run.sh` completa com 258 testes aprovados e 1 pulado. Nada foi
+publicado em ambiente em serviço.
+
 ## Proteção (PROD, COZ, COMP)
 
 | ID | Estado | Evidência ou o que falta |
