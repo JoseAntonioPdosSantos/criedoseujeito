@@ -263,6 +263,14 @@ func With(alerting, writing bool) []*Tool {
 			list = append(list, t)
 		}
 	}
+	if feature.Env(feature.RFQ) {
+		list = append(list, rfqQuestion())
+		if writing {
+			list = append(list, prepare("rfq_preparar_proposta", "Preparar proposta de orçamento", "Prepara a proposta a um pedido de orçamento.",
+				[]string{"pedido", "valor_centavos", "descricao"}, map[string]*jsonschema.Schema{"pedido": text(40, "Id do pedido de orçamento"),
+					"valor_centavos": integer(1, 100_000_000, "Valor"), "entrega_centavos": integer(0, 100_000_000, "Entrega"), "descricao": text(500, "O que inclui, sem contato nem saúde")}))
+		}
+	}
 	for _, t := range list {
 		r, err := t.Schema.Resolve(nil)
 		if err != nil {

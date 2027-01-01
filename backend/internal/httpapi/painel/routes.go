@@ -245,4 +245,5 @@ func Register(mux comum.Mux, base *comum.Server) {
 	s.registerDiscover(mux)
 	s.registerProtect(mux)
 	s.registerGrowth(mux)
+	s.registerQuotes(mux)
 }

@@ -73,6 +73,8 @@ func run(ctx context.Context, args []string) error {
 		return discoverAdmin(ctx, args[1:])
 	case "reserved-addresses":
 		return reservedAddresses(ctx)
+	case "rfq-hold":
+		return rfqHold(ctx, args[1:])
 	case "mcp-block":
 		return mcpBlock(ctx, args[1:])
 	}

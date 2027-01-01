@@ -66,7 +66,7 @@ func TestCampaignFromYesToSimulation(t *testing.T) {
 	}
 	// The shop never reads who: not in the page, not in the list.
 	page := e.do("GET", "/painel/campanhas", "", e.owner).Body.String()
-	if strings.Contains(page, "cliente.test") || strings.Contains(page, "+5581944") {
+	if strings.Contains(page, "cliente.test") || strings.Contains(page, "5581944400") {
 		t.Error("the page names people")
 	}
 	dir := t.TempDir()

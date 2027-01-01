@@ -144,7 +144,109 @@
       message('news-message'), list((d.shops || []).map(row), 'Você ainda não tem lojas.'));
   }
 
-  const parts = {growth: () => section('novidades', 'Novidades', 'Novidades das lojas', paintNews), personal: () => {
+  // Requests for a quote between shops (decision 0071). Nobody learns who asks until an offer is accepted.
+  const OFFER = {SENT: 'Aguardando você', ACCEPTED: 'Aceita: aguardando a loja confirmar', NOT_CHOSEN: 'Não escolhida', CONFIRMED: 'A loja confirmou que atende', DECLINED: 'A loja não vai atender'};
+  const QUOTE = {DRAFT: 'Rascunho: ninguém vê', OPEN: 'Publicado', EXPIRED: 'Venceu', ACCEPTED: 'Proposta escolhida', CLOSED: 'Encerrado', HELD: 'Em análise da plataforma'};
+  async function paintQuotes(box, prefill) {
+    const {quotes} = await call('GET', '/quotes');
+    const again = () => paintQuotes(box);
+    let from = {};
+    try { from = JSON.parse(prefill || '{}'); } catch { /* an address somebody cut short */ }
+    const offer = (q, o) => el('li', {}, el('strong', {textContent: `${o.shop}: ${brl(o.priceCents)}${o.deliveryCents ? ` + entrega ${brl(o.deliveryCents)}` : ''}`}),
+      el('small', {textContent: `${o.description} · ${OFFER[o.status] || o.status}`}),
+      el('a', {href: `/${o.slug}`, textContent: 'Ver a loja', 'aria-label': `Ver a loja ${o.shop}`}),
+      q.status === 'OPEN' && o.status === 'SENT' ? el('div', {}, check(`Enviar meu nome e telefone para ${o.shop}`, {id: `share-${o.id}`}),
+        button('Escolher esta proposta', guard('quote-message', async () => {
+          await call('POST', `/quotes/${q.id}/accept`, {offer: o.id, shareContact: $(`share-${o.id}`).checked});
+          await again(); say('quote-message', 'Proposta escolhida. A loja vai confirmar se atende.');
+        }), {'aria-label': `Escolher a proposta de ${o.shop}`})) : null);
+    const row = q => el('li', {}, el('strong', {textContent: `${q.category} · ${calendarDay(q.day)}`}),
+      el('small', {textContent: `${q.city}/${q.uf} · quantidade ${q.quantity} · ${QUOTE[q.status] || q.status}`}), el('p', {textContent: q.description}),
+      q.status === 'DRAFT' ? button('Publicar para as lojas', guard('quote-message', async () => {
+        await call('POST', `/quotes/${q.id}/publish`); await again(); say('quote-message', 'Publicado. As propostas aparecem aqui.');
+      }), {'aria-label': `Publicar: ${q.category}`}) : null,
+      ['DRAFT', 'OPEN', 'HELD'].includes(q.status) ? button(q.status === 'DRAFT' ? 'Apagar' : 'Encerrar', guard('quote-message', async () => {
+        await call('DELETE', `/quotes/${q.id}`); await again();
+      }), {'aria-label': `${q.status === 'DRAFT' ? 'Apagar' : 'Encerrar'}: ${q.category}`}) : null,
+      q.offers.length ? el('ul', {className: 'sessions'}, ...q.offers.map(o => offer(q, o))) : null);
+    box.replaceChildren(note('Descreva o que quer. Lojas da cidade que participam podem propor. Não é pedido nem pagamento.'), message('quote-message'),
+      list(quotes.map(row), 'Nenhum pedido de orçamento.'),
+      el('form', {onsubmit: guard('quote-message', async () => {
+        await call('POST', '/quotes', {category: $('q-category').value, description: $('q-description').value, city: $('q-city').value, uf: $('q-uf').value,
+          day: $('q-day').value, quantity: Number($('q-quantity').value), budgetCents: cents($('q-budget').value), delivery: $('q-delivery').checked});
+        await again(); say('quote-message', 'Rascunho salvo. Confira e publique.');
+      })}, el('h3', {textContent: 'Novo pedido de orçamento'}),
+      note('Não escreva nome, telefone, endereço nem informação de saúde.'),
+      field('Tipo de produto', {id: 'q-category', required: true, maxLength: 60, value: from.category || ''}),
+      field('O que você quer', {tag: 'textarea', id: 'q-description', required: true, maxLength: 500, rows: 4, value: from.description || ''}),
+      field('Cidade', {id: 'q-city', required: true, maxLength: 80, value: from.city || ''}),
+      field('Estado (UF)', {id: 'q-uf', required: true, maxLength: 2, value: from.uf || ''}),
+      field('Data', {id: 'q-day', type: 'date', required: true, value: from.day || ''}),
+      field('Quantidade', {id: 'q-quantity', type: 'number', min: 1, required: true, value: from.quantity || 1}),
+      field('Valor máximo (R$, opcional)', {id: 'q-budget', inputMode: 'decimal', value: reais(from.budgetCents)}),
+      check('Preciso de entrega', {id: 'q-delivery', checked: Boolean(from.delivery)}),
+      el('button', {className: 'button', textContent: 'Salvar rascunho'})));
+  }
+
+  // Party plans (decision 0072): each item says only what its own order or quote proves.
+  const STATE = {SEM_FORNECEDOR: 'Sem fornecedor', AGUARDANDO: 'Aguardando confirmação', CONFIRMADO: 'Confirmado pela loja', NAO_CONFIRMADO: 'Não confirmado'};
+  async function paintParties(box, id) {
+    const {plans} = await call('GET', '/events');
+    const plan = plans.find(p => p.id === id);
+    const view = plan ? await call('GET', `/events/${id}`) : null;
+    const quotes = (await call('GET', '/quotes').catch(() => ({quotes: []}))).quotes;
+    const orders = (await call('GET', '/orders')).orders || [];
+    const save = (p, items) => call('PUT', '/events', {...p, items});
+    const links = [['', 'Sem ligação'],
+      ...orders.map(o => [`o:${o.shop.slug}:${o.protocol}`, `Pedido ${o.protocol} (${o.shop.name})`]),
+      ...quotes.map(q => [`q:${q.id}`, `Orçamento: ${q.category}, ${calendarDay(q.day)}`])];
+    const linkOf = i => i.protocol ? `o:${i.shop}:${i.protocol}` : i.quoteId ? `q:${i.quoteId}` : '';
+    const linked = (item, value) => {
+      const [kind, a, b] = value.split(':');
+      return {category: item.category, ...(kind === 'o' ? {shop: a, protocol: b} : kind === 'q' ? {quoteId: a} : {})};
+    };
+    const item = (s, n) => {
+      const select = el('select', {id: `link-${n}`}, ...links.map(([v, t]) => el('option', {value: v, textContent: t, selected: v === linkOf(s)})));
+      select.onchange = guard('party-message', async () => {
+        await save(plan, plan.items.map((x, i) => i === n ? linked(x, select.value) : x));
+        await paintParties(box, id);
+      });
+      const found = view.suggestions[s.category] || [];
+      return el('li', {}, el('strong', {textContent: s.category}),
+        el('small', {textContent: `${STATE[s.state]}${s.valueCents ? ` · ${brl(s.valueCents)}` : ' · valor desconhecido'}${s.partial ? ' e itens a calcular' : ''}`}),
+        el('label', {}, `Ligar ${s.category} a`, select),
+        s.state === 'SEM_FORNECEDOR' && found.length ? el('ul', {}, ...found.map(f => el('li', {},
+          el('a', {href: `/${f.shop}`, textContent: `${f.name}: ${f.product}${f.fromCents ? ` (preço base ${brl(f.fromCents)})` : ' (preço sob consulta)'}`})))) : null);
+    };
+    if (view) {
+      const t = view.totals;
+      box.replaceChildren(el('p', {}, el('a', {href: '#festas', textContent: 'Voltar aos planos'})), el('h3', {textContent: `${plan.name} · ${calendarDay(plan.day)}`}),
+        note('Este plano não reserva nem pede nada. Cada loja confirma o seu item.'), message('party-message'),
+        el('ul', {className: 'sessions'}, ...view.items.map(item)),
+        el('p', {}, el('strong', {textContent: `Confirmado: ${brl(t.confirmedCents)}. Aguardando: ${brl(t.pendingCents)}.`}),
+          ` Entrega informada à parte: ${brl(t.deliveryCents)}. Itens sem valor definido: ${t.unknown}.${plan.budgetCents ? ` Orçamento: ${brl(plan.budgetCents)}.` : ''}`),
+        button('Apagar este plano', guard('party-message', async () => { await call('DELETE', `/events/${id}`); location.hash = '#festas'; })));
+      return;
+    }
+    box.replaceChildren(note('Reúna o que a sua festa precisa e acompanhe cada item.'), message('party-message'),
+      list(plans.map(p => el('li', {}, el('a', {href: `#festas/${p.id}`, textContent: `${p.name} · ${calendarDay(p.day)}`}),
+        el('small', {textContent: p.items.map(i => i.category).join(', ')}))), 'Nenhum plano ainda.'),
+      el('form', {onsubmit: guard('party-message', async () => {
+        const items = $('p-items').value.split(',').map(s => s.trim()).filter(Boolean).map(category => ({category}));
+        const saved = await call('PUT', '/events', {name: $('p-name').value, city: $('p-city').value, uf: $('p-uf').value, day: $('p-day').value,
+          budgetCents: cents($('p-budget').value), items});
+        location.hash = `#festas/${saved.id}`;
+      })}, el('h3', {textContent: 'Novo plano'}),
+      field('Nome', {id: 'p-name', required: true, maxLength: 80}), field('Cidade', {id: 'p-city', required: true, maxLength: 80}),
+      field('Estado (UF)', {id: 'p-uf', maxLength: 2}), field('Data', {id: 'p-day', type: 'date', required: true}),
+      field('O que precisa, separado por vírgulas', {id: 'p-items', required: true, maxLength: 300, placeholder: 'bolo, salgados, doces'}),
+      field('Orçamento total (R$, opcional)', {id: 'p-budget', inputMode: 'decimal'}),
+      el('button', {className: 'button', textContent: 'Criar plano'})));
+  }
+
+  const parts = {rfq: () => section('orcamentos', 'Orçamentos', 'Pedidos de orçamento', paintQuotes),
+    events: () => section('festas', 'Festas', 'Planos de festa', paintParties),
+    growth: () => section('novidades', 'Novidades', 'Novidades das lojas', paintNews), personal: () => {
     section('datas', 'Datas', 'Datas para lembrar', paintOccasions);
     section('favoritos', 'Favoritos', 'Favoritos e desejos', paintFavorites);
     section('preferencias', 'Preferências', 'Minhas preferências', paintPreferences);

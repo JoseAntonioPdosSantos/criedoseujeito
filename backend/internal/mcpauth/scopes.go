@@ -49,6 +49,8 @@ var Scopes = []Scope{
 	{Name: "alerts:read", Label: "O que pede atenção: pedidos sem resposta, agenda vazia, avaliações", OwnerOnly: true, Alert: true},
 	{Name: "growth:read", Label: "Oportunidades, públicos em números e resultados de campanhas", OwnerOnly: true, Feature: feature.Growth},
 	{Name: "campaign:write", Label: "Mudar: guardar rascunho de campanha", OwnerOnly: true, Write: true, Feature: feature.Growth},
+	{Name: "rfq:read", Label: "Pedidos de orçamento que combinam com a loja, sem quem pede", OwnerOnly: true, Feature: feature.RFQ},
+	{Name: "rfq:write", Label: "Mudar: enviar propostas de orçamento", OwnerOnly: true, Write: true, Feature: feature.RFQ},
 	{Name: "schedule:write", Label: "Mudar: fechar e reabrir datas", OwnerOnly: true, Write: true},
 	{Name: "ready:write", Label: "Mudar: quantidades de pronta entrega", Write: true},
 	{Name: "reviews:write", Label: "Mudar: responder avaliações", OwnerOnly: true, Write: true},

@@ -351,6 +351,7 @@ func Tools() []*Tool {
 					"simulacao": out.Quote}, []string{"O pedido só existe depois que a pessoa o enviar na loja.", estimate}, nil
 			}},
 	)
+	all = append(all, planTools()...)
 	for _, t := range all {
 		r, err := t.Schema.Resolve(nil)
 		if err != nil {

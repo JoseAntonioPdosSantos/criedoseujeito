@@ -10,11 +10,13 @@ import (
 
 	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/events"
 	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/growth"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/ordering"
 	"criedoseujeito/api/internal/personal"
+	"criedoseujeito/api/internal/rfq"
 )
 
 // The rights of the person over what the account keeps (readiness round, E-V2-08): seeing it, taking a copy and
@@ -104,6 +106,16 @@ func (s *server) privacyExport(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	quoted, err := rfq.List(r.Context(), s.Pool, a.ID)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	parties, err := events.List(r.Context(), s.Pool, a.ID)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
 	token := comum.AccountToken(r)
 	sessions, err := s.Accounts.Sessions(r.Context(), a.ID, token)
 	if err != nil {
@@ -147,10 +159,12 @@ func (s *server) privacyExport(w http.ResponseWriter, r *http.Request) {
 		gift.Holdings
 		Personal  personal.State      `json:"personal"`
 		Marketing []growth.ShopChoice `json:"marketing"`
+		Quotes    []rfq.Mine          `json:"quoteRequests"`
+		Parties   []events.Plan       `json:"partyPlans"`
 		// Partial says something was left out of this copy.
 		Partial bool     `json:"partial"`
 		Missing []string `json:"notIncluded"`
-	}{now.UTC(), a, a.Phone, shops, orders, sessions, h, space, marketing, partial, []string{
+	}{now.UTC(), a, a.Phone, shops, orders, sessions, h, space, marketing, quoted, parties, partial, []string{
 		"a foto (baixe em Perfil)", "avaliações e reclamações feitas em uma loja", "o estado da conversa do WhatsApp",
 		"registros técnicos de segurança", "cópias de segurança"}})
 }

@@ -28,6 +28,7 @@ import (
 	"criedoseujeito/api/internal/registry"
 	"criedoseujeito/api/internal/regmonitor"
 	"criedoseujeito/api/internal/retention"
+	"criedoseujeito/api/internal/rfq"
 	"criedoseujeito/api/internal/safety"
 	"criedoseujeito/api/internal/shoplife"
 	"criedoseujeito/api/internal/whatsapp/rpc"
@@ -153,6 +154,19 @@ func run(ctx context.Context) error {
 	}()
 	go regmonitor.Daily(ctx, pool, os.Getenv("MC_GUIDE_MONITOR_FIXTURES"), log)
 	go growth.Run(ctx, pool, os.Getenv("MC_CAMPAIGN_DIR"), publicURL, log)
+	// Contacts of old quote requests are erased (decision 0071).
+	go func() {
+		for {
+			if err := rfq.Sweep(ctx, pool, time.Now()); err != nil && ctx.Err() == nil {
+				log.Error("quote sweep", "error", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(6 * time.Hour):
+			}
+		}
+	}()
 	// Reminders of dates, to who asked for them (decision 0068). Off unless turned on.
 	go personal.Run(ctx, pool, mail, publicURL, log)
 

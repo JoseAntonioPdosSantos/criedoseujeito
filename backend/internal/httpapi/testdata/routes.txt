@@ -219,6 +219,7 @@ painel GET /painel/cozinha
 painel GET /painel/cozinha.css
 painel GET /painel/descoberta
 painel GET /painel/descoberta.css
+painel GET /painel/orcamentos
 painel PATCH /api/v1/shop/whatsapp/connections/{id}
 painel POST /api/v1/import/brand/logo
 painel POST /api/v1/import/photos
@@ -301,6 +302,7 @@ painel POST /oauth/token
 painel POST /painel/campanhas
 painel POST /painel/cozinha
 painel POST /painel/descoberta
+painel POST /painel/orcamentos
 painel PUT /api/v1/import/products
 painel PUT /api/v1/import/profile
 painel PUT /api/v1/import/theme
@@ -334,6 +336,7 @@ painel PUT /api/v1/shop/team/{user}
 painel PUT /api/v1/shop/timezone
 painel PUT /api/v1/shop/whatsapp/connections/{id}/flow
 usuario DELETE /api/v1/account
+usuario DELETE /api/v1/account/events/{id}
 usuario DELETE /api/v1/account/gifts/blocks/{id}
 usuario DELETE /api/v1/account/gifts/grants/{id}
 usuario DELETE /api/v1/account/gifts/invites/{id}
@@ -341,8 +344,11 @@ usuario DELETE /api/v1/account/personal/favorites/{id}
 usuario DELETE /api/v1/account/personal/occasions/{id}
 usuario DELETE /api/v1/account/photo
 usuario DELETE /api/v1/account/privacy/consents/{purpose}
+usuario DELETE /api/v1/account/quotes/{id}
 usuario DELETE /api/v1/account/sessions
 usuario DELETE /api/v1/public/photos/{id}
+usuario GET /api/v1/account/events
+usuario GET /api/v1/account/events/{id}
 usuario GET /api/v1/account/features
 usuario GET /api/v1/account/gifts
 usuario GET /api/v1/account/handle/suggestions
@@ -357,6 +363,7 @@ usuario GET /api/v1/account/personal
 usuario GET /api/v1/account/photo
 usuario GET /api/v1/account/privacy
 usuario GET /api/v1/account/proof
+usuario GET /api/v1/account/quotes
 usuario GET /api/v1/account/sessions
 usuario GET /api/v1/account/shops
 usuario GET /api/v1/public/catalog
@@ -384,6 +391,9 @@ usuario POST /api/v1/account/personal/favorites
 usuario POST /api/v1/account/photo
 usuario POST /api/v1/account/privacy/export
 usuario POST /api/v1/account/proof
+usuario POST /api/v1/account/quotes
+usuario POST /api/v1/account/quotes/{id}/accept
+usuario POST /api/v1/account/quotes/{id}/publish
 usuario POST /api/v1/account/shops/{slug}/open
 usuario POST /api/v1/public/availability
 usuario POST /api/v1/public/orders
@@ -396,6 +406,7 @@ usuario POST /api/v1/public/price-preview
 usuario POST /api/v1/public/ready/orders
 usuario POST /api/v1/public/sessions
 usuario PUT /api/v1/account/credentials
+usuario PUT /api/v1/account/events
 usuario PUT /api/v1/account/gifts/consents
 usuario PUT /api/v1/account/gifts/tastes
 usuario PUT /api/v1/account/handle
