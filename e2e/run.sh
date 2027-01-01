@@ -65,6 +65,11 @@ for s in moldes joias; do
   "$work/bin/ferramentas" create-shop -slug $s -name "Loja $s" -email $s@exemplo.test >/dev/null
   "$work/bin/ferramentas" load-catalog -slug $s -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 done
+# two brands and one customer of both: the spec prepares them itself
+for s in jornada1 jornada2; do
+  "$work/bin/ferramentas" create-shop -slug $s -name "Loja $s" -email $s@exemplo.test >/dev/null
+  "$work/bin/ferramentas" load-catalog -slug $s -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+done
 # presents: the spec reviews its menu itself
 "$work/bin/ferramentas" create-shop -slug presente -name "Ateliê do Presente" -email presente@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug presente -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
