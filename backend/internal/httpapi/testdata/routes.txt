@@ -9,6 +9,7 @@ admin GET /api/v1/admin/contracts
 admin GET /api/v1/admin/defaults
 admin GET /api/v1/admin/defaults/{key}
 admin GET /api/v1/admin/guide
+admin GET /api/v1/admin/guide/radar
 admin GET /api/v1/admin/guide/regulatory
 admin GET /api/v1/admin/guide/topics/{id}
 admin GET /api/v1/admin/me
@@ -50,6 +51,7 @@ admin POST /api/v1/admin/groups
 admin POST /api/v1/admin/groups/{id}/benefits
 admin POST /api/v1/admin/groups/{id}/members
 admin POST /api/v1/admin/guide/gaps
+admin POST /api/v1/admin/guide/radar/{id}/{decision}
 admin POST /api/v1/admin/guide/regulatory
 admin POST /api/v1/admin/guide/regulatory/{id}/impact
 admin POST /api/v1/admin/guide/regulatory/{id}/{move}

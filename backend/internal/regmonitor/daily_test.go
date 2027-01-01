@@ -2,6 +2,7 @@ package regmonitor
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -53,6 +54,16 @@ func TestTheDailyRunHappensOnceADayAndObeysTheSwitches(t *testing.T) {
 		Daily(ctx, pool, folder, quiet)
 	}
 
+	// TestOneRunAtATime: while another program holds the run, this one reads nothing.
+	if _, err := admin.Exec(ctx, `SELECT pg_advisory_lock(hashtext('regmonitor'))`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(ctx, pool, Fixtures{FS: os.DirFS(dir)}, 0); !errors.Is(err, ErrBusy) {
+		t.Errorf("two at once: %v", err)
+	}
+	if _, err := admin.Exec(ctx, `SELECT pg_advisory_unlock(hashtext('regmonitor'))`); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("MC_FEATURE_GUIDE_MONITOR", "")
 	once(dir)
 	t.Setenv("MC_FEATURE_GUIDE_MONITOR", "on")

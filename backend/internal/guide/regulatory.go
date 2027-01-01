@@ -79,6 +79,16 @@ func (a Actor) Propose(ctx context.Context, tx pgx.Tx, c Change, known []string)
 			return "", bad("allergens", "Alergênico fora da lista.")
 		}
 	}
+	// What came out of the monitor goes on only after a person confirmed the dossier of that very version.
+	if item := deref(c.ItemID); item != "" {
+		var confirmed bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM guide_dossier WHERE item_id::text = $1 AND status = 'CONFIRMED')`, item).Scan(&confirmed); err != nil {
+			return "", err
+		}
+		if !confirmed {
+			return "", &StateError{"Confirme o dossiê desta observação antes de propor a mudança."}
+		}
+	}
 	var id string
 	err = tx.QueryRow(ctx, `INSERT INTO regulatory_change (item_id, title, analysis, notice, allergens, proposed_by)
 		VALUES (nullif($1, '')::uuid, $2, $3, $4, $5, $6) RETURNING id::text`, deref(c.ItemID), c.Title, c.Analysis, c.Notice, c.Allergens, a.ID).Scan(&id)
@@ -114,11 +124,13 @@ func (a Actor) Move(ctx context.Context, tx pgx.Tx, id, action string, version i
 	if !a.Has(m.role) {
 		return ErrForbidden
 	}
-	var status, proposed string
+	var status, proposed, approved string
 	var current int
-	var simulated bool
-	err := tx.QueryRow(ctx, `SELECT status, version, proposed_by::text, impact <> '{}' FROM regulatory_change WHERE id::text = $1 FOR UPDATE`, id).
-		Scan(&status, &current, &proposed, &simulated)
+	var simulated, outdated bool
+	err := tx.QueryRow(ctx, `SELECT c.status, c.version, c.proposed_by::text, coalesce(c.approved_by::text, ''), c.impact <> '{}',
+			EXISTS (SELECT 1 FROM guide_monitor_item i JOIN guide_monitor_item n ON n.url = i.url AND n.version > i.version WHERE i.id = c.item_id)
+		FROM regulatory_change c WHERE c.id::text = $1 FOR UPDATE OF c`, id).
+		Scan(&status, &current, &proposed, &approved, &simulated, &outdated)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -132,6 +144,10 @@ func (a Actor) Move(ctx context.Context, tx pgx.Tx, id, action string, version i
 		return &StateError{"Esta mudança não está na etapa certa."}
 	case action == "approve" && proposed == a.ID:
 		return &StateError{"Quem propôs não aprova."}
+	case action == "activate" && (a.ID == proposed || a.ID == approved):
+		return &StateError{"Quem propôs ou aprovou não aplica."}
+	case (action == "approve" || action == "activate") && outdated:
+		return &StateError{"A fonte mudou depois desta proposta. Revise o dossiê novo e proponha de novo."}
 	case action == "approve" && !simulated:
 		return &StateError{"Simule o impacto antes de aprovar."}
 	}

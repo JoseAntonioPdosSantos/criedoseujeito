@@ -113,12 +113,16 @@ test.describe('with the guide on', () => {
     expect(monitor('on').stdout).toContain('1 novo(s)');
     expect(monitor('on').stdout).toContain('0 novo(s)');
     await page.reload();
-    await expect(page.locator('#monitor')).toContainText('[TESTE] Documento observado');
+    await expect(page.locator('#radar')).toContainText('[TESTE] Documento observado');
+    await expect(page.locator('#radar')).toContainText('Aguarda revisão');
+    await expect(page.locator('#radar-sources')).toContainText('Não monitorada');
     await checked(page, 'curadoria');
 
     await adminAs(page, 'autora');
-    await page.getByRole('button', {name: 'Analisado: [TESTE] Documento observado'}).click();
-    await expect(page.locator('#monitor')).toContainText('Analisado');
+    // The author reads the dossier and decides nothing of it.
+    await page.locator('#radar').getByText('Dossiê').click();
+    await expect(page.locator('#radar')).toContainText('sem modelo de IA');
+    await expect(page.locator('#radar').getByRole('button', {name: /^Confirmar/})).toHaveCount(0);
     await page.getByText('Cadastrar fonte').first().click();
     const source = page.locator('#source-form');
     await source.getByLabel('Órgão').fill('[TESTE] Órgão');
@@ -161,6 +165,10 @@ test.describe('with the guide on', () => {
     await checked(page, 'rascunho');
 
     await adminAs(page, 'tecnica');
+    await page.locator('#radar').getByText('Dossiê').click();
+    await checked(page, 'radar dossie');
+    await page.getByRole('button', {name: 'Confirmar: [TESTE] Documento observado, versão 1'}).click();
+    await expect(page.locator('#radar')).toContainText('Confirmado');
     const row = page.locator('#sources li').filter({hasText: '[TESTE] Documento'});
     await row.getByText('Conferir').click();
     await row.getByLabel('Verificação').selectOption('VERIFIED');
