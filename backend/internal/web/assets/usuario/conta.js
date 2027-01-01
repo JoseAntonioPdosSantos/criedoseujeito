@@ -105,7 +105,8 @@ async function refresh() {
   $('handle').value = me.handle ? `@${me.handle}` : '';
   // Chosen once: afterwards it is only shown.
   $('handle').readOnly = !!me.handle;
-  $('handle-sure-label').hidden = $('handle-save').hidden = !!me.handle;
+  $('handle-sure-label').hidden = $('handle-save').hidden = !!me.handle || !me.space;
+  $('space-off').hidden = me.space;
   const avatar = $('avatar');
   if (me.hasPhoto) avatar.replaceChildren(el('img', {src: `/api/v1/account/photo?t=${Date.now()}`, alt: '', width: 84, height: 84}));
   else avatar.textContent = (me.name || '?').trim().slice(0, 1).toUpperCase();
@@ -141,7 +142,7 @@ async function route(moved = true) {
   say('space-message', '');
   // A session by link sees one shop until the code: said where that makes a difference, whether or not there is
   // anything elsewhere.
-  $('confirm-box').hidden = me.allShops || !['visao', 'pedidos', 'pedido', 'lojas', 'perfil'].includes(name);
+  $('confirm-box').hidden = me.allShops || !me.space || !['visao', 'pedidos', 'pedido', 'lojas', 'perfil'].includes(name);
   if (moved) $(`h-${name}`).focus({preventScroll: true});
   try {
     await VIEWS[name](...rest.map(decodeURIComponent));
@@ -272,7 +273,10 @@ $('end-others').onclick = async () => {
   try {
     await call('DELETE', '/sessions');
     await showSessions();
-    say('sessions-message', 'As outras sessões foram encerradas.');
+    // A session of only a link ends only the others opened by a link (decision 0061).
+    say('sessions-message', (await call('GET', '/sessions')).sessions.length > 1
+      ? 'As sessões abertas pelo link foram encerradas. Para encerrar as outras, entre com e-mail e senha.'
+      : 'As outras sessões foram encerradas.');
   } catch (e) { fail('sessions-message', e); }
 };
 
