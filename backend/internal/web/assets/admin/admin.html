@@ -338,6 +338,12 @@
     <section data-view="configuracoes">
       <header class="page-head"><div><h1>Configurações gerais</h1><p>Preferências de quem administra a plataforma.</p></div></header>
       <div class="card"><h2>Fuso horário</h2><div data-fuso></div></div>
+      <div id="wa-box" class="card" hidden>
+        <h2>WhatsApp da plataforma</h2>
+        <p class="hint">Número próprio da plataforma, separado das lojas e sem menu de atendimento. Recebe os códigos com que as pessoas provam o telefone e só responde a quem escreveu. O texto das mensagens não é guardado. Não use o número de uma loja.</p>
+        <div id="wa-body"></div>
+        <p id="wa-message" class="message" role="status"></p>
+      </div>
     </section>
 
     <section id="deletion-box" data-view="exclusao" aria-labelledby="deletion-title">
@@ -364,6 +370,7 @@
 <script src="/assets/monograma.js"></script>
 <script src="/assets/painel-marca.js"></script>
 <script src="/assets/shell.js"></script>
+<script src="/assets/wa-plataforma.js"></script>
 <script src="/assets/admin.js"></script>
 <script src="/assets/contratos.js"></script>
 <script src="/assets/admin-temas.js"></script>

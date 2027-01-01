@@ -25,6 +25,11 @@ func (s *server) publicReady(w http.ResponseWriter, r *http.Request) {
 		Items    []ordering.ReadyStock `json:"items"`
 		Notice   string                `json:"allergenNotice"`
 	}{Items: []ordering.ReadyStock{}, Notice: pricing.CrossContact}
+	// What is ready-made is not judged by the engine: with a choice for someone, none of it is offered.
+	if r.Header.Get(choosingHeader) != "" {
+		comum.WriteJSON(w, http.StatusOK, out)
+		return
+	}
 	err := s.Links.Within(r.Context(), comum.CustomerToken(r), func(tx pgx.Tx, _ attendance.Customer) error {
 		now := time.Now()
 		day, err := ordering.Today(r.Context(), tx, now)
@@ -56,6 +61,10 @@ func (s *server) publicReady(w http.ResponseWriter, r *http.Request) {
 func (s *server) reserveReady(w http.ResponseWriter, r *http.Request) {
 	var in ordering.ReadyRequest
 	if !comum.Decode(w, r, &in) {
+		return
+	}
+	if r.Header.Get(choosingHeader) != "" {
+		giftUnavailable(w, r)
 		return
 	}
 	token := comum.CustomerToken(r)

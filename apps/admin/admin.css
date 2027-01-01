@@ -34,3 +34,6 @@
 /* Modelos por segmento (decisão 0048). */
 .segment{margin:18px 0}
 .segment h3{margin:0}
+
+/* The QR code of the platform's WhatsApp (decision 0060). */
+.wa-qr{display:block;width:min(100%,260px);height:auto;image-rendering:pixelated;margin:8px 0;background:#fff}

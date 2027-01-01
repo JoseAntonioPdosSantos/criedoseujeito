@@ -1,0 +1,6 @@
+/* A curadoria do Guia (decisão 0059). */
+#draft fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 12px;min-width:0}
+#draft textarea,#draft input:not([type=checkbox]),#draft select{width:100%;box-sizing:border-box}
+#draft .check input{width:auto}
+#versions article{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
+.shop small{overflow-wrap:anywhere}

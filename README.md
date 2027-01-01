@@ -99,6 +99,13 @@ seja provisório (túnel `trycloudflare.com`, IP, `localhost`): aí a tela mostr
 `/nome-da-loja`. Configurar o nome não cria DNS nem certificado; o domínio precisa
 apontar para a instância antes.
 
+**Presentes e alergias** (decisão 0058) vêm desligados: `MC_FEATURE_GIFTS=on` e `MC_FEATURE_HEALTH=on` os ligam, e não
+devem ser ligados para pessoas reais antes da revisão jurídica e de segurança alimentar. Para desligar na hora, sem
+reiniciar: `ferramentas switch gifts off` (ou `health`); `ferramentas switch gifts env` volta ao que o ambiente diz.
+
+**Guia da Loja** (decisão 0059) vem desligado: `MC_FEATURE_GUIDE=on` o liga, e não deve ser ligado para lojas reais antes
+de haver revisores jurídico e técnico do conteúdo. Para desligar na hora: `ferramentas switch guide off`.
+
 ## Vendo como o cliente
 
 No painel, em **Enviar um link à mão**, gere um link e abra-o no mesmo computador.

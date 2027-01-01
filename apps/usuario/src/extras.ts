@@ -31,6 +31,20 @@ export function setLines(next: ExtraLine[]) {
   try { sessionStorage.setItem(storageKey, JSON.stringify({version: cartVersion, lines: current})); } catch { /* nothing kept */ }
 }
 
+// The cart and the pieces being built are kept by shop in this tab. When the shop is now open for someone
+// else than the one who started them, they are dropped.
+export function claimCart(slug: string, key: string) {
+  try {
+    const owner = `dono:${slug}`, before = sessionStorage.getItem(owner);
+    if (before && before !== key) {
+      for (const name of Object.keys(sessionStorage)) {
+        if (name === `extras.v2:${slug}` || name.startsWith(`cake.v8:${slug}:`)) sessionStorage.removeItem(name);
+      }
+    }
+    sessionStorage.setItem(owner, key);
+  } catch { /* private mode: nothing was kept */ }
+}
+
 // Words for a saved line, using the catalogue's names.
 export function words(doc: Catalog, line: ExtraLine): {title: string; detail: string} {
   const t = typeOf(doc, line.productId);

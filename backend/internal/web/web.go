@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"criedoseujeito/api/internal/guide"
 )
 
 //go:embed assets
@@ -35,7 +37,7 @@ var slugShape = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // addresses of the API that have "/assets/" in the middle are not one.
 var assetRef = regexp.MustCompile("([\"'`(])/assets/")
 
-// appPage is the customer's app, the one page the panel may frame.
+// appPage is the customer's app. It and the shop's public page are the pages the panel may frame.
 const appPage = "app/index.html"
 
 // pages are each area's addresses and the file of its folder that answers them.
@@ -53,8 +55,9 @@ var pages = map[string]map[string]string{
 		"/painel/empresas": "empresas.html", "/painel/empresas/nova-loja": "nova-loja.html", "/painel/rede": "rede.html",
 		"/painel/convite":   "convite.html",
 		"/painel/simulador": "simulador.html",
+		"/painel/guia":      "guia.html",
 	},
-	"admin": {"/admin": "admin.html", "/admin/confianca": "central.html"},
+	"admin": {"/admin": "admin.html", "/admin/confianca": "central.html", "/admin/guia": "guia.html"},
 }
 
 // Register adds the pages and supporting files of the given areas to the mux.
@@ -85,10 +88,10 @@ func Register(mux *http.ServeMux, areas ...string) {
 			})
 		}
 		contentType := contentTypes[ext]
-		// Only the panel's simulator, on this same address, may frame a page,
-		// and only the customer's.
+		// Only the panel, on this same address (the simulator and the preview of the
+		// shop page), may frame a page, and only those two.
 		framedBy := "'none'"
-		if strings.HasSuffix(source, "/"+appPage) {
+		if strings.HasSuffix(source, "/"+appPage) || strings.HasSuffix(source, "/vitrine.html") {
 			framedBy = "'self'"
 		}
 		// The signup and the public forms of the storefront ask Cloudflare's challenge when it is set up; only those
@@ -119,6 +122,10 @@ func Register(mux *http.ServeMux, areas ...string) {
 	}
 	for _, area := range areas {
 		for address, file := range pages[area] {
+			// The shop's guide and its curation have no page while off (decision 0059).
+			if file == "guia.html" && !guide.Enabled() {
+				continue
+			}
 			handler := page(area, "assets/"+area+"/"+file, "")
 			// The shop's public page is at its own address. Only a shape that can be
 			// a shop's address gets it; a robot's file or a typo is a plain 404.

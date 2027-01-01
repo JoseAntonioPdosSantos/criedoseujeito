@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
 
 	"criedoseujeito/api/internal/photos"
@@ -54,6 +55,11 @@ func readConfig(raw []byte) Config {
 	var c Config
 	if json.Unmarshal(raw, &c) != nil {
 		return Config{}.Normalize()
+	}
+	if c.Template != "" && !ValidTemplate(c.Template) {
+		// Stored by a version that knew more templates: the shop falls back to its default.
+		slog.Warn("branding: unknown storefront template ignored")
+		c.Template = ""
 	}
 	return c.Normalize()
 }
@@ -259,14 +265,14 @@ func Restore(ctx context.Context, tx pgx.Tx, userID string, version int) (Revisi
 }
 
 // Reset empties the draft (every colour back to the institutional one, no
-// logo). It is not published: the shop reviews it and publishes when ready.
+// logo); the template of the shop page is structure, not colour, and stays. It is not published: the shop reviews it and publishes when ready.
 func Reset(ctx context.Context, tx pgx.Tx, userID string, expected int) (Draft, error) {
 	cur, err := GetDraft(ctx, tx)
 	if err != nil {
 		return Draft{}, err
 	}
 	name := cur.Config.Identity.DisplayName
-	c := Config{Identity: Identity{DisplayName: name}}.Normalize()
+	c := Config{Identity: Identity{DisplayName: name}, Template: cur.Config.Template}.Normalize()
 	return SaveDraft(ctx, tx, userID, expected, c)
 }
 

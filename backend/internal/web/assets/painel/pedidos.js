@@ -73,6 +73,12 @@ function card(o) {
   if (o.status === 'CONFIRMADO') box.append(delivery(o));
   if (o.status !== 'ENVIADO' && o.status !== 'CONFIRMADO') return box;
 
+  // A present is judged again by the server when confirmed; the shop says it looked at how it is made.
+  const gift = el('input', {type: 'checkbox'});
+  if (o.gift && o.status === 'ENVIADO') {
+    box.append(el('p', {textContent: 'Este pedido é um presente. Antes de aceitar, confira os ingredientes, o preparo e o contato cruzado.'}),
+      el('label', {}, gift, 'Conferi a composição e o preparo deste presente'));
+  }
   const note = el('input', {maxLength: 300});
   const agreed = el('input', {type: 'checkbox'});
   box.append(el('label', {}, 'Recado para o cliente (opcional)', note));
@@ -89,7 +95,7 @@ function card(o) {
       }
       button.disabled = true;
       try {
-        const out = await api('POST', `/orders/${o.id}/decision`, {action, note: note.value, agreed: agreed.checked});
+        const out = await api('POST', `/orders/${o.id}/decision`, {action, note: note.value, agreed: agreed.checked, giftChecked: gift.checked});
         await loadOrders();
         say(out.notified ? 'Feito. O cliente foi avisado no WhatsApp.' : 'Feito. O aviso não saiu pelo WhatsApp: ');
         if (!out.notified) {

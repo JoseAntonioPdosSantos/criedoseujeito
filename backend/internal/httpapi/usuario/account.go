@@ -1,9 +1,11 @@
 package usuario
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +43,7 @@ func (s *server) accountLogin(w http.ResponseWriter, r *http.Request) {
 		comum.Problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
 		return
 	}
+	before := comum.AccountToken(r)
 	token, a, err := s.Accounts.Login(r.Context(), in.Email, in.Password)
 	if errors.Is(err, account.ErrCredentials) {
 		comum.Problem(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "E-mail ou senha incorretos")
@@ -51,11 +54,46 @@ func (s *server) accountLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ByLogin.Reset(key)
+	// The session this browser had ends: a new one is started, never carried over.
+	if err := s.Accounts.Logout(r.Context(), before); err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	ended, err := s.Accounts.EndStrangerShopSession(r.Context(), a.ID, comum.CustomerToken(r))
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	if ended {
+		clearShopCookie(w)
+	}
 	comum.SetAccountCookie(w, token, int(account.PasswordSessionTTL/time.Second))
 	comum.WriteJSON(w, http.StatusOK, a)
 }
 
+// leaveShop ends the shop session of this browser when it is of the account that is leaving.
+func (s *server) leaveShop(w http.ResponseWriter, r *http.Request, accountID string) error {
+	ended, err := s.Accounts.EndShopSession(r.Context(), accountID, comum.CustomerToken(r))
+	if ended {
+		clearShopCookie(w)
+	}
+	return err
+}
+
+func clearShopCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: comum.CustomerCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+}
+
 func (s *server) accountLogout(w http.ResponseWriter, r *http.Request) {
+	if a, err := s.Accounts.Authenticate(r.Context(), comum.AccountToken(r)); err == nil {
+		if err := s.leaveShop(w, r, a.ID); err != nil {
+			s.Fail(w, r, err)
+			return
+		}
+	} else if !errors.Is(err, account.ErrNoSession) {
+		s.Fail(w, r, err)
+		return
+	}
 	if err := s.Accounts.Logout(r.Context(), comum.AccountToken(r)); err != nil {
 		s.Fail(w, r, err)
 		return
@@ -66,8 +104,37 @@ func (s *server) accountLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) accountMe(w http.ResponseWriter, r *http.Request) {
 	if a, _, ok := s.accountOf(w, r); ok {
-		comum.WriteJSON(w, http.StatusOK, a)
+		fresh, err := s.freshAccount(r.Context(), a)
+		if err != nil {
+			s.Fail(w, r, err)
+			return
+		}
+		comum.WriteJSON(w, http.StatusOK, struct {
+			account.Account
+			Gifts bool `json:"gifts,omitempty"`
+			// Direct: the platform can be written to, to prove the phone.
+			Direct bool `json:"direct,omitempty"`
+			// Fresh: an empty account just made by a link, whose person may already have one under another number.
+			Fresh bool `json:"fresh,omitempty"`
+		}{a, s.choosingOn(r), s.PlatformNumber(r.Context()) != "", fresh})
 	}
+}
+
+// freshAccount is judged only by what this session may see, so it says nothing of other shops.
+func (s *server) freshAccount(ctx context.Context, a account.Account) (bool, error) {
+	if a.Via != account.ViaLink || a.HasPassword || a.Handle != "" {
+		return false, nil
+	}
+	shops, err := s.Accounts.Shops(ctx, a)
+	if err != nil {
+		return false, err
+	}
+	for _, shop := range shops {
+		if shop.Orders > 0 {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func (s *server) accountProfile(w http.ResponseWriter, r *http.Request) {
@@ -192,7 +259,7 @@ func (s *server) accountShops(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	shops, err := s.Accounts.Shops(r.Context(), a.ID)
+	shops, err := s.Accounts.Shops(r.Context(), a)
 	if err != nil {
 		s.Fail(w, r, err)
 		return
@@ -208,6 +275,12 @@ func (s *server) accountOpenShop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenantID, linkID, err := s.Accounts.ShopLink(r.Context(), a.ID, r.PathValue("slug"))
+	// Before the code, only the shop whose link opened the session, with one answer for every other address: it
+	// does not say whether the person has anything there.
+	if (err == nil || errors.Is(err, account.ErrNoShop)) && !a.AllShops && (err != nil || !a.Sees(tenantID)) {
+		needCode(w, r)
+		return
+	}
 	if errors.Is(err, account.ErrNoShop) {
 		comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Você ainda não pediu nesta loja. Peça o link pelo WhatsApp dela.")
 		return
@@ -246,6 +319,12 @@ func (s *server) accountDelete(w http.ResponseWriter, r *http.Request) {
 		comum.Problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
 		return
 	}
+	// Read before the deletion takes the ties away.
+	bonds, err := s.Accounts.Bonds(r.Context(), a.ID)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
 	if err := s.Accounts.Delete(r.Context(), a, s.proof(r, a, in.CurrentPassword, in.Code, in.CodeShop)); errors.Is(err, account.ErrNeedCode) {
 		needCode(w, r)
 		return
@@ -255,6 +334,10 @@ func (s *server) accountDelete(w http.ResponseWriter, r *http.Request) {
 	} else if err != nil {
 		s.Fail(w, r, err)
 		return
+	}
+	if c, err := s.Links.Session(r.Context(), comum.CustomerToken(r)); err == nil &&
+		slices.ContainsFunc(bonds, func(b account.Bond) bool { return b.LinkID == c.LinkID }) {
+		clearShopCookie(w)
 	}
 	comum.SetAccountCookie(w, "", -1)
 	w.WriteHeader(http.StatusNoContent)

@@ -43,12 +43,69 @@ async function start() {
   await home();
 }
 
+// The sections of the person's space, by the address after "#". A new one (decision 0057) is a link in the
+// menu, a section with id view-<name> and a line here.
+const VIEWS = {visao: showOverview, pedidos: showOrders, pedido: showOrder, lojas: showShops, perfil: () => {}, seguranca: showSecurity, privacidade: () => {}};
+
+const STATUS = {ENVIADO: 'Aguardando a loja', CONFIRMADO: 'Confirmado', RECUSADO: 'Não aceito', EXPIRADO: 'Sem resposta no prazo', CANCELADO: 'Cancelado'};
+const brl = cents => (cents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
+const calendarDay = day => day.split('-').reverse().join('/');
+// The pickup as the person reads it, in their own zone.
+const when = o => o.startsAt && o.endsAt
+  ? `${Fuso.date(o.startsAt)}, ${Fuso.date(o.startsAt, {hour: '2-digit', minute: '2-digit'})} às ${Fuso.date(o.endsAt, {hour: '2-digit', minute: '2-digit'})}`
+  : o.endsAt ? `${Fuso.date(o.endsAt)}, até ${Fuso.date(o.endsAt, {hour: '2-digit', minute: '2-digit'})}` : calendarDay(o.day);
+// The platform does not receive the payment: a value is what the order is worth, never what was paid.
+const worth = v => `${v.kind === 'confirmado' ? 'Valor confirmado' : 'Valor estimado'}: ${brl(v.cents)}${v.partial ? ' + itens a calcular' : ''}`;
+
+const orderLink = o => `#pedido/${encodeURIComponent(o.shop.slug)}/${encodeURIComponent(o.protocol)}`;
+const orderRow = o => el('li', {className: 'order-row'},
+  el('a', {href: orderLink(o)},
+    el('strong', {textContent: o.shop.name}),
+    el('span', {textContent: o.titles.join(', ') || 'Pedido'}),
+    el('small', {textContent: `${o.protocol} · feito em ${Fuso.date(o.createdAt)} · para ${when(o)}`}),
+    el('span', {className: 'order-state'}, el('b', {textContent: STATUS[o.status] || 'Situação não informada'}), el('span', {textContent: worth(o.value)}))));
+
+// How a session by link is confirmed: writing to the platform when its number is connected, else the shop's code.
+function waysToConfirm(direct) {
+  $('confirm-direct').hidden = !direct;
+  $('confirm-shop').hidden = direct;
+}
+$('confirm-other').onclick = () => { Prova.stop(); waysToConfirm(false); $('confirm-send').focus(); };
+$('confirm-write').onclick = async () => {
+  $('confirm-write').disabled = true;
+  say('confirm-message', '');
+  try {
+    const offer = await call('POST', '/proof', {purpose: 'confirm'});
+    Prova.show($('confirm-proof'), offer, {
+      state: () => call('GET', '/proof?purpose=confirm'),
+      done: async () => {
+        await call('POST', '/proof/confirm', {});
+        await refresh();
+        await route(false);
+      },
+    });
+  } catch (e) { fail('confirm-message', e); }
+  $('confirm-write').disabled = false;
+};
+
 async function home() {
-  me = await call('GET', '/me');
+  await refresh();
+  waysToConfirm(!!me.direct);
+  $('fresh-box').hidden = !me.fresh;
+  await window.Presentes.setup(me.gifts);
   show('home');
+  await route(false);
+}
+
+async function refresh() {
+  me = await call('GET', '/me');
   $('me-name').textContent = me.name || 'Minha conta';
-  $('me-phone').textContent = `WhatsApp ${me.phone}`;
+  $('me-phone').textContent = `${me.handle ? `@${me.handle} · ` : ''}WhatsApp ${me.phone}`;
   $('name').value = me.name;
+  $('handle').value = me.handle ? `@${me.handle}` : '';
+  // Chosen once: afterwards it is only shown.
+  $('handle').readOnly = !!me.handle;
+  $('handle-sure-label').hidden = $('handle-save').hidden = !!me.handle;
   const avatar = $('avatar');
   if (me.hasPhoto) avatar.replaceChildren(el('img', {src: `/api/v1/account/photo?t=${Date.now()}`, alt: '', width: 84, height: 84}));
   else avatar.textContent = (me.name || '?').trim().slice(0, 1).toUpperCase();
@@ -66,28 +123,200 @@ async function home() {
   $('current-label').hidden = !viaPassword;
   $('creds-current').required = viaPassword;
   $('delete-label').hidden = !viaPassword;
-  $('delete-hint').hidden = viaPassword;
+  $('delete-code-box').hidden = viaPassword;
   $('creds-submit').textContent = me.hasPassword ? 'Trocar e-mail e senha' : 'Salvar e-mail e senha';
+}
 
+// Shows the section of the address. `moved` takes the focus to it, as a new page would.
+async function route(moved = true) {
+  if ($('home').hidden) return;
+  let [name, ...rest] = location.hash.slice(1).split('/');
+  if (!Object.hasOwn(VIEWS, name)) name = 'visao';
+  for (const view of document.querySelectorAll('[data-view]')) view.hidden = view.id !== `view-${name}`;
+  if (name !== 'seguranca') Numero.stop();
+  const current = name === 'pedido' ? 'pedidos' : name;
+  for (const link of $('space-nav').querySelectorAll('a')) {
+    if (link.getAttribute('href') === `#${current}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
+  say('space-message', '');
+  // A session by link sees one shop until the code: said where that makes a difference, whether or not there is
+  // anything elsewhere.
+  $('confirm-box').hidden = me.allShops || !['visao', 'pedidos', 'pedido', 'lojas', 'perfil'].includes(name);
+  if (moved) $(`h-${name}`).focus({preventScroll: true});
+  try {
+    await VIEWS[name](...rest.map(decodeURIComponent));
+  } catch (e) { fail('space-message', e); }
+}
+addEventListener('hashchange', () => void route());
+
+// A session that ended takes back to the sign-in; anything else is said where it happened.
+function fail(id, e) {
+  if (e.status !== 401) { say(id, e.status ? e.message : 'Sem conexão. Tente de novo.', true); return; }
+  show('login');
+  say('login-message', 'A sua sessão terminou. Entre de novo.', true);
+  $('login-email').focus();
+}
+
+async function showOverview() {
+  const {orders} = await call('GET', '/orders');
+  $('recent').replaceChildren(...orders.slice(0, 3).map(orderRow));
+  $('recent-empty').hidden = orders.length > 0;
+  $('recent-all').hidden = orders.length === 0;
+}
+
+let next = '', asked = 0;
+async function loadOrders(more) {
+  const mine = ++asked;
+  const params = new URLSearchParams();
+  if ($('filter-shop').value) params.set('shop', $('filter-shop').value);
+  if ($('filter-status').value) params.set('status', $('filter-status').value);
+  if (more) params.set('cursor', next);
+  else { $('orders').replaceChildren(); $('orders-more').hidden = true; $('orders-empty').textContent = 'Carregando…'; $('orders-empty').hidden = false; }
+  const page = await call('GET', `/orders?${params}`);
+  if (mine !== asked) return; // the filters changed meanwhile
+  next = page.next;
+  $('orders').append(...page.orders.map(orderRow));
+  $('orders-more').hidden = !next;
+  $('orders-empty').hidden = $('orders').children.length > 0;
+  $('orders-empty').textContent = params.size ? 'Nenhum pedido com este filtro.' : 'Você ainda não tem pedidos aqui.';
+}
+$('filter-status').append(...Object.entries(STATUS).map(([value, textContent]) => el('option', {value, textContent})));
+
+async function showOrders() {
+  const {shops} = await call('GET', '/shops');
+  const chosen = $('filter-shop').value;
+  $('filter-shop').replaceChildren(el('option', {value: '', textContent: 'Todas as lojas'}),
+    ...shops.map(s => el('option', {value: s.slug, textContent: s.name})));
+  $('filter-shop').value = shops.some(s => s.slug === chosen) ? chosen : '';
+  await loadOrders(false);
+}
+for (const id of ['filter-shop', 'filter-status']) $(id).onchange = () => loadOrders(false).catch(e => fail('space-message', e));
+$('orders-more').onclick = async () => {
+  $('orders-more').disabled = true;
+  try { await loadOrders(true); } catch (e) { fail('space-message', e); }
+  $('orders-more').disabled = false;
+};
+
+async function showOrder(slug, protocol) {
+  $('order').replaceChildren(el('p', {className: 'hint', role: 'status', textContent: 'Carregando…'}));
+  $('h-pedido').textContent = 'Pedido';
+  let o;
+  try {
+    o = await call('GET', `/orders/${encodeURIComponent(slug || '')}/${encodeURIComponent(protocol || '')}`);
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    $('order').replaceChildren(el('p', {textContent: 'Pedido não encontrado.'}));
+    return;
+  }
+  $('h-pedido').textContent = `Pedido ${o.protocol}`;
+  const fact = (term, text) => text ? [el('dt', {textContent: term}), el('dd', {textContent: text})] : [];
+  const estimate = o.value.ceilingCents > o.value.cents
+    ? `O valor final segue o que for pesado e fica entre ${brl(o.value.floorCents)} e ${brl(o.value.ceilingCents)}.` : '';
+  $('order').replaceChildren(
+    el('p', {className: 'order-shop'}, el('strong', {textContent: o.shop.name}),
+      o.shop.available ? el('a', {href: `/${o.shop.slug}`, textContent: 'Ver a loja'}) : el('small', {textContent: 'A loja não está recebendo pedidos por aqui.'})),
+    el('dl', {className: 'facts-list'},
+      ...fact('Situação', STATUS[o.status] || 'Não informada'),
+      ...fact('Pedido feito em', Fuso.dateTime(o.createdAt)),
+      ...fact('Resposta da loja em', o.decidedAt ? Fuso.dateTime(o.decidedAt) : ''),
+      ...fact('Mensagem da loja', o.note),
+      ...fact('Data pedida', when(o)),
+      ...fact('Como receber', o.delivery ? `Entrega${o.zone ? `: ${o.zone}` : ''}` : 'Retirada'),
+      ...fact('Endereço de entrega', o.address),
+      ...fact('Frase no produto', o.cakeMessage),
+      ...fact('Observações', o.notes)),
+    el('ul', {className: 'order-items'},
+      ...o.items.map(i => el('li', {}, el('span', {}, el('strong', {textContent: i.title}),
+        el('small', {textContent: i.details.map(d => d.value).filter(Boolean).join(' · ')})), el('span', {textContent: brl(i.totalCents)}))),
+      ...o.ready.map(i => el('li', {}, el('span', {}, el('strong', {textContent: i.name}), el('small', {textContent: 'Pronta entrega'})),
+        el('span', {textContent: `${i.quantity} un.`})))),
+    el('p', {className: 'order-value', textContent: worth(o.value)}),
+    ...(estimate ? [el('p', {className: 'hint', textContent: estimate})] : []),
+    el('p', {className: 'hint', textContent: 'Pagamento não registrado na plataforma: é combinado direto com a loja.'}),
+    ...(o.erased ? [el('p', {className: 'hint', textContent: 'Os dados pessoais deste pedido já foram apagados pelo prazo de guarda.'})]
+      : o.private ? [el('p', {className: 'hint', textContent: 'Endereço e observações só aparecem para quem entra com e-mail e senha.'})] : []),
+    ...(o.repeatable ? [el('button', {type: 'button', className: 'primary', textContent: 'Pedir de novo',
+      onclick: () => openShop(o.shop.slug, false, o.protocol)}),
+      el('p', {className: 'hint', textContent: 'O pedido abre no montador com os preços e as opções de hoje. Nada é enviado antes de você confirmar.'})] : []),
+  );
+}
+
+async function showShops() {
   const {shops} = await call('GET', '/shops');
   $('shops-empty').hidden = shops.length > 0;
   $('shops').replaceChildren(...shops.map(s => {
     const last = s.lastOrderAt ? Fuso.date(s.lastOrderAt) : '';
     const info = s.orders ? `${s.orders} ${s.orders === 1 ? 'pedido' : 'pedidos'} · último em ${last}` : 'Ainda sem pedidos';
     return el('li', {className: 'shop'},
-      el('div', {className: 'shop-main'}, el('strong', {textContent: s.name}), el('small', {textContent: info})),
-      el('button', {type: 'button', className: 'primary', textContent: 'Abrir loja', 'aria-label': `Abrir loja ${s.name}`,
-        onclick: () => openShop(s.slug)}));
+      el('div', {className: 'shop-main'}, el('strong', {textContent: s.name}), el('small', {textContent: info}),
+        s.available ? null : el('small', {textContent: 'A loja não está recebendo pedidos por aqui.'})),
+      s.available ? el('a', {className: 'button', href: `/${s.slug}`, textContent: 'Ver a loja', 'aria-label': `Ver a loja ${s.name}`}) : null,
+      s.available ? el('button', {type: 'button', className: 'primary', textContent: 'Abrir loja', 'aria-label': `Abrir loja ${s.name}`,
+        onclick: () => openShop(s.slug)}) : null);
   }));
 }
 
-async function openShop(slug, quiet) {
+async function showSecurity() {
+  await Promise.all([showSessions(), Numero.show()]);
+}
+
+async function showSessions() {
+  const {sessions} = await call('GET', '/sessions');
+  say('sessions-message', '');
+  $('sessions').replaceChildren(...sessions.map(s => el('li', {},
+    el('strong', {textContent: s.current ? 'Este aparelho' : 'Outra sessão'}),
+    el('small', {textContent: `Entrou ${s.via === 'PASSWORD' ? 'com e-mail e senha' : 'pelo link do WhatsApp'} em ${Fuso.dateTime(s.createdAt)}`}))));
+  $('end-others').hidden = sessions.length < 2;
+}
+$('end-others').onclick = async () => {
+  try {
+    await call('DELETE', '/sessions');
+    await showSessions();
+    say('sessions-message', 'As outras sessões foram encerradas.');
+  } catch (e) { fail('sessions-message', e); }
+};
+
+$('handle-form').onsubmit = async event => {
+  event.preventDefault();
+  if (me.handle) return;
+  if (!$('handle').value.trim()) { say('handle-message', 'Escreva o @ que você quer.', true); return; }
+  if (!$('handle-sure').checked) { say('handle-message', 'Marque que você entende que o @ é para sempre.', true); return; }
+  try {
+    await call('PUT', '/handle', {handle: $('handle').value, permanent: true});
+    await refresh();
+    say('handle-message', '@ criado.');
+  } catch (e) { fail('handle-message', e); }
+};
+
+$('confirm-send').onclick = async () => {
+  $('confirm-send').disabled = true;
+  try {
+    const sent = await call('POST', '/code');
+    say('confirm-message', `Código enviado pelo WhatsApp de ${sent.name}.`);
+    $('confirm-code').focus();
+  } catch (e) { fail('confirm-message', e); }
+  $('confirm-send').disabled = false;
+};
+$('confirm-form').onsubmit = async event => {
+  event.preventDefault();
+  if (!$('confirm-code').value.trim()) { say('confirm-message', 'Digite o código recebido.', true); return; }
+  try {
+    await call('POST', '/confirm', {code: $('confirm-code').value});
+    $('confirm-code').value = '';
+    say('confirm-message', '');
+    await refresh();
+    await route(false);
+  } catch (e) { fail('confirm-message', e); }
+};
+
+// repeat: the order to start again from, once inside the shop.
+async function openShop(slug, quiet, repeat) {
   try {
     const {url} = await call('POST', `/shops/${encodeURIComponent(slug)}/open`);
-    location.assign(url);
+    location.assign(repeat ? `${url}?repetir=${encodeURIComponent(repeat)}` : url);
     return true;
   } catch (e) {
-    if (!quiet) say('shops-message', e.message, true);
+    if (!quiet) fail('space-message', e);
     return false;
   }
 }
@@ -100,6 +329,19 @@ $('login-form').addEventListener('keydown', e => {
   if (!e.repeat) e.currentTarget.querySelector('#login-submit').click();
 });
 
+Numero.setup();
+
+// "Já tenho conta" and the sign-in asked for in Security: after entering, the change of number.
+let moving = false;
+function signInToMove() {
+  moving = true;
+  show('login');
+  say('login-message', 'Entre na sua conta para trocar o número.');
+  $('login-email').focus();
+}
+$('have-account').onclick = signInToMove;
+$('number-login').onclick = signInToMove;
+
 $('login-form').onsubmit = async event => {
   event.preventDefault();
   const email = $('login-email').value.trim(), password = $('login-password').value;
@@ -110,7 +352,8 @@ $('login-form').onsubmit = async event => {
     await call('POST', '/login', {email, password});
     say('login-message', '');
     $('login-password').value = '';
-    if (!wanted || !(await openShop(wanted, true))) await home();
+    if (moving) { moving = false; history.replaceState(null, '', '#seguranca'); await home(); }
+    else if (!wanted || !(await openShop(wanted, true))) await home();
   } catch (e) {
     say('login-message', e.status === 429 ? 'Muitas tentativas. Aguarde alguns minutos.' : e.message, true);
   }
@@ -121,8 +364,8 @@ $('name-form').onsubmit = async event => {
   event.preventDefault();
   try {
     await call('PUT', '/profile', {name: $('name').value});
+    await refresh();
     say('name-message', 'Nome salvo.');
-    await home();
   } catch (e) { say('name-message', e.message, true); }
 };
 
@@ -134,26 +377,28 @@ $('photo-input').onchange = async () => {
   try {
     await call('POST', '/photo', await Foto.reduzir(file));
     say('photo-message', '');
-    await home();
+    await refresh();
   } catch (e) { say('photo-message', e.message, true); }
 };
 $('photo-remove').onclick = async () => {
-  try { await call('DELETE', '/photo'); say('photo-message', ''); await home(); } catch (e) { say('photo-message', e.message, true); }
+  try { await call('DELETE', '/photo'); say('photo-message', ''); await refresh(); } catch (e) { say('photo-message', e.message, true); }
 };
 
-// The code and the shop that sent it, for who entered by a link.
+// The code and the shop that sent it, for who entered by a link. A new code replaces the one before.
 let codeShop = '';
-const proof = () => ({code: $('creds-code').value.trim(), codeShop});
-$('code-send').onclick = async () => {
-  $('code-send').disabled = true;
-  try {
-    const sent = await call('POST', '/code');
-    codeShop = sent.shop;
-    say('code-message', `Código enviado pelo WhatsApp de ${sent.name}.`);
-    $('creds-code').focus();
-  } catch (e) { say('code-message', e.message, true); }
-  $('code-send').disabled = false;
-};
+const proof = input => ({code: $(input).value.trim(), codeShop});
+for (const [button, message, input] of [['code-send', 'code-message', 'creds-code'], ['delete-code-send', 'delete-code-message', 'delete-code']]) {
+  $(button).onclick = async () => {
+    $(button).disabled = true;
+    try {
+      const sent = await call('POST', '/code');
+      codeShop = sent.shop;
+      say(message, `Código enviado pelo WhatsApp de ${sent.name}.`);
+      $(input).focus();
+    } catch (e) { say(message, e.message, true); }
+    $(button).disabled = false;
+  };
+}
 
 $('creds-form').onsubmit = async event => {
   event.preventDefault();
@@ -162,9 +407,10 @@ $('creds-form').onsubmit = async event => {
   if (Campos.password.problem(password)) { say('creds-message', Campos.password.problem(password), true); $('creds-password').focus(); return; }
   $('creds-submit').disabled = true;
   try {
-    await call('PUT', '/credentials', {email, password, currentPassword: $('creds-current').value, ...proof()});
+    await call('PUT', '/credentials', {email, password, currentPassword: $('creds-current').value, ...proof('creds-code')});
     $('creds-password').value = ''; $('creds-current').value = ''; $('creds-code').value = '';
-    await home();
+    await refresh();
+    $('confirm-box').hidden = true;
     say('creds-message', 'Pronto: agora você entra com este e-mail e esta senha.');
   } catch (e) { say('creds-message', e.message, true); }
   $('creds-submit').disabled = false;
@@ -180,7 +426,7 @@ $('delete').onclick = async () => {
   const button = $('delete');
   if (!button.dataset.armed) { button.dataset.armed = '1'; button.textContent = 'Tocar de novo para excluir'; return; }
   try {
-    await call('DELETE', '', {currentPassword: $('delete-current').value, ...proof()});
+    await call('DELETE', '', {currentPassword: $('delete-current').value, ...proof('delete-code')});
     location.assign('/conta');
   } catch (e) {
     delete button.dataset.armed;

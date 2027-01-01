@@ -75,6 +75,10 @@ type Request struct {
 	PhotoIDs       []string                 `json:"photoIds"`
 	// Timezone is where the customer is, to write them the time they will read.
 	Timezone string `json:"timezone,omitempty"`
+	// Shape takes out of the menu what cannot be offered for whom the order is chosen, and Choosing names that
+	// choice (decision 0058). Both come from the server, never from the body.
+	Shape    func(catalog.Document) catalog.Document `json:"-"`
+	Choosing string                                  `json:"-"`
 }
 
 // Item is one line of what was chosen, in the words of that day.
@@ -132,6 +136,8 @@ type Order struct {
 	// Ready is what a ready-made reservation holds, by item, to reserve it again.
 	Ready  []ReadyLine `json:"-"`
 	Erased bool        `json:"erased"` // the personal data was erased
+	// Gift is set only in the shop's panel: a present, to be checked before it is accepted.
+	Gift bool `json:"gift,omitempty"`
 }
 
 // Availability lists the days that take the order being built. With nothing in
@@ -280,7 +286,8 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	if err != nil {
 		return o, false, err
 	}
-	sum := sha256.Sum256(raw)
+	// The same body for another person is another order.
+	sum := sha256.Sum256(append(raw, req.Choosing...))
 
 	// One submission of a link at a time: a double tap waits here and then
 	// finds the first order.
@@ -316,6 +323,9 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	}
 	if version.Version != req.CatalogVersion {
 		return o, false, ErrCatalogChanged
+	}
+	if req.Shape != nil {
+		version.Document = req.Shape(version.Document)
 	}
 	cart := pricing.Cart{Selection: req.Selection, Extras: req.Extras}
 	quote, err := pricing.ComputeCart(&version.Document, cart)
@@ -587,6 +597,27 @@ func Recent(ctx context.Context, tx pgx.Tx, now time.Time) ([]Order, error) {
 // OfLink lists what one customer ordered.
 func OfLink(ctx context.Context, tx pgx.Tx, linkID string, now time.Time) ([]Order, error) {
 	return list(ctx, tx, now, `WHERE o.link_id = $1 ORDER BY o.created_at DESC LIMIT 20`, linkID)
+}
+
+// HistoryOfLink is one page of what a customer ordered in the shop, the newest
+// first: those made before the order (before, beforeID), of one status when given.
+func HistoryOfLink(ctx context.Context, tx pgx.Tx, linkID, status string, before time.Time, beforeID string, limit int, now time.Time) ([]Order, error) {
+	return list(ctx, tx, now, `WHERE o.link_id = $1 AND ($2 = '' OR o.status = $2) AND (o.created_at, o.id::text) < ($3, $4)
+		ORDER BY o.created_at DESC, o.id::text DESC LIMIT $5`, linkID, status, before, beforeID, limit)
+}
+
+// OfProtocol reads one order of one customer, with when the shop answered it.
+func OfProtocol(ctx context.Context, tx pgx.Tx, linkID, protocol string, now time.Time) (Order, *time.Time, error) {
+	found, err := list(ctx, tx, now, `WHERE o.link_id = $1 AND o.protocol = $2`, linkID, protocol)
+	if err != nil {
+		return Order{}, nil, err
+	}
+	if len(found) == 0 {
+		return Order{}, nil, ErrNotFound
+	}
+	var decided *time.Time
+	err = tx.QueryRow(ctx, `SELECT decided_at FROM customer_order WHERE id = $1`, found[0].ID).Scan(&decided)
+	return found[0], decided, err
 }
 
 // Decision is the shop's answer to an order.

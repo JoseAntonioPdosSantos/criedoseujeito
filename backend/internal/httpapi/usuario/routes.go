@@ -20,6 +20,12 @@ type server struct {
 	byFeedback *identity.Limiter
 	// codes that confirm a change in an account
 	byCode *identity.Limiter
+	// tries at an @, per account and per address: it is the only way to learn whether one is free
+	byHandle, byHandleIP *identity.Limiter
+	// invitations made and accepted, per account and per address
+	byInvite, byRedeem, byRedeemIP *identity.Limiter
+	// codes shown to be sent to the platform, per account and per address
+	byProof, byProofIP *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -31,8 +37,19 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byPhoto: identity.NewLimiter(12, 15*time.Minute),
 		byCode:  identity.NewLimiter(5, time.Hour),
 
+		byHandle:   identity.NewLimiter(10, time.Hour),
+		byHandleIP: identity.NewLimiter(30, time.Hour),
+
 		byFeedback: identity.NewLimiter(30, 15*time.Minute),
+
+		byInvite:   identity.NewLimiter(10, time.Hour),
+		byRedeem:   identity.NewLimiter(10, time.Hour),
+		byRedeemIP: identity.NewLimiter(30, time.Hour),
+
+		byProof:   identity.NewLimiter(10, time.Hour),
+		byProofIP: identity.NewLimiter(30, time.Hour),
 	}
+	s.giftRoutes(mux)
 	mux.HandleFunc("GET /api/v1/public/orders/{protocol}/feedback", s.orderFeedback)
 	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/delivery/code", s.deliveryCode)
 	mux.HandleFunc("POST /api/v1/public/orders/{protocol}/delivery", s.answerDelivery)
@@ -58,10 +75,26 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("PUT /api/v1/account/timezone", s.accountTimezone)
 	mux.HandleFunc("PUT /api/v1/account/credentials", s.accountCredentials)
 	mux.HandleFunc("POST /api/v1/account/code", s.accountCode)
+	mux.HandleFunc("POST /api/v1/account/confirm", s.accountConfirm)
 	mux.HandleFunc("POST /api/v1/account/photo", s.accountPhoto)
 	mux.HandleFunc("GET /api/v1/account/photo", s.accountPhotoShow)
 	mux.HandleFunc("DELETE /api/v1/account/photo", s.accountPhotoRemove)
 	mux.HandleFunc("GET /api/v1/account/shops", s.accountShops)
 	mux.HandleFunc("POST /api/v1/account/shops/{slug}/open", s.accountOpenShop)
 	mux.HandleFunc("DELETE /api/v1/account", s.accountDelete)
+	// The person's own space (decision 0057): the @, the orders of every shop and the open sessions.
+	mux.HandleFunc("PUT /api/v1/account/handle", s.accountHandle)
+	mux.HandleFunc("GET /api/v1/account/orders", s.accountOrders)
+	mux.HandleFunc("GET /api/v1/account/orders/{shop}/{protocol}", s.accountOrder)
+	// The proof of the phone by a message sent to the platform (decision 0060).
+	mux.HandleFunc("POST /api/v1/account/proof", s.accountProofNew)
+	mux.HandleFunc("GET /api/v1/account/proof", s.accountProofState)
+	mux.HandleFunc("POST /api/v1/account/proof/confirm", s.accountProofConfirm)
+	// "Trocar meu número" (decision 0060).
+	mux.HandleFunc("GET /api/v1/account/number", s.accountNumber)
+	mux.HandleFunc("POST /api/v1/account/number/code", s.accountNumberCode)
+	mux.HandleFunc("POST /api/v1/account/number/verify", s.accountNumberVerify)
+	mux.HandleFunc("POST /api/v1/account/number", s.accountNumberChange)
+	mux.HandleFunc("GET /api/v1/account/sessions", s.accountSessions)
+	mux.HandleFunc("DELETE /api/v1/account/sessions", s.accountEndSessions)
 }

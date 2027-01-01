@@ -79,6 +79,7 @@ func TestCustomerAccount(t *testing.T) {
 	// One person, two shops, one account.
 	_, tokenB := e.askLink("b", ana)
 	accB, _ := e.enter(tokenB)
+	e.confirm(acct)
 	if got := e.shopsOf(acct); len(got) != 2 {
 		t.Fatalf("shops of the account: %v", got)
 	}
@@ -91,6 +92,11 @@ func TestCustomerAccount(t *testing.T) {
 	if got := e.shopsOf(other); len(got) != 1 || got[0] != "loja-a" {
 		t.Errorf("another person's shops: %v", got)
 	}
+	// By a link alone, another address is not even answered about.
+	if w := e.account("POST", "/shops/loja-b/open", "", other); w.Code != http.StatusForbidden {
+		t.Errorf("another shop before the code: %d %s", w.Code, w.Body)
+	}
+	e.confirm(other)
 	if w := e.account("POST", "/shops/loja-b/open", "", other); w.Code != http.StatusNotFound {
 		t.Errorf("a shop where they never ordered: %d %s", w.Code, w.Body)
 	}

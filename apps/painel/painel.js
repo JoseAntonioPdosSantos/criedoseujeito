@@ -195,6 +195,7 @@ function openAsk(cfg) {
 }
 $('fa-cancel').onclick = () => $('fa-dialog').close();
 $('fa-dialog').addEventListener('close', () => {
+  if ($('fa-dialog').open) return; // the late event of the dialog before the one now asking
   const cfg = ask; ask = null;
   if (!cfg) return;
   if (!cfg.done) cfg.onCancel?.();

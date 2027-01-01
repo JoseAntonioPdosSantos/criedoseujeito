@@ -1,5 +1,5 @@
-// Package sessions keeps the linked devices of the shops (none, one or several each), through the unofficial
-// whatsmeow library (see docs/decisions/0003). Adapted from Vorgan.
+// Package sessions keeps the linked devices of the shops (none, one or several each) and the one of the platform,
+// through the unofficial whatsmeow library (see docs/decisions/0003 and 0060). Adapted from Vorgan.
 package sessions
 
 import (
@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // database/sql driver for whatsmeow
@@ -35,6 +36,10 @@ import (
 // Handler answers a message received by a shop.
 type Handler func(ctx context.Context, tenantID string, in chat.Incoming) ([]string, error)
 
+// PlatformHandler answers a message received by the platform's own number. It gets the number of who wrote and the
+// text, and nothing else; there is no menu there.
+type PlatformHandler func(ctx context.Context, phone, text string) ([]string, error)
+
 const (
 	// After a reconnect WhatsApp delivers what arrived meanwhile; answering
 	// old messages would be confusing.
@@ -47,6 +52,7 @@ type Manager struct {
 	container *sqlstore.Container
 	pool      *pgxpool.Pool
 	handle    Handler
+	platform  PlatformHandler
 	log       *slog.Logger
 
 	mu       sync.Mutex
@@ -92,9 +98,14 @@ func New(ctx context.Context, chatURL string, pool *pgxpool.Pool, handle Handler
 	return &Manager{container: container, pool: pool, handle: handle, log: log, sessions: map[string]*session{}}, nil
 }
 
+// SetPlatform says who answers the platform's number. It is set before Start.
+func (m *Manager) SetPlatform(h PlatformHandler) { m.platform = h }
+
 // Start reconnects every connection that was already paired.
 func (m *Manager) Start(ctx context.Context) error {
-	rows, err := m.pool.Query(ctx, `SELECT id, tenant_id, jid, label, created_at FROM chat_device ORDER BY created_at`)
+	rows, err := m.pool.Query(ctx, `
+		SELECT id::text, tenant_id::text, jid, label, created_at FROM chat_device
+		UNION ALL SELECT id::text, $1, jid, '', created_at FROM platform_wa_device ORDER BY 5`, whatsapp.PlatformID)
 	if err != nil {
 		return err
 	}
@@ -201,7 +212,11 @@ func (m *Manager) Pair(tenantID, label string) (whatsapp.Connection, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.ofShop(tenantID)) >= whatsapp.MaxConnections {
+	limit := whatsapp.MaxConnections
+	if tenantID == whatsapp.PlatformID {
+		limit = 1
+	}
+	if len(m.ofShop(tenantID)) >= limit {
 		return whatsapp.Connection{}, whatsapp.ErrTooManyConnections
 	}
 	s := m.newSession(uuid.NewString(), tenantID, label, time.Now(), m.container.NewDevice())
@@ -271,7 +286,7 @@ func (m *Manager) Rename(ctx context.Context, tenantID, id, label string) (whats
 	paired := s.client.Store.ID != nil
 	out := s.shown()
 	m.mu.Unlock()
-	if paired {
+	if paired && tenantID != whatsapp.PlatformID {
 		if _, err := m.pool.Exec(ctx, `UPDATE chat_device SET label = $1 WHERE id = $2 AND tenant_id = $3`, label, id, tenantID); err != nil {
 			return whatsapp.Connection{}, err
 		}
@@ -302,7 +317,11 @@ func (m *Manager) unlink(ctx context.Context, s *session) error {
 		}
 	}
 	m.remove(s.id)
-	_, err := m.pool.Exec(ctx, `DELETE FROM chat_device WHERE id = $1`, s.id)
+	table := "chat_device"
+	if s.tenantID == whatsapp.PlatformID {
+		table = "platform_wa_device"
+	}
+	_, err := m.pool.Exec(ctx, `DELETE FROM `+table+` WHERE id = $1`, s.id)
 	return err
 }
 
@@ -366,17 +385,14 @@ func (m *Manager) paired(s *session, jid types.JID) {
 	m.mu.Lock()
 	label := s.label
 	m.mu.Unlock()
-	_, err := m.pool.Exec(ctx, `
-		INSERT INTO chat_device (id, tenant_id, jid, phone, label, created_at) VALUES ($1, $2, $3, $4, $5, $6)
-		ON CONFLICT (id) DO UPDATE SET jid = excluded.jid, phone = excluded.phone`,
-		s.id, s.tenantID, jid.String(), "+"+jid.User, label, s.created)
+	err := m.save(ctx, s, jid, label)
 	if err == nil {
 		return
 	}
 	m.log.Error("whatsapp: pairing refused", "tenantId", s.tenantID, "connection", s.id, "error", err)
 	why := "Não foi possível salvar esta conexão. Remova e tente de novo."
 	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23505" {
+	if errors.Is(err, errNumberTaken) || errors.As(err, &pg) && pg.Code == "23505" {
 		why = "Este número já está conectado. Cada número só pode atender uma vez."
 	}
 	m.mu.Lock()
@@ -389,6 +405,47 @@ func (m *Manager) paired(s *session, jid types.JID) {
 	}
 	s.client.Disconnect()
 	s.status = whatsapp.Status{State: whatsapp.StateDisconnected, Error: why}
+}
+
+// errNumberTaken: the number already answers elsewhere.
+var errNumberTaken = errors.New("whatsapp: the number is already connected")
+
+// save records which device is this connection.
+func (m *Manager) save(ctx context.Context, s *session, jid types.JID, label string) error {
+	return record(ctx, m.pool, s.tenantID, s.id, label, jid, s.created)
+}
+
+// record keeps a paired device, of a shop or of the platform. A number answers in one place: the lock keeps two
+// pairings of it from passing each other.
+func record(ctx context.Context, pool *pgxpool.Pool, tenantID, id, label string, jid types.JID, created time.Time) error {
+	number := "+" + jid.User
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('wa-number' || $1, 0))`, number); err != nil {
+			return err
+		}
+		other := "platform_wa_device"
+		if tenantID == whatsapp.PlatformID {
+			other = "chat_device"
+		}
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+other+` WHERE phone = $1)`, number).Scan(&taken); err != nil {
+			return err
+		}
+		if taken {
+			return errNumberTaken
+		}
+		if tenantID == whatsapp.PlatformID {
+			_, err := tx.Exec(ctx, `
+				INSERT INTO platform_wa_device (id, jid, phone, created_at) VALUES ($1, $2, $3, $4)
+				ON CONFLICT (id) DO UPDATE SET jid = excluded.jid, phone = excluded.phone`, id, jid.String(), number, created)
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO chat_device (id, tenant_id, jid, phone, label, created_at) VALUES ($1, $2, $3, $4, $5, $6)
+			ON CONFLICT (id) DO UPDATE SET jid = excluded.jid, phone = excluded.phone`,
+			id, tenantID, jid.String(), number, label, created)
+		return err
+	})
 }
 
 func (m *Manager) setState(s *session, state string) {
@@ -431,6 +488,10 @@ func (m *Manager) message(s *session, e *events.Message) {
 	if (info.IsFromMe && own) || again {
 		return
 	}
+	// The platform only answers who writes to it, and what its own phone sends is nobody writing.
+	if s.tenantID == whatsapp.PlatformID && info.IsFromMe {
+		return
+	}
 	other, name := info.SenderAlt, info.PushName
 	if info.IsFromMe {
 		other, name = info.RecipientAlt, ""
@@ -462,9 +523,19 @@ func (m *Manager) work(s *session) {
 	}
 }
 
-func (m *Manager) answer(ctx context.Context, s *session, j job) error {
+func (m *Manager) replies(ctx context.Context, s *session, j job) ([]string, error) {
+	if s.tenantID == whatsapp.PlatformID {
+		if m.platform == nil {
+			return nil, nil
+		}
+		return m.platform(ctx, j.in.Phone, j.in.Text)
+	}
 	j.in.ConnectionID = s.id // the flow is the one of the connection that received it, never one the message names
-	replies, err := m.handle(ctx, s.tenantID, j.in)
+	return m.handle(ctx, s.tenantID, j.in)
+}
+
+func (m *Manager) answer(ctx context.Context, s *session, j job) error {
+	replies, err := m.replies(ctx, s, j)
 	if err != nil {
 		return err
 	}
@@ -499,6 +570,10 @@ func (m *Manager) send(ctx context.Context, s *session, to types.JID, text strin
 // connection that is connected. phone is in E.164; the number is looked up so that
 // Brazil's optional ninth digit does not matter.
 func (m *Manager) Send(ctx context.Context, tenantID, phone, text string) error {
+	// The platform never starts a conversation.
+	if tenantID == whatsapp.PlatformID {
+		return whatsapp.ErrNotConnected
+	}
 	m.mu.Lock()
 	var s *session
 	for _, c := range m.ofShop(tenantID) {

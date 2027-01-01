@@ -20,6 +20,7 @@ import (
 
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/process"
 	"criedoseujeito/api/internal/tenant"
@@ -36,7 +37,7 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("use: ferramentas migrate | create-shop | create-admin | load-catalog | fold-presets | contracts")
+		return errors.New("use: ferramentas migrate | create-shop | create-admin | load-catalog | fold-presets | contracts | switch")
 	}
 	switch args[0] {
 	case "migrate":
@@ -55,6 +56,8 @@ func run(ctx context.Context, args []string) error {
 		return foldPresets(ctx, args[1:])
 	case "contracts":
 		return openContracts(ctx, args[1:])
+	case "switch":
+		return switchFeature(ctx, args[1:])
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }
@@ -296,4 +299,21 @@ func openContracts(ctx context.Context, args []string) error {
 		fmt.Printf("%d loja(s) sem contrato; nada foi gravado (use -apply)\n", len(list))
 	}
 	return nil
+}
+
+// switchFeature turns gifts or health off at once, or gives them back to the environment (decision 0058).
+func switchFeature(ctx context.Context, args []string) error {
+	if len(args) != 2 || (args[0] != "gifts" && args[0] != "health" && args[0] != "guide") || (args[1] != "off" && args[1] != "env") {
+		return errors.New("use: ferramentas switch gifts|health|guide off|env")
+	}
+	url, err := process.Env("MC_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return gift.Switch(ctx, pool, args[0], args[1] == "off")
 }

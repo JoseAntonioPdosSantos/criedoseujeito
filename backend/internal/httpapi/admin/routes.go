@@ -80,6 +80,23 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("GET /api/v1/admin/receipts/{id}/file", s.role(safety.Admin, s.adminReceiptFile))
 	mux.Handle("POST /api/v1/admin/receipts/{id}/decision", s.role(safety.Admin, s.adminReceiptDecision))
 	mux.Handle("POST /api/v1/admin/invoices/{id}/paid", s.role(safety.Admin, s.adminInvoicePaid))
+	// The platform's own WhatsApp (decision 0060): ADMIN only, the reading included, for the QR code is in it.
+	mux.Handle("GET /api/v1/admin/platform-whatsapp", s.role(safety.Admin, s.platformWhatsApp))
+	mux.Handle("POST /api/v1/admin/platform-whatsapp", s.role(safety.Admin, s.platformWhatsAppPair))
+	mux.Handle("DELETE /api/v1/admin/platform-whatsapp", s.role(safety.Admin, s.platformWhatsAppRemove))
+	// The curation of the shop's guide (decision 0059): 404 while off. Editorial roles are checked at each write.
+	mux.Handle("GET /api/v1/admin/guide", s.guideOn(s.guideHome))
+	mux.Handle("PUT /api/v1/admin/guide/people/{id}/roles", s.guideOn(s.guideRoles))
+	mux.Handle("POST /api/v1/admin/guide/sources", s.guideOn(s.guideAddSource))
+	mux.Handle("PUT /api/v1/admin/guide/sources/{id}/check", s.guideOn(s.guideCheckSource))
+	mux.Handle("POST /api/v1/admin/guide/topics", s.guideOn(s.guideCreate))
+	mux.Handle("GET /api/v1/admin/guide/topics/{id}", s.guideOn(s.guideTopicRead))
+	mux.Handle("PUT /api/v1/admin/guide/topics/{id}/draft", s.guideOn(s.guideSaveDraft))
+	mux.Handle("POST /api/v1/admin/guide/topics/{id}/submit", s.guideOn(s.guideSubmit))
+	mux.Handle("POST /api/v1/admin/guide/versions/{id}/{move}", s.guideOn(s.guideMove))
+	mux.Handle("PUT /api/v1/admin/guide/feedback/{id}", s.guideOn(s.guideTriage))
+	mux.Handle("POST /api/v1/admin/guide/gaps", s.guideOn(s.guideAddGap))
+	mux.Handle("DELETE /api/v1/admin/guide/gaps/{id}", s.guideOn(s.guideCloseGap))
 	// The trust and safety center (decision 0042).
 	view, work, rule := safety.Viewer, safety.Analyst, safety.Admin
 	mux.Handle("GET /api/v1/admin/trust/dashboard", s.role(view, s.trustDashboard))

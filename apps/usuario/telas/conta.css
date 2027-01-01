@@ -16,8 +16,64 @@
 .shop-main strong{overflow-wrap:anywhere}
 .shop-main small{color:var(--muted);font-size:13px}
 .shop .button,.shop button{min-height:44px}
-.shop.picked{border-color:var(--action)}
 .notice{display:flex;flex-direction:column;gap:4px;margin-top:16px}
 .danger-zone{margin:20px 0 0;border:1px solid var(--line);border-radius:var(--radius-md);padding:4px 14px 14px}
 .danger-zone summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 .message.ok{color:var(--success-ink,inherit)}
+
+/* Meu Espaço: the menu of the person's sections and what is in them. */
+body.entry main:has(>.space:not([hidden])){max-width:960px}
+.space-nav ul{list-style:none;margin:12px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.space-nav a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:4px 8px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.space-nav a[aria-current=page]{background:var(--nav-active);border-color:var(--nav-active);color:var(--on-secondary)}
+.space-nav a:focus-visible,.order-row a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media (min-width:860px){
+  .space{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:24px;align-items:start}
+  .space .me,.space>.message{grid-column:1/-1}
+  .space-nav{grid-column:1;grid-row:4}
+  .space-nav ul{grid-template-columns:1fr}
+  .space-nav a{justify-content:flex-start;text-align:left;padding:4px 12px}
+  .space [data-view]{grid-column:2;grid-row:4;margin-top:12px}
+}
+.space h2:focus{outline:none}
+/* Links in the text take the platform's colour, not the browser's blue. */
+.space :where(p,small,dd,span) a:not(.button){color:var(--action)}
+.space h3{margin:20px 0 4px;font-size:17px}
+.filters{display:flex;flex-wrap:wrap;gap:0 12px}
+.filters label{flex:1 1 200px;min-width:0}
+.orders-list,.sessions,.order-items{list-style:none;margin:8px 0;padding:0;display:grid;gap:10px}
+.order-row a{display:flex;flex-direction:column;gap:2px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius-md);color:var(--ink);text-decoration:none;background:var(--surface)}
+.order-row small,.sessions small,.order-items small,.order-shop small{color:var(--muted);font-size:13px;display:block}
+.order-state{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:14px}
+.sessions li{border:1px solid var(--line);border-radius:var(--radius-md);padding:10px 14px}
+.order-items li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.order-items li>span:first-child{min-width:0}
+.order-shop{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.order-shop a,.back{display:inline-flex;align-items:center;min-height:44px}
+.facts-list{margin:8px 0}
+.facts-list dt{font-size:13px;color:var(--muted);margin-top:8px}
+.facts-list dd{margin:0}
+.order-value{font-weight:700;margin:12px 0 4px}
+.shop a.button{margin:0}
+.order-items li>span:last-child{flex:none;white-space:nowrap}
+.space>.message:empty{min-height:0;margin:0}
+
+/* Gifts and allergies (decision 0058): made by presentes.js only while the function is on. */
+.gift-card{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);padding:4px 16px 16px;margin:0 0 16px}
+.gift-mark{font-size:34px;margin:8px 0 0;animation:gift-in .3s ease-out}
+@keyframes gift-in{from{transform:translateY(8px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.gift-mark{animation:none}}
+.gift-actions{display:flex;flex-wrap:wrap;gap:8px}
+.gift-actions .button{flex:1 1 180px;min-height:44px;margin:0}
+.consent{border:1px solid var(--line);border-radius:var(--radius-md);padding:0 14px 12px;margin:12px 0}
+.consent .button{min-height:44px}
+.consent-state{font-weight:600}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 12px}
+.space .checks label,.space label.check{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:44px}
+.space .checks input,.space label.check input{width:20px;height:20px;flex:none;margin:0}
+#gift-body input[readonly]{width:100%}
+
+/* A session by link sees one shop until the code (decision 0057). */
+.confirm-box{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);padding:4px 14px 10px;margin:8px 0}
+.confirm-box .button{min-height:44px}
+@media (min-width:860px){.space>.confirm-box{grid-column:1/-1}}

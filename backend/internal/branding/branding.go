@@ -89,6 +89,8 @@ type Config struct {
 	Identity      Identity   `json:"identity"`
 	Shared        Shared     `json:"shared"`
 	Management    Management `json:"managementAppearance"`
+	// Template is the structure of the public shop; empty is the shop's default.
+	Template string `json:"storefrontTemplate,omitempty"`
 }
 
 // Finding is one thing wrong (or worth a look) with a config.
@@ -162,6 +164,9 @@ func (c Config) format() []Finding {
 		if n.v != "" && !hexColor.MatchString(n.v) {
 			bad(n.field, "A cor "+n.label+" precisa ter o formato #RRGGBB, por exemplo #713453.")
 		}
+	}
+	if c.Template != "" && !ValidTemplate(c.Template) {
+		bad("storefrontTemplate", "Modelo de vitrine desconhecido: escolha um dos modelos da tela.")
 	}
 	return out
 }

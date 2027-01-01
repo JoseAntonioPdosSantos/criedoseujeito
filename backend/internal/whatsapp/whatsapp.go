@@ -19,6 +19,10 @@ const (
 // connection kept open by the worker.
 const MaxConnections = 10
 
+// PlatformID takes the place of a shop's id for the platform's own connection (decision 0060). It is not a UUID, so
+// no shop can have it, and it has at most one connection.
+const PlatformID = "platform"
+
 var (
 	// ErrUnknownConnection: no such connection in this shop.
 	ErrUnknownConnection = errors.New("whatsapp: unknown connection")

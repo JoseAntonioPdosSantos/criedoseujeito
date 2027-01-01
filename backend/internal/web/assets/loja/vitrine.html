@@ -7,6 +7,7 @@
 <title>Carregando… · Crie do Seu Jeito</title>
 <link rel="stylesheet" href="/assets/marca.css">
 <link rel="stylesheet" href="/assets/vitrine.css">
+<link rel="stylesheet" href="/assets/prova.css">
 </head>
 <body class="sf">
 <a class="skip" href="#catalogo">Ir para os produtos</a>
@@ -53,14 +54,24 @@
     </div>
   </div>
 
+  <p id="preview-note" class="sf-preview-note" role="status" hidden></p>
+
   <section class="sf-intro" id="intro">
     <div class="sf-wrap sf-intro-in">
-      <p id="eyebrow" class="sf-eyebrow" hidden></p>
-      <h1 id="lead" class="sf-lead"></h1>
-      <p class="sf-intro-links" id="intro-links">
-        <a id="intro-whatsapp" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Falar no WhatsApp</a>
-        <a id="intro-instagram" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Instagram</a>
-      </p>
+      <div class="sf-intro-text">
+        <p id="eyebrow" class="sf-eyebrow" hidden></p>
+        <h1 id="lead" class="sf-lead"></h1>
+        <p id="intro-about" class="sf-about" hidden></p>
+        <p id="hero-actions" class="sf-hero-actions" hidden>
+          <button id="hero-build" type="button" class="sf-btn sf-primary" hidden></button>
+          <button id="hero-browse" type="button" class="sf-btn">Explorar catálogo</button>
+        </p>
+        <p class="sf-intro-links" id="intro-links">
+          <a id="intro-whatsapp" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Falar no WhatsApp</a>
+          <a id="intro-instagram" class="sf-pill" target="_blank" rel="noopener noreferrer" hidden>Instagram</a>
+        </p>
+      </div>
+      <figure id="hero-art" class="sf-hero-art" hidden></figure>
     </div>
   </section>
 
@@ -145,6 +156,12 @@
     <a href="/conta" id="bn-account">Conta</a>
   </nav>
 </div>
+
+<dialog id="choose" class="sf-dialog" aria-labelledby="choose-title">
+  <h2 id="choose-title">O que você quer montar?</h2>
+  <ul id="choose-list" class="sf-choose"></ul>
+  <form method="dialog" class="sf-actions-row"><button class="sf-btn sf-ghost">Fechar</button></form>
+</dialog>
 
 <dialog id="edit" class="sf-dialog" aria-labelledby="edit-title">
   <form id="edit-form" method="dialog" novalidate>
@@ -269,6 +286,20 @@
 </dialog>
 
 <dialog id="verify" class="sf-dialog" aria-labelledby="verify-title">
+  <div id="direct" hidden>
+    <h2 id="direct-title">Para pedir, confirme o seu WhatsApp</h2>
+    <p class="sf-hint">Você envia um código para a Crie do Seu Jeito pelo seu WhatsApp. Não precisa digitar o número: ele vem da mensagem.</p>
+    <label>Seu nome (opcional)
+      <input id="direct-who" autocomplete="name" maxlength="80">
+    </label>
+    <div id="direct-proof"></div>
+    <p id="direct-message" class="sf-msg" role="alert"></p>
+    <div class="sf-actions-row">
+      <button id="direct-code" type="button" class="sf-btn sf-primary">Mostrar o código</button>
+      <button id="direct-other" type="button" class="sf-btn sf-ghost">Receber um código da loja</button>
+      <button type="button" class="sf-btn sf-ghost" data-close>Cancelar</button>
+    </div>
+  </div>
   <form id="phone-form" method="dialog" novalidate>
     <h2 id="verify-title">Para pedir, confirme o seu WhatsApp</h2>
     <p class="sf-hint">Enviamos um código de 6 números para o seu WhatsApp, em nome da loja. Assim só você acessa os seus pedidos.</p>
@@ -299,6 +330,7 @@
     </div>
   </form>
 </dialog>
+<script src="/assets/prova.js"></script>
 <script src="/assets/vitrine.js"></script>
 <script src="/assets/avaliacoes.js"></script>
 </body>

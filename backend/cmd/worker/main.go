@@ -19,6 +19,7 @@ import (
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/chat"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/phoneproof"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/process"
 	"criedoseujeito/api/internal/registry"
@@ -100,6 +101,8 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer wa.Close()
+	// The platform's own number proves phones (decision 0060): no shop, no menu.
+	wa.SetPlatform(phoneproof.New(pool, links.Vault).Handle)
 	if err := wa.Start(ctx); err != nil {
 		return err
 	}

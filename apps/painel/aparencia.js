@@ -19,6 +19,7 @@ const LOGO_PATH = '/assets/brand/logo.svg';
 const STAFF_ASSETS = '/api/v1/shop/branding/assets/';
 
 let revision = 0, cfg = null, published = null, current = null, history = [], findings = [], pairs = [], tokens = null;
+let slug = '', defaultTemplate = 'classic';
 let dirty = false, tab = 'adm', phone = false, timer = 0;
 
 const say = (text, bad) => { const m = $('message'); m.textContent = text; m.className = 'message' + (bad ? ' error' : ''); };
@@ -46,6 +47,8 @@ function take(view) {
   current = view.current;
   history = view.history || [];
   findings = view.findings || [];
+  slug = view.slug;
+  defaultTemplate = view.defaultTemplate;
   dirty = false;
 }
 
@@ -219,9 +222,16 @@ function renderState() {
   else if (unpublished) s.textContent = published ? 'Rascunho salvo, ainda não publicado' : 'Nada publicado: usando as cores da plataforma';
   else s.textContent = `Publicado (versão ${published.version}), sem alterações`;
   s.className = 'badge' + (dirty || unpublished ? ' warn' : '');
+  $('discard').hidden = !dirty;
+  renderTemplates();
   $('publish').disabled = blocked() || (!dirty && !unpublished);
   $('publish').title = blocked() ? 'Corrija os erros marcados antes de publicar.' : '';
   renderHistory();
+}
+
+function renderTemplates() {
+  window.ModelosVitrine.render({cfg, published, fallback: defaultTemplate, slug, tokens, dirty,
+    pick: id => { cfg.storefrontTemplate = id; touch(); say('Modelo escolhido no rascunho. Veja a prévia; só vale para os clientes depois de publicar.'); }});
 }
 
 function effective(c) {
@@ -293,6 +303,7 @@ $('tab-cli').onclick = () => { tab = 'cli'; $('tab-cli').setAttribute('aria-sele
 $('width').onclick = () => { phone = !phone; $('width').setAttribute('aria-pressed', String(phone)); $('width').textContent = phone ? 'Ver no computador' : 'Ver no celular'; renderPreview(); };
 
 // ---- actions
+$('discard').onclick = guard(async () => { await load(); say('Alterações descartadas. A loja publicada não mudou.'); });
 const armed = (button, label, run) => {
   const original = button.textContent;
   let timer = 0; // of the confirmation now waiting: an earlier one must not undo it

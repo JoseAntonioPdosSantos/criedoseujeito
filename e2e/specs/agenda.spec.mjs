@@ -17,7 +17,10 @@ test('the agenda takes any quantity until the shop limits each production', asyn
   await page.setViewportSize({width: 320, height: 800});
   await page.goto('/painel/agenda');
   const save = async () => {
+    // The message of the save before is still there: only the server's answer says this one was written.
+    const written = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/schedule'));
     await page.getByRole('button', {name: 'Salvar agenda'}).click();
+    await written;
     await expect(page.locator('#message')).toHaveText('Agenda salva.');
   };
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

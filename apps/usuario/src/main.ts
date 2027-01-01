@@ -7,8 +7,9 @@ import {isDrawn} from './cake';
 import {icon} from './icons';
 import {productsOf, typeOf, type ConfiguredLine} from './configured';
 import {$, el} from './dom';
+import {chooseFor} from './gift';
 import {again as restoreOrder, pastOrders} from './again';
-import {lines, loadLines, setLines} from './extras';
+import {claimCart, lines, loadLines, setLines} from './extras';
 import {myOrders, type SentOrder} from './order';
 import {readyMade} from './ready';
 import {createShop} from './shop';
@@ -82,6 +83,16 @@ function panelPage() {
   return /^\/painel(\/[a-z-]+)*(\?[\w=&-]*)?$/.test(from) ? from : '/painel/comecar';
 }
 
+// Who came from the shop's public page goes back to it as they left it: same search, same filter.
+function backToShop() {
+  const home = `/${slug}`;
+  let url = '';
+  try { url = String(JSON.parse(sessionStorage.getItem('mc_vitrine') || 'null')?.url || ''); } catch { return; }
+  // Only an address of this shop's own page is followed.
+  if (url !== home && !(url.startsWith(`${home}?`) && /^[\w=&%+.-]*$/.test(url.slice(home.length + 1)))) return;
+  $('message').before(el('p', {className: 'preview-back'}, el('a', {href: url, textContent: '← Voltar à vitrine'})));
+}
+
 async function open() {
   // The token travels in the fragment, which never reaches server logs; it is
   // removed from the address as soon as it is read.
@@ -92,6 +103,10 @@ async function open() {
       ? await json('/api/v1/public/sessions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token})})
       : await json('/api/v1/public/me');
     setViewerZone(customer.timezone);
+    // What this device was putting together for someone else is not handed over.
+    const choosing = !customer.choose || customer.preview || customer.closed ? '' : await chooseFor(slug);
+    // Nor what was put together while choosing for someone else.
+    claimCart(slug + (customer.preview ? '~previa' : ''), choosing ? `${customer.cartKey}|${choosing}` : customer.cartKey);
     if (customer.closed) { stop('LINK_UNAVAILABLE'); return; }
     if (customer.preview) {
       // The shop looking at its own page: what is picked here is kept apart.
@@ -104,11 +119,12 @@ async function open() {
     // The shop froze (decision 0047): the orders made can be seen, a new one is refused.
     if (customer.paused) $('message').before(el('p', {className: 'preview-note', role: 'status', textContent: customer.paused}));
     $('account-link').hidden = !!customer.preview; // a shop looking at its own page has no account
+    if (!customer.preview) backToShop();
     const shopName = await applyBrand(customer.shopName);
     $('shop').textContent = shopName;
     // What is ready today does not wait for the menu, nor depend on it.
     const readyUi = readyMade(customer.name || '');
-    document.title = `Monte seu bolo · ${shopName}`;
+    document.title = `Faça seu pedido · ${shopName}`;
     if (customer.instagramUrl) {
       const link = $<HTMLAnchorElement>('instagram');
       link.href = customer.instagramUrl;
@@ -122,6 +138,10 @@ async function open() {
       const shopOf = new URL(panelPage(), location.origin).search;
       $('message').after(el('p', {className: 'warning'}, 'Nenhum produto está à venda, por isso a loja aparece vazia. ',
         el('a', {href: `/painel/catalogo${shopOf}`, textContent: 'Ativar produtos no catálogo'})));
+    }
+    if (choosing && !productsOf(menu.document).length) {
+      $('message').after(el('p', {className: 'warning', role: 'status', textContent:
+        'Não conseguimos disponibilizar uma configuração adequada para esta criação. Você pode buscar outra opção ou conversar com a loja.'}));
     }
     const popular = new Set(menu.popular || []);
     const orders = await myOrders();
@@ -176,9 +196,11 @@ async function open() {
       made.start();
       made.again(again, lead);
     }
+    // An earlier order chosen in the person's own space, to be ordered again.
+    const asked = new URLSearchParams(location.search).get('repetir');
     // A shop with a single product, with a drawing, opens straight on it.
     const [first, ...others] = productsOf(menu.document);
-    if (first && !others.length && isDrawn(first) && !first.presets?.length && !lines().length) {
+    if (first && !others.length && isDrawn(first) && !first.presets?.length && !lines().length && !asked) {
       greet(customer.name || '', 'Monte o bolo do seu jeito.');
       openBuilder(first.id);
       return;
@@ -204,7 +226,13 @@ async function open() {
     // Coming from the shop's public page with a product already chosen.
     const wanted = new URLSearchParams(location.search).get('produto');
     const model = new URLSearchParams(location.search).get('modelo');
-    if (wanted) {
+    if (asked) {
+      history.replaceState(null, '', location.pathname);
+      const order = orders.find(o => o.protocol === asked);
+      if (order) repeat(order);
+      else $('message').after(el('p', {className: 'warning', role: 'alert', id: 'again-trouble',
+        textContent: 'Este pedido é antigo demais para repetir daqui. Monte um novo.'}));
+    } else if (wanted) {
       history.replaceState(null, '', location.pathname);
       if (/^[a-z0-9-]{1,40}$/.test(wanted)) shop.pick(wanted, model && /^[a-z0-9-]{1,40}$/.test(model) ? model : undefined);
     } else if (first && !others.length && first.presets?.length) {

@@ -7,6 +7,8 @@ window.AdminShell = (() => {
     ['Confiança e segurança', '/admin/confianca', [['overview', 'Central de confiança', 'shield'], ['cases', 'Casos e análises', 'case'], ['shops', 'Lojas e risco', 'store'],
       ['people', 'Pessoas e empresas', 'people'], ['simulator', 'Simulador de risco', 'sliders'], ['policy', 'Regras', 'rules'], ['audit', 'Auditoria', 'clock']]],
     ['Gestão da plataforma', '/admin', [['planos', 'Planos', 'card'], ['contratos', 'Contratos', 'case'], ['temas', 'Temas de identidade', 'palette'], ['biblioteca', 'Biblioteca de modelos', 'books']]],
+    // The curation of the shop's guide (decision 0059): hidden until the server says it is on.
+    ['Conteúdo', '/admin/guia', [['guia', 'Curadoria do Guia', 'books']], true],
     ['Configurações', '/admin', [['configuracoes', 'Configurações gerais', 'gear'], ['exclusao', 'Política de exclusão', 'trash']]],
   ];
   const ICONS = {
@@ -37,7 +39,7 @@ window.AdminShell = (() => {
 
   const side = $('adm-side');
   side.innerHTML = `<a class="adm-logo" href="/admin#visao"><img src="/assets/brand/logo-reversa.svg" alt="Crie do Seu Jeito"><small>Administração da plataforma</small></a>
-<nav aria-label="Menu administrativo">${GROUPS.map(([group, base, items]) => `<div class="adm-group" role="group" aria-label="${group}"><p>${group}</p>${
+<nav aria-label="Menu administrativo">${GROUPS.map(([group, base, items, off]) => `<div class="adm-group" role="group" aria-label="${group}"${off ? ' data-guide hidden' : ''}><p>${group}</p>${
     items.map(([key, label, ic]) => `<a href="${base}#${key}" data-nav="${base}#${key}">${icon(ic)}<span>${label}</span></a>`).join('')}</div>`).join('')}</nav>
 <div class="adm-profile"><span class="adm-avatar" aria-hidden="true">AD</span><strong>Administrador</strong><button id="logout" type="button">Sair</button></div>`;
 
@@ -112,5 +114,11 @@ window.AdminShell = (() => {
     onView(); // no argument: the page's loaders are event handlers too
   });
 
-  return {show, icon, place, frame, openDialog, windowFor, current: () => current, start(load) { onView = load || onView; show(location.hash.slice(1)); }};
+  async function features() {
+    const res = await fetch('/api/v1/admin/me').catch(() => null);
+    const me = res?.ok ? await res.json() : null;
+    if (me?.guide) side.querySelector('[data-guide]').hidden = false;
+  }
+
+  return {show, icon, place, frame, openDialog, windowFor, current: () => current, start(load) { onView = load || onView; show(location.hash.slice(1)); void features(); }};
 })();

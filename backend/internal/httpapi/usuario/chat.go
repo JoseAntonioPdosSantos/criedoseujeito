@@ -30,7 +30,10 @@ func (s *server) openLink(w http.ResponseWriter, r *http.Request) {
 	}
 	// A link the system sent is also the way into the customer's own account.
 	s.StartCustomerSession(w, r, session, customer)
-	comum.WriteJSON(w, http.StatusOK, customer)
+	comum.WriteJSON(w, http.StatusOK, struct {
+		attendance.Customer
+		Choose bool `json:"choose,omitempty"`
+	}{customer, s.choosingOn(r)})
 }
 
 func (s *server) customerMe(w http.ResponseWriter, r *http.Request) {
@@ -64,5 +67,6 @@ func (s *server) customerMe(w http.ResponseWriter, r *http.Request) {
 		attendance.Customer
 		Timezone string `json:"timezone,omitempty"`
 		Paused   string `json:"paused,omitempty"`
-	}{customer, zone, paused})
+		Choose   bool   `json:"choose,omitempty"`
+	}{customer, zone, paused, s.choosingOn(r)})
 }
