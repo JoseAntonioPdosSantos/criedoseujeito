@@ -1,0 +1,58 @@
+{{define "page"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encontre confeitarias · Crie do Seu Jeito</title>
+<meta name="description" content="Bolos e doces por encomenda perto de você, em confeitarias que recebem pedidos.">
+<link rel="stylesheet" href="/encontre/estilo.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Encontre uma confeitaria</h1>
+{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
+<form method="get" action="/encontre">
+<div class="campos">
+<p><label for="cidade">Cidade</label><input id="cidade" name="cidade" required maxlength="80" value="{{.Q.cidade}}" autocomplete="address-level2"></p>
+<p class="curto"><label for="uf">UF</label><input id="uf" name="uf" maxlength="2" value="{{.Q.uf}}" autocomplete="address-level1"></p>
+<p><label for="bairro">Bairro</label><input id="bairro" name="bairro" maxlength="80" value="{{.Q.bairro}}"></p>
+<p><label for="data">Para o dia</label><input id="data" name="data" type="date" value="{{.Q.data}}"></p>
+<p><label for="texto">O que procura</label><input id="texto" name="texto" maxlength="80" value="{{.Q.texto}}" placeholder="Bolo de chocolate"></p>
+<p><label for="orcamento">Até quanto (R$)</label><input id="orcamento" name="orcamento" inputmode="decimal" value="{{.Q.orcamento}}"></p>
+<p><label for="modalidade">Como receber</label><select id="modalidade" name="modalidade">
+<option value="">Tanto faz</option>
+<option value="retirada"{{if eq .Q.modalidade "retirada"}} selected{{end}}>Retirar</option>
+<option value="entrega"{{if eq .Q.modalidade "entrega"}} selected{{end}}>Receber em casa</option>
+</select></p>
+</div>
+<details>
+<summary>Evitar alergênicos</summary>
+<div class="marcas">{{range .Avoid}}<label><input type="checkbox" name="evitar" value="{{.Key}}"{{if .Checked}} checked{{end}}> {{.Key}}</label>{{end}}</div>
+<p class="nota">Tira da lista o que declara o alergênico. Não garante ausência: pode haver contato cruzado no preparo. Em caso de alergia, fale com a confeitaria antes de pedir.</p>
+</details>
+<p class="nota">Com um valor, saem os produtos que custam mais que ele e os sem preço publicado; o total depende do tamanho e das escolhas.</p>
+<button type="submit">Buscar</button>
+</form>
+{{if .Searched}}
+<h2 role="status">{{if eq .Page.Total 0}}Nenhuma confeitaria encontrada{{else if eq .Page.Total 1}}1 confeitaria{{else}}{{.Page.Total}} confeitarias{{end}}</h2>
+{{if eq .Page.Total 0}}<p>Tente outro dia, outro bairro ou menos filtros.</p>{{end}}
+<ul class="lojas">
+{{range .Page.Results}}<li>
+{{$slug := .Shop.Slug}}
+{{with .Shop.PhotoProductID}}<img src="/api/v1/public/shops/{{$slug}}/products/{{.}}/photo" alt="" loading="lazy" width="320" height="240">{{end}}
+<h3><a href="/{{.Shop.Slug}}">{{.Shop.Name}}</a>{{if .Shop.New}} <span class="selo">loja nova</span>{{end}}</h3>
+<p class="nota">{{with .Shop.District}}{{.}} · {{end}}{{.Shop.City}}/{{.Shop.State}}{{with .Shop.Address}} · {{.}}{{end}}</p>
+{{if .Shop.Rating.Count}}<p class="nota">Nota {{rating .Shop.Rating.Average}} em {{.Shop.Rating.Count}} avaliação(ões) de pedidos</p>{{end}}
+<p class="nota">{{if .Shop.Pickup}}Retirada{{end}}{{if and .Shop.Pickup .Shop.Delivery}} e {{end}}{{if .Shop.Delivery}}entrega{{end}}{{with .Delivery}}: {{.Name}}, {{if .FeeCents}}frete {{reais .FeeCents}} à parte{{else}}frete a combinar{{end}}{{end}}</p>
+<ul>{{range .Products}}<li><strong>{{.Name}}</strong>: {{if .OnRequest}}preço sob consulta{{else if .FromCents}}a partir de {{reais .FromCents}}{{else if .PerKgCents}}{{reais .PerKgCents}} por kg{{else}}preço conforme as escolhas{{end}}{{if .Contains}}<br><span class="nota">Há opções com {{join .Contains}}</span>{{end}}</li>{{end}}</ul>
+</li>{{end}}
+</ul>
+{{with .Next}}<p><a class="botao" href="{{.}}">Ver mais</a></p>{{end}}
+<p class="nota">O valor final, o frete e a data são confirmados pela confeitaria. Nada é reservado nem cobrado aqui.</p>
+{{end}}
+<h2>Como ordenamos</h2>
+<p class="nota">{{.Criteria}}</p>
+</main>
+</body>
+</html>{{end}}

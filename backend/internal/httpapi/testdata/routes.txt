@@ -110,12 +110,15 @@ admin PUT /api/v1/admin/trust/people/{id}/limit
 admin PUT /api/v1/admin/unit-economics
 comum GET /healthz
 comum GET /readyz
+loja GET /api/v1/public/discover
 loja GET /api/v1/public/shops/{slug}
 loja GET /api/v1/public/shops/{slug}/branding/assets/{id}
 loja GET /api/v1/public/shops/{slug}/products
 loja GET /api/v1/public/shops/{slug}/products/{id}/photo
 loja GET /api/v1/public/shops/{slug}/proof
 loja GET /api/v1/public/shops/{slug}/reputation
+loja GET /encontre
+loja GET /encontre/estilo.css
 loja POST /api/v1/public/shops/{slug}/code
 loja POST /api/v1/public/shops/{slug}/complaints
 loja POST /api/v1/public/shops/{slug}/complaints/status

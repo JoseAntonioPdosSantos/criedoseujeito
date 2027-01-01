@@ -54,4 +54,5 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("GET /api/v1/public/shops/{slug}/products/{id}/photo", s.storefrontPhoto)
 	mux.HandleFunc("POST /api/v1/public/shops/{slug}/code", s.storefrontCode)
 	mux.HandleFunc("POST /api/v1/public/shops/{slug}/session", s.storefrontSession)
+	s.registerDiscover(mux)
 }
