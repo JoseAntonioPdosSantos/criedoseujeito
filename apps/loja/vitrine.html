@@ -7,6 +7,7 @@
 <title>Carregando… · Crie do Seu Jeito</title>
 <link rel="stylesheet" href="/assets/marca.css">
 <link rel="stylesheet" href="/assets/vitrine.css">
+<link rel="stylesheet" href="/assets/prova.css">
 </head>
 <body class="sf">
 <a class="skip" href="#catalogo">Ir para os produtos</a>
@@ -285,6 +286,20 @@
 </dialog>
 
 <dialog id="verify" class="sf-dialog" aria-labelledby="verify-title">
+  <div id="direct" hidden>
+    <h2 id="direct-title">Para pedir, confirme o seu WhatsApp</h2>
+    <p class="sf-hint">Você envia um código para a Crie do Seu Jeito pelo seu WhatsApp. Não precisa digitar o número: ele vem da mensagem.</p>
+    <label>Seu nome (opcional)
+      <input id="direct-who" autocomplete="name" maxlength="80">
+    </label>
+    <div id="direct-proof"></div>
+    <p id="direct-message" class="sf-msg" role="alert"></p>
+    <div class="sf-actions-row">
+      <button id="direct-code" type="button" class="sf-btn sf-primary">Mostrar o código</button>
+      <button id="direct-other" type="button" class="sf-btn sf-ghost">Receber um código da loja</button>
+      <button type="button" class="sf-btn sf-ghost" data-close>Cancelar</button>
+    </div>
+  </div>
   <form id="phone-form" method="dialog" novalidate>
     <h2 id="verify-title">Para pedir, confirme o seu WhatsApp</h2>
     <p class="sf-hint">Enviamos um código de 6 números para o seu WhatsApp, em nome da loja. Assim só você acessa os seus pedidos.</p>
@@ -315,6 +330,7 @@
     </div>
   </form>
 </dialog>
+<script src="/assets/prova.js"></script>
 <script src="/assets/vitrine.js"></script>
 <script src="/assets/avaliacoes.js"></script>
 </body>

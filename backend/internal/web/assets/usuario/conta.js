@@ -65,8 +65,32 @@ const orderRow = o => el('li', {className: 'order-row'},
     el('small', {textContent: `${o.protocol} · feito em ${Fuso.date(o.createdAt)} · para ${when(o)}`}),
     el('span', {className: 'order-state'}, el('b', {textContent: STATUS[o.status] || 'Situação não informada'}), el('span', {textContent: worth(o.value)}))));
 
+// How a session by link is confirmed: writing to the platform when its number is connected, else the shop's code.
+function waysToConfirm(direct) {
+  $('confirm-direct').hidden = !direct;
+  $('confirm-shop').hidden = direct;
+}
+$('confirm-other').onclick = () => { Prova.stop(); waysToConfirm(false); $('confirm-send').focus(); };
+$('confirm-write').onclick = async () => {
+  $('confirm-write').disabled = true;
+  say('confirm-message', '');
+  try {
+    const offer = await call('POST', '/proof', {purpose: 'confirm'});
+    Prova.show($('confirm-proof'), offer, {
+      state: () => call('GET', '/proof?purpose=confirm'),
+      done: async () => {
+        await call('POST', '/proof/confirm', {});
+        await refresh();
+        await route(false);
+      },
+    });
+  } catch (e) { fail('confirm-message', e); }
+  $('confirm-write').disabled = false;
+};
+
 async function home() {
   await refresh();
+  waysToConfirm(!!me.direct);
   await window.Presentes.setup(me.gifts);
   show('home');
   await route(false);

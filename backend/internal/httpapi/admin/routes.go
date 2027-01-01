@@ -80,6 +80,10 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("GET /api/v1/admin/receipts/{id}/file", s.role(safety.Admin, s.adminReceiptFile))
 	mux.Handle("POST /api/v1/admin/receipts/{id}/decision", s.role(safety.Admin, s.adminReceiptDecision))
 	mux.Handle("POST /api/v1/admin/invoices/{id}/paid", s.role(safety.Admin, s.adminInvoicePaid))
+	// The platform's own WhatsApp (decision 0060): ADMIN only, the reading included, for the QR code is in it.
+	mux.Handle("GET /api/v1/admin/platform-whatsapp", s.role(safety.Admin, s.platformWhatsApp))
+	mux.Handle("POST /api/v1/admin/platform-whatsapp", s.role(safety.Admin, s.platformWhatsAppPair))
+	mux.Handle("DELETE /api/v1/admin/platform-whatsapp", s.role(safety.Admin, s.platformWhatsAppRemove))
 	// The curation of the shop's guide (decision 0059): 404 while off. Editorial roles are checked at each write.
 	mux.Handle("GET /api/v1/admin/guide", s.guideOn(s.guideHome))
 	mux.Handle("PUT /api/v1/admin/guide/people/{id}/roles", s.guideOn(s.guideRoles))

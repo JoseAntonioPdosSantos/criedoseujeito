@@ -307,6 +307,8 @@ func Sweep(ctx context.Context, pool *pgxpool.Pool, store *photos.Store, log *sl
 	for _, q := range []string{
 		`DELETE FROM gift_invite WHERE used_at IS NOT NULL OR revoked_at IS NOT NULL`,
 		`DELETE FROM gift_grant WHERE revoked_at IS NOT NULL`,
+		// Proofs of a phone by message live for minutes (decision 0060).
+		`DELETE FROM phone_proof WHERE expires_at <= now()`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			log.Error("retention of gifts failed", "error", err)

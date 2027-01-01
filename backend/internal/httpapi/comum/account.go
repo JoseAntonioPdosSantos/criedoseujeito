@@ -50,3 +50,27 @@ func (s *Server) startAccountSession(w http.ResponseWriter, r *http.Request, acc
 	}
 	SetAccountCookie(w, token, int(account.LinkSessionTTL/time.Second))
 }
+
+// confirmedAccountSession is the session of who has just proved, by a message from the phone, to be the person: it
+// sees every shop. A session with a password of the same account is kept, as it is more than this one.
+func (s *Server) confirmedAccountSession(w http.ResponseWriter, r *http.Request, accountID, tenantID string) {
+	if accountID == "" {
+		return
+	}
+	before := AccountToken(r)
+	if have, err := s.Accounts.Authenticate(r.Context(), before); err == nil && have.ID == accountID && have.Via == account.ViaPassword {
+		return
+	}
+	token, err := s.Accounts.OpenSession(r.Context(), accountID, account.ViaLink, tenantID)
+	if err == nil {
+		err = s.Accounts.Confirm(r.Context(), token)
+	}
+	if err != nil {
+		s.Log.Error("open the account session", "error", err)
+		return
+	}
+	if err := s.Accounts.Logout(r.Context(), before); err != nil {
+		s.Log.Error("end the account session", "error", err)
+	}
+	SetAccountCookie(w, token, int(account.LinkSessionTTL/time.Second))
+}

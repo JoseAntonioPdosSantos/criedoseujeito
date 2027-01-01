@@ -24,6 +24,8 @@ type server struct {
 	byHandle, byHandleIP *identity.Limiter
 	// invitations made and accepted, per account and per address
 	byInvite, byRedeem, byRedeemIP *identity.Limiter
+	// codes shown to be sent to the platform, per account and per address
+	byProof, byProofIP *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -43,6 +45,9 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byInvite:   identity.NewLimiter(10, time.Hour),
 		byRedeem:   identity.NewLimiter(10, time.Hour),
 		byRedeemIP: identity.NewLimiter(30, time.Hour),
+
+		byProof:   identity.NewLimiter(10, time.Hour),
+		byProofIP: identity.NewLimiter(30, time.Hour),
 	}
 	s.giftRoutes(mux)
 	mux.HandleFunc("GET /api/v1/public/orders/{protocol}/feedback", s.orderFeedback)
@@ -81,6 +86,10 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("PUT /api/v1/account/handle", s.accountHandle)
 	mux.HandleFunc("GET /api/v1/account/orders", s.accountOrders)
 	mux.HandleFunc("GET /api/v1/account/orders/{shop}/{protocol}", s.accountOrder)
+	// The proof of the phone by a message sent to the platform (decision 0060).
+	mux.HandleFunc("POST /api/v1/account/proof", s.accountProofNew)
+	mux.HandleFunc("GET /api/v1/account/proof", s.accountProofState)
+	mux.HandleFunc("POST /api/v1/account/proof/confirm", s.accountProofConfirm)
 	mux.HandleFunc("GET /api/v1/account/sessions", s.accountSessions)
 	mux.HandleFunc("DELETE /api/v1/account/sessions", s.accountEndSessions)
 }

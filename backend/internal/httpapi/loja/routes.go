@@ -21,6 +21,8 @@ type server struct {
 	byCodeIP    *identity.Limiter
 	byCodePhone *identity.Limiter
 	byCodeShop  *identity.Limiter
+	// The codes shown to be sent to the platform: per address.
+	byProofIP *identity.Limiter
 }
 
 // Register adds the routes of this area.
@@ -34,8 +36,12 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byCodeIP:     identity.NewLimiter(10, time.Hour),
 		byCodePhone:  identity.NewLimiter(3, time.Hour),
 		byCodeShop:   identity.NewLimiter(300, 24*time.Hour),
+		byProofIP:    identity.NewLimiter(20, time.Hour),
 	}
 	mux.HandleFunc("POST /api/v1/public/shops/{slug}/test-access", s.openTestLink)
+	mux.HandleFunc("POST /api/v1/public/shops/{slug}/proof", s.storefrontProofNew)
+	mux.HandleFunc("GET /api/v1/public/shops/{slug}/proof", s.storefrontProofState)
+	mux.HandleFunc("POST /api/v1/public/shops/{slug}/proof/session", s.storefrontProofSession)
 	mux.HandleFunc("GET /api/v1/public/shops/{slug}", s.storefront)
 	mux.HandleFunc("GET /api/v1/public/shops/{slug}/reputation", s.publicReputation)
 	mux.HandleFunc("POST /api/v1/public/shops/{slug}/reviews/code", s.externalCode)

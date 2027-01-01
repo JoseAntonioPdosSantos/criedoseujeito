@@ -106,7 +106,9 @@ func (s *server) accountMe(w http.ResponseWriter, r *http.Request) {
 		comum.WriteJSON(w, http.StatusOK, struct {
 			account.Account
 			Gifts bool `json:"gifts,omitempty"`
-		}{a, s.choosingOn(r)})
+			// Direct: the platform can be written to, to prove the phone.
+			Direct bool `json:"direct,omitempty"`
+		}{a, s.choosingOn(r), s.PlatformNumber(r.Context()) != ""})
 	}
 }
 

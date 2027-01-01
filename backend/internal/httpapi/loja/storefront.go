@@ -84,6 +84,8 @@ type storefrontView struct {
 	// Online says the shop's WhatsApp is connected, so it can send the code that
 	// ordering from the page needs. Without it the page sends the person to chat.
 	Online bool `json:"online"`
+	// Direct: the visitor can prove the phone by writing to the platform, without typing it.
+	Direct bool `json:"direct,omitempty"`
 	// ProductCount is how many products the shop offers, whatever the filter.
 	ProductCount int                  `json:"productCount"`
 	Categories   []storefrontCategory `json:"categories"`
@@ -168,7 +170,7 @@ func (s *server) storefront(w http.ResponseWriter, r *http.Request) {
 		s.visit(r, id, false)
 	}
 	draft := s.draftViewer(r, id)
-	out := storefrontView{Categories: []storefrontCategory{}, Featured: []storefrontProduct{}, Builders: []storefrontBuilder{}, DraftPreview: draft, Online: s.WhatsApp.Status(r.Context(), id).State == whatsapp.StateConnected}
+	out := storefrontView{Categories: []storefrontCategory{}, Featured: []storefrontProduct{}, Builders: []storefrontBuilder{}, DraftPreview: draft, Online: s.WhatsApp.Status(r.Context(), id).State == whatsapp.StateConnected, Direct: s.PlatformNumber(r.Context()) != ""}
 	err := db.WithTenant(r.Context(), s.Pool, id, func(tx pgx.Tx) error {
 		cfg, err := tenant.Get(r.Context(), tx)
 		if err != nil {

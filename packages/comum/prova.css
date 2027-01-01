@@ -1,0 +1,9 @@
+/* The proof of the phone by message (decision 0060). */
+.prova{display:flex;flex-direction:column;gap:8px;min-width:0}
+.prova p{margin:0}
+.prova-code{font:700 30px/1.2 ui-monospace,monospace;letter-spacing:2px;text-align:center;user-select:all}
+.prova-message{font-size:14px;text-align:center;overflow-wrap:anywhere;user-select:all}
+.prova-actions{display:flex;flex-wrap:wrap;gap:8px}
+.prova-actions>*{flex:1 1 200px;min-height:44px;margin:0;display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;box-sizing:border-box}
+.prova-note{font-size:13px}
+.prova-status{font-weight:600}

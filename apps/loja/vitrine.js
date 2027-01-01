@@ -547,12 +547,42 @@ function order(productId) {
   if (shop.paused && !entered) { document.querySelector('.faixa-loja')?.scrollIntoView({block: 'start'}); return; }
   if (!shop.online) { if (shop.whatsappUrl) window.open(shop.whatsappUrl, '_blank', 'noopener'); return; }
   if (entered) { leaveForBuilder(); location.assign(target()); return; }
-  $('phone-form').hidden = false; $('code-form').hidden = true;
-  say('phone-message', '');
   $('wa-help').hidden = true;
+  say('phone-message', '');
+  // With the platform's number connected the visitor writes to it; without it, the shop sends the code.
+  waysIn(!!shop.direct);
   verify.showModal();
-  $('phone').focus();
+  $(shop.direct ? 'direct-code' : 'phone').focus();
 }
+
+function waysIn(direct) {
+  Prova.stop();
+  $('direct').hidden = !direct;
+  $('phone-form').hidden = direct; $('code-form').hidden = true;
+  $('direct-code').hidden = false; $('direct-code').textContent = 'Mostrar o código';
+  say('direct-message', '');
+  verify.setAttribute('aria-labelledby', direct ? 'direct-title' : 'verify-title');
+}
+$('direct-other').onclick = () => { waysIn(false); $('phone').focus(); };
+verify.addEventListener('close', () => Prova.stop());
+$('direct-code').onclick = async () => {
+  $('direct-code').disabled = true;
+  say('direct-message', '');
+  try {
+    const offer = await post('/proof', {});
+    $('direct-code').hidden = true;
+    Prova.show($('direct-proof'), offer, {
+      buttonClass: 'sf-btn', primaryClass: 'sf-btn sf-primary',
+      state: async () => (await fetch(`${api}/proof`)).json(),
+      done: async () => {
+        await post('/proof/session', {name: $('direct-who').value});
+        leaveForBuilder();
+        location.assign(target());
+      },
+    });
+  } catch (e) { say('direct-message', e.message); }
+  $('direct-code').disabled = false;
+};
 
 // (81) 91234-5678 while typing; the server reads the digits.
 $('phone').oninput = () => {

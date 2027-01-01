@@ -18,6 +18,7 @@ import (
 	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/mailer"
+	"criedoseujeito/api/internal/phoneproof"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/registry"
 	"criedoseujeito/api/internal/safety"
@@ -60,6 +61,8 @@ type Server struct {
 	ShopDomain string
 	// Gift is the consumer's gifts, tastes and declared allergies, off unless switched on (decision 0058).
 	Gift *gift.Service
+	// Proof is the proof of a phone by a message sent to the platform (decision 0060).
+	Proof *phoneproof.Service
 }
 
 // StaffCookie carries the session of a shop's staff.
@@ -113,6 +116,7 @@ func NewServer(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *
 		ByIP:    identity.NewLimiter(loginsPerIP(), 15*time.Minute),
 		ByLogin: identity.NewLimiter(5, 15*time.Minute),
 		Gift:    gift.New(pool, links.Vault),
+		Proof:   phoneproof.New(pool, links.Vault),
 	}
 	return s, s.trustFromEnv()
 }

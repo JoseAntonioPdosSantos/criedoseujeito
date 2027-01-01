@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/entrada.css">
 <link rel="stylesheet" href="/assets/conta.css">
+<link rel="stylesheet" href="/assets/prova.css">
 </head>
 <body class="entry">
 <main>
@@ -60,14 +61,22 @@
     <p id="space-message" class="message" role="alert"></p>
 
     <div id="confirm-box" class="confirm-box" hidden>
-      <p>Você entrou pelo link de uma loja, que pode ter sido repassado: aqui só aparece o que é dela. Para ver as outras lojas e escolher o seu @, confirme com o código enviado ao seu WhatsApp.</p>
-      <button id="confirm-send" type="button" class="button">Enviar código de confirmação</button>
-      <form id="confirm-form" novalidate>
-        <label>Código de confirmação
-          <input id="confirm-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
-        </label>
-        <button class="button">Confirmar</button>
-      </form>
+      <p>Você entrou pelo link de uma loja, que pode ter sido repassado: aqui só aparece o que é dela. Para ver as outras lojas e escolher o seu @, confirme que o WhatsApp é seu.</p>
+      <div id="confirm-direct" hidden>
+        <p>Você envia um código para a Crie do Seu Jeito pelo seu WhatsApp e responde SIM.</p>
+        <button id="confirm-write" type="button" class="primary">Confirmar pelo WhatsApp</button>
+        <div id="confirm-proof"></div>
+        <button id="confirm-other" type="button" class="link">Receber um código da loja</button>
+      </div>
+      <div id="confirm-shop">
+        <button id="confirm-send" type="button" class="button">Enviar código de confirmação</button>
+        <form id="confirm-form" novalidate>
+          <label>Código de confirmação
+            <input id="confirm-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+          </label>
+          <button class="button">Confirmar</button>
+        </form>
+      </div>
       <p id="confirm-message" class="message" role="status"></p>
     </div>
 
@@ -203,6 +212,7 @@
 <script src="/assets/fuso.js"></script>
 <script src="/assets/foto.js"></script>
 <script src="/assets/campos.js"></script>
+<script src="/assets/prova.js"></script>
 <script src="/assets/presentes.js"></script>
 <script src="/assets/conta.js"></script>
 </body>

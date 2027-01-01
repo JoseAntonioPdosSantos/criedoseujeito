@@ -37,6 +37,8 @@ type fakeWhatsApp struct {
 	online bool
 	// connections are what List returns, for the tests that need some.
 	connections []whatsapp.Connection
+	// platform is the number of the platform's connection; empty means it has none.
+	platform string
 	// keep makes a pairing show up in the list, as the worker does.
 	keep bool
 	mu   sync.Mutex
@@ -51,6 +53,12 @@ func (f *fakeWhatsApp) Send(_ context.Context, id, phone, text string) error {
 }
 func (f *fakeWhatsApp) Status(_ context.Context, id string) whatsapp.Status {
 	f.calls = append(f.calls, "status "+id)
+	if id == whatsapp.PlatformID {
+		if f.platform == "" {
+			return whatsapp.Status{State: whatsapp.StateDisconnected}
+		}
+		return whatsapp.Status{State: whatsapp.StateConnected, Phone: f.platform}
+	}
 	if f.online {
 		return whatsapp.Status{State: whatsapp.StateConnected}
 	}

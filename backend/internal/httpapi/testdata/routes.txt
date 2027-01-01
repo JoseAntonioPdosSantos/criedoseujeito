@@ -1,4 +1,5 @@
 admin DELETE /api/v1/admin/guide/gaps/{id}
+admin DELETE /api/v1/admin/platform-whatsapp
 admin DELETE /api/v1/admin/shops/{id}/contract/benefits/{benefit}
 admin DELETE /api/v1/admin/shops/{id}/contract/changes/{change}
 admin DELETE /api/v1/admin/shops/{id}/import-key
@@ -12,6 +13,7 @@ admin GET /api/v1/admin/guide/topics/{id}
 admin GET /api/v1/admin/me
 admin GET /api/v1/admin/plans
 admin GET /api/v1/admin/plans/{code}/offers
+admin GET /api/v1/admin/platform-whatsapp
 admin GET /api/v1/admin/receipts
 admin GET /api/v1/admin/receipts/{id}/file
 admin GET /api/v1/admin/segments
@@ -56,6 +58,7 @@ admin POST /api/v1/admin/plans/{code}/archive
 admin POST /api/v1/admin/plans/{code}/default
 admin POST /api/v1/admin/plans/{code}/offers
 admin POST /api/v1/admin/plans/{code}/publish
+admin POST /api/v1/admin/platform-whatsapp
 admin POST /api/v1/admin/receipts/{id}/decision
 admin POST /api/v1/admin/segments
 admin POST /api/v1/admin/shops
@@ -104,10 +107,13 @@ loja GET /api/v1/public/shops/{slug}
 loja GET /api/v1/public/shops/{slug}/branding/assets/{id}
 loja GET /api/v1/public/shops/{slug}/products
 loja GET /api/v1/public/shops/{slug}/products/{id}/photo
+loja GET /api/v1/public/shops/{slug}/proof
 loja GET /api/v1/public/shops/{slug}/reputation
 loja POST /api/v1/public/shops/{slug}/code
 loja POST /api/v1/public/shops/{slug}/complaints
 loja POST /api/v1/public/shops/{slug}/complaints/status
+loja POST /api/v1/public/shops/{slug}/proof
+loja POST /api/v1/public/shops/{slug}/proof/session
 loja POST /api/v1/public/shops/{slug}/reviews
 loja POST /api/v1/public/shops/{slug}/reviews/code
 loja POST /api/v1/public/shops/{slug}/reviews/{id}/report
@@ -294,6 +300,7 @@ usuario GET /api/v1/account/me
 usuario GET /api/v1/account/orders
 usuario GET /api/v1/account/orders/{shop}/{protocol}
 usuario GET /api/v1/account/photo
+usuario GET /api/v1/account/proof
 usuario GET /api/v1/account/sessions
 usuario GET /api/v1/account/shops
 usuario GET /api/v1/public/catalog
@@ -310,6 +317,8 @@ usuario POST /api/v1/account/gifts/redeem
 usuario POST /api/v1/account/login
 usuario POST /api/v1/account/logout
 usuario POST /api/v1/account/photo
+usuario POST /api/v1/account/proof
+usuario POST /api/v1/account/proof/confirm
 usuario POST /api/v1/account/shops/{slug}/open
 usuario POST /api/v1/public/availability
 usuario POST /api/v1/public/orders
