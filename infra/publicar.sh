@@ -5,7 +5,8 @@
 #   sh infra/publicar.sh <folder>
 #
 # See compose.sh for what the folder has. The previous images stay tagged
-# "anterior".
+# "anterior". Only one copy of the database is kept in backup/, the one made by
+# this publication; the ones before are removed when it ends well.
 set -eu
 [ $# -eq 1 ] || { sed -n '2,9p' "$0"; exit 2; }
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -44,12 +45,21 @@ compose exec -T -e MC_DB="$database" db sh /docker-entrypoint-initdb.d/init.sh
 dump="$D/backup/$database-$(date +%Y%m%d-%H%M%S).dump"
 (umask 077; compose exec -T db pg_dump -U postgres -Fc "$database" > "$dump")
 [ -s "$dump" ] || { echo "backup vazio: nada foi trocado" >&2; exit 1; }
+compose exec -T db pg_restore --list < "$dump" >/dev/null || { echo "backup ilegível: nada foi trocado" >&2; exit 1; }
 echo "backup: $dump"
 
 compose up -d
 address=127.0.0.1:$(setting MC_PORT 8090)
 for _ in $(seq 150); do
-  if curl -sf "http://$address/readyz"; then echo "pronto em http://$address"; exit 0; fi
+  if curl -sf "http://$address/readyz"; then
+    # Only now, with the new copy read back and the publication ready: the earlier copies of this database go.
+    # The pattern is the exact name given above, so that nothing else in the folder is touched.
+    d='[0-9]'
+    for old in "$D/backup/$database"-$d$d$d$d$d$d$d$d-$d$d$d$d$d$d.dump; do
+      [ "$old" = "$dump" ] || rm -f -- "$old"
+    done
+    echo "pronto em http://$address"; exit 0
+  fi
   sleep 0.2
 done
 echo "não ficou pronto; veja: sh infra/compose.sh $D logs" >&2

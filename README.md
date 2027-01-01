@@ -54,6 +54,10 @@ sh infra/compose.sh <pasta> ps          # e logs, restart, stop...
 sh infra/compose.sh <pasta> run --rm migrate create-admin -email a@b.c
 ```
 
+Fica **uma cópia do banco por instância**, em `backup/`: a feita pela última publicação, com o estado de antes dela.
+As anteriores (`<banco>-AAAAMMDD-HHMMSS.dump`) são apagadas só depois de a nova ser gravada e lida de volta e de a
+publicação ficar pronta; se um passo falhar, nada é apagado. A cópia **não é criptografada** e não inclui as fotos.
+
 `make run` continua rodando os programas direto na máquina, para desenvolver, com o banco que o `.env` indicar: por
 padrão `mc_dev`, separado do banco de qualquer instância.
 `make down` apaga o contêiner do banco, inclusive o de uma instância publicada.

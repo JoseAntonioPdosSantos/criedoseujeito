@@ -9,7 +9,7 @@ contato foi preenchido na Política de Privacidade sem evidência.
 |---|---|---|
 | Prazo dos dados técnicos do WhatsApp (esquema `wa`) | Nenhum expurgo próprio. A biblioteca apaga só os seus buffers (7 e 14 dias) quando usados. `whatsmeow_contacts`, `lid_map`, `chat_settings`, `message_secrets`, `identity_keys`, `sessions` e `sender_keys` não têm data: um prazo por idade não se aplica a elas como estão. | Dono e jurídico decidirem o prazo e o critério. Simulação: `ferramentas wa-retention -days N` (nada é apagado). |
 | Provedores e países | A configuração prevê SMTP (`MC_SMTP_URL`), consulta de CNPJ (`MC_CNPJ_PROVIDER`, SERPRO), WhatsApp oficial (`MC_WABA_*`), Turnstile da Cloudflare (`MC_TURNSTILE_*`) e o WhatsApp não oficial. O código não diz qual está contratado em produção, nem onde o servidor fica. | Dono informar hospedagem, provedores contratados e países. |
-| Prazo das cópias de segurança | `infra/publicar.sh` grava um `pg_dump` a cada publicação em `backup/`, com permissão restrita. Não há rotação, expiração nem cifragem no repositório: pelo código, as cópias ficam até alguém apagar. | Dono definir prazo, rotação e onde ficam. |
+| Cópias de segurança | `infra/publicar.sh` guarda um só `pg_dump` por banco em `backup/`, com permissão restrita e **sem criptografia**: o da última publicação, mantido até a publicação seguinte (que o substitui depois de ficar pronta). Não há prazo em dias: sem nova publicação, a cópia permanece. Não vale para cópias feitas à mão nem para o volume antigo deixado por `infra/trocar-volume.sh`. | Dono e jurídico: cifragem, local e se cabe um prazo máximo. |
 | Encarregado (nome e e-mail) | Nada no código. | Dono indicar. |
 
 ## Direitos
