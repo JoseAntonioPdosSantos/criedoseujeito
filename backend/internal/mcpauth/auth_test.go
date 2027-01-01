@@ -8,8 +8,8 @@ import (
 )
 
 func TestRedirectAddresses(t *testing.T) {
-	c := Client{RedirectURIs: []string{"https://app.exemplo.test/volta", "http://127.0.0.1/callback", "http://[::1]/callback"}}
-	for _, uri := range []string{"https://app.exemplo.test/volta", "http://127.0.0.1:51000/callback", "http://[::1]:9/callback"} {
+	c := Client{RedirectURIs: []string{"https://app.exemplo.test/volta", "http://127.0.0.1/callback", "http://[::1]/callback", "http://localhost/oauth/callback"}}
+	for _, uri := range []string{"https://app.exemplo.test/volta", "http://127.0.0.1:51000/callback", "http://[::1]:9/callback", "http://localhost:6274/oauth/callback"} {
 		if !c.AllowsRedirect(uri) {
 			t.Errorf("%s refused", uri)
 		}

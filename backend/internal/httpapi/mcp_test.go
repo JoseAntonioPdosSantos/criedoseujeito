@@ -220,7 +220,7 @@ func TestMCPIsOffByDefault(t *testing.T) {
 			t.Errorf("%s %s while off: %d %s", r[0], r[1], w.Code, w.Body)
 		}
 	}
-	if checked != 11 {
+	if checked != 12 {
 		t.Errorf("%d routes of the assistants", checked)
 	}
 }
@@ -484,7 +484,7 @@ func TestMCPPeopleEndConnections(t *testing.T) {
 		t.Error("another shop's connections on the page")
 	}
 	page = e.do("GET", "/oauth/conexoes", "", owner).Body.String()
-	if strings.Count(page, "Encerrar conexão</button>") != 2 || !strings.Contains(page, "consent.granted") {
+	if strings.Count(page, "Encerrar conexão</button>") != 2 || !strings.Contains(page, "Acesso autorizado") {
 		t.Errorf("owner's page: %s", page)
 	}
 	if code := end(owner, e.ids["a"], grant("atendente@exemplo.test")); code != http.StatusSeeOther {

@@ -102,10 +102,10 @@ for (const [size, viewport] of [['telefone', {width: 390, height: 844}], ['tela 
     expect(day.result.structuredContent.status).toBe('ok');
 
     await page.goto(`${ON}/oauth/conexoes`);
-    await expect(page.getByText('business_resumo_do_dia').first()).toBeVisible();
+    await expect(page.getByText('Resumo do dia e do dia seguinte, respondida').first()).toBeVisible();
     await checked(page, `conexoes ${size}`);
-    await page.getByRole('button', {name: 'Encerrar a conexão de Assistente de teste'}).click();
-    await expect(page.getByRole('button', {name: /Encerrar a conexão/})).toHaveCount(0);
+    await page.getByRole('button', {name: 'Encerrar conexão de Assistente de teste'}).click();
+    await expect(page.getByRole('button', {name: /Encerrar conexão/})).toHaveCount(0);
     expect((await ask(token.access_token, 'tools/list')).status).toBe(401);
   });
 }

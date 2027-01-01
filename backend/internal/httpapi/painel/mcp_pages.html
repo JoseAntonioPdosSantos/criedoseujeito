@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Title}} · Crie do Seu Jeito</title>
 <link rel="stylesheet" href="/oauth/estilo.css">
+<script src="/oauth/hora.js" defer></script>
 </head>
 <body>
 <main>
@@ -63,13 +64,13 @@
 {{if .Active}}<form method="post" action="/oauth/conexoes">
 <input type="hidden" name="shop" value="{{$.Shop.ID}}">
 <input type="hidden" name="grant" value="{{.ID}}">
-<button type="submit" class="secundario" aria-label="Encerrar a conexão de {{.App}}">Encerrar conexão</button>
+<button type="submit" class="secundario" aria-label="Encerrar conexão de {{.App}}">Encerrar conexão</button>
 </form>{{end}}
 </li>{{end}}
 </ul>
 <h2>Atividade recente</h2>
 {{if not .Trail}}<p>Nada ainda.</p>{{else}}
-<ul class="lista trilha">{{range .Trail}}<li>{{when .At}} · {{.App}} · {{.Action}} · {{.Outcome}}</li>{{end}}</ul>
+<ul class="lista trilha">{{range .Trail}}<li>{{when .At}} · {{.App}} · {{activity .}}</li>{{end}}</ul>
 {{end}}
-<p class="nota">Horários de Brasília. <a href="/painel">Voltar ao painel</a></p>
+<p class="nota"><a href="/painel">Voltar ao painel</a></p>
 {{end}}

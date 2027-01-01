@@ -16,20 +16,58 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/mcpauth"
+	"criedoseujeito/api/internal/mcpbusiness"
 	"criedoseujeito/api/internal/mcpserver"
 )
 
-//go:embed mcp_pages.html mcp_pages.css
+//go:embed mcp_pages.html mcp_pages.css mcp_pages.js
 var mcpFiles embed.FS
 
 var mcpPages = template.Must(template.New("").Funcs(template.FuncMap{
-	"when": func(t time.Time) string { return t.In(brasilia).Format("02/01/2006 15:04") },
+	"when": func(t time.Time) template.HTML {
+		// The browser rewrites it in the person's own zone; without script it stays as written.
+		return template.HTML(`<time datetime="` + t.UTC().Format(time.RFC3339) + `">` + t.In(brasilia).Format("02/01/2006 15:04") + ` (Brasília)</time>`)
+	},
+	"activity": activityLabel,
 }).ParseFS(mcpFiles, "mcp_pages.html"))
+
+// activityLabel says a line of the trail in words.
+func activityLabel(a mcpauth.Activity) string {
+	what, outcome := a.Action, ""
+	switch a.Action {
+	case "consent.granted":
+		return "Acesso autorizado"
+	case "consent.revoked":
+		return "Conexão encerrada " + map[string]string{"person": "por uma pessoa da loja", "application": "pelo aplicativo",
+			"reused": "porque uma credencial foi usada duas vezes", "replaced": "por uma nova autorização"}[a.Outcome]
+	}
+	for _, t := range mcpTitles() {
+		if t.Name == a.Action {
+			what = t.Title
+		}
+	}
+	switch a.Outcome {
+	case "ok":
+		outcome = "respondida"
+	case mcpbusiness.CodeForbidden:
+		outcome = "recusada: sem permissão"
+	case mcpbusiness.CodePlanLimit:
+		outcome = "recusada: fora do plano"
+	case mcpbusiness.CodeInvalid:
+		outcome = "recusada: pedido inválido"
+	default:
+		outcome = "sem resposta"
+	}
+	return what + ", " + outcome
+}
+
+var mcpTitles = sync.OnceValue(mcpbusiness.Tools)
 
 // The consent pages have no script to ask the browser its zone: times are shown in the platform's.
 var brasilia = func() *time.Location {
@@ -83,11 +121,15 @@ func (s *server) registerMCP(mux comum.Mux) {
 	route("POST /oauth/revoke", a.revoke)
 	route("GET /oauth/conexoes", a.connections)
 	route("POST /oauth/conexoes", a.endConnection)
-	route("GET /oauth/estilo.css", func(w http.ResponseWriter, _ *http.Request) {
-		raw, _ := mcpFiles.ReadFile("mcp_pages.css")
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		_, _ = w.Write(raw)
-	})
+	file := func(name, kind string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			raw, _ := mcpFiles.ReadFile(name)
+			w.Header().Set("Content-Type", kind+"; charset=utf-8")
+			_, _ = w.Write(raw)
+		}
+	}
+	route("GET /oauth/estilo.css", file("mcp_pages.css", "text/css"))
+	route("GET /oauth/hora.js", file("mcp_pages.js", "text/javascript"))
 }
 
 func (a *assistants) resourceMetadata(w http.ResponseWriter, _ *http.Request) {
@@ -156,7 +198,7 @@ func (a *assistants) page(w http.ResponseWriter, r *http.Request, status int, d 
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'"+back+"; base-uri 'none'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'"+back+"; base-uri 'none'; frame-ancestors 'none'")
 	h.Set("Referrer-Policy", "same-origin")
 	h.Set("X-Robots-Tag", "noindex, nofollow")
 	w.WriteHeader(status)

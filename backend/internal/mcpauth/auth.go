@@ -72,10 +72,14 @@ func CheckRedirect(raw string) error {
 	if u.Scheme == "https" || u.Scheme == "http" && loopback(u.Hostname()) {
 		return nil
 	}
-	return errors.New("mcpauth: the redirect address must be https, or http on this machine (127.0.0.1)")
+	return errors.New("mcpauth: the redirect address must be https, or http on this machine (127.0.0.1 or localhost)")
 }
 
+// localhost is taken too, as the protocol asks: desktop applications use it.
 func loopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
 }
