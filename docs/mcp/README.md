@@ -123,7 +123,7 @@ só da busca com `ferramentas discover hold ENDEREÇO [motivo]`, e devolve com `
 `lon`, `limite` (até 50) e `cursor`.
 
 Risco que permanece: o que é respondido vai para o aplicativo escolhido pela pessoa e passa a seguir as regras dele.
-Não houve revisão de segurança independente nem teste de carga. Houve fuzz curto (endereços de retorno e argumentos
+Houve revisão interna por quem não escreveu o código ([auditoria.md](auditoria.md)); não houve revisão externa nem teste de carga. Houve fuzz curto (endereços de retorno e argumentos
 das ferramentas) e varredura de segredos nos commits desta trilha.
 
 ## Verificação desta rodada

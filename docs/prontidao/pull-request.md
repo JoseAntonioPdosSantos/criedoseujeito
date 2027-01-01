@@ -1,7 +1,42 @@
-# Prontidão: conta com e-mail e senha, contenção, direitos e ensaio de volta
+# Prontidão, planos configuráveis e acesso por assistentes
 
-Base: `main` em `0aea167` (PR #89). Dados sintéticos; WhatsApp e e-mail simulados. Nada foi publicado.
-**Abrir ou integrar este PR não autoriza publicar**, e nada aqui declara conformidade legal ou sanitária.
+Base: `main` em `0aea167` (PR #89). Três partes, nesta ordem: prontidão (0060 a 0064), planos configuráveis (0065) e
+acesso por assistentes com módulos novos (0066 a 0075). Dados sintéticos; WhatsApp, e-mail e campanhas simulados. Nada
+foi publicado. **Abrir ou integrar este PR não autoriza publicar**, e nada aqui declara conformidade legal ou sanitária.
+
+## O que muda sem ligar nenhuma chave
+
+Estas mudanças valem assim que o programa for publicado:
+
+- Conta do cliente por e-mail e senha, contenção, direitos sobre os dados e operação (parte 1).
+- Planos configuráveis: telas do Admin e de Meu plano, relatório de 30 dias, janela do relatório de custos, simulação
+  como função do plano, recusa por lotação contada (parte 2).
+- Cardápio do cliente deixa de levar quem revisou os alergênicos e quando.
+- Recuperar a senha do painel também confirma o e-mail e desconecta assistentes.
+- Endereços `mcp`, `oauth`, `encontre`, `fornecedor` e `desenvolvedores` passam a ser do sistema.
+- Cópia dos dados da pessoa ganha os campos novos (vazios enquanto as funções estão desligadas).
+- Rotas novas que só informam o que está ligado (`/api/v1/shop/sections`, `/api/v1/account/features`).
+- Trabalhos novos no `worker` (expurgos e fechamentos); sem função ligada não enviam nada.
+
+## O que fica desligado
+
+| Função | Chave (`MC_FEATURE_…=on` liga) |
+|---|---|
+| Presentes, saúde, Guia da Loja, monitor | `GIFTS`, `HEALTH`, `GUIDE`, `GUIDE_MONITOR` |
+| Assistentes da loja: leitura, mudanças aprovadas, alertas | `MCP`, `MCP_WRITE`, `MCP_ALERTS` |
+| Busca entre lojas e comércio por assistente | `DISCOVER`, `COMMERCE` |
+| Espaço pessoal e cozinha protegida | `PERSONAL`, `PROTECT` |
+| Campanhas (só simulador, com `MC_CAMPAIGN_DIR`), orçamentos, festas | `GROWTH`, `RFQ`, `EVENTS` |
+| Insumos e compra coletiva | `SUPPLY`, `SUPPLY_GROUP` |
+| Demanda da cidade | `INTELLIGENCE` |
+| Desenvolvedores e avisos (só destinos de `MC_WEBHOOK_TEST_HOSTS`) | `CONNECT` |
+| Prova por mensagem à plataforma | inerte sem número pareado |
+
+**Ligadas por padrão**, e continuam assim: `space`, `platform_proof`, `number_change`.
+
+---
+
+# Parte 1: prontidão
 
 ## O que muda
 
@@ -28,18 +63,7 @@ login.
 - Decidir o R3 da revisão (`docs/prontidao/revisao-independente.md`). Recomendado: `MC_FEATURE_NUMBER_CHANGE=off` até
   haver número da plataforma ou envio oficial.
 
-## O que fica desligado
-
-| Função | Estado |
-|---|---|
-| Presentes (`MC_FEATURE_GIFTS`) e saúde (`MC_FEATURE_HEALTH`) | desligados |
-| Guia da Loja (`MC_FEATURE_GUIDE`) e monitor (`MC_FEATURE_GUIDE_MONITOR`) | desligados |
-| Prova por mensagem à plataforma | inerte sem número pareado |
-| Servidores MCP, CMV, Supply, RFQ | não construídos |
-
-**Ligadas por padrão**, e continuam assim: `space`, `platform_proof`, `number_change`.
-
-## Como testar
+## Como testar a parte 1
 
 ```sh
 make web
@@ -92,7 +116,7 @@ curadoria e visual), E-G4 depende da decisão do dono. Rastreio: `docs/prontidao
 
 ---
 
-# Planos configuráveis e prova de 30 dias (0065)
+# Parte 2: planos configuráveis e prova de 30 dias (0065)
 
 ## O que muda
 
@@ -127,3 +151,70 @@ Revisar preço e limites no admin, publicar e, se for o caso, escolher o plano g
 | `sh e2e/run.sh` (completa) | 248 passaram, 1 pulado, nenhuma falha (14,5 min) |
 
 Telas antes e depois em `docs/planos/`. Não testado: aparelho real, Safari e WebKit, leitor de tela e loja piloto.
+
+---
+
+# Parte 3: assistentes (MCP) e módulos novos (0066 a 0075)
+
+## O que muda
+
+- Acesso por assistentes com OAuth 2.1 e PKCE, leituras e, com outra chave, mudanças que a pessoa aprova com a senha.
+- Busca entre lojas com adesão, comércio público com cotação curta revisada na loja.
+- Espaço pessoal, revisão de restrição na cozinha, campanhas para quem aceitou, pedidos de orçamento, planos de festa.
+- Insumos, fornecedores e compra coletiva; demanda agregada da cidade; desenvolvedores e avisos assinados.
+- Como ligar e usar: [docs/mcp/README.md](../mcp/README.md). Revisão de segurança, matriz de permissões e decisões
+  pendentes: [docs/mcp/auditoria.md](../mcp/auditoria.md).
+- Não é o plano completo: [progress.csv](../mcp/progress.csv) tem 71 pendências técnicas.
+
+## Como testar
+
+```sh
+make web
+set -a; . ./.env; set +a; make check
+make sdk
+sh e2e/run.sh
+```
+
+Manual, só em ambiente de teste: ligar as chaves da função no `.env`, `make run` e seguir o README do MCP.
+
+## Banco
+
+Migrações 069 a 082. Criam tabelas, colunas e papéis de acesso e ampliam duas listas de valores aceitos
+(`platform_switch` e finalidade de consentimento). Não apagam nem renomeiam o que o programa anterior usa.
+
+## Antes de publicar
+
+- `ferramentas reserved-addresses`: nenhuma loja pode estar, agora ou antes, num dos endereços reservados.
+- Deixar todas as chaves da tabela acima vazias.
+- Decidir D1 a D9 de `docs/mcp/auditoria.md` antes de ligar a função correspondente.
+
+## Como voltar
+
+Sem desfazer migração: voltar as imagens `anterior` (ver a parte 1). Para só desligar: `ferramentas mcp-block on all`
+corta os assistentes na hora; `ferramentas switch <função> off` corta `personal`, `protect`, `growth`, `rfq`, `events`,
+`supply`, `supply-group`, `intelligence` e `connect`; `MCP_WRITE`, `MCP_ALERTS`, `DISCOVER` e `COMMERCE` saem retirando a
+variável e reiniciando. Depois de voltar o programa, dados das funções novas ficam no banco sem uso, e lojas excluídas
+enquanto isso não apagam as tabelas novas.
+
+## Riscos que ficam
+
+- Sem revisão externa, teste de invasão nem teste de carga; nenhum cliente de assistente de terceiros testado.
+- Aprovação de mudanças só com senha; limites das rotas públicas em memória, por instância.
+- O que o assistente lê passa ao aplicativo escolhido pela pessoa.
+- Textos de consentimento sem revisão jurídica; proteção de alergia sem parecer e em conflito com a 0058.
+- Os planos (parte 2) não passam por chave: valem ao publicar.
+
+## Resultados
+
+No estado desta entrega (último commit com código: `fbfebac`), que vale para as três partes; as tabelas de resultado
+acima são de rodadas anteriores.
+
+| Comando | Resultado |
+| --- | --- |
+| `make web` | saiu com 0, sem diferença nos arquivos versionados |
+| `set -a; . ./.env; set +a; make check` | saiu com 0, com `-race` |
+| `make sdk` | saiu com 0 (Go e TypeScript) |
+| `sh e2e/run.sh` (completa) | saiu com 0: 257 passaram, 1 pulado (15,5 min) |
+
+Não testado: aparelhos e canais reais, Safari e WebKit, leitor de tela, clientes de assistente de terceiros, carga,
+varredura dinâmica, auditoria de dependências e o ambiente 8091.
