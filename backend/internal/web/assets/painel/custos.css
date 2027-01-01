@@ -181,4 +181,4 @@ button.danger{border-color:var(--err);color:var(--err);margin-top:4px}
 .cost-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
 .cost-more textarea{width:100%;font:inherit}
 .cost-link{display:inline-flex;align-items:center;min-height:44px}
-.f-declare{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:8px 0}
+.f-declare{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:8px 0;padding:0 16px}
