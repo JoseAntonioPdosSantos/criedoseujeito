@@ -1,0 +1,21 @@
+﻿ID;Prioridade;Escopo;Requisito;Aceite mínimo;Fonte PR89 / conexões;Status inicial;Arquivo/Teste;Evidência;SHA;Bloqueio/dono
+E-V2-01;P0;Agora;Baseline e reconciliação dos 97;"PR #89/SHA e autorização; matriz 97 íntegra; inventário e baseline, E-G0";Todos;NÃO AVALIADO;;;;
+E-V2-02;P0;Agora;Confiança e autorização scoped;"A3 e A1 residual negativos: loja não obtém identidade global; pedido scoped válido; matrix endpoints";"A1 A3; SEC-02/03; ID-01..08; CONTA-04..06";NÃO AVALIADO;;;;
+E-V2-03;P0;Agora;Prova anti-phishing e step-up;"Link/SIM/OTP não eleva; origem/sessão/intent/credencial, replay e falha do canal negados";"A2; ID-03/05; SEC-02/03";NÃO AVALIADO;;;;
+E-V2-04;P0;Agora;Junção e conflitos;Controle forte das duas contas, posse nova, concorrência/idempotência, cancelamento e rollback;"A1 A2 B2; ID-05/07; SEC-03";NÃO AVALIADO;;;;
+E-V2-05;P0/P1;Agora;@, consentimento, contato e histórico;Identidade e snapshots preservados, sem link indevido, formatos e sessão/revogação, direitos mínimos;"B2 B3 B6; ID-02/05/08; CONTA-04/05; GIFT-09";NÃO AVALIADO;;;;
+E-V2-06;P0;Agora;Abuso e revogação;"Durabilidade multi-instância, reuso negado, sem fallback que eleve; grants/caches revogados";"M4 B1 B6; SEC-02/03";NÃO AVALIADO;;;;
+E-V2-07;P0;Agora;Flags e contenção;"Servidor e UI off/ON; não ampliar acesso; templates/pedido preservados; rights on";"A2 A3 M2; ID-03/07; CONTA-06";NÃO AVALIADO;;;;
+E-V2-08;P0/P1;Agora + gate externo;Privacidade e direitos;Quatro pendências verificadas, inventário, expurgo e exportação/rights mesmo off, jurídico bloqueado;"M1 M2 M3; SEC-01/04/08; CONTA-09; G1/G2";NÃO AVALIADO;;;;
+E-V2-09;P1;Flag off;Dados de presente e inferência;"M5/abuso/bloqueio/revogação, respostas neutras, concorrência, off; G3";"M1 M2 M5; GIFT-01..10; SEC-04/05";NÃO AVALIADO;;;;
+E-V2-10;P1;Flag off;Protect e alertas de cozinha;Contato cruzado, fornecedor/lote/receita, unknown, revalidação e alertas sem inferência, G4;"GIFT-05..09; CONF-08; REG-08; SEC-06";NÃO AVALIADO;;;;
+E-V2-11;P1;Flag off;Guia e curadoria;Papéis segregados, sem autoaprovação, acesso/ligações/fontes e B4/B5 testados, sem publicação;"B4 B5; REG-01..16; GOV-01..15; SEC-07";NÃO AVALIADO;;;;
+E-V2-12;P1;Preparar;Monitor regulatório;Job diário fixture, dedup, fonte oficial/revisão humana, sem publicação e desativado;"GOV-01/05/07/10/12/14; G5";NÃO AVALIADO;;;;
+E-V2-13;P1;Agora;Vitrine, montador e conta;5 modelos, logo/paletas, 100+ itens, 320, menus/slug, carrinho e conta scoped/strong;"VIT-01..13; CONF-01..10; CONTA-01..08; QA-01..03";NÃO AVALIADO;;;;
+E-V2-14;P1;Gate externo;WhatsApp real;Aparelhos/número controlados, autorização E-G1, canal e webview real ou bloqueio;"ID-03; CONF-09; QA-02/03/06";NÃO AVALIADO;;;;
+E-V2-15;P1;Gate externo;Aparelhos e leitor de tela;Android/iOS, TalkBack/VoiceOver/desktop, paisagem, foco/axe, prova ou bloqueio;"VIT-12; CONTA-07; GIFT-10; REG-11; QA-06";NÃO AVALIADO;;;;
+E-V2-16;P1;Agora + gate externo;Performance e carga;Baseline/medidas em device/rede definidos, 100+ itens, concorrência e regressão;"VIT-06/12; CONF-10; REG-06/13; QA-01..04/06";NÃO AVALIADO;;;;
+E-V2-17;P0/P1;Agora;Suíte inteira e 97 IDs;"Suite completa verde no SHA final ou bloqueio real; intermitências e FE decididos";"Todos; QA-01..08";NÃO AVALIADO;;;;
+E-V2-18;P0;Agora;Migração e reversão;Migração repetida, rollback de código e restore real em sandbox, RPO/RTO medidos, invariantes;"ID-07; SEC-08; QA-07; G2";NÃO AVALIADO;;;;
+E-V2-19;P0/P1;Agora + preparar;MCP, Protect, Supply, RFQ e CMV;"Contratos e revogação/escopo testados, no PII/custo indevido; flag off onde ausente";"SEC-02/03/04; ID-08; REG-08; AUX-06 CMV";NÃO AVALIADO;;;;
+E-V2-20;P0;Agora;Double check, gates e PR;Rastreabilidade 20+97, revisão dupla real, decisão release distinta de PR;"Todos; QA-08; G1..G7";NÃO AVALIADO;;;;
