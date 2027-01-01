@@ -1,7 +1,8 @@
 # Acesso pelo protocolo MCP (loja)
 
 Decisão: [0066](../decisions/0066-acesso-por-mcp-somente-leitura.md). Andamento por requisito e ferramenta:
-[progress.csv](progress.csv). Situação anterior: [baseline.md](baseline.md). Desligado por padrão.
+[progress.csv](progress.csv). Busca entre lojas, comércio e mudanças: decisão
+[0067](../decisions/0067-busca-entre-lojas-comercio-e-mudancas-por-assistente.md). Situação anterior: [baseline.md](baseline.md). Desligado por padrão.
 
 ## Ligar num ambiente de teste
 
@@ -89,5 +90,44 @@ Para desligar tudo de imediato: `mcp-block on all`. Para desligar de vez: retira
 | Abuso de volume | limites por conexão, loja e endereço; mensagem de até 16 KB; prazo de 10 s | `TestMCPSwitchesPlanAndLimits` |
 | Pessoa que saiu | vínculo relido a cada chamada, credenciais apagadas | `TestMCPPeopleEndConnections` |
 
+## Mudanças, alertas, busca e comércio (decisão 0067, desligados)
+
+Para testar, no `.env` de desenvolvimento: `MC_FEATURE_MCP_WRITE=on`, `MC_FEATURE_MCP_ALERTS=on`,
+`MC_FEATURE_DISCOVER=on`, `MC_FEATURE_COMMERCE=on`.
+
+| Ferramenta | Escopo | Perfis |
+|---|---|---|
+| `business_alertas` | `alerts:read` | dona |
+| `business_fechar_data` | `schedule:write` | dona |
+| `business_atualizar_pronta_entrega` | `ready:write` | dona, atendimento (preço só dona) |
+| `business_responder_avaliacao` | `reviews:write` | dona |
+| `business_atualizar_preco` | `pricing:write` | dona (rascunho) |
+| `business_atualizar_cardapio` | `catalog:write` | dona (rascunho) |
+| `business_avancar_pedido` | `orders:write` | dona, atendimento |
+| `business_cancelar_pedido` | `orders:cancel` | dona, atendimento |
+| `business_estorno` | `payments:refund` | dona; sempre recusa |
+| `business_executar_acao`, `business_situacao_da_acao` | qualquer escopo de mudança | quem tem a conexão |
+
+Erros das mudanças: `APPROVAL_REQUIRED`, `APPROVAL_EXPIRED`, `VERSION_CONFLICT`, `IDEMPOTENCY_CONFLICT`. Estados:
+aguardando aprovação, aprovada, recusada, executada, vencida. A aprovação é em `/oauth/acoes/{id}`.
+
+Comércio, em `http://127.0.0.1:8090/mcp/commerce`, sem credencial, 60 chamadas por minuto por endereço:
+`commerce_buscar_lojas`, `_buscar_por_intencao`, `_buscar_por_orcamento`, `_ver_loja`, `_ver_produtos`,
+`_comparar_produtos`, `_obter_opcoes_personalizacao`, `_validar_configuracao`, `_simular_pedido`,
+`_consultar_disponibilidade`, `_montar_presente`, `_combinar_produtos_entre_lojas`, `_gerar_link_de_confirmacao`.
+`mcp-block on all` e `mcp-block on tool NOME` também valem aqui.
+
+A dona adere à busca em `/painel/descoberta` (também `GET`/`PUT /api/v1/shop/discovery`). A plataforma retira uma loja
+só da busca com `ferramentas discover hold ENDEREÇO [motivo]`, e devolve com `discover release`. A API de busca aceita
+`cidade`, `uf`, `bairro`, `data`, `texto`, `categoria`, `orcamento` (reais), `modalidade`, `evitar` (repetível), `lat`,
+`lon`, `limite` (até 50) e `cursor`.
+
 Risco que permanece: o que é respondido vai para o aplicativo escolhido pela pessoa e passa a seguir as regras dele.
-Não houve revisão de segurança independente, teste de carga, fuzz nem varredura de segredos.
+Não houve revisão de segurança independente nem teste de carga. Houve fuzz curto (endereços de retorno e argumentos
+das ferramentas) e varredura de segredos nos commits desta trilha.
+
+## Verificação desta rodada
+
+`make check` (com `-race`) passou. A suíte completa de navegador (`sh e2e/run.sh`) deu 254 aprovados e 1 pulado (o
+de capturas de tela). Numa execução completa anterior, `estudio.spec.mjs` (página do cliente em vários tamanhos)
+estourou o prazo de 150 s; passou sozinho em 18 s e na repetição completa. A causa não foi determinada.
