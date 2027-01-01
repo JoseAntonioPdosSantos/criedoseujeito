@@ -38,6 +38,8 @@ export MC_FEATURE_GUIDE=
 export MC_FEATURE_MCP=
 # The search between shops, buying through assistants and their changes: descoberta.spec turns them on in its own programs.
 export MC_FEATURE_DISCOVER= MC_FEATURE_COMMERCE= MC_FEATURE_MCP_WRITE= MC_FEATURE_MCP_ALERTS=
+# Personal space, kitchen protection, campaigns, quotes and party plans (decisions 0068 to 0072): espaco.spec turns them on.
+export MC_FEATURE_PERSONAL= MC_FEATURE_PROTECT= MC_FEATURE_GROWTH= MC_FEATURE_RFQ= MC_FEATURE_EVENTS= MC_CAMPAIGN_DIR=
 
 (cd backend && go build -o "$work/bin/" ./cmd/...)
 "$work/bin/ferramentas" migrate
@@ -73,6 +75,9 @@ for s in jornada1 jornada2; do
   "$work/bin/ferramentas" create-shop -slug $s -name "Loja $s" -email $s@exemplo.test >/dev/null
   "$work/bin/ferramentas" load-catalog -slug $s -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 done
+# the person's space and the shop pages of decisions 0068 to 0072
+"$work/bin/ferramentas" create-shop -slug espaco -name "Doceria do Espaço" -email espaco@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug espaco -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 # presents: the spec reviews its menu itself
 "$work/bin/ferramentas" create-shop -slug presente -name "Ateliê do Presente" -email presente@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug presente -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
