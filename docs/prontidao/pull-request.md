@@ -137,8 +137,8 @@ Revisar preço e limites no admin, publicar e, se for o caso, escolher o plano g
 
 ## Limites conhecidos
 
-- O custo tem erro conhecido (produto por cento multiplicado de novo). O relatório da loja deixa esses casos sem número;
-  as telas de custos que já existiam continuam como estavam.
+- Os erros de custo conhecidos foram corrigidos depois desta parte (ver a parte dos custos, no fim). O custo guardado
+  de pedidos antigos não é reescrito: o que o cálculo anterior fez por lote ou por tamanho continua sem número.
 - Extras registrados sem cobrança. Sem pagamento online.
 - Recusa por lotação só é contada a partir desta versão.
 
@@ -218,3 +218,28 @@ acima são de rodadas anteriores.
 
 Não testado: aparelhos e canais reais, Safari e WebKit, leitor de tela, clientes de assistente de terceiros, carga,
 varredura dinâmica, auditoria de dependências e o ambiente 8091.
+
+---
+
+# Parte 4: custos e rentabilidade (decisões 0076 a 0078)
+
+## O que muda
+
+- Sete defeitos de cálculo corrigidos. Exemplo: 100 salgados a R$ 0,50 mais a caixa de R$ 2,00 saíam R$ 5.200,00 e
+  agora saem R$ 52,00.
+- Custo desconhecido é nulo; base, embalagem e incidência da ficha precisam ser ditas.
+- Confirmar pedido com item a calcular pede o valor combinado. Ajustes posteriores são acrescentados, só pela API.
+- Impacto de preço, revisão, importação e exportação CSV, despesas fixas, metas de CMV, contribuição e margem,
+  continuidade do fechamento.
+
+## Banco
+
+Migrações 083 e 084, só acrescentam.
+
+## Atenção antes de publicar
+
+Fichas antes completas podem voltar a pendentes. Ver `docs/economics/runbook.md`.
+
+## Limites e decisões
+
+`docs/economics/relatorio.md` e `docs/economics/rastreabilidade.csv` (30 validados, 14 parciais).

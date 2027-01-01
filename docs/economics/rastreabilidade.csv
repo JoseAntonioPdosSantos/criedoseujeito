@@ -1,0 +1,45 @@
+ID;Estado;Prova;Evidência;SHA;Limite ou decisão
+G0;VALIDADO;-;make check no db73d1c antes das mudanças: saída 0;db73d1c;E-G1 parcial por decisão do dono
+REG-01;VALIDADO;backend/internal/costconfig/reg_test.go;falhou antes, passa depois;6e8d18d;
+REG-02;VALIDADO;backend/internal/costconfig/reg_test.go;falhou antes, passa depois;6e8d18d;
+REG-03;VALIDADO;backend/internal/httpapi/costs_reg_test.go;"passa; não executado contra o código antigo";6e8d18d;
+REG-04;VALIDADO;backend/internal/costconfig/reg_test.go;falhou antes, passa depois;6e8d18d;
+REG-05;VALIDADO;backend/internal/httpapi/costs_reg_test.go;"passa; não executado contra o código antigo";6e8d18d;
+REG-06;VALIDADO;backend/internal/httpapi/costs_reg_test.go;"passa; não executado contra o código antigo";6e8d18d;
+REG-07;VALIDADO;backend/internal/costing/loss_test.go;"passa; não executado contra o código antigo";6e8d18d;
+ECO-01;VALIDADO;"backend/internal/httpapi/costs_reg_test.go; costconfig/evaluate_test.go";nulo, zero com motivo, não se aplica, parcial, completo;6e8d18d;
+ECO-02;VALIDADO;"backend/internal/costconfig/reg_test.go; costing/sheet_test.go";lotes, quantidade, subfichas sem ciclo;6e8d18d;
+ECO-03;VALIDADO;backend/internal/httpapi/costs_more_test.go;bolo 30,00 e produto não alimentar 34,00;a15a11a;
+ECO-04;PARCIAL;backend/internal/costing/loss_test.go;categoria, fixo/variável, rateio à parte;6e8d18d;sem tela para marcar a taxa antiga como revisada
+ECO-05;VALIDADO;backend/internal/costing/scenario_test.go;propriedades, estouro, conversões;6e8d18d;sem multimoeda
+ECO-06;PARCIAL;backend/internal/httpapi/costs_ops_test.go;ajustes e cancelados;6e8d18d;"recebimento não é registrado; ajustes sem tela"
+ECO-07;VALIDADO;"backend/internal/httpapi/costs_ops_test.go; db/cost_migration_test.go";acréscimo, chave, estorno, original intacto;6e8d18d;só API
+ECO-08;VALIDADO;"backend/internal/costing/scenario_test.go; httpapi/costs_ops_test.go";"107,70; inviável; nada salvo";6e8d18d;
+ECO-09;VALIDADO;"backend/internal/costing/scenario_test.go; httpapi/costs_ops_test.go";"38,49% contra 36,84%; revisão com motivo";6e8d18d;
+ECO-10;VALIDADO;"backend/internal/httpapi/mcp_test.go; httpapi/costs_reg_test.go";painel, fechamento e MCP iguais;6e8d18d;
+ECO-11;PARCIAL;"backend/internal/httpapi/mcp_test.go; docs/mcp/README.md";leitura do MCP atualizada e com paridade;6e8d18d;mapa das capacidades não feito
+ECO-12;PARCIAL;docs/decisions/0078-planejamento-e-operacao-dos-custos.md;eventos de pedido sem custo;6e8d18d;nenhum evento novo: sem consumidor
+ECO-13;PARCIAL;backend/internal/supply;previsão usa o mesmo livro e as declarações;6e8d18d;frete e cotação futura não modelados
+ECO-14;PARCIAL;backend/internal/httpapi/painel/costs_operations.go;avisa quando nome ou origem do insumo muda;6e8d18d;"sem ligação com o Protect; o aviso não tem teste"
+ECO-15;PARCIAL;backend/internal/costing/scenario_test.go;5.000 - 3.100 - 250 = 1.650;6e8d18d;"só a conta; sem simulação própria de orçamento"
+ECO-16;PARCIAL;backend/internal/httpapi/costs_more_test.go;alerta de preço com mais de 60 dias, uma vez;a15a11a;sem medição de tempo nem comparação externa
+ECO-17;VALIDADO;"backend/internal/db/cost_migration_test.go; httpapi/costs_ops_test.go";RLS forçada, duas lojas, atendente 403;6e8d18d;
+ECO-18;VALIDADO;backend/internal/httpapi/costs_more_test.go;direitos do plano e dados preservados;a15a11a;
+ECO-19;VALIDADO;e2e/specs/custos.spec.mjs;navegador, celular e computador, axe;24d6402;
+ECO-20;PARCIAL;backend/internal/db/cost_migration_test.go;migração sobre dados, duas vezes, nada reescrito;6e8d18d;sem ensaio de retorno, sombra ou chave
+ECO-21;PARCIAL;"make check; e2e";ver relatório final;a15a11a;sem teste de carga
+ECO-22;PARCIAL;"docs/economics; docs/decisions/0076 a 0078";matriz, relatório, capturas;a15a11a;CI remoto não verificado (sem push)
+AUX-01;VALIDADO;backend/internal/costing/scenario_test.go;"140,00; 107,70; 91,55";6e8d18d;
+AUX-02;VALIDADO;"backend/internal/httpapi/costs_ops_test.go; costs_pricing_test.go";"cenário não grava; revisão; duas lojas";6e8d18d;
+AUX-03;VALIDADO;"e2e/specs/custos.spec.mjs; apps/painel/custos-visao.js";períodos, cobertura;24d6402;filtro por meta e botão Simular sem teste de navegador próprio
+AUX-04;VALIDADO;e2e (suíte completa);menu e rotas preservados;24d6402;
+AUX-05;VALIDADO;backend/internal/costing/scenario_test.go;todos os números do aceite;6e8d18d;
+AUX-06;PARCIAL;backend/internal/httpapi/mcp_test.go;paridade e autorização;6e8d18d;demais módulos cobertos só pela suíte geral
+EXT-01;VALIDADO;"e2e/specs/custos.spec.mjs; apps/painel/custos-visao.js";"duplicar como rascunho; cartão de primeiros passos";a15a11a;cartão sem teste próprio
+EXT-02;VALIDADO;"backend/internal/httpapi/costs_ops_test.go; costs_more_test.go";prévia, atômico, 120 linhas, fórmula, outra loja;a15a11a;
+EXT-03;VALIDADO;backend/internal/httpapi/costs_ops_test.go;"15,00; 30,00; sem volume; sem gravar";6e8d18d;
+EXT-04;VALIDADO;backend/internal/costing/scenario_test.go;"21 unidades; inexistente; +10%";6e8d18d;
+EXT-05;PARCIAL;backend/internal/httpapi/costs_ops_test.go;antes e depois, revisão, isolamento;6e8d18d;sem ligação com o Protect
+EXT-06;VALIDADO;backend/internal/httpapi/costs_ops_test.go;estoque sugerido, motivo, versões, sobreposição;6e8d18d;
+EXT-07;VALIDADO;backend/internal/httpapi/costs_ops_test.go;CSV, fórmula neutralizada, outra loja;a15a11a;números do arquivo não comparados um a um com a tela
+EXT-08;PARCIAL;docs/economics/capturas;capturas e axe;24d6402;teclado e tema escuro sem roteiro próprio
