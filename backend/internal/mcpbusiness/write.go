@@ -118,7 +118,7 @@ var statusWords = map[string]string{ordering.Sent: "aguardando resposta", orderi
 	ordering.Expired: "expirado", ordering.Cancelled: "cancelado"}
 
 // decision plans the shop's answer to an order. Nothing is sent to the customer: the panel shows the message.
-func decision(ctx context.Context, c *Call, protocol, action, note string, agreed bool, next string) (p plan, err error) {
+func decision(ctx context.Context, c *Call, protocol, action, note string, agreed bool, value *int64, next string) (p plan, err error) {
 	o, err := orderByProtocol(ctx, c, protocol)
 	if err != nil {
 		return p, err
@@ -127,8 +127,8 @@ func decision(ctx context.Context, c *Call, protocol, action, note string, agree
 	switch {
 	case action == "cancel" && o.Status != ordering.Confirmed, action != "cancel" && !waiting:
 		return p, &Error{Code: CodeConflict, Message: "O pedido está " + statusWords[o.Status] + " e não aceita esta mudança."}
-	case action == "confirm" && o.Partial && !agreed:
-		return p, gone("valor_combinado", "Este pedido tem itens sem valor: combine o valor com o cliente e informe valor_combinado=true.")
+	case action == "confirm" && o.Partial && (!agreed || value == nil || *value < 0):
+		return p, gone("valor_combinado_centavos", "Este pedido tem itens sem valor: combine com o cliente e informe valor_combinado=true e valor_combinado_centavos com o valor fechado dos produtos.")
 	case action == "confirm" && (o.Gift || o.GiftReview):
 		return p, &Error{Code: CodeForbidden, Message: "Presentes são conferidos e confirmados no painel."}
 	}
@@ -139,17 +139,21 @@ func decision(ctx context.Context, c *Call, protocol, action, note string, agree
 	if note != "" {
 		p.preview.Changes = append(p.preview.Changes, Change{"recado ao cliente", "", note})
 	}
+	if action == "confirm" && o.Partial && value != nil {
+		p.preview.Changes = append(p.preview.Changes, Change{"valor combinado dos produtos", "a combinar", discover.Reais(*value)})
+		p.depends = []any{o.ID, o.Status, o.TotalCents, o.Day, o.Window, *value}
+	}
 	p.apply = func(ctx context.Context) (map[string]any, error) {
 		if c.decide == nil {
 			return nil, &Error{Code: CodeDisabled, Message: "Esta mudança não está disponível."}
 		}
-		done, err := c.decide(ctx, c.Tx, o.ID, c.userID, ordering.Decision{Action: action, Note: note, Agreed: agreed})
+		done, err := c.decide(ctx, c.Tx, o.ID, c.userID, ordering.Decision{Action: action, Note: note, Agreed: agreed, AgreedCents: value})
 		var field *ordering.FieldError
 		switch {
 		case errors.Is(err, ordering.ErrState):
 			return nil, &Error{Code: CodeConflict, Message: "O pedido mudou enquanto isso. Prepare de novo."}
 		case errors.Is(err, ordering.ErrAgreement):
-			return nil, gone("valor_combinado", "Combine o valor com o cliente antes de confirmar.")
+			return nil, gone("valor_combinado_centavos", "Combine o valor com o cliente antes de confirmar.")
 		case errors.Is(err, protect.ErrHeld):
 			return nil, &Error{Code: CodeForbidden, Message: "Este pedido é respondido no painel."}
 		case errors.Is(err, gift.ErrStale), errors.Is(err, gift.ErrCheck):
@@ -412,14 +416,15 @@ var changes = map[string]change{
 			Answer string `json:"decisao"`
 			Note   string `json:"observacao"`
 			Agreed bool   `json:"valor_combinado"`
+			Value  *int64 `json:"valor_combinado_centavos"`
 		}](c)
 		if err != nil {
 			return p, err
 		}
 		if in.Answer == "recusar" {
-			return decision(ctx, c, in.Order, "refuse", in.Note, false, "recusado")
+			return decision(ctx, c, in.Order, "refuse", in.Note, false, nil, "recusado")
 		}
-		return decision(ctx, c, in.Order, "confirm", in.Note, in.Agreed, "confirmado")
+		return decision(ctx, c, in.Order, "confirm", in.Note, in.Agreed, in.Value, "confirmado")
 	}},
 	"business_cancelar_pedido": {"orders:cancel", func(ctx context.Context, c *Call) (p plan, err error) {
 		in, err := arguments[struct {
@@ -429,7 +434,7 @@ var changes = map[string]change{
 		if err != nil {
 			return p, err
 		}
-		return decision(ctx, c, in.Order, "cancel", in.Reason, false, "cancelado")
+		return decision(ctx, c, in.Order, "cancel", in.Reason, false, nil, "cancelado")
 	}},
 }
 
@@ -469,7 +474,8 @@ func writeTools() []*Tool {
 		prepare("business_avancar_pedido", "Confirmar ou recusar um pedido", "Responde a um pedido que aguarda. Não avisa o cliente e não cobra nada.",
 			[]string{"pedido", "decisao"}, map[string]*jsonschema.Schema{"pedido": text(20, "Protocolo"),
 				"decisao":    {Type: "string", Enum: []any{"confirmar", "recusar"}},
-				"observacao": text(300, "Recado que fica no pedido"), "valor_combinado": boolean("O valor dos itens sem preço foi combinado")}),
+				"observacao": text(300, "Recado que fica no pedido"), "valor_combinado": boolean("O valor dos itens sem preço foi combinado"),
+				"valor_combinado_centavos": integer(0, 2_000_000_000, "Valor fechado dos produtos, em centavos, quando o pedido tem itens sem preço")}),
 		prepare("business_cancelar_pedido", "Cancelar um pedido", "Cancela um pedido confirmado. Não avisa o cliente e não devolve dinheiro.",
 			[]string{"pedido", "motivo"}, map[string]*jsonschema.Schema{"pedido": text(20, "Protocolo"), "motivo": text(300, "Motivo")}),
 		{Name: "business_estorno", Title: "Estorno", Scope: "payments:refund",

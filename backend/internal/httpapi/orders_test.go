@@ -269,7 +269,7 @@ func TestPendingValueNeedsAgreement(t *testing.T) {
 	if out := decide(`{"action":"confirm"}`); !strings.Contains(out, "VALUE_NOT_AGREED") {
 		t.Errorf("confirm without agreeing: %s", out)
 	}
-	if out := decide(`{"action":"confirm","agreed":true}`); !strings.Contains(out, `"notified":false`) || !strings.Contains(out, "CONFIRMADO") {
+	if out := decide(`{"action":"confirm","agreed":true,"agreedCents":12000}`); !strings.Contains(out, `"notified":false`) || !strings.Contains(out, "CONFIRMADO") {
 		t.Errorf("confirm: %s", out)
 	}
 }

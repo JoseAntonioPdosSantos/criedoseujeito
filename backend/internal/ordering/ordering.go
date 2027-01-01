@@ -652,6 +652,27 @@ type Decision struct {
 	// Agreed says the shop settled with the customer the value of the items
 	// that had none.
 	Agreed bool `json:"agreed"`
+	// AgreedCents is the value settled for the products of an order that had items without a price, and
+	// AgreedDeliveryCents that of the delivery (empty: the delivery already quoted).
+	AgreedCents         *int64 `json:"agreedCents"`
+	AgreedDeliveryCents *int64 `json:"agreedDeliveryCents"`
+}
+
+// agree keeps the value settled with the customer. The order itself keeps what was quoted.
+func agree(ctx context.Context, tx pgx.Tx, id, userID string, d Decision) error {
+	const most = 100_000_000_000
+	if *d.AgreedCents < 0 || *d.AgreedCents > most {
+		return &FieldError{"agreedCents", "informe o valor combinado dos produtos"}
+	}
+	if d.AgreedDeliveryCents != nil && (*d.AgreedDeliveryCents < 0 || *d.AgreedDeliveryCents > most) {
+		return &FieldError{"agreedDeliveryCents", "informe o valor combinado da entrega"}
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO order_agreement (tenant_id, order_id, products_cents, delivery_cents, recorded_by)
+		SELECT o.tenant_id, o.id, $2, coalesce($3::bigint, greatest(o.total_cents - coalesce((
+		    SELECT sum((e->>'totalCents')::bigint) FROM jsonb_array_elements(o.snapshot->'extras') e), 0), 0)::bigint), nullif($4, '')::uuid
+		FROM customer_order o WHERE o.id::text = $1`, id, *d.AgreedCents, d.AgreedDeliveryCents, userID)
+	return err
 }
 
 // Decide applies the shop's answer.
@@ -675,8 +696,13 @@ func Decide(ctx context.Context, tx pgx.Tx, id, userID string, d Decision, now t
 	var next string
 	switch {
 	case d.Action == "confirm" && waiting:
-		if partial && !d.Agreed {
-			return Order{}, ErrAgreement
+		if partial {
+			if !d.Agreed || d.AgreedCents == nil {
+				return Order{}, ErrAgreement
+			}
+			if err := agree(ctx, tx, id, userID, d); err != nil {
+				return Order{}, err
+			}
 		}
 		next = Confirmed
 	case d.Action == "refuse" && waiting:

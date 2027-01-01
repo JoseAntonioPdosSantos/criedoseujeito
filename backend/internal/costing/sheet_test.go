@@ -9,12 +9,12 @@ import (
 func graph() *Graph {
 	return &Graph{
 		ingredients: map[string]ingredientCost{
-			"flour":  {"Farinha", Mass, 6_500, true},  // R$ 6,50/kg
-			"milk":   {"Leite", Volume, 5_000, true},  // R$ 5,00/L
-			"egg":    {"Ovo", Unit, 600_000, true},    // R$ 0,60 cada
-			"cocoa":  {"Cacau", Mass, 40_000, true},   // R$ 40,00/kg
-			"old":    {"Antigo", Mass, 10_000, false}, // inativo
-			"flour2": {"Farinha de arroz", Mass, 9_000, true},
+			"flour":  {"Farinha", Mass, 6_500, true, 0, false, false},  // R$ 6,50/kg
+			"milk":   {"Leite", Volume, 5_000, true, 0, false, false},  // R$ 5,00/L
+			"egg":    {"Ovo", Unit, 600_000, true, 0, false, false},    // R$ 0,60 cada
+			"cocoa":  {"Cacau", Mass, 40_000, true, 0, false, false},   // R$ 40,00/kg
+			"old":    {"Antigo", Mass, 10_000, false, 0, false, false}, // inativo
+			"flour2": {"Farinha de arroz", Mass, 9_000, true, 0, false, false},
 		},
 		sheets: map[string]sheet{},
 	}
@@ -33,9 +33,9 @@ func TestSheetCostFromSupplies(t *testing.T) {
 	g := graph()
 	// Massa: 300 g de farinha, 2 ovos e 200 ml de leite rendem 1 kg.
 	g.add("batter", "Massa", Mass, "kg", 1000, nil,
-		line{RefIngredient, "flour", 300_000, "g", 10_000},
-		line{RefIngredient, "egg", 2_000, "un", 10_000},
-		line{RefIngredient, "milk", 200_000, "ml", 10_000})
+		line{RefIngredient, "flour", 300_000, "g", 10_000, ""},
+		line{RefIngredient, "egg", 2_000, "un", 10_000, ""},
+		line{RefIngredient, "milk", 200_000, "ml", 10_000, ""})
 	r := eval(g, "batter")
 	// 300 g * 0,0065 = 1,95 ; 2 ovos = 1,20 ; 200 ml * 0,005 = 1,00 ; total R$ 4,15
 	if r.State != Complete || r.TotalMicro == nil || *r.TotalMicro != 4_150_000 {
@@ -53,18 +53,18 @@ func TestSheetCostFromSupplies(t *testing.T) {
 func TestCorrectionFactorAndUnits(t *testing.T) {
 	g := graph()
 	// 1 kg de cacau com fator de correção de 110%: usa 10% a mais do que o líquido.
-	g.add("a", "A", Mass, "g", 1000, nil, line{RefIngredient, "cocoa", 1_000, "kg", 11_000})
+	g.add("a", "A", Mass, "g", 1000, nil, line{RefIngredient, "cocoa", 1_000, "kg", 11_000, ""})
 	if r := eval(g, "a"); *r.TotalMicro != 44_000_000 { // 1000 g * 0,04 * 1,10 = R$ 44,00
 		t.Errorf("with correction = %d", *r.TotalMicro)
 	}
 	// A mesma quantidade em gramas e em kg dá o mesmo custo.
-	g.add("b", "B", Mass, "g", 1000, nil, line{RefIngredient, "cocoa", 250_000, "g", 10_000})
-	g.add("c", "C", Mass, "g", 1000, nil, line{RefIngredient, "cocoa", 250, "kg", 10_000})
+	g.add("b", "B", Mass, "g", 1000, nil, line{RefIngredient, "cocoa", 250_000, "g", 10_000, ""})
+	g.add("c", "C", Mass, "g", 1000, nil, line{RefIngredient, "cocoa", 250, "kg", 10_000, ""})
 	if *eval(g, "b").TotalMicro != *eval(g, "c").TotalMicro || *eval(g, "b").TotalMicro != 10_000_000 {
 		t.Errorf("250 g vs 0,25 kg: %d %d", *eval(g, "b").TotalMicro, *eval(g, "c").TotalMicro)
 	}
 	// Meio grama não se perde em divisão inteira.
-	g.add("d", "D", Mass, "g", 1000, nil, line{RefIngredient, "cocoa", 500, "g", 10_000}) // 0,5 g
+	g.add("d", "D", Mass, "g", 1000, nil, line{RefIngredient, "cocoa", 500, "g", 10_000, ""}) // 0,5 g
 	if *eval(g, "d").TotalMicro != 20_000 {
 		t.Errorf("half a gram = %d", *eval(g, "d").TotalMicro)
 	}
@@ -76,8 +76,8 @@ func TestSheetUsingARecipe(t *testing.T) {
 	g.add("brig", "Brigadeiro", Mass, "kg", 1000, ptr(3000))
 	// Recheio usa 300 g do brigadeiro e 100 g de cacau.
 	g.add("fill", "Recheio", Mass, "kg", 1000, nil,
-		line{RefSheet, "brig", 300_000, "g", 10_000},
-		line{RefIngredient, "cocoa", 100_000, "g", 10_000})
+		line{RefSheet, "brig", 300_000, "g", 10_000, ""},
+		line{RefIngredient, "cocoa", 100_000, "g", 10_000, ""})
 	r := eval(g, "fill")
 	// 300 g de R$ 30/kg = R$ 9,00; 100 g de cacau = R$ 4,00
 	if r.State != Complete || *r.TotalMicro != 13_000_000 {
@@ -93,7 +93,7 @@ func TestSheetUsingARecipe(t *testing.T) {
 	}
 	// Uma receita que rende 500 g custa a metade por grama de uma que rende 1 kg com o mesmo gasto.
 	g.add("half", "Metade", Mass, "g", 500_000, ptr(3000))
-	g.add("use", "Uso", Mass, "g", 1000, nil, line{RefSheet, "half", 250_000, "g", 10_000})
+	g.add("use", "Uso", Mass, "g", 1000, nil, line{RefSheet, "half", 250_000, "g", 10_000, ""})
 	if r := eval(g, "use"); *r.TotalMicro != 15_000_000 { // metade da receita = R$ 15,00
 		t.Errorf("share of a recipe: %d", *r.TotalMicro)
 	}
@@ -112,19 +112,19 @@ func TestUnknownCostIsNeverZero(t *testing.T) {
 	}
 	// Uma receita sem custo faz a ficha que a usa ficar parcial: o que se sabe soma, o resto é dito.
 	g.add("fill", "Recheio", Mass, "kg", 1000, nil,
-		line{RefSheet, "empty", 100_000, "g", 10_000},
-		line{RefIngredient, "cocoa", 100_000, "g", 10_000})
+		line{RefSheet, "empty", 100_000, "g", 10_000, ""},
+		line{RefIngredient, "cocoa", 100_000, "g", 10_000, ""})
 	r = eval(g, "fill")
 	if r.State != Partial || r.TotalMicro == nil || *r.TotalMicro != 4_000_000 || !contains(r.Missing, "Vazia") {
 		t.Errorf("partial = %+v", r)
 	}
 	// Só receitas sem custo: indisponível, não zero.
-	g.add("only", "Só", Mass, "kg", 1000, nil, line{RefSheet, "empty", 100_000, "g", 10_000})
+	g.add("only", "Só", Mass, "kg", 1000, nil, line{RefSheet, "empty", 100_000, "g", 10_000, ""})
 	if r := eval(g, "only"); r.State != Unavailable || r.TotalMicro != nil {
 		t.Errorf("only unknown = %+v", r)
 	}
 	// Parcial passa adiante: quem usa uma receita parcial também é parcial.
-	g.add("top", "Topo", Mass, "kg", 1000, nil, line{RefSheet, "fill", 500_000, "g", 10_000})
+	g.add("top", "Topo", Mass, "kg", 1000, nil, line{RefSheet, "fill", 500_000, "g", 10_000, ""})
 	if r := eval(g, "top"); r.State != Partial {
 		t.Errorf("a partial recipe makes the user partial: %+v", r)
 	}
@@ -137,7 +137,7 @@ func TestUnknownCostIsNeverZero(t *testing.T) {
 
 func TestInactiveInputsAreWarnedNotHidden(t *testing.T) {
 	g := graph()
-	g.add("x", "X", Mass, "kg", 1000, nil, line{RefIngredient, "old", 100_000, "g", 10_000})
+	g.add("x", "X", Mass, "kg", 1000, nil, line{RefIngredient, "old", 100_000, "g", 10_000, ""})
 	r := eval(g, "x")
 	if r.State != Complete || *r.TotalMicro != 1_000_000 || r.Lines[0].Warning != "inactive" {
 		t.Errorf("inactive supply: %+v", r)
@@ -146,16 +146,16 @@ func TestInactiveInputsAreWarnedNotHidden(t *testing.T) {
 
 func TestCyclesAreRefusedAndHarmless(t *testing.T) {
 	g := graph()
-	g.add("a", "A", Mass, "kg", 1000, nil, line{RefSheet, "b", 100_000, "g", 10_000})
-	g.add("b", "B", Mass, "kg", 1000, nil, line{RefSheet, "a", 100_000, "g", 10_000})
+	g.add("a", "A", Mass, "kg", 1000, nil, line{RefSheet, "b", 100_000, "g", 10_000, ""})
+	g.add("b", "B", Mass, "kg", 1000, nil, line{RefSheet, "a", 100_000, "g", 10_000, ""})
 	// Mesmo que um ciclo chegasse ao banco, o cálculo termina e diz que não sabe.
 	if r := eval(g, "a"); r.State != Unavailable || r.TotalMicro != nil {
 		t.Errorf("cycle = %+v", r)
 	}
 	// Na hora de salvar, a ficha A não pode usar a B se a B usa a A.
 	g2 := graph()
-	g2.add("a", "A", Mass, "kg", 1000, nil, line{RefIngredient, "flour", 1_000, "g", 10_000})
-	g2.add("b", "B", Mass, "kg", 1000, nil, line{RefSheet, "a", 100_000, "g", 10_000})
+	g2.add("a", "A", Mass, "kg", 1000, nil, line{RefIngredient, "flour", 1_000, "g", 10_000, ""})
+	g2.add("b", "B", Mass, "kg", 1000, nil, line{RefSheet, "a", 100_000, "g", 10_000, ""})
 	if _, err := g2.checkLines("a", []Line{{Ref: RefSheet, RefID: "b", Qty: "100", Unit: "g"}}); err == nil || !strings.Contains(err.Error(), "contar a si mesma") && !strings.Contains(err.Error(), "si mesma") {
 		t.Errorf("a recipe containing itself through another: %v", err)
 	}
@@ -239,7 +239,7 @@ func TestSheetInput(t *testing.T) {
 	}
 	for name, in := range map[string]SheetInput{
 		"receita com composição":   {Kind: Recipe, Name: "  Brigadeiro   de  panela ", OutputQty: "1", OutputUnit: "kg", Lines: flour},
-		"receita com custo manual": {Kind: Recipe, Name: "R", OutputQty: "0,5", OutputUnit: "L", ManualCostCents: ptr(0)},
+		"receita com custo manual": {Kind: Recipe, Name: "R", OutputQty: "0,5", OutputUnit: "L", ManualCostCents: ptr(0), Note: "doação"},
 		"ficha da base do produto": {Kind: Target, Target: &TargetRef{ProductID: "p"}, OutputQty: "1", OutputUnit: "un", ManualCostCents: ptr(250)},
 		"ficha de uma opção":       {Kind: Target, Target: &TargetRef{ProductID: "p", AttrID: "a", OptionID: "o"}, OutputQty: "1", OutputUnit: "kg", Lines: flour},
 		"ficha de um tamanho":      {Kind: Target, Target: &TargetRef{ProductID: "p", AttrID: "a", OptionID: "o", Column: "*"}, OutputQty: "1", OutputUnit: "kg", Lines: flour},

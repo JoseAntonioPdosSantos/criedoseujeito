@@ -45,6 +45,8 @@ type Line struct {
 	Qty        string `json:"qty"` // "1.5", in Unit
 	Unit       string `json:"unit"`
 	Correction string `json:"correction"` // percent, "100" for no extra: "110" takes 10% more than the net quantity
+	// LossStage says which loss the correction is, when the supply already has a yield under 100%.
+	LossStage string `json:"lossStage,omitempty"`
 }
 
 // Where a target sheet is in the catalogue: product, attribute, option and, for an option priced by
@@ -63,6 +65,7 @@ type line struct {
 	qtyMilli int64
 	unit     string
 	corrBps  int
+	stage    string
 }
 
 // sheet is what the arithmetic needs of a sheet.
@@ -88,6 +91,9 @@ type ingredientCost struct {
 	kind          Kind
 	unitCostMicro int64
 	active        bool
+	yieldBps      int
+	packaging     bool
+	fixed         bool
 }
 
 // LineResult is what one line costs. CostMicro is nil when it is not known.
@@ -107,6 +113,12 @@ type Result struct {
 	Manual        bool         `json:"manual"`
 	Lines         []LineResult `json:"lines"`
 	Missing       []string     `json:"missing"`
+	// FixedMicro is the part of TotalMicro that does not move with what is sold (fixed direct resources).
+	FixedMicro int64 `json:"fixedMicro,omitempty"`
+	// HasPackaging says a packaging supply is somewhere in the composition.
+	HasPackaging bool `json:"hasPackaging,omitempty"`
+	// LossReview says a line may count twice the loss the supply's yield already counts.
+	LossReview []string `json:"lossReview,omitempty"`
 }
 
 func big64(n int64) *big.Int { return big.NewInt(n) }
@@ -145,16 +157,21 @@ func (g *Graph) evaluate(id string, depth int, memo map[string]Result, stack map
 
 	if s.manualCents != nil {
 		total := new(big.Int).Mul(big64(*s.manualCents), big64(MicroPerCent))
-		t, _ := clamp(total)
+		t, ok := clamp(total)
+		if !ok {
+			r.Missing = append(r.Missing, "custo grande demais")
+			return r
+		}
 		r.Manual, r.State, r.TotalMicro = true, Complete, &t
 	} else {
-		sum, known := new(big.Int), 0
+		sum, fixed, known := new(big.Int), new(big.Int), 0
 		for _, l := range s.lines {
 			lr, cost := g.line(l, depth, memo, stack)
 			r.Lines = append(r.Lines, lr)
 			if cost != nil {
 				sum.Add(sum, cost)
 				known++
+				g.describe(&r, l, cost, fixed, memo)
 			}
 			if lr.State != Complete {
 				r.Missing = append(r.Missing, lr.Name)
@@ -171,6 +188,7 @@ func (g *Graph) evaluate(id string, depth int, memo map[string]Result, stack map
 				break
 			}
 			r.TotalMicro, r.State = &t, Partial
+			r.FixedMicro, _ = clamp(fixed)
 			if known == len(s.lines) && len(r.Missing) == 0 {
 				r.State = Complete
 			}
@@ -185,6 +203,28 @@ func (g *Graph) evaluate(id string, depth int, memo map[string]Result, stack map
 	}
 	memo[id] = r
 	return r
+}
+
+// describe adds to a sheet what a line brings besides its cost: packaging, fixed cost and losses to review.
+func (g *Graph) describe(r *Result, l line, cost, fixed *big.Int, memo map[string]Result) {
+	if l.ref == RefIngredient {
+		ing := g.ingredients[l.refID]
+		r.HasPackaging = r.HasPackaging || ing.packaging
+		if ing.fixed {
+			fixed.Add(fixed, cost)
+		}
+		if l.corrBps > minCorr && ing.yieldBps > 0 && ing.yieldBps < 10_000 && l.stage == "" {
+			r.LossReview = append(r.LossReview, ing.name)
+		}
+		return
+	}
+	sub := memo[l.refID]
+	r.HasPackaging = r.HasPackaging || sub.HasPackaging
+	r.LossReview = append(r.LossReview, sub.LossReview...)
+	if sub.TotalMicro != nil && *sub.TotalMicro > 0 && sub.FixedMicro > 0 {
+		share := new(big.Int).Mul(cost, big64(sub.FixedMicro))
+		fixed.Add(fixed, roundDiv(share, big64(*sub.TotalMicro)))
+	}
 }
 
 // line costs one line: the unit cost of what it points at times the amount, with the correction.
@@ -205,7 +245,10 @@ func (g *Graph) line(l line, depth int, memo map[string]Result, stack map[string
 		c := new(big.Int).Mul(big64(ing.unitCostMicro), amount)
 		c.Mul(c, corr)
 		c = roundDiv(c, big64(1000*10_000))
-		v, _ := clamp(c)
+		v, ok := clamp(c)
+		if !ok {
+			return LineResult{State: Unavailable, Name: ing.name, Warning: "overflow"}, nil
+		}
 		lr.CostMicro = &v
 		return lr, c
 	case RefSheet:
@@ -229,7 +272,10 @@ func (g *Graph) line(l line, depth int, memo map[string]Result, stack map[string
 		c := new(big.Int).Mul(big64(*res.TotalMicro), amount)
 		c.Mul(c, corr)
 		c = roundDiv(c, new(big.Int).Mul(out, big64(10_000)))
-		v, _ := clamp(c)
+		v, ok := clamp(c)
+		if !ok {
+			return lr, nil
+		}
 		lr.CostMicro, lr.State = &v, res.State
 		if res.State != Complete && lr.Warning == "" {
 			lr.Warning = "incomplete"
@@ -288,6 +334,12 @@ func (g *Graph) checkLines(owner string, in []Line) ([]line, error) {
 			return nil, bad(field, "Linha "+itoa(n+1)+": este item já está na composição; some as quantidades em uma linha só")
 		}
 		seen[key] = true
+		stage := strings.TrimSpace(l.LossStage)
+		switch stage {
+		case "", "prep", "cut", "process", "finish":
+		default:
+			return nil, bad(field, "Linha "+itoa(n+1)+": etapa de perda inválida")
+		}
 		switch l.Ref {
 		case RefIngredient:
 			ing, ok := g.ingredients[l.RefID]
@@ -299,6 +351,9 @@ func (g *Graph) checkLines(owner string, in []Line) ([]line, error) {
 			}
 			if !ing.active {
 				return nil, bad(field, "Linha "+itoa(n+1)+": "+ing.name+" está inativo")
+			}
+			if corr > minCorr && ing.yieldBps > 0 && ing.yieldBps < 10_000 && stage == "" {
+				return nil, bad(field, "Linha "+itoa(n+1)+": "+ing.name+" já tem rendimento abaixo de 100%. Diga em que etapa é esta outra perda, ou deixe o fator em 100%")
 			}
 		case RefSheet:
 			sub, ok := g.sheets[l.RefID]
@@ -317,7 +372,7 @@ func (g *Graph) checkLines(owner string, in []Line) ([]line, error) {
 		default:
 			return nil, bad(field, "Linha "+itoa(n+1)+": escolha um insumo ou uma receita")
 		}
-		out = append(out, line{ref: l.Ref, refID: l.RefID, qtyMilli: q, unit: l.Unit, corrBps: corr})
+		out = append(out, line{ref: l.Ref, refID: l.RefID, qtyMilli: q, unit: l.Unit, corrBps: corr, stage: stage})
 	}
 	return out, nil
 }

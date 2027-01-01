@@ -1,18 +1,16 @@
 package mcpbusiness
 
 import (
+	"cmp"
 	"context"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
-	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/costconfig"
 	"criedoseujeito/api/internal/costing"
 	"criedoseujeito/api/internal/ordering"
-	"criedoseujeito/api/internal/pilot"
 	"criedoseujeito/api/internal/plans"
-	"criedoseujeito/api/internal/product"
 	"criedoseujeito/api/internal/scheduling"
 )
 
@@ -46,21 +44,42 @@ func monthFinance() *Tool {
 				Scan(&confirmed, &revenue, &toAgree, &pending, &pendingCents, &cancelled, &cancelledCents, &ready, &readyCents); err != nil {
 				return nil, err
 			}
+			// Revenue is the products only, with the value settled and later adjustments: the same reading the panel
+			// and the closing use. Delivery is apart.
+			sales, _, err := costconfig.Sales(ctx, c.Tx, first.Format(scheduling.DateLayout), last.Format(scheduling.DateLayout), c.today().Format(scheduling.DateLayout))
+			if err != nil {
+				return nil, err
+			}
+			var delivery, upcoming int64
+			valued := 0
+			revenue, toAgree = 0, 0
+			for _, s := range sales {
+				if !s.ValueKnown {
+					toAgree++
+					continue
+				}
+				valued++
+				revenue += s.ProductsCents
+				delivery += s.DeliveryCents
+				if s.Upcoming {
+					upcoming += s.ProductsCents
+				}
+			}
 			var ticket *int64
-			if confirmed > 0 {
-				v := (revenue*2 + int64(confirmed)) / (2 * int64(confirmed))
+			if valued > 0 {
+				v := (revenue*2 + int64(valued)) / (2 * int64(valued))
 				ticket = &v
 			}
 			c.Warn(noPayments)
 			if toAgree > 0 {
-				c.Warn("Há pedidos confirmados com parte do valor a combinar: a receita está abaixo do que será cobrado.")
+				c.Warn("Há pedidos confirmados sem valor combinado registrado: eles não entram na receita.")
 			}
 			if !last.Before(c.today()) {
 				c.Warn("O mês não terminou: os valores ainda mudam.")
 			}
 			return map[string]any{
 				"mes": in.Month, "criterio": "data de entrega ou retirada do pedido",
-				"receita_confirmada_centavos": revenue, "pedidos_confirmados": confirmed, "ticket_medio_centavos": ticket,
+				"receita_confirmada_centavos": revenue, "entrega_centavos": delivery, "a_entregar_centavos": upcoming, "pedidos_confirmados": confirmed, "ticket_medio_centavos": ticket,
 				"confirmados_com_valor_a_combinar": toAgree,
 				"aguardando_resposta":              map[string]any{"pedidos": pending, "valor_centavos": pendingCents},
 				"cancelados":                       map[string]any{"pedidos": cancelled, "valor_centavos": cancelledCents},
@@ -84,7 +103,7 @@ type marginProduct struct {
 	Unavailable  string `json:"indisponivel,omitempty"`
 }
 
-const costCaveat = "Estimativa em conferência: o cálculo de custo está em revisão. Só entra o que está nas fichas; embalagem, mão de obra e energia podem faltar."
+const costCaveat = "Estimativa pelas fichas da loja: só entra o que foi lançado nelas. Não é lucro contábil nem dinheiro recebido."
 
 func margin() *Tool {
 	return &Tool{
@@ -122,38 +141,16 @@ func margin() *Tool {
 			if err != nil {
 				return nil, err
 			}
-			o, err := costconfig.OverviewOf(ctx, c.Tx, a, b, policy)
+			o, err := costconfig.OverviewOf(ctx, c.Tx, a, b, c.today().Format(scheduling.DateLayout), policy)
 			if err != nil {
 				return nil, err
 			}
-			draft, err := catalog.Draft(ctx, c.Tx)
-			if err != nil {
-				return nil, err
-			}
-			rules, err := costing.Consumptions(ctx, c.Tx)
-			if err != nil {
-				return nil, err
-			}
-			types := map[string]product.Type{}
-			for _, t := range draft.Document.ProductTypes {
-				types[t.ID] = t
-			}
-			doubtful := 0
 			list := []marginProduct{}
 			for _, p := range o.Products {
-				v := marginProduct{Name: p.Name, Units: p.Units, Lines: p.Lines, LinesKnown: p.LinesKnown}
-				why := "não está mais no catálogo: o custo não pôde ser conferido"
-				if t, ok := types[p.ProductID]; ok {
-					why = pilot.Unreliable(t, rules[p.ProductID])
-				}
-				switch {
-				case why != "":
-					doubtful++
-					v.Unavailable = why
-				case p.LinesKnown == 0:
-					v.Unavailable = "sem custo completo: falta ficha ou preço de insumo"
-				default:
-					v.PriceCents, v.CostCents, v.Contribution, v.Bps = &p.PriceCents, &p.CostCents, &p.ContributionCents, &p.ContributionBps
+				v := marginProduct{Name: p.Name, Units: p.Units, Lines: p.Lines, LinesKnown: p.LinesKnown,
+					PriceCents: p.PriceCents, CostCents: p.CostCents, Contribution: p.ContributionCents, Bps: p.ContributionBps}
+				if p.LinesKnown == 0 {
+					v.Unavailable = cmp.Or(p.Reason, "sem custo completo: falta ficha ou preço de insumo")
 				}
 				list = append(list, v)
 			}
@@ -167,9 +164,11 @@ func margin() *Tool {
 				list = []marginProduct{}
 			}
 			totals := o.Totals
-			if doubtful > 0 && totals != nil {
-				totals = nil
-				c.Warn("Os totais não são informados porque há produto com erro conhecido de custo no período.")
+			if o.Orders.Unreconciled > 0 {
+				c.Warn("Há pedidos antigos com custo não reconciliado: eles ficam fora da margem e não são reescritos.")
+			}
+			if o.Orders.ToAgree > 0 {
+				c.Warn("Há pedidos com valor a combinar não registrado: eles ficam fora da receita e da margem.")
 			}
 			if o.Orders.Complete < o.Orders.Confirmed {
 				c.Warn("Cobertura parcial: há pedidos confirmados sem custo completo, fora da margem.")
@@ -183,7 +182,8 @@ func margin() *Tool {
 			c.Warn(costCaveat)
 			return map[string]any{
 				"inicio": a, "fim": b, "criterio": "pedidos confirmados pela data de entrega, com o custo guardado na confirmação",
-				"cobertura": o.Orders, "receita_confirmada_centavos": o.RevenueCents, "totais_com_custo_completo": totals,
+				"cobertura": o.Orders, "cobertura_detalhe": o.Coverage, "receita_confirmada_centavos": o.RevenueCents, "entrega_centavos": o.DeliveryCents,
+				"recebido_registrado_centavos": nil, "versao_calculo": costconfig.Version, "totais_com_custo_completo": totals,
 				"produtos": list, "alertas": o.Alerts,
 			}, nil
 		},

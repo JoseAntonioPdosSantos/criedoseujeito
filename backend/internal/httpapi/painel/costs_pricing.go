@@ -56,12 +56,23 @@ func (s *server) simulate(w http.ResponseWriter, r *http.Request, p identity.Pri
 		Selection  *product.Selection   `json:"selection"`
 		PriceCents *int64               `json:"priceCents"`
 		Policy     *costing.PolicyInput `json:"policy"` // what to try instead of the saved policy; never saved here
+		// Planning hypotheses, never saved: the fixed expenses of a period and a change of every cost, in basis points.
+		FixedExpensesCents *int64 `json:"fixedExpensesCents"`
+		CostChangeBps      int    `json:"costChangeBps"`
 	}
 	if !comum.Decode(w, r, &in) {
 		return
 	}
 	if in.PriceCents != nil && (*in.PriceCents < 1 || *in.PriceCents > 100_000_000_000) {
 		s.costFail(w, r, &costing.FieldError{Field: "priceCents", Message: "Informe um preço maior que zero"})
+		return
+	}
+	if in.FixedExpensesCents != nil && (*in.FixedExpensesCents < 0 || *in.FixedExpensesCents > 100_000_000_000) {
+		s.costFail(w, r, &costing.FieldError{Field: "fixedExpensesCents", Message: "Informe as despesas fixas do período"})
+		return
+	}
+	if in.CostChangeBps < -10_000 || in.CostChangeBps > 100_000 {
+		s.costFail(w, r, &costing.FieldError{Field: "costChangeBps", Message: "A variação vai de -100% a 1000%"})
 		return
 	}
 	var out costconfig.Simulation
@@ -112,6 +123,7 @@ func (s *server) simulate(w http.ResponseWriter, r *http.Request, p identity.Pri
 			engine = &costconfig.EnginePrice{TotalCents: res.TotalCents, Closed: res.Complete && !res.Partial && res.TotalCents > 0, Estimated: res.Terms.Mode == "by_weight"}
 		}
 		out = costconfig.Simulate(ev, engine, in.PriceCents, policy)
+		costconfig.Plan(&out, ev, in.FixedExpensesCents, in.CostChangeBps)
 		return nil
 	})
 	if err != nil {

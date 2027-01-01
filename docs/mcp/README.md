@@ -43,6 +43,12 @@ nenhum cliente de terceiros foi testado.
 | `business_margem_por_produto` | `costs:read` | dona, plano com controle de custos |
 | `business_clientes_que_sumiram` | `customers:read` | dona |
 
+Valores e margem usam a mesma leitura do painel (decisões 0076 e 0077): pedidos confirmados pela data de entrega,
+produtos com o valor combinado e os ajustes, entrega em `entrega_centavos`, o que ainda será entregue em
+`a_entregar_centavos` e `recebido_registrado_centavos` sempre nulo. Custo desconhecido é nulo; `cobertura_detalhe` diz
+o universo, `versao_calculo` a versão, e há avisos para pedidos não conciliados e com valor a combinar. A confirmação
+por `business_avancar_pedido` de um pedido com item a calcular pede `valor_combinado_centavos`.
+
 Os esquemas estão em `backend/internal/httpapi/testdata/mcp_tools.json`. Datas são do calendário da loja
 (AAAA-MM-DD), instantes em UTC, dinheiro em centavos. Períodos de até 31 dias; listas com `limite` até 100 e cursor
 preso à conexão e aos filtros.

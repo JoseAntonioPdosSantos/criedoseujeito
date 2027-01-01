@@ -29,8 +29,21 @@ func Pendings(t product.Type, book *costing.Book, rules map[string]costing.Consu
 		}
 	}
 	columns := t.SizeColumns()
-	if _, ok := book.Sheet(costing.TargetRef{ProductID: t.ID}); !ok && baseCharged(t) {
-		out = append(out, issue("cost.sheet.missing", "Falta a ficha da base do produto.", t, "", ""))
+	declared := book.Declaration(t.ID)
+	base, hasBase := book.Sheet(costing.TargetRef{ProductID: t.ID})
+	lot, varies := soldByLot(t), sizesVary(t)
+	switch {
+	case !hasBase && declared.Base != "not_applicable":
+		out = append(out, issue("cost.sheet.missing", "Falta a ficha da base do produto (ou diga que ele não tem custo de base).", t, "", ""))
+	case hasBase && varies && !lot && base.Incidence == "" && (base.OutputKind != costing.Mass || t.BasePerKgCents == nil || *t.BasePerKgCents <= 0):
+		out = append(out, issue("cost.base.size", "O produto tem tamanhos: diga se o custo da base muda com o tamanho.", t, "", ""))
+	}
+	if declared.Packaging != "not_applicable" && declared.Packaging != "included" && !book.HasPackaging(t.ID) {
+		code, message := "cost.packaging.unknown", "Diga se este produto usa embalagem."
+		if declared.Packaging == "required" {
+			code, message = "cost.packaging.missing", "Falta a embalagem na composição deste produto."
+		}
+		out = append(out, issue(code, message, t, "", ""))
 	}
 	for _, a := range t.Ordered() {
 		if !a.Active || a.Interaction == product.Text || a.Interaction == product.Size { // a size sets weight and price column; it has no cost of its own to ask for
@@ -59,6 +72,17 @@ func Pendings(t product.Type, book *costing.Book, rules map[string]costing.Consu
 			}
 		}
 		rule, has := rules[a.ID]
+		counted := len(opts) > 0 && (opts[0].Charge == product.PerUnit || opts[0].Charge == product.BySize)
+		if !has && !perKg && varies && !lot && !counted && a.Interaction != product.Split {
+			said := true
+			for _, o := range opts {
+				sh, ok := book.Sheet(costing.TargetRef{ProductID: t.ID, AttrID: a.ID, OptionID: o.ID})
+				said = said && (!ok || sh.Incidence != "")
+			}
+			if !said {
+				out = append(out, issue("cost.consumption.size", "O produto tem tamanhos: diga se o consumo de «"+a.Name+"» muda com o tamanho.", t, a.ID, ""))
+			}
+		}
 		if !has && perKg {
 			out = append(out, issue("cost.consumption.missing", "Defina quanto de «"+a.Name+"» vai em cada produto.", t, a.ID, ""))
 			continue

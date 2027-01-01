@@ -97,9 +97,13 @@ function card(o) {
   }
   const note = el('input', {maxLength: 300});
   const agreed = el('input', {type: 'checkbox'});
+  // O valor fechado com o cliente: é ele que entra na receita e na margem.
+  let agreedCents = null, agreedDelivery = null;
   box.append(el('label', {}, 'Recado para o cliente (opcional)', note));
   if (o.partial && o.status === 'ENVIADO') {
-    box.append(el('label', {}, agreed, 'Já combinei com o cliente o valor dos itens a calcular'));
+    box.append(el('label', {}, 'Valor combinado dos produtos, sem a entrega (R$)', Dinheiro.input(null, c => { agreedCents = c; }, {name: 'agreedCents'})),
+      el('label', {}, 'Valor combinado da entrega (R$, só se mudou)', Dinheiro.input(null, c => { agreedDelivery = c; }, {name: 'agreedDeliveryCents'})),
+      el('label', {}, agreed, 'Já combinei com o cliente o valor dos itens a calcular'));
   }
   const decide = (action, label, primary) => el('button', {type: 'button', textContent: label, className: primary ? 'primary' : '',
     onclick: guard(async e => {
@@ -111,7 +115,7 @@ function card(o) {
       }
       button.disabled = true;
       try {
-        const out = await api('POST', `/orders/${o.id}/decision`, {action, note: note.value, agreed: agreed.checked, giftChecked: gift.checked});
+        const out = await api('POST', `/orders/${o.id}/decision`, {action, note: note.value, agreed: agreed.checked, giftChecked: gift.checked, agreedCents, agreedDeliveryCents: agreedDelivery});
         await loadOrders();
         say(out.notified ? 'Feito. O cliente foi avisado no WhatsApp.' : 'Feito. O aviso não saiu pelo WhatsApp: ');
         if (!out.notified) {

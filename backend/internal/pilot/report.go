@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"sort"
 	"time"
 
@@ -84,7 +83,7 @@ type Agenda struct {
 
 const (
 	method = "Encomendas confirmadas com preço calculado pela montagem, vezes o tempo que você diz gastar para passar um preço por mensagem. É uma estimativa declarada por você, não uma medição."
-	caveat = "Estimativa em conferência: o cálculo de custo está em revisão. Só entra o que está nas fichas; embalagem, mão de obra e energia podem faltar. Não use como número fechado."
+	caveat = "Estimativa pelas suas fichas: só entra venda com custo completo e só o que foi lançado nas fichas. Não é lucro contábil nem dinheiro recebido."
 )
 
 // Read builds the report between two days of the shop's calendar (inclusive). margins says the plan includes cost
@@ -122,22 +121,6 @@ func Read(ctx context.Context, tx pgx.Tx, tenantID string, from, to time.Time, m
 	return r, nil
 }
 
-// Unreliable says why a product's recorded cost cannot be shown, or "". These are the known errors of the cost
-// engine, to be fixed on their own: pieces counted twice, and sizes that do not change what is spent.
-func Unreliable(t product.Type, rules map[string]costing.Consumption) string {
-	if t.Lot != nil || slices.ContainsFunc(t.Attributes, func(a product.Attribute) bool { return a.Interaction == product.Split }) {
-		return "vendido por quantidade dividida (como o cento): o custo tem um erro conhecido de cálculo"
-	}
-	if slices.ContainsFunc(t.Attributes, func(a product.Attribute) bool { return a.Interaction == product.Size }) &&
-		slices.ContainsFunc(t.Attributes, func(a product.Attribute) bool {
-			_, ok := rules[a.ID]
-			return a.Active && a.Interaction != product.Size && !ok
-		}) {
-		return "tem tamanhos e falta dizer quanto vai em cada um: o custo pode não mudar com o tamanho"
-	}
-	return ""
-}
-
 func margin(ctx context.Context, tx pgx.Tx, r *Report, period string, args []any) error {
 	draft, err := catalog.Draft(ctx, tx)
 	if err != nil {
@@ -152,9 +135,9 @@ func margin(ctx context.Context, tx pgx.Tx, r *Report, period string, args []any
 		types[t.ID] = t
 	}
 	// An order with part of its price still to agree would show less than it earns: it stays out.
-	rows, err := tx.Query(ctx, `SELECT c.variable_bps, c.detail FROM customer_order o
+	rows, err := tx.Query(ctx, `SELECT c.variable_bps, c.calc_version, c.detail FROM customer_order o
 		JOIN order_cost_snapshot c ON c.tenant_id = o.tenant_id AND c.order_id = o.id
-		WHERE o.kind = 'ENCOMENDA' AND o.status = 'CONFIRMADO' AND NOT o.partial AND `+period+` LIMIT 5000`, args...)
+		WHERE o.kind = 'ENCOMENDA' AND o.status = 'CONFIRMADO' AND (NOT o.partial OR EXISTS (SELECT 1 FROM order_agreement g WHERE g.tenant_id = o.tenant_id AND g.order_id = o.id)) AND `+period+` LIMIT 5000`, args...)
 	if err != nil {
 		return err
 	}
@@ -165,8 +148,9 @@ func margin(ctx context.Context, tx pgx.Tx, r *Report, period string, args []any
 	}
 	products := map[string]*acc{}
 	var bps int64
+	var version int
 	var raw []byte
-	if _, err := pgx.ForEachRow(rows, []any{&bps, &raw}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&bps, &version, &raw}, func() error {
 		var d struct {
 			Lines []costconfig.OrderLine `json:"lines"`
 		}
@@ -178,15 +162,22 @@ func margin(ctx context.Context, tx pgx.Tx, r *Report, period string, args []any
 			a := products[l.ProductID]
 			if a == nil {
 				a = &acc{p: Product{Name: l.Name}}
-				if t, ok := types[l.ProductID]; !ok {
-					a.why = "não está mais no catálogo: o custo não pôde ser conferido"
-				} else {
-					a.why = Unreliable(t, rules[l.ProductID])
-				}
 				products[l.ProductID] = a
 			}
 			a.p.Sales++
-			if l.State == costing.Complete && l.CostMicro != nil {
+			// An old record of a product the first calculation got wrong is never read as a number.
+			if version < costconfig.Version {
+				t, ok := types[l.ProductID]
+				if !ok {
+					a.why = "não está mais no catálogo: o custo antigo não pôde ser conferido"
+				} else if why := costconfig.UnreliableV1(t, rules[l.ProductID]); why != "" {
+					a.why = why
+				}
+				if a.why != "" {
+					continue
+				}
+			}
+			if l.State == costing.Complete && l.CostMicro != nil && !l.Unpriced {
 				known = true
 				a.p.SalesWithCost++
 				price := l.PriceCents * costing.MicroPerCent
@@ -210,7 +201,7 @@ func margin(ctx context.Context, tx pgx.Tx, r *Report, period string, args []any
 	}
 	for _, a := range products {
 		switch {
-		case a.why != "":
+		case a.why != "" && a.p.SalesWithCost == 0:
 			a.p.Reason, a.p.SalesWithCost = a.why, 0
 			r.Margin.Excluded = append(r.Margin.Excluded, a.p)
 		case a.p.SalesWithCost == 0 || a.price <= 0:

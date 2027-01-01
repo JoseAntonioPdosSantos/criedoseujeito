@@ -22,7 +22,6 @@ import (
 	"criedoseujeito/api/internal/costconfig"
 	"criedoseujeito/api/internal/costing"
 	"criedoseujeito/api/internal/ordering"
-	"criedoseujeito/api/internal/pilot"
 	"criedoseujeito/api/internal/product"
 )
 
@@ -169,7 +168,7 @@ func (s *sheets) of(sh costing.Sheet, depth int) (quantities, error) {
 
 // book is the sheets of the catalogue seen as the amount of one supply instead of its cost. The allocation to each
 // option is then the one of costconfig, unchanged.
-func book(targets []costing.Sheet, parts map[string]quantities, ingredient string) *costing.Book {
+func book(targets []costing.Sheet, parts map[string]quantities, declared []costing.Declaration, ingredient string) *costing.Book {
 	out := make([]costing.Sheet, len(targets))
 	for i, sh := range targets {
 		q := parts[sh.ID]
@@ -185,7 +184,7 @@ func book(targets []costing.Sheet, parts map[string]quantities, ingredient strin
 		}
 		out[i] = sh
 	}
-	return costing.NewBook(out)
+	return costing.NewBook(out).Declare(declared...)
 }
 
 type orderLine struct {
@@ -247,6 +246,14 @@ func Forecast(ctx context.Context, tx pgx.Tx, from, to time.Time) (Plan, error) 
 	}
 	parts := map[string]quantities{}
 	used := map[string]bool{}
+	byProduct, err := costing.Declarations(ctx, tx)
+	if err != nil {
+		return p, err
+	}
+	declared := []costing.Declaration{}
+	for _, d := range byProduct {
+		declared = append(declared, d)
+	}
 	active := []costing.Sheet{}
 	for _, sh := range all {
 		if sh.Kind != costing.Target || !sh.Active {
@@ -268,10 +275,10 @@ func Forecast(ctx context.Context, tx pgx.Tx, from, to time.Time) (Plan, error) 
 	slices.Sort(ids)
 	books := make([]*costing.Book, len(ids))
 	for i, id := range ids {
-		books[i] = book(active, parts, id)
+		books[i] = book(active, parts, declared, id)
 	}
 	// The lines are judged by a book of no supply when there is none, so coverage is still said.
-	probe := book(active, parts, "")
+	probe := book(active, parts, declared, "")
 
 	versions := map[int]map[string]product.Type{}
 	total := make([]int64, len(ids))
@@ -299,11 +306,6 @@ func Forecast(ctx context.Context, tx pgx.Tx, from, to time.Time) (Plan, error) 
 		offered, sells := product.Offer(t)
 		if !sells {
 			left[[2]string{t.Name, "não estava à venda"}]++
-			continue
-		}
-		// A calculation with a known error is left out, never shown as a number.
-		if why := pilot.Unreliable(offered, rules[l.product]); why != "" {
-			left[[2]string{t.Name, why}]++
 			continue
 		}
 		ev := costconfig.Evaluate(offered, *l.config, probe, rules[l.product])

@@ -30,20 +30,30 @@ type ClosingView struct {
 	AboveTarget    bool               `json:"aboveTarget"`
 }
 
-// PeriodOf sums the confirmed orders whose day is in [from, to].
+// PeriodOf sums the confirmed orders whose day is in [from, to], with the same reading as the overview.
 func PeriodOf(ctx context.Context, tx pgx.Tx, from, to string) (p costing.Period, err error) {
-	err = tx.QueryRow(ctx, `
-		SELECT count(*)::int,
-		  (count(*) FILTER (WHERE c.state = 'complete'))::int,
-		  (count(*) FILTER (WHERE c.order_id IS NULL))::int,
-		  COALESCE(sum(CASE WHEN c.order_id IS NULL THEN o.total_cents ELSE c.price_cents END), 0)::bigint,
-		  COALESCE(sum(c.price_cents) FILTER (WHERE c.state = 'complete'), 0)::bigint,
-		  COALESCE(sum(c.cost_micro) FILTER (WHERE c.state = 'complete'), 0)::bigint
-		FROM customer_order o
-		LEFT JOIN order_cost_snapshot c ON c.tenant_id = o.tenant_id AND c.order_id = o.id
-		WHERE o.status = 'CONFIRMADO' AND o.day BETWEEN $1::date AND $2::date`, from, to).
-		Scan(&p.Confirmed, &p.Complete, &p.WithoutRecord, &p.RevenueCents, &p.CompleteCents, &p.CompleteMicro)
-	return p, err
+	sales, truncated, err := Sales(ctx, tx, from, to, to)
+	if err != nil {
+		return p, err
+	}
+	for _, s := range sales {
+		p.Confirmed++
+		if s.ValueKnown {
+			p.RevenueCents += s.ProductsCents
+		}
+		switch {
+		case s.Costed():
+			p.Complete++
+			p.CompleteCents += s.ProductsCents
+			p.CompleteMicro += s.CostMicro
+		case s.State == "":
+			p.WithoutRecord++
+		}
+	}
+	if truncated { // a closing of part of the orders is never compared
+		p.Confirmed++
+	}
+	return p, nil
 }
 
 func view(ctx context.Context, tx pgx.Tx, in costing.ClosingInput, id string, updated time.Time, policy costing.Policy) (ClosingView, error) {
@@ -101,6 +111,10 @@ func SaveClosing(ctx context.Context, tx pgx.Tx, actor, id string, in costing.Cl
 	if err != nil {
 		return ClosingView{}, err
 	}
+	// One closing of the shop at a time, so that two overlapping periods cannot both be written.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('cost-closing:' || current_setting('app.tenant_id', true), 0))`); err != nil {
+		return ClosingView{}, err
+	}
 	if id == "" {
 		if in.Revision != 0 {
 			return ClosingView{}, costing.ErrClosingChanged
@@ -139,8 +153,8 @@ func SaveClosing(ctx context.Context, tx pgx.Tx, actor, id string, in costing.Cl
 	}
 	snap, _ := json.Marshal(in)
 	if _, err = tx.Exec(ctx, `
-		INSERT INTO cost_closing_history (tenant_id, closing_id, revision, snapshot, changed_by)
-		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1::uuid, $2, $3, nullif($4, '')::uuid)`, id, in.Revision, snap, actor); err != nil {
+		INSERT INTO cost_closing_history (tenant_id, closing_id, revision, snapshot, changed_by, reason)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1::uuid, $2, $3, nullif($4, '')::uuid, $5)`, id, in.Revision, snap, actor, in.Reason); err != nil {
 		return ClosingView{}, err
 	}
 	return view(ctx, tx, in, id, time.Now(), policy)
@@ -183,6 +197,57 @@ func ListClosings(ctx context.Context, tx pgx.Tx) ([]ClosingView, error) {
 			return nil, err
 		}
 		out = append(out, v)
+	}
+	return out, nil
+}
+
+// Suggestion is the closing stock of the closing that ends the day before from, offered as the opening of the next:
+// the shop confirms it or types another. Nothing says it is the real stock.
+type CarrySuggestion struct {
+	OpeningCents *int64 `json:"openingCents"`
+	FromPeriod   string `json:"fromPeriod,omitempty"`
+}
+
+// Carry looks for the closing of the period right before.
+func Carry(ctx context.Context, tx pgx.Tx, from string) (out CarrySuggestion, err error) {
+	var cents int64
+	var a, b string
+	err = tx.QueryRow(ctx, `SELECT closing_cents, period_from::text, period_to::text FROM cost_closing WHERE period_to = $1::date - 1`, from).Scan(&cents, &a, &b)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	out.OpeningCents, out.FromPeriod = &cents, br(a)+" a "+br(b)
+	return out, nil
+}
+
+// ClosingVersion is one saved version of a closing.
+type ClosingVersion struct {
+	Revision  int             `json:"revision"`
+	Values    json.RawMessage `json:"values"`
+	Reason    string          `json:"reason"`
+	ChangedAt time.Time       `json:"changedAt"`
+}
+
+// ClosingHistory is every version of a closing, newest first.
+func ClosingHistory(ctx context.Context, tx pgx.Tx, id string) ([]ClosingVersion, error) {
+	rows, err := tx.Query(ctx, `SELECT revision, snapshot, reason, changed_at FROM cost_closing_history WHERE closing_id::text = $1 ORDER BY revision DESC`, id)
+	if err != nil {
+		return nil, err
+	}
+	out := []ClosingVersion{}
+	var v ClosingVersion
+	if _, err := pgx.ForEachRow(rows, []any{&v.Revision, &v.Values, &v.Reason, &v.ChangedAt}, func() error {
+		out = append(out, v)
+		v.Values = nil
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, costing.ErrNotFound
 	}
 	return out, nil
 }

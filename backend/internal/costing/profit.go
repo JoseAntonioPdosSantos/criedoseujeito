@@ -25,15 +25,20 @@ type Policy struct {
 	TargetMarBps *int  `json:"targetMarginBps"`
 	Revision     int   `json:"revision"`
 	Saved        bool  `json:"saved"` // false while the shop never saved one
+	// TargetContribBps is the contribution wanted, before any fixed cost: a target of its own.
+	TargetContribBps *int `json:"targetContributionBps"`
+	// LossReviewed is false while the fees rate was saved when it also stood for physical losses.
+	LossReviewed bool `json:"lossReviewed"`
 }
 
 // PolicyInput is what the owner types: percentages with up to two decimals, as text.
 type PolicyInput struct {
-	VariableRate string `json:"variableRate"`
-	FixedCents   int64  `json:"fixedCents"`
-	TargetCMV    string `json:"targetCmv"`
-	TargetMargin string `json:"targetMargin"`
-	Revision     int    `json:"revision"`
+	VariableRate       string `json:"variableRate"`
+	FixedCents         int64  `json:"fixedCents"`
+	TargetCMV          string `json:"targetCmv"`
+	TargetMargin       string `json:"targetMargin"`
+	Revision           int    `json:"revision"`
+	TargetContribution string `json:"targetContribution"`
 }
 
 func parseBps(field, text string, min, max int64, label string) (*int, error) {
@@ -51,7 +56,7 @@ func parseBps(field, text string, min, max int64, label string) (*int, error) {
 // ParsePolicy checks what the owner typed. Empty targets are kept empty, not made zero.
 func ParsePolicy(in PolicyInput) (Policy, error) {
 	p := Policy{FixedCents: in.FixedCents, Revision: in.Revision}
-	v, err := parseBps("variableRate", in.VariableRate, 0, 9000, "As taxas e perdas vão de 0% a 90%")
+	v, err := parseBps("variableRate", in.VariableRate, 0, 9000, "As taxas sobre a venda vão de 0% a 90%")
 	if err != nil {
 		return p, err
 	}
@@ -65,6 +70,9 @@ func ParsePolicy(in PolicyInput) (Policy, error) {
 		return p, err
 	}
 	if p.TargetMarBps, err = parseBps("targetMargin", in.TargetMargin, 0, 9500, "A meta de margem vai de 0% a 95%"); err != nil {
+		return p, err
+	}
+	if p.TargetContribBps, err = parseBps("targetContribution", in.TargetContribution, 0, 9500, "A meta de contribuição vai de 0% a 95%"); err != nil {
 		return p, err
 	}
 	return p, nil
@@ -142,6 +150,14 @@ func PriceForCMV(costMicro int64, targetBps int) (int64, error) {
 		return 0, bad("targetCmv", "Valor grande demais para a conta")
 	}
 	return c, nil
+}
+
+// PriceForContribution is the least price, to the cent, that leaves the contribution wanted before any fixed cost:
+// C / (1 - v - m).
+func PriceForContribution(costMicro int64, p Policy, bps int) (int64, error) {
+	q := p
+	q.FixedCents = 0
+	return PriceForMargin(costMicro, q, bps)
 }
 
 // PriceForMargin is the least price, to the cent, that leaves the result margin wanted after fees and
