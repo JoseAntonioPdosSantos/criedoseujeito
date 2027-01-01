@@ -274,6 +274,9 @@ func With(alerting, writing bool) []*Tool {
 	if feature.Env(feature.Supply) {
 		list = append(list, supplyTools(writing)...)
 	}
+	if feature.Env(feature.Intelligence) {
+		list = append(list, intelligenceTools()...)
+	}
 	for _, t := range list {
 		r, err := t.Schema.Resolve(nil)
 		if err != nil {

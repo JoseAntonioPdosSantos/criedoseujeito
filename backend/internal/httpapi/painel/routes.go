@@ -247,5 +247,6 @@ func Register(mux comum.Mux, base *comum.Server) {
 	s.registerGrowth(mux)
 	s.registerQuotes(mux)
 	s.registerSupply(mux)
+	s.registerMarket(mux)
 	mux.Handle("GET /api/v1/shop/sections", s.staff(s.sections))
 }

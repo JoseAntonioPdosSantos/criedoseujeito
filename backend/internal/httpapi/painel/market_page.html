@@ -1,0 +1,42 @@
+{{define "market"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demanda da cidade · Crie do Seu Jeito</title>
+<link rel="stylesheet" href="/painel/cozinha.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Demanda da cidade</h1>
+<p class="nota">{{.Method}}</p>
+{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
+<form method="get" action="/painel/mercado">
+<input type="hidden" name="loja" value="{{.Shop}}">
+<label for="cidade">Cidade</label><input id="cidade" name="cidade" value="{{.City}}" maxlength="80" required>
+<label for="uf">Estado (UF)</label><input id="uf" name="uf" value="{{.UF}}" maxlength="2" required>
+<label for="meses">Meses fechados</label><select id="meses" name="meses"><option value="3">3</option><option value="6" selected>6</option><option value="12">12</option></select>
+<div class="acoes"><button type="submit">Ver</button></div>
+</form>
+{{with .Report}}
+<p>De {{.From}} a {{.To}} · {{.Compiled}} meses compilados.</p>
+{{range $.Blocks}}
+<h2>{{.Title}}</h2>
+<ul class="lista">
+{{range .Cells}}<li>{{.Month}} · {{label .Category}}: cerca de {{.Count}}</li>
+{{else}}<li>Amostra insuficiente no período.</li>{{end}}
+</ul>
+{{end}}
+<p><a href="{{$.Export}}">Exportar em CSV</a></p>
+{{end}}
+<h2>Participação da sua loja</h2>
+<p class="nota">Participando, as suas encomendas confirmadas entram apenas em contagens agregadas por cidade e categoria. Nunca valores, clientes ou o nome da loja. Meses já compilados não são refeitos.</p>
+<form method="post" action="{{.Action}}">
+<div class="acoes">{{if .Joined}}<button type="submit" name="action" value="leave" class="secundario">Deixar de participar</button>
+{{else}}<button type="submit" name="action" value="join" class="secundario">Participar</button>{{end}}</div>
+</form>
+<p class="nota"><a href="/painel">Voltar ao painel</a></p>
+</main>
+</body>
+</html>{{end}}

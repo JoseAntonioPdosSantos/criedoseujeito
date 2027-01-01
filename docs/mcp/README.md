@@ -141,3 +141,8 @@ estourou o prazo de 150 s; passou sozinho em 18 s e na repetição completa. A c
 | `supply_comparar_cotacoes` | `supply:read` | dona |
 | `supply_solicitar_cotacao` (prepara) | `supply:write` | dona |
 | `supply_aderir_compra_coletiva` (prepara) | `supply:write` | dona |
+
+## Demanda da cidade (decisão 0074, desligado)
+
+`intelligence_demanda_regional`, `intelligence_buscas_sem_oferta` e `intelligence_tendencias`: escopo
+`intelligence:read`, só dona, plano com a função. Só leitura, agregados de meses fechados.

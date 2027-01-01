@@ -34,6 +34,10 @@ func Capabilities() []Capability {
 	if os.Getenv("MC_FEATURE_GROWTH") == "on" {
 		growth, growthTest = Validated, "TestCampaignFromYesToSimulation"
 	}
+	intelligence, intelligenceTest := Planned, ""
+	if os.Getenv("MC_FEATURE_INTELLIGENCE") == "on" {
+		intelligence, intelligenceTest = Validated, "TestDemandOnlyAboveTheThresholds"
+	}
 	return []Capability{
 		{"maxMonthlyOrders", "Encomendas por mês (acima disso continuam entrando, com aviso)", "LIMIT", Validated, "pedidos", "TestTheFreeLimitNeverBlocksAnOrder"},
 		{"maxProducts", "Produtos ativos", "LIMIT", Validated, "catálogo", "TestThePlanLimitsProductsAndPhotos"},
@@ -55,6 +59,7 @@ func Capabilities() []Capability {
 		// Chosen by plan only where the platform turned the assistants' access on: elsewhere it does not exist.
 		{"integrations", "Conexão de assistentes (MCP)", "FEATURE", integrations, "integrações", integrationsTest},
 		{"growth", "Oportunidades e campanhas", "FEATURE", growth, "crescimento", growthTest},
+		{"intelligence", "Demanda agregada da cidade", "FEATURE", intelligence, "mercado", intelligenceTest},
 		{"copilot", "Assistente de leitura da produção e da margem", "FEATURE", Planned, "relatórios", ""},
 	}
 }

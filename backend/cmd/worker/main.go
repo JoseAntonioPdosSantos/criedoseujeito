@@ -21,7 +21,9 @@ import (
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/chat"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/feature"
 	"criedoseujeito/api/internal/growth"
+	"criedoseujeito/api/internal/intelligence"
 	"criedoseujeito/api/internal/phoneproof"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/process"
@@ -166,6 +168,13 @@ func run(ctx context.Context) error {
 	go every(ctx, 6*time.Hour, log, "quote sweep", func() error { return rfq.Sweep(ctx, pool, time.Now()) })
 	// Joint purchases whose time came are settled (decision 0073).
 	go every(ctx, time.Minute, log, "joint purchases", func() error { return supply.Close(ctx, pool, time.Now()) })
+	// Closed months of demand are compiled once (decision 0074).
+	go every(ctx, time.Hour, log, "demand", func() error {
+		if !feature.On(ctx, pool, feature.Intelligence) {
+			return nil
+		}
+		return intelligence.Compile(ctx, pool, time.Now())
+	})
 	// Reminders of dates, to who asked for them (decision 0068). Off unless turned on.
 	go personal.Run(ctx, pool, mail, publicURL, log)
 

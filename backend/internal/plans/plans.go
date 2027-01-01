@@ -52,6 +52,8 @@ type Features struct {
 	Integrations *bool `json:"integrations,omitempty"`
 	// Growth is opportunities and campaigns (decision 0070); not named does not restrict.
 	Growth *bool `json:"growth,omitempty"`
+	// Intelligence is the reports of aggregated demand (decision 0074); not named does not restrict.
+	Intelligence *bool `json:"intelligence,omitempty"`
 }
 
 func (f *Features) valid() bool {

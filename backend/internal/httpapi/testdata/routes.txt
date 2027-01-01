@@ -223,6 +223,8 @@ painel GET /painel/cozinha.css
 painel GET /painel/descoberta
 painel GET /painel/descoberta.css
 painel GET /painel/insumos
+painel GET /painel/mercado
+painel GET /painel/mercado/demanda.csv
 painel GET /painel/orcamentos
 painel PATCH /api/v1/shop/whatsapp/connections/{id}
 painel POST /api/v1/import/brand/logo
@@ -308,6 +310,7 @@ painel POST /painel/campanhas
 painel POST /painel/cozinha
 painel POST /painel/descoberta
 painel POST /painel/insumos
+painel POST /painel/mercado
 painel POST /painel/orcamentos
 painel PUT /api/v1/import/products
 painel PUT /api/v1/import/profile

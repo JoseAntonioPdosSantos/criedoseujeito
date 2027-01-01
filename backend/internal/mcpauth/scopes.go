@@ -53,6 +53,7 @@ var Scopes = []Scope{
 	{Name: "rfq:write", Label: "Mudar: enviar propostas de orçamento", OwnerOnly: true, Write: true, Feature: feature.RFQ},
 	{Name: "supply:read", Label: "Necessidade de insumos, ofertas e cotações", OwnerOnly: true, Feature: feature.Supply},
 	{Name: "supply:write", Label: "Mudar: pedir cotação e entrar em compra coletiva", OwnerOnly: true, Write: true, Feature: feature.Supply},
+	{Name: "intelligence:read", Label: "Demanda agregada de uma cidade", OwnerOnly: true, Feature: feature.Intelligence},
 	{Name: "schedule:write", Label: "Mudar: fechar e reabrir datas", OwnerOnly: true, Write: true},
 	{Name: "ready:write", Label: "Mudar: quantidades de pronta entrega", Write: true},
 	{Name: "reviews:write", Label: "Mudar: responder avaliações", OwnerOnly: true, Write: true},

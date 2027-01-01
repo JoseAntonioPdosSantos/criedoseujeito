@@ -55,6 +55,9 @@ func (s *server) sections(w http.ResponseWriter, r *http.Request, p identity.Pri
 		if on(feature.Supply) {
 			out = append(out, "supply")
 		}
+		if on(feature.Intelligence) {
+			out = append(out, "market")
+		}
 	}
 	comum.WriteJSON(w, http.StatusOK, map[string]any{"sections": out})
 }

@@ -1,7 +1,8 @@
 package loja
 
 // The public search between shops (decision 0067): a page with no script and the same search as JSON. It exists
-// only where MC_FEATURE_DISCOVER=on, needs no sign-in and keeps nothing about who searches.
+// only where MC_FEATURE_DISCOVER=on, needs no sign-in and keeps nothing about who searches (what is counted, where
+// turned on, is in signal.go).
 
 import (
 	"embed"
@@ -86,7 +87,11 @@ func (s *server) search(r *http.Request) (discover.Page, error) {
 	if err != nil {
 		return discover.Page{Results: []discover.Result{}}, err
 	}
-	return discover.Search(r.Context(), s.Pool, q, time.Now())
+	page, err := discover.Search(r.Context(), s.Pool, q, time.Now())
+	if err == nil {
+		s.signal(r, q, page)
+	}
+	return page, err
 }
 
 func (s *server) discoverAPI(w http.ResponseWriter, r *http.Request) {
