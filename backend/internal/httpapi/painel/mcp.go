@@ -181,6 +181,8 @@ type pageData struct {
 	Scopes  []mcpauth.Scope
 	List    []mcpauth.Connection
 	Trail   []mcpauth.Activity
+	// Purposes are what a connection may be for.
+	Purposes []mcpauth.Purpose
 }
 
 func (a *assistants) page(w http.ResponseWriter, r *http.Request, status int, d pageData) {
@@ -328,7 +330,7 @@ func (a *assistants) consent(w http.ResponseWriter, r *http.Request, status int,
 		host = u.Host
 	}
 	a.page(w, r, status, pageData{View: "consent", Title: "Autorizar acesso", Problem: problem, Request: &q, Host: host,
-		Email: p.Email, Shops: shops, Scopes: scopes})
+		Email: p.Email, Shops: shops, Scopes: scopes, Purposes: mcpauth.Purposes})
 }
 
 // form reads a small form body.
@@ -450,8 +452,13 @@ func (a *assistants) decide(w http.ResponseWriter, r *http.Request) {
 		a.consent(w, r, http.StatusForbidden, q, p, "Escolha uma das suas lojas.")
 		return
 	}
+	purpose, known := mcpauth.PurposeNamed(r.PostForm.Get("purpose"))
+	if !known || len(purpose.Within(chosen)) == 0 {
+		a.consent(w, r, http.StatusUnprocessableEntity, q, p, "Nenhuma permissão marcada serve para esta finalidade.")
+		return
+	}
 	code, _, err := mcpauth.Open(r.Context(), a.Pool, mcpauth.Consent{UserID: p.UserID, TenantID: shop, Client: q.Client,
-		Scopes: chosen, Resource: a.resource, Redirect: q.Redirect, Challenge: q.Challenge})
+		Scopes: chosen, Resource: a.resource, Redirect: q.Redirect, Challenge: q.Challenge, Purpose: purpose.Name})
 	switch {
 	case errors.Is(err, mcpauth.ErrDenied):
 		a.consent(w, r, http.StatusForbidden, q, p, "Esta loja não permite a conexão agora: verifique o plano e o seu perfil.")

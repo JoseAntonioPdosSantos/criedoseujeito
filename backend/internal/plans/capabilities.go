@@ -1,5 +1,7 @@
 package plans
 
+import "os"
+
 // A capability is something a plan may include or limit, named and checked (decision 0065). This is the list of
 // what the program can do; which plan has which is data, set by the platform. Only a VALIDATED one is ever part of
 // an offer shown to a shop.
@@ -24,6 +26,10 @@ type Capability struct {
 
 // Capabilities lists them all, in the order they are shown.
 func Capabilities() []Capability {
+	integrations, integrationsTest := Planned, ""
+	if os.Getenv("MC_FEATURE_MCP") == "on" {
+		integrations, integrationsTest = Validated, "TestMCPSwitchesPlanAndLimits"
+	}
 	return []Capability{
 		{"maxMonthlyOrders", "Encomendas por mês (acima disso continuam entrando, com aviso)", "LIMIT", Validated, "pedidos", "TestTheFreeLimitNeverBlocksAnOrder"},
 		{"maxProducts", "Produtos ativos", "LIMIT", Validated, "catálogo", "TestThePlanLimitsProductsAndPhotos"},
@@ -42,7 +48,8 @@ func Capabilities() []Capability {
 		{"permissions", "Permissões ajustáveis", "FEATURE", Planned, "equipe", ""},
 		{"export", "Exportação de dados", "FEATURE", Planned, "plataforma", ""},
 		{"automations", "Automações de aviso e fidelização", "FEATURE", Planned, "atendimento", ""},
-		{"integrations", "Integrações por API e MCP", "FEATURE", Planned, "integrações", ""},
+		// Chosen by plan only where the platform turned the assistants' access on: elsewhere it does not exist.
+		{"integrations", "Conexão de assistentes (MCP)", "FEATURE", integrations, "integrações", integrationsTest},
 		{"copilot", "Assistente de leitura da produção e da margem", "FEATURE", Planned, "relatórios", ""},
 	}
 }

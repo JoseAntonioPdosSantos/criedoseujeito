@@ -132,12 +132,15 @@ type Consent struct {
 	Resource  string
 	Redirect  string
 	Challenge string
+	// Purpose names one of Purposes; empty is the first.
+	Purpose string
 }
 
 // Open records a consent and returns the one-time code that the application exchanges for its tokens. The role,
 // the shop and the plan are read here, whatever the page showed.
 func Open(ctx context.Context, pool *pgxpool.Pool, c Consent) (code, grantID string, err error) {
-	if !ValidChallenge(c.Challenge) || !c.Client.AllowsRedirect(c.Redirect) {
+	purpose, known := PurposeNamed(c.Purpose)
+	if !known || !ValidChallenge(c.Challenge) || !c.Client.AllowsRedirect(c.Redirect) {
 		return "", "", ErrGrant
 	}
 	if err := shopAllowed(ctx, pool, c.TenantID); err != nil {
@@ -149,7 +152,7 @@ func Open(ctx context.Context, pool *pgxpool.Pool, c Consent) (code, grantID str
 		if err != nil {
 			return err
 		}
-		scopes := Allowed(role, c.Scopes)
+		scopes := purpose.Within(Allowed(role, c.Scopes))
 		if len(scopes) == 0 {
 			return ErrDenied
 		}
@@ -162,9 +165,9 @@ func Open(ctx context.Context, pool *pgxpool.Pool, c Consent) (code, grantID str
 			OR expires_at < now() - interval '1 day'`); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO mcp_grant (tenant_id, user_id, client_id, scopes, resource, expires_at)
-			VALUES ($1, $2, $3, $4, $5, now() + $6::interval) RETURNING id::text`,
-			c.TenantID, c.UserID, c.Client.ID, scopes, c.Resource, GrantTTL).Scan(&grantID); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO mcp_grant (tenant_id, user_id, client_id, scopes, resource, expires_at, purpose)
+			VALUES ($1, $2, $3, $4, $5, now() + $6::interval, $7) RETURNING id::text`,
+			c.TenantID, c.UserID, c.Client.ID, scopes, c.Resource, GrantTTL, purpose.Name).Scan(&grantID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO mcp_token (token_hash, kind, grant_id, tenant_id, user_id, expires_at, code_challenge, redirect_uri)
@@ -172,7 +175,7 @@ func Open(ctx context.Context, pool *pgxpool.Pool, c Consent) (code, grantID str
 			return err
 		}
 		return Record(ctx, tx, Entry{UserID: c.UserID, ClientID: c.Client.ID, GrantID: grantID, Action: "consent.granted", Outcome: "ok",
-			Params: map[string]any{"scopes": scopes}})
+			Params: map[string]any{"scopes": scopes, "purpose": purpose.Name}})
 	})
 	if err != nil {
 		return "", "", err
@@ -344,9 +347,10 @@ func Authenticate(ctx context.Context, pool *pgxpool.Pool, token, resource strin
 		return Principal{}, err
 	}
 	var scopes []string
+	var purpose string
 	err = db.WithTenant(ctx, pool, p.TenantID, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `UPDATE mcp_grant g SET last_used_at = now() WHERE g.id = $1 AND g.revoked_at IS NULL AND g.expires_at > now()
-			AND g.resource = $2 RETURNING g.client_id, g.scopes`, p.GrantID, resource).Scan(&p.ClientID, &scopes)
+			AND g.resource = $2 RETURNING g.client_id, g.scopes, g.purpose`, p.GrantID, resource).Scan(&p.ClientID, &scopes, &purpose)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrGrant
 		}
@@ -369,7 +373,11 @@ func Authenticate(ctx context.Context, pool *pgxpool.Pool, token, resource strin
 	if err != nil {
 		return Principal{}, err
 	}
-	p.Limits, p.Scopes = cur.Limits, Allowed(p.Role, scopes)
+	what, known := PurposeNamed(purpose)
+	if !known {
+		return Principal{}, ErrDenied
+	}
+	p.Limits, p.Scopes = cur.Limits, what.Within(Allowed(p.Role, scopes))
 	if len(p.Scopes) == 0 {
 		return Principal{}, ErrDenied
 	}

@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"maps"
 	"net/mail"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -57,9 +59,20 @@ var reserved = map[string]bool{
 	"healthz": true, "readyz": true, "login": true, "entrar": true, "sair": true, "www": true,
 	"suporte": true, "ajuda": true, "planos": true, "preco": true, "precos": true, "termos": true,
 	"privacidade": true, "conta": true, "loja": true, "lojas": true, "vitrine": true, "criedoseujeito": true, "meucake": true, "static": true, "public": true, "status": true, "blog": true,
-	// The assistants' addresses (decision 0066).
-	"mcp": true, "oauth": true,
+	// The assistants' addresses (decision 0066), and the public search and the quotes (decision 0067).
+	"mcp": true, "oauth": true, "encontre": true, "cotacao": true,
 }
+
+// Reserved lists the addresses no new shop takes, in order.
+func Reserved() []string {
+	out := slices.Collect(maps.Keys(reserved))
+	slices.Sort(out)
+	return out
+}
+
+// NewlyReserved are the ones reserved after shops could already have them: a shop found at one, now or before,
+// must change its address before the routes of the same name are published.
+var NewlyReserved = []string{"cotacao", "encontre", "mcp", "oauth"}
 
 // Slugify turns a shop's name into an address: lower case, no accents, words
 // joined by hyphens, at most 60 characters. It may come out empty.

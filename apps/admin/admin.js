@@ -359,7 +359,9 @@ const COUNTS = ['maxProducts', 'maxProductPhotos'];
 // Left empty, these do not restrict.
 const OPTIONAL = ['maxMonthlyOrders', 'maxUsers', 'maxWhatsApp', 'maxReportDays'];
 // Only what the program applies is chosen here (decision 0065); the rest of a version is kept as it was.
-const FLAGS = ['costControl', 'sheets', 'supplies', 'simulation'];
+const FLAGS = ['costControl', 'sheets', 'supplies', 'simulation', 'integrations'];
+// A function the platform did not turn on is not offered, and a version is saved without naming it.
+const offered = f => FLAGS.filter(k => !f.elements[k].closest('label').hidden);
 let capabilities = [];
 const amountOf = (limits, key) => limits[key] === undefined ? 'sem limite' : CEILING[key] && limits[key] >= CEILING[key] ? 'ilimitados*' : String(limits[key]);
 const planWindow = v => v.endsOn ? `de ${dayOnly(v.startsOn)} até ${dayOnly(v.endsOn)}` : `desde ${dayOnly(v.startsOn)}, sem data de fim`;
@@ -447,6 +449,7 @@ function openPlan(p) {
   f.code.value = p ? p.code : ''; f.code.readOnly = !!p;
   $('plan-preset').replaceChildren(el('option', {value: '', textContent: 'Em branco'}), ...planList.map(x => el('option', {value: x.code, textContent: x.latest.name})));
   $('plan-preset-line').hidden = !!p;
+  f.elements.integrations.closest('label').hidden = !capabilities.some(c => c.key === 'integrations' && c.state === 'VALIDATED');
   fillPlan(f, v || {limits: {maxProducts: 100, maxProductPhotos: 120}});
   kept = v?.limits || {};
   $('plan-planned').textContent = `Ainda não existem, por isso não entram na oferta: ${capabilities.filter(c => c.state === 'PLANNED').map(c => c.label).join('; ')}.`;
@@ -474,7 +477,7 @@ $('plan-form').onsubmit = guard(async e => {
   const cents = Math.round(Number(f.price.value.replace(/\./g, '').replace(',', '.')) * 100);
   if (!Number.isFinite(cents) || cents < 0) throw new Error('Valor inválido.');
   const limits = {...kept, ...Object.fromEntries(COUNTS.map(k => [k, Number(f.elements[k].value)])),
-    features: {...kept.features, ...Object.fromEntries(FLAGS.map(k => [k, f.elements[k].checked]))}};
+    features: {...kept.features, ...Object.fromEntries(offered(f).map(k => [k, f.elements[k].checked]))}};
   for (const k of OPTIONAL) {
     if (f.elements[k].value === '') delete limits[k];
     else limits[k] = Number(f.elements[k].value);

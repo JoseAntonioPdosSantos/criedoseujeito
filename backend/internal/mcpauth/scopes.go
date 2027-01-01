@@ -29,6 +29,41 @@ var Scopes = []Scope{
 	{Name: "customers:read", Label: "Contagem de clientes que não voltaram, sem nomes", OwnerOnly: true},
 }
 
+// Purpose is what a connection is for. It bounds the scopes, whatever the role allows: an assistant set up for the
+// kitchen never reads the month's money, even if the owner marks it.
+type Purpose struct {
+	Name  string
+	Label string
+	// scopes it may carry; nil: any.
+	scopes []string
+}
+
+// Purposes are the ones offered, the first by default.
+var Purposes = []Purpose{
+	{Name: "GESTAO", Label: "Gestão da loja"},
+	{Name: "ATENDIMENTO", Label: "Atendimento a clientes",
+		scopes: []string{"production:read", "orders:read", "schedule:read", "catalog:read", "reviews:read"}},
+	{Name: "PRODUCAO", Label: "Produção", scopes: []string{"production:read", "schedule:read", "catalog:read"}},
+}
+
+// PurposeNamed finds one; an empty name is the first.
+func PurposeNamed(name string) (Purpose, bool) {
+	for _, p := range Purposes {
+		if p.Name == name || name == "" {
+			return p, true
+		}
+	}
+	return Purpose{}, false
+}
+
+// Within is what of the scopes the purpose carries.
+func (p Purpose) Within(scopes []string) []string {
+	if p.scopes == nil {
+		return scopes
+	}
+	return slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return !slices.Contains(p.scopes, s) })
+}
+
 // ScopeNames lists the names.
 func ScopeNames() []string {
 	out := make([]string, len(Scopes))

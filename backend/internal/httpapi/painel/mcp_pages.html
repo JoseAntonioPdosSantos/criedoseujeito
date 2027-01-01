@@ -38,6 +38,9 @@
 {{range $k, $v := .Request.Fields}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}
 <label for="shop">Loja</label>
 <select id="shop" name="shop">{{range .Shops}}<option value="{{.ID}}">{{.Name}}{{if eq .Role "ATTENDANT"}} (atendimento){{end}}</option>{{end}}</select>
+<label for="purpose">Para que é esta conexão</label>
+<select id="purpose" name="purpose" aria-describedby="purpose-note">{{range .Purposes}}<option value="{{.Name}}">{{.Label}}</option>{{end}}</select>
+<p class="nota" id="purpose-note">Atendimento e produção não recebem valores, custos nem clientes, mesmo que marcados.</p>
 <fieldset>
 <legend>O que ele pode consultar</legend>
 {{range .Scopes}}<label class="opcao"><input type="checkbox" name="allow" value="{{.Name}}" checked> <span>{{.Label}}{{if .OwnerOnly}} <small>só para quem é dono</small>{{end}}</span></label>
@@ -60,7 +63,7 @@
 <ul class="lista">
 {{range .List}}<li>
 <p><strong>{{.App}}</strong> <span class="estado">{{if .Active}}ativa{{else}}encerrada{{end}}</span></p>
-<p class="nota">{{if not .Mine}}Autorizada por {{.Person}}. {{end}}Desde {{when .CreatedAt}}{{if .Active}}, vale até {{when .ExpiresAt}}{{end}}.{{with .LastUsed}} Último uso em {{when .}}.{{else}} Ainda não usada.{{end}}</p>
+<p class="nota">{{.Purpose}}. {{if not .Mine}}Autorizada por {{.Person}}. {{end}}Desde {{when .CreatedAt}}{{if .Active}}, vale até {{when .ExpiresAt}}{{end}}.{{with .LastUsed}} Último uso em {{when .}}.{{else}} Ainda não usada.{{end}}</p>
 {{if .Active}}<form method="post" action="/oauth/conexoes">
 <input type="hidden" name="shop" value="{{$.Shop.ID}}">
 <input type="hidden" name="grant" value="{{.ID}}">

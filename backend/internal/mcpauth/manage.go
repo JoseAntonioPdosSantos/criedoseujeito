@@ -49,6 +49,7 @@ type Connection struct {
 	ExpiresAt time.Time
 	LastUsed  *time.Time
 	Active    bool
+	Purpose   string
 }
 
 // Activity is a line of the trail as shown.
@@ -69,14 +70,15 @@ func Connections(ctx context.Context, pool *pgxpool.Pool, userID, tenantID strin
 		all := role == identity.RoleOwner
 		rows, err := tx.Query(ctx, `SELECT g.id::text, c.name, u.email, g.user_id = $1, g.scopes, g.created_at, g.expires_at, g.last_used_at,
 			  g.revoked_at IS NULL AND g.expires_at > now() AND EXISTS (SELECT 1 FROM mcp_token t WHERE t.grant_id = g.id
-			    AND t.used_at IS NULL AND t.expires_at > now() AND t.kind <> 'CODE')
+			    AND t.used_at IS NULL AND t.expires_at > now() AND t.kind <> 'CODE'),
+			  CASE g.purpose WHEN 'ATENDIMENTO' THEN 'Atendimento a clientes' WHEN 'PRODUCAO' THEN 'Produção' ELSE 'Gestão da loja' END
 			FROM mcp_grant g JOIN mcp_client c ON c.id = g.client_id JOIN app_user u ON u.id = g.user_id
 			WHERE $2 OR g.user_id = $1 ORDER BY g.created_at DESC LIMIT 50`, userID, all)
 		if err != nil {
 			return err
 		}
 		var k Connection
-		if _, err := pgx.ForEachRow(rows, []any{&k.ID, &k.App, &k.Person, &k.Mine, &k.Scopes, &k.CreatedAt, &k.ExpiresAt, &k.LastUsed, &k.Active},
+		if _, err := pgx.ForEachRow(rows, []any{&k.ID, &k.App, &k.Person, &k.Mine, &k.Scopes, &k.CreatedAt, &k.ExpiresAt, &k.LastUsed, &k.Active, &k.Purpose},
 			func() error { list = append(list, k); return nil }); err != nil {
 			return err
 		}
