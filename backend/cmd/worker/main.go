@@ -20,6 +20,7 @@ import (
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/chat"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/growth"
 	"criedoseujeito/api/internal/phoneproof"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/process"
@@ -151,6 +152,7 @@ func run(ctx context.Context) error {
 		}
 	}()
 	go regmonitor.Daily(ctx, pool, os.Getenv("MC_GUIDE_MONITOR_FIXTURES"), log)
+	go growth.Run(ctx, pool, os.Getenv("MC_CAMPAIGN_DIR"), publicURL, log)
 	// Reminders of dates, to who asked for them (decision 0068). Off unless turned on.
 	go personal.Run(ctx, pool, mail, publicURL, log)
 

@@ -359,7 +359,7 @@ const COUNTS = ['maxProducts', 'maxProductPhotos'];
 // Left empty, these do not restrict.
 const OPTIONAL = ['maxMonthlyOrders', 'maxUsers', 'maxWhatsApp', 'maxReportDays'];
 // Only what the program applies is chosen here (decision 0065); the rest of a version is kept as it was.
-const FLAGS = ['costControl', 'sheets', 'supplies', 'simulation', 'integrations'];
+const FLAGS = ['costControl', 'sheets', 'supplies', 'simulation', 'integrations', 'growth'];
 // A function the platform did not turn on is not offered, and a version is saved without naming it.
 const offered = f => FLAGS.filter(k => !f.elements[k].closest('label').hidden);
 let capabilities = [];
@@ -449,7 +449,7 @@ function openPlan(p) {
   f.code.value = p ? p.code : ''; f.code.readOnly = !!p;
   $('plan-preset').replaceChildren(el('option', {value: '', textContent: 'Em branco'}), ...planList.map(x => el('option', {value: x.code, textContent: x.latest.name})));
   $('plan-preset-line').hidden = !!p;
-  f.elements.integrations.closest('label').hidden = !capabilities.some(c => c.key === 'integrations' && c.state === 'VALIDATED');
+  for (const key of ['integrations', 'growth']) f.elements[key].closest('label').hidden = !capabilities.some(c => c.key === key && c.state === 'VALIDATED');
   fillPlan(f, v || {limits: {maxProducts: 100, maxProductPhotos: 120}});
   kept = v?.limits || {};
   $('plan-planned').textContent = `Ainda não existem, por isso não entram na oferta: ${capabilities.filter(c => c.state === 'PLANNED').map(c => c.label).join('; ')}.`;

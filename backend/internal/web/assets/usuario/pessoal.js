@@ -131,7 +131,20 @@
     VIEWS.pedido.compares = true;
   }
 
-  const parts = {personal: () => {
+  // Which shops may write (decision 0070). The yes is shop by shop and starts off.
+  async function paintNews(box) {
+    const d = await call('GET', '/marketing');
+    const again = () => paintNews(box);
+    const row = s => el('li', {}, el('strong', {textContent: s.name}), el('small', {textContent: s.on ? 'Pode escrever para você.' : 'Não escreve para você.'}),
+      button(s.on ? 'Parar de receber' : 'Quero receber', guard('news-message', async () => {
+        await call('PUT', '/marketing', {shop: s.shop, granted: !s.on, notice: d.notice});
+        await again();
+      }), {'aria-label': `${s.on ? 'Parar de receber' : 'Quero receber'}: ${s.name}`}));
+    box.replaceChildren(note('Cada loja que você conhece só pode enviar novidades se você aceitar aqui. A loja vê quantas pessoas aceitaram, não quem.'),
+      message('news-message'), list((d.shops || []).map(row), 'Você ainda não tem lojas.'));
+  }
+
+  const parts = {growth: () => section('novidades', 'Novidades', 'Novidades das lojas', paintNews), personal: () => {
     section('datas', 'Datas', 'Datas para lembrar', paintOccasions);
     section('favoritos', 'Favoritos', 'Favoritos e desejos', paintFavorites);
     section('preferencias', 'Preferências', 'Minhas preferências', paintPreferences);

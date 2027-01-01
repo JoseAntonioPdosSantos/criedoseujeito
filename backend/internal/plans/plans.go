@@ -50,6 +50,8 @@ type Features struct {
 	// Integrations is the access by assistants (decision 0066). As any function a version does not name, it is
 	// not restricted by it.
 	Integrations *bool `json:"integrations,omitempty"`
+	// Growth is opportunities and campaigns (decision 0070); not named does not restrict.
+	Growth *bool `json:"growth,omitempty"`
 }
 
 func (f *Features) valid() bool {

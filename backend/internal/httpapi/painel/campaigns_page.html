@@ -1,0 +1,57 @@
+{{define "page"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oportunidades e campanhas · Crie do Seu Jeito</title>
+<link rel="stylesheet" href="/painel/cozinha.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Oportunidades e campanhas</h1>
+<p class="nota">Canal de teste: nada é enviado a ninguém. As mensagens aprovadas viram arquivos no servidor. Não há promessa de venda.</p>
+{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
+{{if .Saved}}<p role="status"><strong>Feito.</strong></p>{{end}}
+<h2>O que está esperando você</h2>
+<ul>{{range .Opportunities}}<li><strong>{{.Title}}.</strong> {{.Detail}}</li>{{else}}<li>Nada em destaque agora.</li>{{end}}</ul>
+<h2>Quem aceitou receber novidades</h2>
+<ul>{{range .Sizes}}<li>{{.Label}}: <strong>{{.Shown}}</strong></li>{{end}}</ul>
+<p class="nota">Você vê só a quantidade, nunca quem é. Com menos de 5 pessoas não há envio.</p>
+<h2>Preparar campanha</h2>
+<form method="post" action="{{.Action}}">
+<label for="segment">Público</label>
+<select id="segment" name="segment">{{range .Sizes}}<option value="{{.Segment}}">{{.Label}}</option>{{end}}</select>
+<label for="subject">Assunto</label>
+<input id="subject" name="subject" maxlength="80" required>
+<label for="body">Mensagem</label>
+<textarea id="body" name="body" maxlength="600" required></textarea>
+<label for="days">Vale por quantos dias</label>
+<input id="days" name="days" inputmode="numeric" value="7">
+<div class="acoes"><button type="submit" name="action" value="draft">Salvar rascunho</button></div>
+</form>
+<h2>Campanhas</h2>
+<ul class="lista">
+{{range .Campaigns}}
+<li>
+<h3>{{.Subject}}</h3>
+<p>{{.Body}}</p>
+<p class="nota">Público: {{index $.Segments .Segment}} · <span class="estado">{{index $.States .Status}}</span> · na fila {{.Queued}}, simuladas {{.Sent}}, puladas {{.Skipped}}, falhas {{.Failed}}, saíram depois {{.Left}}</p>
+<form method="post" action="{{$.Action}}">
+<input type="hidden" name="id" value="{{.ID}}">
+{{if eq .Status "DRAFT"}}
+<input type="hidden" name="digest" value="{{.Digest}}">
+<label for="password-{{.ID}}">Sua senha, para aprovar exatamente este texto</label>
+<input id="password-{{.ID}}" name="password" type="password" autocomplete="current-password">
+<div class="acoes"><button type="submit" name="action" value="approve">Aprovar e colocar na fila</button><button type="submit" name="action" value="cancel" class="secundario">Descartar</button></div>
+{{else if eq .Status "APPROVED"}}<div class="acoes"><button type="submit" name="action" value="pause" class="secundario">Pausar</button><button type="submit" name="action" value="cancel" class="secundario">Cancelar</button></div>
+{{else if eq .Status "PAUSED"}}<div class="acoes"><button type="submit" name="action" value="resume">Retomar</button><button type="submit" name="action" value="cancel" class="secundario">Cancelar</button></div>
+{{end}}
+</form>
+</li>
+{{else}}<li>Nenhuma campanha.</li>{{end}}
+</ul>
+<p class="nota"><a href="/painel">Voltar ao painel</a></p>
+</main>
+</body>
+</html>{{end}}

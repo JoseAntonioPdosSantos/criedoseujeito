@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 
+	"criedoseujeito/api/internal/feature"
 	"criedoseujeito/api/internal/identity"
 )
 
@@ -18,13 +19,17 @@ type Scope struct {
 	OwnerOnly bool
 	// Write changes something, after approval; Alert is the list of what is waiting. Each has its own switch.
 	Write, Alert bool
+	// Feature is the switch of the function the permission belongs to (decisions 0070 and 0071); empty: none.
+	Feature string
 }
 
 // Writing and Alerting say whether the changes and the alerts are turned on here (decision 0067).
 func Writing() bool  { return os.Getenv("MC_FEATURE_MCP_WRITE") == "on" }
 func Alerting() bool { return os.Getenv("MC_FEATURE_MCP_ALERTS") == "on" }
 
-func (s Scope) on() bool { return (!s.Write || Writing()) && (!s.Alert || Alerting()) }
+func (s Scope) on() bool {
+	return (!s.Write || Writing()) && (!s.Alert || Alerting()) && (s.Feature == "" || feature.Env(s.Feature))
+}
 
 // Offered lists the scopes that exist here now.
 func Offered() []Scope {
@@ -42,6 +47,8 @@ var Scopes = []Scope{
 	{Name: "costs:read", Label: "Custos e margem por produto", OwnerOnly: true},
 	{Name: "customers:read", Label: "Contagem de clientes que não voltaram, sem nomes", OwnerOnly: true},
 	{Name: "alerts:read", Label: "O que pede atenção: pedidos sem resposta, agenda vazia, avaliações", OwnerOnly: true, Alert: true},
+	{Name: "growth:read", Label: "Oportunidades, públicos em números e resultados de campanhas", OwnerOnly: true, Feature: feature.Growth},
+	{Name: "campaign:write", Label: "Mudar: guardar rascunho de campanha", OwnerOnly: true, Write: true, Feature: feature.Growth},
 	{Name: "schedule:write", Label: "Mudar: fechar e reabrir datas", OwnerOnly: true, Write: true},
 	{Name: "ready:write", Label: "Mudar: quantidades de pronta entrega", Write: true},
 	{Name: "reviews:write", Label: "Mudar: responder avaliações", OwnerOnly: true, Write: true},

@@ -11,6 +11,7 @@ import (
 	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/gift"
+	"criedoseujeito/api/internal/growth"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/ordering"
 	"criedoseujeito/api/internal/personal"
@@ -98,6 +99,11 @@ func (s *server) privacyExport(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	marketing, err := growth.Choices(r.Context(), s.Pool, a.ID)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
 	token := comum.AccountToken(r)
 	sessions, err := s.Accounts.Sessions(r.Context(), a.ID, token)
 	if err != nil {
@@ -139,11 +145,12 @@ func (s *server) privacyExport(w http.ResponseWriter, r *http.Request) {
 		Orders      []exportOrder     `json:"orders"`
 		Sessions    []account.Session `json:"sessions"`
 		gift.Holdings
-		Personal personal.State `json:"personal"`
+		Personal  personal.State      `json:"personal"`
+		Marketing []growth.ShopChoice `json:"marketing"`
 		// Partial says something was left out of this copy.
 		Partial bool     `json:"partial"`
 		Missing []string `json:"notIncluded"`
-	}{now.UTC(), a, a.Phone, shops, orders, sessions, h, space, partial, []string{
+	}{now.UTC(), a, a.Phone, shops, orders, sessions, h, space, marketing, partial, []string{
 		"a foto (baixe em Perfil)", "avaliações e reclamações feitas em uma loja", "o estado da conversa do WhatsApp",
 		"registros técnicos de segurança", "cópias de segurança"}})
 }

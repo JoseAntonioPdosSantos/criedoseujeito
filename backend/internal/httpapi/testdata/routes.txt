@@ -125,6 +125,7 @@ loja GET /encontre
 loja GET /encontre/cotacao.js
 loja GET /encontre/cotacao/{ref}
 loja GET /encontre/estilo.css
+loja GET /encontre/sair/{token}
 loja POST /api/v1/public/shops/{slug}/code
 loja POST /api/v1/public/shops/{slug}/complaints
 loja POST /api/v1/public/shops/{slug}/complaints/status
@@ -135,6 +136,7 @@ loja POST /api/v1/public/shops/{slug}/reviews/code
 loja POST /api/v1/public/shops/{slug}/reviews/{id}/report
 loja POST /api/v1/public/shops/{slug}/session
 loja POST /api/v1/public/shops/{slug}/test-access
+loja POST /encontre/sair/{token}
 painel DELETE /api/v1/shop/companies/{id}/members/{user}
 painel DELETE /api/v1/shop/contract/changes/{change}
 painel DELETE /api/v1/shop/flows/{id}
@@ -212,6 +214,7 @@ painel GET /oauth/authorize
 painel GET /oauth/conexoes
 painel GET /oauth/estilo.css
 painel GET /oauth/hora.js
+painel GET /painel/campanhas
 painel GET /painel/cozinha
 painel GET /painel/cozinha.css
 painel GET /painel/descoberta
@@ -295,6 +298,7 @@ painel POST /oauth/authorize
 painel POST /oauth/conexoes
 painel POST /oauth/revoke
 painel POST /oauth/token
+painel POST /painel/campanhas
 painel POST /painel/cozinha
 painel POST /painel/descoberta
 painel PUT /api/v1/import/products
@@ -343,6 +347,7 @@ usuario GET /api/v1/account/features
 usuario GET /api/v1/account/gifts
 usuario GET /api/v1/account/handle/suggestions
 usuario GET /api/v1/account/health
+usuario GET /api/v1/account/marketing
 usuario GET /api/v1/account/me
 usuario GET /api/v1/account/number
 usuario GET /api/v1/account/orders
@@ -395,6 +400,7 @@ usuario PUT /api/v1/account/gifts/consents
 usuario PUT /api/v1/account/gifts/tastes
 usuario PUT /api/v1/account/handle
 usuario PUT /api/v1/account/health
+usuario PUT /api/v1/account/marketing
 usuario PUT /api/v1/account/personal/consents
 usuario PUT /api/v1/account/personal/occasions
 usuario PUT /api/v1/account/personal/preferences

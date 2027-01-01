@@ -56,4 +56,6 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("POST /api/v1/public/shops/{slug}/session", s.storefrontSession)
 	s.registerDiscover(mux)
 	s.registerQuote(mux)
+	mux.HandleFunc("GET /encontre/sair/{token}", s.leave)
+	mux.HandleFunc("POST /encontre/sair/{token}", s.leave)
 }
