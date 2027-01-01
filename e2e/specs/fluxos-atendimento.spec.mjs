@@ -92,8 +92,15 @@ test('criar, editar, duplicar, renomear e remover fluxos, sem perder alteraçõe
   await expect(page.locator('#flow-dirty')).toBeVisible();
   expect((await (await page.request.get(`/api/v1/shop/flows/${pos.id}`)).json()).menu.footer).toBe('Rodapé do pós-venda');
 
-  // Descartar de fato volta ao salvo.
-  await select.selectOption('');
+  // Descartar de fato volta ao salvo. O navegador entrega o aviso de fechamento de um diálogo só no quadro
+  // seguinte: uma pergunta aberta antes disso não pode ser respondida por ele.
+  await page.getByRole('button', {name: 'Renomear fluxo'}).click();
+  await page.evaluate(() => {
+    document.getElementById('fa-cancel').click();
+    const flows = document.getElementById('flow-select');
+    flows.value = '';
+    flows.dispatchEvent(new Event('change'));
+  });
   await discard.getByRole('button', {name: 'Descartar alterações'}).click();
   await expect(select.locator('option:checked')).toContainText('Padrão da empresa');
   await expect(page.locator('#flow-dirty')).toBeHidden();
