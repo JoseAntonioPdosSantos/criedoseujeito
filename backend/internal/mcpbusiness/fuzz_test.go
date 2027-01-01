@@ -11,7 +11,7 @@ func FuzzArguments(f *testing.F) {
 		`{"limite":1e99}`, `{"data":{"a":1}}`, `{"cursor":"0.x"}`, "{\"data\":\"\x00\"}"} {
 		f.Add(s)
 	}
-	tools := Tools()
+	tools := With(true, true)
 	f.Fuzz(func(t *testing.T, raw string) {
 		for _, tool := range tools {
 			args, err := tool.Check(json.RawMessage(raw))

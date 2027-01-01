@@ -1,5 +1,6 @@
-// Package mcpbusiness is what an assistant may ask about a shop (decision 0066): eight questions that only read,
-// answered from the same rules as the panel. Nothing here writes, and nothing names a customer.
+// Package mcpbusiness is what an assistant may ask about a shop (decision 0066): questions that only read, answered
+// from the same rules as the panel, and, where turned on, changes a person approves before they are made (decision
+// 0067). Nothing names a customer.
 package mcpbusiness
 
 import (
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/ordering"
 	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/scheduling"
 )
@@ -59,7 +61,15 @@ type Call struct {
 	// warnings and next go in the answer's meta.
 	warnings []string
 	next     string
+	// What a change needs: whose consent it is, where it is approved and how an order is answered.
+	grantID, userID, clientID, requestID string
+	scopes                               []string
+	approveURL                           func(id string) string
+	decide                               Decide
 }
+
+// Decide answers an order with the same rules as the panel.
+type Decide func(ctx context.Context, tx pgx.Tx, id, userID string, d ordering.Decision) (ordering.Order, error)
 
 // Warn adds a caveat the person should hear.
 func (c *Call) Warn(text string) { c.warnings = append(c.warnings, text) }
@@ -122,6 +132,8 @@ func (c *Call) page(limit int, cursor, filters string) (int, int, error) {
 type Tool struct {
 	Name, Title, Description string
 	Scope                    string
+	// Write says the tool runs in a transaction that may write; AnyWrite that any permission to change opens it.
+	Write, AnyWrite bool
 	// Included says whether the shop's plan has what the tool needs; nil: every plan.
 	Included func(plans.Features) bool
 	Schema   *jsonschema.Schema
@@ -158,6 +170,11 @@ type Request struct {
 	Args     json.RawMessage
 	Sign     func(filters string, offset int) string
 	Read     func(filters, cursor string) (int, bool)
+
+	GrantID, UserID, ClientID, RequestID string
+	Scopes                               []string
+	ApproveURL                           func(id string) string
+	Decide                               Decide
 }
 
 // Check validates the arguments against the tool's schema: required, types, limits and no field of another name.
@@ -185,7 +202,8 @@ func clip(s string, n int) string {
 
 // Run answers a question that passed Check.
 func (t *Tool) Run(ctx context.Context, r Request) (data any, warnings []string, next string, zone, currency string, err error) {
-	c := &Call{Tx: r.Tx, TenantID: r.TenantID, Role: r.Role, Limits: r.Limits, Now: r.Now, args: r.Args, sign: r.Sign, read: r.Read, warnings: []string{}}
+	c := &Call{Tx: r.Tx, TenantID: r.TenantID, Role: r.Role, Limits: r.Limits, Now: r.Now, args: r.Args, sign: r.Sign, read: r.Read, warnings: []string{},
+		grantID: r.GrantID, userID: r.UserID, clientID: r.ClientID, requestID: r.RequestID, scopes: r.Scopes, approveURL: r.ApproveURL, decide: r.Decide}
 	if err = r.Tx.QueryRow(ctx, `SELECT timezone, currency FROM tenant WHERE id = $1`, r.TenantID).Scan(&zone, &currency); err != nil {
 		return
 	}
@@ -222,8 +240,17 @@ func cursor() *jsonschema.Schema {
 }
 
 // Tools are the questions of Business, in the order they are listed.
-func Tools() []*Tool {
+func Tools() []*Tool { return With(false, false) }
+
+// With adds to the questions the alerts and the changes, where each is turned on.
+func With(alerting, writing bool) []*Tool {
 	list := []*Tool{production(), daySummary(), monthFinance(), margin(), agenda(), menu(), reviews(), lostCustomers()}
+	if alerting {
+		list = append(list, alerts())
+	}
+	if writing {
+		list = append(list, writeTools()...)
+	}
 	for _, t := range list {
 		r, err := t.Schema.Resolve(nil)
 		if err != nil {

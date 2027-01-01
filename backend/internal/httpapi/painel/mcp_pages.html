@@ -12,14 +12,14 @@
 <p class="marca">Crie do Seu Jeito</p>
 <h1>{{.Title}}</h1>
 {{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
-{{if eq .View "login"}}{{template "login" .}}{{else if eq .View "consent"}}{{template "consent" .}}{{else if eq .View "connections"}}{{template "connections" .}}{{else}}<p>{{.Message}}</p>{{end}}
+{{if eq .View "login"}}{{template "login" .}}{{else if eq .View "consent"}}{{template "consent" .}}{{else if eq .View "connections"}}{{template "connections" .}}{{else if eq .View "action"}}{{template "action" .}}{{else}}<p>{{.Message}}</p>{{end}}
 </main>
 </body>
 </html>{{end}}
 
 {{define "login"}}
 <p>Use o e-mail e a senha do painel da loja.{{with .Request}} Depois você escolhe o que <strong>{{.Client.Name}}</strong> pode consultar.{{end}}</p>
-<form method="post" action="{{if .Request}}/oauth/authorize{{else}}/oauth/conexoes{{end}}">
+<form method="post" action="{{if .Here}}{{.Here}}{{else if .Request}}/oauth/authorize{{else}}/oauth/conexoes{{end}}">
 <input type="hidden" name="step" value="login">
 {{with .Request}}{{range $k, $v := .Fields}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}{{end}}
 <label for="email">E-mail</label>
@@ -31,7 +31,7 @@
 {{end}}
 
 {{define "consent"}}
-<p><strong>{{.Request.Client.Name}}</strong> pede para consultar uma loja sua. Você entrou como {{.Email}}.</p>
+<p><strong>{{.Request.Client.Name}}</strong> pede para {{if .Writes}}consultar e mudar{{else}}consultar{{end}} uma loja sua. Você entrou como {{.Email}}.</p>
 <p class="nota">Depois de autorizar, o navegador volta para <strong>{{.Host}}</strong>. Autorize só se foi você que começou esta conexão.</p>
 <form method="post" action="/oauth/authorize">
 <input type="hidden" name="step" value="consent">
@@ -42,10 +42,10 @@
 <select id="purpose" name="purpose" aria-describedby="purpose-note">{{range .Purposes}}<option value="{{.Name}}">{{.Label}}</option>{{end}}</select>
 <p class="nota" id="purpose-note">Atendimento e produção não recebem valores, custos nem clientes, mesmo que marcados.</p>
 <fieldset>
-<legend>O que ele pode consultar</legend>
-{{range .Scopes}}<label class="opcao"><input type="checkbox" name="allow" value="{{.Name}}" checked> <span>{{.Label}}{{if .OwnerOnly}} <small>só para quem é dono</small>{{end}}</span></label>
+<legend>O que ele pode {{if .Writes}}fazer{{else}}consultar{{end}}</legend>
+{{range .Scopes}}<label class="opcao"><input type="checkbox" name="allow" value="{{.Name}}"{{if not .Write}} checked{{end}}> <span>{{.Label}}{{if .OwnerOnly}} <small>só para quem é dono</small>{{end}}</span></label>
 {{end}}</fieldset>
-<p class="nota">Somente leitura: nada na loja é alterado. As respostas são enviadas ao aplicativo e passam a seguir as regras de privacidade dele. O acesso vale por até 90 dias e pode ser encerrado a qualquer momento em <a href="/oauth/conexoes">Assistentes conectados</a>.</p>
+<p class="nota">{{if .Writes}}As mudanças vêm desmarcadas e, mesmo autorizadas, cada uma espera a sua aprovação.{{else}}Somente leitura: nada na loja é alterado.{{end}} As respostas são enviadas ao aplicativo e passam a seguir as regras de privacidade dele. O acesso vale por até 90 dias e pode ser encerrado a qualquer momento em <a href="/oauth/conexoes">Assistentes conectados</a>.</p>
 <label for="password">Confirme sua senha</label>
 <input id="password" name="password" type="password" autocomplete="current-password">
 <div class="acoes">
@@ -76,4 +76,26 @@
 <ul class="lista trilha">{{range .Trail}}<li>{{when .At}} · {{.App}} · {{activity .}}</li>{{end}}</ul>
 {{end}}
 <p class="nota"><a href="/painel">Voltar ao painel</a></p>
+{{end}}
+
+{{define "action"}}{{with .Action}}
+<p><strong>{{.App}}</strong> preparou uma mudança. Ela só é feita se você aprovar.</p>
+<h2>{{.Preview.Summary}}</h2>
+<dl>{{range .Preview.Changes}}<dt>{{.Field}}</dt><dd>{{with .Before}}<span class="antes">Antes: {{.}}</span><br>{{end}}<strong>Depois: {{.After}}</strong></dd>{{end}}</dl>
+{{range .Preview.Notes}}<p class="nota">{{.}}</p>{{end}}
+{{if eq .Status "PENDING"}}
+<p class="nota">Vale até {{when .ExpiresAt}}.</p>
+<form method="post" action="{{$.Here}}">
+<input type="hidden" name="step" value="decide">
+<label for="password">Confirme sua senha</label>
+<input id="password" name="password" type="password" autocomplete="current-password">
+<div class="acoes">
+<button type="submit" name="decision" value="allow">Aprovar</button>
+<button type="submit" name="decision" value="deny" class="secundario" formnovalidate>Recusar</button>
+</div>
+</form>
+{{else if eq .Status "APPROVED"}}<p role="status"><strong>Aprovada.</strong> Volte ao assistente para concluir.</p>
+{{else if eq .Status "REFUSED"}}<p role="status"><strong>Recusada.</strong> Nada foi alterado.</p>
+{{else}}<p role="status"><strong>Mudança feita.</strong></p>{{end}}
+{{end}}<p class="nota"><a href="/oauth/conexoes">Assistentes conectados</a></p>
 {{end}}

@@ -201,6 +201,7 @@ painel GET /api/v1/shop/test-link
 painel GET /api/v1/shop/theme
 painel GET /api/v1/shop/theme-templates
 painel GET /api/v1/shop/whatsapp
+painel GET /oauth/acoes/{id}
 painel GET /oauth/authorize
 painel GET /oauth/conexoes
 painel GET /oauth/estilo.css
@@ -280,6 +281,7 @@ painel POST /api/v1/shop/team/transfer
 painel POST /api/v1/shop/test-link
 painel POST /api/v1/shop/whatsapp/connections
 painel POST /mcp/business
+painel POST /oauth/acoes/{id}
 painel POST /oauth/authorize
 painel POST /oauth/conexoes
 painel POST /oauth/revoke

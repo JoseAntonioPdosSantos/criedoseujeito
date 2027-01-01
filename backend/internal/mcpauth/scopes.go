@@ -4,6 +4,7 @@
 package mcpauth
 
 import (
+	"os"
 	"slices"
 
 	"criedoseujeito/api/internal/identity"
@@ -15,9 +16,22 @@ type Scope struct {
 	Label string
 	// OwnerOnly is kept from who only serves the shop, as the panel keeps it.
 	OwnerOnly bool
+	// Write changes something, after approval; Alert is the list of what is waiting. Each has its own switch.
+	Write, Alert bool
 }
 
-// Scopes lists them all, in the order they are shown. Every one of them only reads.
+// Writing and Alerting say whether the changes and the alerts are turned on here (decision 0067).
+func Writing() bool  { return os.Getenv("MC_FEATURE_MCP_WRITE") == "on" }
+func Alerting() bool { return os.Getenv("MC_FEATURE_MCP_ALERTS") == "on" }
+
+func (s Scope) on() bool { return (!s.Write || Writing()) && (!s.Alert || Alerting()) }
+
+// Offered lists the scopes that exist here now.
+func Offered() []Scope {
+	return slices.DeleteFunc(slices.Clone(Scopes), func(s Scope) bool { return !s.on() })
+}
+
+// Scopes lists them all, in the order they are shown.
 var Scopes = []Scope{
 	{Name: "production:read", Label: "Produção por dia: produtos e quantidades"},
 	{Name: "orders:read", Label: "Resumo dos pedidos e seus valores, sem dados de clientes"},
@@ -27,6 +41,15 @@ var Scopes = []Scope{
 	{Name: "finance:read", Label: "Valores do mês", OwnerOnly: true},
 	{Name: "costs:read", Label: "Custos e margem por produto", OwnerOnly: true},
 	{Name: "customers:read", Label: "Contagem de clientes que não voltaram, sem nomes", OwnerOnly: true},
+	{Name: "alerts:read", Label: "O que pede atenção: pedidos sem resposta, agenda vazia, avaliações", OwnerOnly: true, Alert: true},
+	{Name: "schedule:write", Label: "Mudar: fechar e reabrir datas", OwnerOnly: true, Write: true},
+	{Name: "ready:write", Label: "Mudar: quantidades de pronta entrega", Write: true},
+	{Name: "reviews:write", Label: "Mudar: responder avaliações", OwnerOnly: true, Write: true},
+	{Name: "pricing:write", Label: "Mudar: preços no rascunho do cardápio", OwnerOnly: true, Write: true},
+	{Name: "catalog:write", Label: "Mudar: produtos no rascunho do cardápio", OwnerOnly: true, Write: true},
+	{Name: "orders:write", Label: "Mudar: confirmar e recusar pedidos", Write: true},
+	{Name: "orders:cancel", Label: "Mudar: cancelar pedidos confirmados", Write: true},
+	{Name: "payments:refund", Label: "Estorno (o sistema não processa pagamentos)", OwnerOnly: true, Write: true},
 }
 
 // Purpose is what a connection is for. It bounds the scopes, whatever the role allows: an assistant set up for the
@@ -64,11 +87,11 @@ func (p Purpose) Within(scopes []string) []string {
 	return slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return !slices.Contains(p.scopes, s) })
 }
 
-// ScopeNames lists the names.
+// ScopeNames lists the names of the ones offered.
 func ScopeNames() []string {
-	out := make([]string, len(Scopes))
-	for i, s := range Scopes {
-		out[i] = s.Name
+	out := []string{}
+	for _, s := range Offered() {
+		out = append(out, s.Name)
 	}
 	return out
 }
@@ -79,7 +102,7 @@ func Allowed(role identity.Role, asked []string) []string {
 	if role != identity.RoleOwner && role != identity.RoleAttendant {
 		return out
 	}
-	for _, s := range Scopes {
+	for _, s := range Offered() {
 		if slices.Contains(asked, s.Name) && (role == identity.RoleOwner || !s.OwnerOnly) {
 			out = append(out, s.Name)
 		}

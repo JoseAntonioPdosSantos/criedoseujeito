@@ -61,13 +61,17 @@ func activityLabel(a mcpauth.Activity) string {
 		outcome = "recusada: fora do plano"
 	case mcpbusiness.CodeInvalid:
 		outcome = "recusada: pedido inválido"
+	case mcpbusiness.CodeApproval, mcpbusiness.CodeExpired:
+		outcome = "não feita: sem aprovação válida"
+	case mcpbusiness.CodeConflict, mcpbusiness.CodeIdempotent:
+		outcome = "não feita: os dados ou a chave não conferem"
 	default:
 		outcome = "sem resposta"
 	}
 	return what + ", " + outcome
 }
 
-var mcpTitles = sync.OnceValue(mcpbusiness.Tools)
+var mcpTitles = sync.OnceValue(func() []*mcpbusiness.Tool { return mcpbusiness.With(true, true) })
 
 // The consent pages have no script to ask the browser its zone: times are shown in the platform's.
 var brasilia = func() *time.Location {
@@ -98,6 +102,7 @@ func (s *server) registerMCP(mux comum.Mux) {
 			Pool: s.Pool, Vault: s.Vault, Log: s.Log, Resource: a.resource, Origin: s.PublicURL,
 			MetadataURL: s.PublicURL + metadataPath + mcpPath,
 			ClientIP:    comum.ClientIP,
+			Decide:      s.answerOrder,
 			RequestID:   func(r *http.Request) string { return comum.Info(r).ID },
 			Seen: func(r *http.Request, tenantID, userID string) {
 				i := comum.Info(r)
@@ -128,6 +133,14 @@ func (s *server) registerMCP(mux comum.Mux) {
 			_, _ = w.Write(raw)
 		}
 	}
+	acting := func(h http.HandlerFunc) http.HandlerFunc {
+		if !mcpauth.Writing() {
+			return http.NotFound
+		}
+		return h
+	}
+	route("GET /oauth/acoes/{id}", acting(a.action))
+	route("POST /oauth/acoes/{id}", acting(a.decideAction))
 	route("GET /oauth/estilo.css", file("mcp_pages.css", "text/css"))
 	route("GET /oauth/hora.js", file("mcp_pages.js", "text/javascript"))
 }
@@ -169,7 +182,7 @@ func (q authRequest) Fields() map[string]string {
 }
 
 type pageData struct {
-	View    string // login, consent, connections or message
+	View    string // login, consent, connections, action or message
 	Title   string
 	Message string
 	Problem string
@@ -183,6 +196,10 @@ type pageData struct {
 	Trail   []mcpauth.Activity
 	// Purposes are what a connection may be for.
 	Purposes []mcpauth.Purpose
+	// Writes says the consent asked includes changes; Action is the change to approve.
+	Writes bool
+	Action *mcpbusiness.Action
+	Here   string // the action page's own address
 }
 
 func (a *assistants) page(w http.ResponseWriter, r *http.Request, status int, d pageData) {
@@ -260,7 +277,7 @@ func (a *assistants) read(w http.ResponseWriter, r *http.Request, v url.Values) 
 		return refuse("invalid_target")
 	}
 	asked := strings.Fields(v.Get("scope"))
-	for _, s := range mcpauth.Scopes {
+	for _, s := range mcpauth.Offered() {
 		if len(asked) == 0 || slices.Contains(asked, s.Name) {
 			q.Scopes = append(q.Scopes, s.Name)
 		}
@@ -330,7 +347,8 @@ func (a *assistants) consent(w http.ResponseWriter, r *http.Request, status int,
 		host = u.Host
 	}
 	a.page(w, r, status, pageData{View: "consent", Title: "Autorizar acesso", Problem: problem, Request: &q, Host: host,
-		Email: p.Email, Shops: shops, Scopes: scopes, Purposes: mcpauth.Purposes})
+		Email: p.Email, Shops: shops, Scopes: scopes, Purposes: mcpauth.Purposes,
+		Writes: slices.ContainsFunc(scopes, func(s mcpauth.Scope) bool { return s.Write })})
 }
 
 // form reads a small form body.

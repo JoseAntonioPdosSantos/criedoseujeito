@@ -132,25 +132,8 @@ func (s *server) decideOrder(w http.ResponseWriter, r *http.Request, p identity.
 		if shop, err = shopName(r.Context(), tx); err != nil {
 			return err
 		}
-		if in.Action == "confirm" {
-			// A present is judged again, against what is true now, before it is accepted.
-			before, err := ordering.Get(r.Context(), tx, r.PathValue("id"), time.Now())
-			if err != nil {
-				return err
-			}
-			if err := s.Gift.Accept(r.Context(), tx, before.ID, p.UserID, before.Snapshot.Lines, in.GiftChecked); err != nil {
-				return err
-			}
-		}
-		out.Order, err = ordering.Decide(r.Context(), tx, r.PathValue("id"), p.UserID, in.Decision, time.Now())
-		if err != nil {
-			return err
-		}
-		// What the order cost is kept now, in the same transaction, so a confirmed order always has its record.
-		if out.Order.Status == ordering.Confirmed && in.Action == "confirm" {
-			return recordOrderCost(r.Context(), tx, out.Order)
-		}
-		return nil
+		out.Order, err = s.decideOrderTx(r.Context(), tx, r.PathValue("id"), p.UserID, in.Decision, in.GiftChecked)
+		return err
 	})
 	switch {
 	case errors.Is(err, gift.ErrStale):

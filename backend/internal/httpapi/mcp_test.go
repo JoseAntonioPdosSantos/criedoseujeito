@@ -220,7 +220,7 @@ func TestMCPIsOffByDefault(t *testing.T) {
 			t.Errorf("%s %s while off: %d %s", r[0], r[1], w.Code, w.Body)
 		}
 	}
-	if checked != 12 {
+	if checked != 14 {
 		t.Errorf("%d routes of the assistants", checked)
 	}
 }
