@@ -52,14 +52,14 @@ test('the new sections of the account and the new pages of the panel', async ({p
   expect((await api.post(`${ON}/api/v1/shop/links`, {data: {phone: '(81) 90000-7100', name: 'Dora'}})).ok()).toBeTruthy();
   // The account, as presentes.spec makes one: the hash of a shop's user is bound to its id.
   sql(`INSERT INTO customer_account (id, phone, name, email, password_hash, email_verified_at)
-    SELECT id, '+5581900007100', 'Dora', 'dora@exemplo.test', password_hash, now() FROM app_user WHERE email = 'espaco@exemplo.test'`);
+    SELECT id, '+5581900007100', 'Dora', 'dora-espaco@exemplo.test', password_hash, now() FROM app_user WHERE email = 'espaco@exemplo.test'`);
   sql(`UPDATE customer_link SET phone_verified = true, account_id = (SELECT id FROM customer_account WHERE phone = '+5581900007100') WHERE phone = '+5581900007100'`);
   sql(`INSERT INTO account_shop (account_id, tenant_id, link_id) SELECT account_id, tenant_id, id FROM customer_link WHERE phone = '+5581900007100'`);
 
   const person = await browser.newContext({viewport: sizes[0][1], hasTouch: true});
   const me = await person.newPage();
   await me.goto(`${ON}/conta`);
-  await me.locator('#login-email').fill('dora@exemplo.test');
+  await me.locator('#login-email').fill('dora-espaco@exemplo.test');
   await me.locator('#login-password').fill(password);
   await me.getByRole('button', {name: 'Entrar', exact: true}).click();
   const nav = me.getByRole('navigation', {name: 'Meu Espaço'});
