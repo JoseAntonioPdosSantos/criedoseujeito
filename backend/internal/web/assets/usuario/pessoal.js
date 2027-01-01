@@ -1,0 +1,150 @@
+'use strict';
+// The sections of the person's space that exist only where the platform turned them on (decisions 0068 to 0072).
+// It uses the helpers of conta.js; everything is decided by the server.
+(() => {
+  const button = (text, onclick, props = {}) => el('button', {type: 'button', className: 'button', textContent: text, onclick, ...props});
+  const guard = (where, action) => async event => {
+    event?.preventDefault?.();
+    try { await action(event); } catch (e) { fail(where, e); }
+  };
+  const note = text => el('p', {className: 'hint', textContent: text});
+  const message = id => el('p', {id, className: 'message', role: 'status'});
+  const field = (label, props) => el('label', {}, label, el(props.tag || 'input', {...props, tag: undefined}));
+  const check = (label, props) => el('label', {className: 'check'}, el('input', {type: 'checkbox', ...props}), ` ${label}`);
+  const cents = text => { const v = Number(String(text).replace(/\./g, '').replace(',', '.')); return text.trim() && v > 0 ? Math.round(v * 100) : null; };
+  const reais = v => v ? (v / 100).toFixed(2).replace('.', ',') : '';
+  const list = (rows, empty) => rows.length ? el('ul', {className: 'sessions'}, ...rows) : note(empty);
+  const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+  // A section of the menu and its page: made only when its function is on.
+  function section(name, menu, title, paint) {
+    const nav = $('space-nav').querySelector('ul');
+    if (!nav.querySelector(`a[href="#${name}"]`)) {
+      nav.insertBefore(el('li', {}, el('a', {href: `#${name}`, textContent: menu})), nav.querySelector('a[href="#perfil"]').parentNode);
+      $('view-privacidade').after(el('section', {id: `view-${name}`, 'data-view': '', 'aria-labelledby': `h-${name}`, hidden: true},
+        el('h2', {id: `h-${name}`, tabIndex: -1, textContent: title}), el('div', {id: `${name}-body`})));
+    }
+    VIEWS[name] = (...args) => paint($(`${name}-body`), ...args);
+  }
+
+  // Preferences, favorites and dates (decision 0068).
+  let mine;
+  const save = (method, path, body) => call(method, '/personal' + path, body);
+
+  function consent(purpose, title, text, where, repaint, ready = true) {
+    const on = mine.consents.includes(purpose);
+    const change = granted => guard(where, async () => { await save('PUT', '/consents', {purpose, granted, notice: mine.notice}); await repaint(); });
+    return el('div', {className: 'consent'}, el('h3', {textContent: title}), el('p', {textContent: text}),
+      el('p', {className: 'consent-state', textContent: on ? 'Autorizado por você.' : 'Não autorizado.'}),
+      on ? button('Retirar autorização', change(false), {'aria-label': `Retirar autorização: ${title}`})
+        : button('Autorizar', change(true), {disabled: !ready, 'aria-label': `Autorizar: ${title}`}));
+  }
+  const keep = repaint => consent('PERSONAL', 'Guardar meu espaço', 'Guardamos preferências, favoritos e datas para você. Retirar apaga tudo isso.', 'personal-message', repaint);
+
+  async function paintPreferences(box) {
+    mine = await save('GET', '');
+    const again = () => paintPreferences(box);
+    const p = mine.preferences;
+    const words = (id, label, value) => field(label, {id, value: value.join(', '), maxLength: 300, autocomplete: 'off'});
+    const typed = id => $(id).value.split(',');
+    box.replaceChildren(keep(again), message('personal-message'), mine.consents.includes('PERSONAL') ? el('form', {onsubmit: guard('personal-message', async () => {
+      await save('PUT', '/preferences', {flavors: typed('pref-flavors'), styles: typed('pref-styles'), colors: typed('pref-colors'),
+        productTypes: typed('pref-types'), budgetCents: cents($('pref-budget').value)});
+      await again(); say('personal-message', 'Preferências salvas.');
+    })}, note('Separe por vírgulas. Não escreva aqui informação de saúde: alergias têm um lugar próprio e protegido.'),
+    words('pref-flavors', 'Sabores', p.flavors), words('pref-styles', 'Estilos', p.styles), words('pref-colors', 'Cores', p.colors),
+    words('pref-types', 'Tipos de produto', p.productTypes),
+    field('Orçamento habitual (R$)', {id: 'pref-budget', inputMode: 'decimal', value: reais(p.budgetCents)}),
+    el('button', {className: 'button', textContent: 'Salvar preferências'})) : note('Autorize para preencher.'));
+  }
+
+  async function paintFavorites(box) {
+    mine = await save('GET', '');
+    const again = () => paintFavorites(box);
+    const shops = (await call('GET', '/shops')).shops || [];
+    const row = f => el('li', {}, el('strong', {textContent: f.gone ? 'Não está mais disponível' : f.productName || f.name}),
+      el('small', {textContent: f.gone ? 'A loja ou o produto saiu do ar.' : `${f.productName ? f.name + ' · ' : ''}${f.list === 'WISH' ? 'Lista de desejos' : 'Favorito'}`}),
+      !f.gone && f.slug ? el('a', {href: `/${f.slug}`, textContent: 'Ver a loja', 'aria-label': `Ver a loja ${f.name}`}) : null,
+      button('Remover', guard('personal-message', async () => { await save('DELETE', `/favorites/${f.id}`); await again(); }), {'aria-label': `Remover: ${f.productName || f.name}`}));
+    box.replaceChildren(keep(again), message('personal-message'), list(mine.favorites.map(row), 'Nada guardado ainda.'),
+      mine.consents.includes('PERSONAL') && shops.length ? el('form', {onsubmit: guard('personal-message', async () => {
+        await save('POST', '/favorites', {list: $('fav-list').value, shop: $('fav-shop').value});
+        await again(); say('personal-message', 'Guardado.');
+      })}, el('h3', {textContent: 'Guardar uma loja'}),
+      el('label', {}, 'Loja', el('select', {id: 'fav-shop'}, ...shops.map(s => el('option', {value: s.slug, textContent: s.name})))),
+      el('label', {}, 'Em', el('select', {id: 'fav-list'}, el('option', {value: 'FAVORITE', textContent: 'Favoritos'}), el('option', {value: 'WISH', textContent: 'Lista de desejos'}))),
+      el('button', {className: 'button', textContent: 'Guardar'})) : null);
+  }
+
+  async function paintOccasions(box, editing) {
+    mine = await save('GET', '');
+    const again = () => paintOccasions(box);
+    const o = mine.occasions.find(x => x.id === editing) || {label: '', day: '', month: 1, year: null, budgetCents: null, leadDays: 14, remind: false, paused: false};
+    const reminding = mine.consents.includes('REMINDERS');
+    const row = x => el('li', {}, el('strong', {textContent: x.label}),
+      el('small', {textContent: [x.next ? `Próxima: ${calendarDay(x.next)}` : 'Data que já passou', x.budgetCents ? `orçamento ${brl(x.budgetCents)}` : '',
+        x.remind ? (x.paused ? 'aviso pausado' : `aviso ${x.leadDays} dias antes`) : 'sem aviso'].filter(Boolean).join(' · ')}),
+      button('Editar', () => void paintOccasions(box, x.id), {'aria-label': `Editar: ${x.label}`}),
+      x.remind ? button(x.paused ? 'Retomar aviso' : 'Pausar aviso', guard('personal-message', async () => {
+        await save('PUT', '/occasions', {...x, paused: !x.paused}); await again();
+      }), {'aria-label': `${x.paused ? 'Retomar' : 'Pausar'}: ${x.label}`}) : null,
+      button('Apagar', guard('personal-message', async () => { await save('DELETE', `/occasions/${x.id}`); await again(); }), {'aria-label': `Apagar: ${x.label}`}));
+    box.replaceChildren(keep(again),
+      mine.consents.includes('PERSONAL') ? consent('REMINDERS', 'Avisos por e-mail', 'Antes das datas que você marcar, enviamos um e-mail. Nada é comprado sozinho.', 'personal-message', again) : null,
+      message('personal-message'), list(mine.occasions.map(row), 'Nenhuma data guardada.'),
+      mine.consents.includes('PERSONAL') ? el('form', {onsubmit: guard('personal-message', async () => {
+        const year = $('occ-year').value.trim();
+        await save('PUT', '/occasions', {id: o.id || '', version: o.version || 0, label: $('occ-label').value, day: Number($('occ-day').value),
+          month: Number($('occ-month').value), year: year ? Number(year) : null, budgetCents: cents($('occ-budget').value),
+          leadDays: Number($('occ-lead').value) || 14, remind: $('occ-remind').checked, paused: o.paused});
+        await again(); say('personal-message', 'Data salva.');
+      })}, el('h3', {textContent: o.id ? 'Editar data' : 'Nova data'}),
+      field('Nome (ex.: aniversário da mãe)', {id: 'occ-label', value: o.label, required: true, maxLength: 60, autocomplete: 'off'}),
+      field('Dia', {id: 'occ-day', type: 'number', min: 1, max: 31, required: true, value: o.day}),
+      el('label', {}, 'Mês', el('select', {id: 'occ-month'}, ...MONTHS.map((m, i) => el('option', {value: i + 1, textContent: m, selected: o.month === i + 1})))),
+      field('Ano (em branco: todo ano)', {id: 'occ-year', inputMode: 'numeric', value: o.year || ''}),
+      field('Orçamento (R$)', {id: 'occ-budget', inputMode: 'decimal', value: reais(o.budgetCents)}),
+      field('Avisar quantos dias antes', {id: 'occ-lead', type: 'number', min: 1, max: 90, value: o.leadDays}),
+      check('Avisar por e-mail', {id: 'occ-remind', checked: o.remind, disabled: !reminding}),
+      el('button', {className: 'button', textContent: 'Salvar data'}),
+      o.id ? button('Cancelar edição', again) : null) : null);
+  }
+
+  // Buying again: what changed since, before going to the shop (decision 0068).
+  function compare() {
+    const show = VIEWS.pedido;
+    if (show.compares) return;
+    VIEWS.pedido = async (slug, protocol) => {
+      await show(slug, protocol);
+      const again = [...$('order').querySelectorAll('button')].find(b => b.textContent === 'Pedir de novo');
+      if (!again) return;
+      const box = el('div', {id: 'repeat-box'});
+      again.before(button('Comparar com hoje', guard('space-message', async () => {
+        const d = await call('GET', `/orders/${encodeURIComponent(slug)}/${encodeURIComponent(protocol)}/repeat`);
+        box.replaceChildren(el('p', {role: 'status', textContent: !d.available ? 'Parte deste pedido não está disponível como antes.'
+          : d.changed ? 'O preço mudou desde o pedido.' : 'Está disponível pelo mesmo preço.'}),
+        el('ul', {className: 'order-items'}, ...d.items.map(i => el('li', {}, el('span', {}, el('strong', {textContent: i.title}),
+          el('small', {textContent: i.available ? `antes ${brl(i.thenCents)}` : i.reason || 'Indisponível'})),
+        el('span', {textContent: i.available ? `hoje ${brl(i.nowCents)}` : 'indisponível'})))));
+      })), box);
+    };
+    VIEWS.pedido.compares = true;
+  }
+
+  const parts = {personal: () => {
+    section('datas', 'Datas', 'Datas para lembrar', paintOccasions);
+    section('favoritos', 'Favoritos', 'Favoritos e desejos', paintFavorites);
+    section('preferencias', 'Preferências', 'Minhas preferências', paintPreferences);
+    compare();
+  }};
+
+  window.Pessoal = {
+    parts, button, guard, note, message, field, check, cents, reais, list, section,
+    async setup() {
+      let on = {};
+      try { on = await call('GET', '/features'); } catch { return; }
+      if (!me.emailVerified) return;
+      for (const [name, add] of Object.entries(parts)) if (on[name]) add();
+    },
+  };
+})();

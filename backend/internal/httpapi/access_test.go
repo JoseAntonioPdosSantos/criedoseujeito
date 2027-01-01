@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"criedoseujeito/api/internal/feature"
 	"criedoseujeito/api/internal/mailer"
 )
 
@@ -20,6 +21,10 @@ import (
 func TestALinkGetsNothingOfTheAccount(t *testing.T) {
 	t.Setenv("MC_FEATURE_GIFTS", "on")
 	t.Setenv("MC_FEATURE_HEALTH", "on")
+	// Decisions 0068 to 0072: on, so that their routes are tried too.
+	for _, name := range feature.Names {
+		t.Setenv("MC_FEATURE_"+strings.ToUpper(name), "on")
+	}
 	s := newSpace(t)
 	s.wa.online = true
 	s.orderIn("b", ana, "B-UM", "CONFIRMADO", time.Hour, "Rua da Ana, 1")
@@ -30,7 +35,9 @@ func TestALinkGetsNothingOfTheAccount(t *testing.T) {
 
 	// What answers without being signed in: entering, leaving, the code to make an account and the links of the e-mail.
 	open := map[string]bool{"POST login": true, "POST logout": true, "GET me": true, "POST code": true, "PUT credentials": true,
-		"POST email/confirm": true, "POST password/forgot": true, "POST password/check": true, "POST password/reset": true}
+		"POST email/confirm": true, "POST password/forgot": true, "POST password/check": true, "POST password/reset": true,
+		// Only which sections exist here; nothing of the account.
+		"GET features": true}
 	list, err := os.ReadFile("testdata/routes.txt")
 	if err != nil {
 		t.Fatal(err)

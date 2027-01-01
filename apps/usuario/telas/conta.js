@@ -165,6 +165,7 @@ const orderRow = o => el('li', {className: 'order-row'},
 async function home() {
   await refresh();
   await window.Presentes.setup(me.gifts);
+  await window.Pessoal.setup();
   show('home');
   await route(false);
 }

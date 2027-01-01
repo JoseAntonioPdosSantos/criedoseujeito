@@ -7,6 +7,7 @@ import (
 	"context"
 	"criedoseujeito/api/internal/contracts"
 	"criedoseujeito/api/internal/mailer"
+	"criedoseujeito/api/internal/personal"
 	"errors"
 	"fmt"
 	"os"
@@ -134,6 +135,8 @@ func run(ctx context.Context) error {
 		return err
 	}
 	go contracts.Run(ctx, pool, mail, log, time.Hour)
+	// Reminders of dates, to who asked for them (decision 0068). Off unless turned on.
+	go personal.Run(ctx, pool, mail, publicURL, log)
 
 	socket := process.WorkerSocket()
 	listener, err := process.Listen(socket)

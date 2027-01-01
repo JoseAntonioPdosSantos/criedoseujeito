@@ -13,6 +13,7 @@ import (
 	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/ordering"
+	"criedoseujeito/api/internal/personal"
 )
 
 // The rights of the person over what the account keeps (readiness round, E-V2-08): seeing it, taking a copy and
@@ -92,6 +93,11 @@ func (s *server) privacyExport(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	space, err := personal.Read(r.Context(), s.Pool, a.ID, time.Now())
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
 	token := comum.AccountToken(r)
 	sessions, err := s.Accounts.Sessions(r.Context(), a.ID, token)
 	if err != nil {
@@ -133,10 +139,11 @@ func (s *server) privacyExport(w http.ResponseWriter, r *http.Request) {
 		Orders      []exportOrder     `json:"orders"`
 		Sessions    []account.Session `json:"sessions"`
 		gift.Holdings
+		Personal personal.State `json:"personal"`
 		// Partial says something was left out of this copy.
 		Partial bool     `json:"partial"`
 		Missing []string `json:"notIncluded"`
-	}{now.UTC(), a, a.Phone, shops, orders, sessions, h, partial, []string{
+	}{now.UTC(), a, a.Phone, shops, orders, sessions, h, space, partial, []string{
 		"a foto (baixe em Perfil)", "avaliações e reclamações feitas em uma loja", "o estado da conversa do WhatsApp",
 		"registros técnicos de segurança", "cópias de segurança"}})
 }
@@ -147,6 +154,11 @@ func (s *server) privacyRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	purpose := r.PathValue("purpose")
+	if purpose == personal.Keep || purpose == personal.Reminders {
+		// Withdrawing works whatever is switched on.
+		s.done(w, r, personal.Consent(r.Context(), s.Pool, a.ID, purpose, "", false), s.personalError)
+		return
+	}
 	if !slices.Contains(gift.Purposes, purpose) {
 		comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Não encontrado")
 		return

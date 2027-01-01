@@ -73,6 +73,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byExport:   identity.NewDurable(base.Pool, "export", 5, time.Hour),
 	}
 	s.giftRoutes(mux)
+	s.personalRoutes(mux)
 	// The rights of the person over their own data, whatever is switched on.
 	mux.HandleFunc("GET /api/v1/account/privacy", s.privacyShow)
 	mux.HandleFunc("POST /api/v1/account/privacy/export", s.privacyExport)
