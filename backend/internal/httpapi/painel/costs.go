@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"criedoseujeito/api/internal/costconfig"
 	"criedoseujeito/api/internal/costing"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
@@ -135,8 +136,17 @@ func (s *server) updateIngredient(w http.ResponseWriter, r *http.Request, p iden
 		if err != nil {
 			return err
 		}
-		out, err = costing.Update(r.Context(), tx, p.UserID, r.PathValue("id"), in, today)
-		return err
+		before, err := costing.Get(r.Context(), tx, r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		if out, err = costing.Update(r.Context(), tx, p.UserID, r.PathValue("id"), in, today); err != nil {
+			return err
+		}
+		if out.UnitCostMicro != before.UnitCostMicro {
+			return costconfig.QueueReviews(r.Context(), tx, out.ID, out.Revision)
+		}
+		return nil
 	})
 	if err != nil {
 		s.costFail(w, r, err)

@@ -1,0 +1,28 @@
+/* The search and the quote review: the platform's palette, phone first. */
+:root { --marfim: #fbf7f0; --creme: #f3eadc; --cacau: #3d2a22; --rosa: #9c4a52; --linha: #8a7466; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--marfim); color: var(--cacau); font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+main { max-width: 60rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; font-weight: 500; }
+.marca { margin: 0; font-size: .85rem; color: var(--rosa); letter-spacing: .04em; }
+a { color: var(--rosa); }
+.campos { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.campos p { margin: 0 0 .75rem; }
+label { display: block; font-size: .9rem; }
+input, select { width: 100%; min-height: 2.75rem; padding: .5rem .65rem; border: 1px solid var(--linha); border-radius: .5rem; background: #fff; color: inherit; font: inherit; }
+input[type=checkbox] { width: 1.25rem; min-height: 1.25rem; vertical-align: middle; accent-color: var(--rosa); }
+summary { min-height: 2.75rem; padding: .6rem 0; cursor: pointer; }
+.marcas { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.marcas label { min-height: 2.75rem; padding: .5rem 0; }
+button, .botao { display: inline-block; min-height: 2.75rem; margin-top: .75rem; padding: .6rem 1.5rem; border: 0; border-radius: 2rem; background: var(--rosa); color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--cacau); outline-offset: 2px; }
+.lojas { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); padding: 0; list-style: none; }
+.lojas > li { padding: 1rem; border-radius: .75rem; background: var(--creme); }
+.lojas img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: .5rem; }
+.lojas ul { padding-left: 1.1rem; }
+.selo { padding: .1rem .5rem; border: 1px solid var(--linha); border-radius: 1rem; font: .75rem system-ui, sans-serif; white-space: nowrap; }
+.nota { font-size: .875rem; }
+.erro { padding: .75rem 1rem; border-left: 4px solid var(--rosa); background: var(--creme); }
+table { width: 100%; border-collapse: collapse; }
+td, th { padding: .4rem 0; border-bottom: 1px solid var(--creme); text-align: left; vertical-align: top; }
+td:last-child { text-align: right; white-space: nowrap; }

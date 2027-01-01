@@ -122,6 +122,10 @@ func Remove(ctx context.Context, pool *pgxpool.Pool, a Actor, shopID, userID str
 		if tag.RowsAffected() == 0 {
 			return ErrNotFound
 		}
+		// The person's assistants lose the shop with them, and do not get it back if invited again (decision 0066).
+		if _, err := tx.Exec(ctx, `DELETE FROM mcp_token WHERE tenant_id::text = $1 AND user_id::text = $2`, shopID, userID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE invitation SET revoked_at = now() WHERE accepted_at IS NULL AND revoked_at IS NULL
 			AND (created_by::text = $2 AND tenant_id::text = $1 OR tenant_id::text = $1 AND email = (SELECT email FROM app_user WHERE id::text = $2))`,
 			shopID, userID); err != nil {

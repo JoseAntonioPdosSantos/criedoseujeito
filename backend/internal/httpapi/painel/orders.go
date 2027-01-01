@@ -15,6 +15,7 @@ import (
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/ordering"
 	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/protect"
 	"criedoseujeito/api/internal/retention"
 	"criedoseujeito/api/internal/scheduling"
 )
@@ -93,13 +94,32 @@ func (s *server) listOrders(w http.ResponseWriter, r *http.Request, p identity.P
 		if out.Orders, err = ordering.Recent(r.Context(), tx, time.Now()); err != nil {
 			return err
 		}
-		f, err := s.Gift.Features(r.Context(), tx)
-		if err != nil || !f.Gifts {
+		// Which orders wait for the kitchen, with nothing of why (decision 0069).
+		protected, err := protect.Protected(r.Context(), tx)
+		if err != nil {
 			return err
 		}
+		for i := range out.Orders {
+			if protected[out.Orders[i].ID] {
+				status, err := s.Protect.Status(r.Context(), tx, out.Orders[i].ID)
+				if err != nil {
+					return err
+				}
+				out.Orders[i].Kitchen = "PENDING"
+				if status != nil && status.State == protect.Cleared {
+					out.Orders[i].Kitchen = "CLEARED"
+				}
+			}
+		}
+		// The kitchen's warning does not depend on the function being on: a present already accepted keeps it.
 		presents, err := gift.Presents(r.Context(), tx)
+		if err != nil || len(presents) == 0 {
+			return err
+		}
+		review, err := gift.Review(r.Context(), tx)
 		for i := range out.Orders {
 			out.Orders[i].Gift = presents[out.Orders[i].ID]
+			out.Orders[i].GiftReview = review[out.Orders[i].ID]
 		}
 		return err
 	})
@@ -130,27 +150,13 @@ func (s *server) decideOrder(w http.ResponseWriter, r *http.Request, p identity.
 		if shop, err = shopName(r.Context(), tx); err != nil {
 			return err
 		}
-		if in.Action == "confirm" {
-			// A present is judged again, against what is true now, before it is accepted.
-			before, err := ordering.Get(r.Context(), tx, r.PathValue("id"), time.Now())
-			if err != nil {
-				return err
-			}
-			if err := s.Gift.Accept(r.Context(), tx, before.ID, p.UserID, before.Snapshot.Lines, in.GiftChecked); err != nil {
-				return err
-			}
-		}
-		out.Order, err = ordering.Decide(r.Context(), tx, r.PathValue("id"), p.UserID, in.Decision, time.Now())
-		if err != nil {
-			return err
-		}
-		// What the order cost is kept now, in the same transaction, so a confirmed order always has its record.
-		if out.Order.Status == ordering.Confirmed && in.Action == "confirm" {
-			return recordOrderCost(r.Context(), tx, out.Order)
-		}
-		return nil
+		out.Order, err = s.decideOrderTx(r.Context(), tx, r.PathValue("id"), p.UserID, in.Decision, in.GiftChecked)
+		return err
 	})
 	switch {
+	case errors.Is(err, protect.ErrHeld):
+		comum.Problem(w, r, http.StatusConflict, "KITCHEN_REVIEW", "Antes de aceitar, quem produz precisa revisar este pedido na cozinha protegida.")
+		return
 	case errors.Is(err, gift.ErrStale):
 		comum.Problem(w, r, http.StatusConflict, "GIFT_STALE",
 			"Não é possível confirmar este presente como foi escolhido. Recuse o pedido e combine um novo com o cliente.")
@@ -165,6 +171,42 @@ func (s *server) decideOrder(w http.ResponseWriter, r *http.Request, p identity.
 	out.Message = ordering.Message(shop, out.Order)
 	out.Notified = s.Notify(r, p.TenantID, out.Order.Contact.Phone, out.Message)
 	comum.WriteJSON(w, http.StatusOK, out)
+}
+
+// checkGift records that the shop looked again at a confirmed present after something it was judged on changed. The
+// present is judged again by the server; when it no longer can be served, the shop is told only that.
+func (s *server) checkGift(w http.ResponseWriter, r *http.Request, p identity.Principal) {
+	var in struct {
+		GiftChecked bool `json:"giftChecked"`
+	}
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	err := s.shopTx(r, p, "GIFT_CHECKED", func(tx pgx.Tx) error {
+		o, err := ordering.Get(r.Context(), tx, r.PathValue("id"), time.Now())
+		if err != nil {
+			return err
+		}
+		review, err := gift.Review(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		if !review[o.ID] {
+			return nil
+		}
+		return s.Gift.Accept(r.Context(), tx, o.ID, p.UserID, o.Snapshot.Lines, in.GiftChecked)
+	})
+	switch {
+	case errors.Is(err, gift.ErrStale):
+		comum.Problem(w, r, http.StatusConflict, "GIFT_STALE",
+			"Não é possível produzir este presente como foi escolhido. Não substitua nada por conta própria: cancele o pedido e fale com o cliente.")
+	case errors.Is(err, gift.ErrCheck):
+		comum.Problem(w, r, http.StatusConflict, "GIFT_CHECK", "Marque que você conferiu a composição e o preparo deste presente.")
+	case err != nil:
+		s.OrderError(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func shopName(ctx context.Context, tx pgx.Tx) (name string, err error) {

@@ -62,6 +62,9 @@ func Consumptions(ctx context.Context, tx pgx.Tx) (map[string]map[string]Consump
 
 // SaveConsumption creates or changes the rule of an attribute. in.Revision is the one read (0 when new).
 func SaveConsumption(ctx context.Context, tx pgx.Tx, actor string, in ConsumptionInput) (Consumption, error) {
+	if err := Lock(ctx, tx, true); err != nil {
+		return Consumption{}, err
+	}
 	c, err := checkConsumption(in)
 	if err != nil {
 		return c, err
@@ -139,11 +142,17 @@ func SetReference(ctx context.Context, tx pgx.Tx, actor, productID, presetID str
 }
 
 // Book is every active sheet of the shop's catalogue components with its cost, found by where it belongs.
-type Book struct{ byRef map[TargetRef]Sheet }
+type Book struct {
+	byRef    map[TargetRef]Sheet
+	declared map[string]Declaration
+}
 
 // LoadBook reads the shop's sheets once, for as many evaluations as needed.
-func LoadBook(ctx context.Context, tx pgx.Tx) (*Book, error) {
-	l, err := load(ctx, tx)
+func LoadBook(ctx context.Context, tx pgx.Tx) (*Book, error) { return LoadBookWith(ctx, tx, nil) }
+
+// LoadBookWith is the book as it would be with these unit costs of supplies. It writes nothing.
+func LoadBookWith(ctx context.Context, tx pgx.Tx, costs map[string]int64) (*Book, error) {
+	l, err := loadWith(ctx, tx, costs)
 	if err != nil {
 		return nil, err
 	}
@@ -152,6 +161,13 @@ func LoadBook(ctx context.Context, tx pgx.Tx) (*Book, error) {
 		if s.Kind == Target && s.Active {
 			b.byRef[*s.Target] = s
 		}
+	}
+	declared, err := Declarations(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range declared {
+		b.Declare(d)
 	}
 	return b, nil
 }
@@ -199,6 +215,30 @@ func NewBook(sheets []Sheet) *Book {
 	}
 	return b
 }
+
+// Declare adds what the shop declared about its products.
+func (b *Book) Declare(d ...Declaration) *Book {
+	if b.declared == nil {
+		b.declared = map[string]Declaration{}
+	}
+	for _, x := range d {
+		b.declared[x.ProductID] = x
+	}
+	return b
+}
+
+// HasPackaging says some active sheet of the product has a packaging supply in it.
+func (b *Book) HasPackaging(productID string) bool {
+	for ref, s := range b.byRef {
+		if ref.ProductID == productID && s.Result.HasPackaging {
+			return true
+		}
+	}
+	return false
+}
+
+// Declaration is what was declared about a product; empty when nothing was.
+func (b *Book) Declaration(productID string) Declaration { return b.declared[productID] }
 
 // TestResult is a convenience for building a Result by hand.
 func TestResult(state string, total, unit *int64) Result {

@@ -1,0 +1,115 @@
+{{define "top"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.}} · Crie do Seu Jeito</title>
+{{end}}
+
+{{define "sandbox"}}{{if .}}<p class="erro" role="status"><strong>Ambiente de teste.</strong> Dados fictícios. Nada daqui vale em produção.</p>{{end}}{{end}}
+
+{{define "docs"}}{{template "top" "Para desenvolvedores"}}<link rel="stylesheet" href="/desenvolvedores/estilo.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Para desenvolvedores</h1>
+{{template "sandbox" .Sandbox}}
+<h2>O que existe</h2>
+<ul class="lista">
+<li><strong>Descrição das APIs</strong><p><a href="/desenvolvedores/openapi.json">OpenAPI 3.1</a>: busca pública e formato dos avisos.</p></li>
+<li><strong>Assistentes (MCP)</strong><p>Streamable HTTP em <code>/mcp/business</code>, com OAuth e PKCE. A pessoa autoriza o aplicativo, a loja e as permissões, e pode encerrar quando quiser. Só há acesso a aplicativos revisados; não há registro automático.</p></li>
+<li><strong>Avisos (webhooks)</strong><p>A loja cadastra o destino no painel. Avisos: {{join .Events}}. Sem dado de cliente.</p></li>
+</ul>
+<h2>Começar</h2>
+<ol>
+<li>Registre o aplicativo em <a href="/desenvolvedores/aplicativos">Seus aplicativos</a> e aguarde a revisão.</li>
+<li>Com o <code>client_id</code>, aponte o seu cliente MCP para o endereço acima; ele descobre a autorização pelos metadados.</li>
+<li>Para avisos, confira a assinatura do cabeçalho <code>X-CDSJ-Signature</code> sobre o corpo recebido e ignore identificadores repetidos.</li>
+</ol>
+<p class="nota">Não há cobrança por uso. Os exemplos em Go e TypeScript estão na pasta sdk do projeto.</p>
+</main>
+</body>
+</html>{{end}}
+
+{{define "apps"}}{{template "top" "Seus aplicativos"}}<link rel="stylesheet" href="/desenvolvedores/estilo.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Seus aplicativos</h1>
+{{template "sandbox" .Sandbox}}
+{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
+{{if .Saved}}<p role="status"><strong>Feito.</strong></p>{{end}}
+<ul class="lista">
+{{range .Apps}}<li><strong>{{.Name}}</strong> · <span class="estado">{{state .Status}}</span>
+<p>{{.Purpose}}</p><p class="nota">Permissões: {{join .Scopes}}</p>
+{{with .ClientID}}<p>client_id: <code>{{.}}</code> (cliente público, sem segredo)</p>{{end}}
+{{with .ReviewNote}}<p class="nota">Revisão: {{.}}</p>{{end}}
+<p class="nota">Últimos 30 dias: {{.Calls}} chamadas, {{.Refused}} recusadas.</p>
+{{if ne .Status "WITHDRAWN"}}<form method="post" action="{{$.Action}}"><input type="hidden" name="app" value="{{.ID}}">
+<div class="acoes"><button type="submit" name="action" value="withdraw" class="secundario">Retirar aplicativo</button></div></form>{{end}}
+</li>{{else}}<li>Nenhum aplicativo registrado.</li>{{end}}
+</ul>
+<h2>Registrar</h2>
+<form method="post" action="{{.Action}}">
+<label for="name">Nome</label><input id="name" name="name" maxlength="80" required>
+<label for="purpose">Para que serve</label><textarea id="purpose" name="purpose" maxlength="500" required></textarea>
+<label for="privacy">Política de privacidade (https)</label><input id="privacy" name="privacy" type="url" maxlength="300" required>
+<label for="support">E-mail de suporte</label><input id="support" name="support" type="email" maxlength="200" required>
+<label for="redirect">Endereços de volta, um por linha</label><textarea id="redirect" name="redirect" required></textarea>
+<fieldset><legend>Permissões que o aplicativo precisa</legend>
+{{range .Scopes}}<label class="opcao"><input type="checkbox" name="scope" value="{{.Name}}"> {{.Label}}</label>{{end}}
+</fieldset>
+<div class="acoes"><button type="submit" name="action" value="submit">Enviar para revisão</button></div>
+</form>
+<p class="nota"><a href="/desenvolvedores">Voltar à documentação</a></p>
+</main>
+</body>
+</html>{{end}}
+
+{{define "shop"}}{{template "top" "Integrações"}}<link rel="stylesheet" href="/painel/cozinha.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Integrações</h1>
+{{template "sandbox" .Sandbox}}
+{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
+{{if .Saved}}<p role="status"><strong>Feito.</strong></p>{{end}}
+{{with .Secret}}<p role="status"><strong>Segredo do destino (guarde agora, não será mostrado de novo):</strong></p><p><code>{{.}}</code></p>{{end}}
+<h2>Aplicativos e assistentes</h2>
+<p><a href="/oauth/conexoes?loja={{.Shop}}">Ver e encerrar as conexões</a></p>
+<ul class="lista">
+{{range .Apps}}<li><strong>{{.Name}}</strong><p>{{.Purpose}}</p><p class="nota">Pode pedir: {{join .Scopes}} · suporte {{.SupportEmail}} · <a href="{{.PrivacyURL}}" rel="noreferrer noopener" target="_blank">privacidade</a></p></li>
+{{else}}<li>Nenhum aplicativo aprovado.</li>{{end}}
+</ul>
+<h2>Avisos para outro sistema</h2>
+<p class="nota">Protocolo, situação e dia do pedido, sem dados de clientes. Neste momento só há envio para destinos de teste liberados pela plataforma.</p>
+<ul class="lista">
+{{range .Hooks}}<li><strong>{{.URL}}</strong> · <span class="estado">{{state .Status}}</span>
+<p>{{range $i, $e := .Events}}{{if $i}}, {{end}}{{event $e}}{{end}}</p><p class="nota">Últimos 30 dias: {{.Pending}} esperando, {{.Sent}} entregues, {{.Dead}} abandonados.</p>
+<form method="post" action="{{$.Action}}"><input type="hidden" name="hook" value="{{.ID}}">
+<div class="acoes">
+{{if eq .Status "ACTIVE"}}<button type="submit" name="action" value="pause" class="secundario">Pausar</button>{{else}}<button type="submit" name="action" value="resume">Retomar</button>{{end}}
+{{if .Dead}}<button type="submit" name="action" value="replay" class="secundario">Reenviar abandonados</button>{{end}}
+<button type="submit" name="action" value="delete" class="secundario">Excluir</button>
+</div></form>
+<details><summary>Trocar o segredo</summary>
+<form method="post" action="{{$.Action}}"><input type="hidden" name="hook" value="{{.ID}}">
+<label for="password-{{.ID}}">Sua senha</label><input id="password-{{.ID}}" name="password" type="password" autocomplete="current-password" required>
+<p class="nota">O segredo anterior continua assinando por 24 horas.</p>
+<div class="acoes"><button type="submit" name="action" value="rotate">Trocar</button></div></form></details>
+</li>{{else}}<li>Nenhum destino.</li>{{end}}
+</ul>
+<h2>Novo destino</h2>
+<form method="post" action="{{.Action}}">
+<label for="url">Endereço (https)</label><input id="url" name="url" type="url" maxlength="300" required>
+<fieldset><legend>Avisos</legend>{{range .Events}}<label class="opcao"><input type="checkbox" name="event" value="{{.}}"> {{event .}}</label>{{end}}</fieldset>
+<label for="password">Sua senha</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+<div class="acoes"><button type="submit" name="action" value="add">Cadastrar</button></div>
+</form>
+<p class="nota"><a href="/painel">Voltar ao painel</a></p>
+</main>
+</body>
+</html>{{end}}

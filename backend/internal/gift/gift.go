@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/feature"
 	"criedoseujeito/api/internal/pricing"
 	"criedoseujeito/api/internal/verify"
 )
@@ -27,6 +28,8 @@ const (
 	UseTastes  = "GIFT_TASTES" // use tastes to order what is offered in a present
 	HealthSelf = "HEALTH_SELF" // keep declared allergies and use them in one's own choices
 	HealthGift = "HEALTH_GIFT" // also use them in presents
+	// HealthKitchen: show the production of an order the least it needs of what was declared (decision 0069).
+	HealthKitchen = "HEALTH_KITCHEN"
 )
 
 // NoticeVersion names the text shown when consent is asked. It is a draft: there was no legal review (gate G1),
@@ -60,6 +63,8 @@ var (
 type Features struct {
 	Gifts  bool `json:"gifts"`
 	Health bool `json:"health"`
+	// Protect: the kitchen may be told, with the person's own consent. It means nothing without Health.
+	Protect bool `json:"protect,omitempty"`
 }
 
 func (f Features) Any() bool { return f.Gifts || f.Health }
@@ -79,8 +84,9 @@ type Service struct {
 // New reads MC_FEATURE_GIFTS and MC_FEATURE_HEALTH, both off unless set to "on".
 func New(pool *pgxpool.Pool, vault *verify.Vault) *Service {
 	return &Service{pool: pool, vault: vault, env: Features{
-		Gifts:  os.Getenv("MC_FEATURE_GIFTS") == "on",
-		Health: os.Getenv("MC_FEATURE_HEALTH") == "on",
+		Gifts:   os.Getenv("MC_FEATURE_GIFTS") == "on",
+		Health:  os.Getenv("MC_FEATURE_HEALTH") == "on",
+		Protect: feature.Env(feature.Protect),
 	}}
 }
 
@@ -104,6 +110,7 @@ func (s *Service) Features(ctx context.Context, q Querier) (Features, error) {
 	}
 	f.Gifts = f.Gifts && !slices.Contains(off, "gifts")
 	f.Health = f.Health && !slices.Contains(off, "health")
+	f.Protect = f.Protect && f.Health && !slices.Contains(off, feature.Protect)
 	return f, nil
 }
 
@@ -143,7 +150,7 @@ func consents(ctx context.Context, q Querier, accountID string) (map[string]bool
 }
 
 // needs are the consents a purpose stands on.
-var needs = map[string][]string{Receive: nil, UseTastes: {Receive}, HealthSelf: nil, HealthGift: {Receive, HealthSelf}}
+var needs = map[string][]string{Receive: nil, UseTastes: {Receive}, HealthSelf: nil, HealthGift: {Receive, HealthSelf}, HealthKitchen: {HealthSelf}}
 
 // Allowed says whether a purpose belongs to a function that is on.
 func (f Features) Allowed(purpose string) bool {
@@ -154,6 +161,8 @@ func (f Features) Allowed(purpose string) bool {
 		return f.Health
 	case HealthGift:
 		return f.Gifts && f.Health
+	case HealthKitchen:
+		return f.Health && f.Protect
 	}
 	return false
 }
@@ -248,6 +257,7 @@ type State struct {
 	Invites  []Invite     `json:"invites"`
 	Given    []Permission `json:"given"`    // who may choose presents for the person
 	Received []Permission `json:"received"` // for whom the person may choose
+	Blocked  []Permission `json:"blocked"`  // whose invitations acceptance the person refuses
 }
 
 // The other person by their @ or, without one, the first word of their name.
@@ -265,7 +275,7 @@ const receivedSQL = `SELECT g.id::text, ` + calledSQL + `, '' FROM gift_grant g 
 	WHERE g.giver_id = $1 AND g.revoked_at IS NULL ORDER BY g.created_at`
 
 func (s *Service) State(ctx context.Context, accountID string) (State, error) {
-	out := State{Consents: []string{}, Likes: []string{}, Avoids: []string{}, Invites: []Invite{}}
+	out := State{Consents: []string{}, Likes: []string{}, Avoids: []string{}, Invites: []Invite{}, Blocked: []Permission{}}
 	have, err := consents(ctx, s.pool, accountID)
 	if err != nil {
 		return out, err
@@ -293,7 +303,11 @@ func (s *Service) State(ctx context.Context, accountID string) (State, error) {
 		WHERE g.owner_id = $1 AND g.revoked_at IS NULL ORDER BY g.created_at`, accountID); err != nil {
 		return out, err
 	}
-	out.Received, err = permissions(ctx, s.pool, receivedSQL, accountID)
+	if out.Received, err = permissions(ctx, s.pool, receivedSQL, accountID); err != nil {
+		return out, err
+	}
+	out.Blocked, err = permissions(ctx, s.pool, `SELECT g.id::text, `+calledSQL+`, g.label
+		FROM gift_block g JOIN customer_account a ON a.id = g.blocked_id WHERE g.owner_id = $1 ORDER BY g.created_at`, accountID)
 	return out, err
 }
 
@@ -505,6 +519,14 @@ func (s *Service) Redeem(ctx context.Context, giverID, token string) error {
 		if !have[Receive] {
 			return ErrNotFound
 		}
+		// A blocked person is answered as if the invitation did not exist, and it stays open for who it was meant for.
+		var blocked bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM gift_block WHERE owner_id = $1 AND blocked_id = $2)`, owner, giverID).Scan(&blocked); err != nil {
+			return err
+		}
+		if blocked {
+			return ErrNotFound
+		}
 		if _, err := tx.Exec(ctx, `UPDATE gift_grant SET revoked_at = now() WHERE owner_id = $1 AND giver_id = $2 AND revoked_at IS NULL`, owner, giverID); err != nil {
 			return err
 		}
@@ -520,10 +542,14 @@ func (s *Service) Redeem(ctx context.Context, giverID, token string) error {
 type Choice struct {
 	// GrantID is the permission of a present; empty when the person chooses for themselves.
 	GrantID     string
+	owner       string
 	restriction Restriction
 	likes       []string
 	avoids      []string
 }
+
+// Owner is the account the choice is made for. It stays in the server.
+func (c *Choice) Owner() string { return c.owner }
 
 // Shape is what of the shop's menu can be offered in this choice. Catalogue, builder, price, dates and order all
 // go through it.
@@ -549,6 +575,7 @@ func (s *Service) Resolve(ctx context.Context, tx pgx.Tx, accountID, value strin
 	}
 	c := &Choice{}
 	owner := accountID
+	defer func() { c.owner = owner }()
 	if value == Self {
 		if !f.Health || !password {
 			return nil, ErrUnavailable
@@ -620,6 +647,35 @@ func Mark(ctx context.Context, tx pgx.Tx, orderID string, c *Choice) error {
 // Presents says which of the orders of the shop are presents.
 func Presents(ctx context.Context, tx pgx.Tx) (map[string]bool, error) {
 	rows, err := tx.Query(ctx, `SELECT order_id::text FROM order_gift`)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out := map[string]bool{}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
+}
+
+// Review says which confirmed presents of the shop have to be looked at again before they are made or handed
+// over: something they were judged on changed after the check. It covers a permission that ended, what the person
+// declares, the published menu and the shop's ingredients and recipes (a new supplier or recipe is recorded there).
+// It never says which, so that it tells nothing about the person.
+func Review(ctx context.Context, tx pgx.Tx) (map[string]bool, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT o.order_id::text FROM order_gift o
+		JOIN customer_order c ON c.tenant_id = o.tenant_id AND c.id = o.order_id
+		JOIN order_pii p ON p.tenant_id = o.tenant_id AND p.order_id = o.order_id AND p.erased_at IS NULL
+		LEFT JOIN gift_grant g ON g.id = o.grant_id
+		LEFT JOIN order_delivery d ON d.tenant_id = o.tenant_id AND d.order_id = o.order_id
+		WHERE c.status = 'CONFIRMADO' AND d.declared_at IS NULL AND o.checked_at IS NOT NULL AND (
+		  g.id IS NULL OR g.revoked_at IS NOT NULL
+		  OR EXISTS (SELECT 1 FROM account_consent x WHERE x.account_id = g.owner_id AND x.revoked_at > o.checked_at)
+		  OR EXISTS (SELECT 1 FROM account_restriction x WHERE x.account_id = g.owner_id AND x.updated_at > o.checked_at)
+		  OR EXISTS (SELECT 1 FROM catalog x WHERE x.published_at > o.checked_at)
+		  OR EXISTS (SELECT 1 FROM cost_ingredient x WHERE x.updated_at > o.checked_at)
+		  OR EXISTS (SELECT 1 FROM cost_sheet x WHERE x.updated_at > o.checked_at))`)
 	if err != nil {
 		return nil, err
 	}

@@ -1,5 +1,5 @@
 // The brand panel that the shop's sign-in and the platform's share.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 
 const SIZES = [[1920, 1080], [1440, 900], [1366, 768], [1024, 768], [768, 1024], [430, 932], [390, 844], [360, 800]];
 const SCREENS = [

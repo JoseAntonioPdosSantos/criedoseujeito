@@ -6,6 +6,8 @@
 (() => {
   const ICON = {
     'layout-dashboard': '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+    'plug': '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+    'bar-chart': '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     'package': '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73Z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="m7.5 4.27 9 5.15"/>',
     'sliders-horizontal': '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
     'book-open': '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
@@ -26,6 +28,9 @@
     'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
     'menu': '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
     'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    'shield': '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    'megaphone': '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+    'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
     'chart-no-axes-combined': '<path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/>',
   };
 
@@ -189,14 +194,43 @@
     }
   }
 
+  // Pages of functions that are off by default (decisions 0068 to 0072): the server says which open for this person,
+  // and only then the menu links to them. Nothing else of the menu moves.
+  const EXTRA = {
+    kitchen: {label: 'Cozinha protegida', href: '/painel/cozinha', icon: 'shield'},
+    campaigns: {label: 'Campanhas', href: '/painel/campanhas', icon: 'megaphone'},
+    quotes: {label: 'Orçamentos', href: '/painel/orcamentos', icon: 'file-text'},
+    supply: {label: 'Insumos e compras', href: '/painel/insumos', icon: 'package'},
+    market: {label: 'Demanda da cidade', href: '/painel/mercado', icon: 'bar-chart'},
+    integrations: {label: 'Integrações', href: '/painel/integracoes', icon: 'plug'},
+  };
+  async function extras() {
+    const res = await fetch('/api/v1/shop/sections').catch(() => null);
+    const names = res?.ok ? (await res.json()).sections : [];
+    panel.querySelector('.mn-extras')?.remove();
+    const items = names.map(n => EXTRA[n]).filter(Boolean).map(i => ({...i, href: window.Contexto?.url(i.href) || i.href}));
+    if (!items.length) return;
+    const box = groupBox({title: 'Mais funções', items}, MENU.length + 1);
+    box.classList.add('mn-extras');
+    panel.insertBefore(box, panel.querySelectorAll('.mn-group')[MENU.length - 1]);
+  }
+
+  // The plan in force is always in sight, under the menu (decision 0065).
+  function estado(plan, usage, limit) {
+    panel.querySelector('.mn-plan')?.remove();
+    const count = limit === undefined || limit >= 5000 ? '' : ` · ${usage.monthlyOrders} de ${limit} encomendas no mês`;
+    panel.append(el('p', {className: 'mn-plan', textContent: `Plano ${plan.name}${count}`}));
+  }
   // Orders past the plan's month are still taken (decision 0050): the owner is told.
   async function limiteDoMes() {
     const res = await fetch('/api/v1/shop/plan').catch(() => null);
     if (!res?.ok) return;
-    const {plan, usage} = await res.json(), limit = plan.limits.maxMonthlyOrders;
-    if (limit === undefined || usage.monthlyOrders <= limit) return;
+    const {plan, usage, ordersResetOn} = await res.json(), limit = plan.limits.maxMonthlyOrders;
+    estado(plan, usage, limit);
+    // 5.000 or more stands for no limit (decision 0050).
+    if (limit === undefined || limit >= 5000 || usage.monthlyOrders < limit) return;
     const band = el('div', {className: 'faixa-loja'}, el('strong', {textContent: 'Limite do plano'}),
-      el('span', {textContent: `Este mês chegaram ${usage.monthlyOrders} encomendas e o seu plano prevê ${limit}. Elas continuam entrando.`}),
+      el('span', {textContent: `Este mês chegaram ${usage.monthlyOrders} encomendas e o seu plano prevê ${limit}. A contagem renova em ${ordersResetOn.split('-').reverse().join('/')}. Elas continuam entrando.`}),
       el('a', {href: '/painel/plano', textContent: 'Ver meu plano'}));
     band.setAttribute('role', 'status');
     document.querySelector('.faixa-loja')?.remove();
@@ -210,10 +244,11 @@
     panel.hidden = !logged; toggle.hidden = !logged; current_.hidden = !logged || !current_.dataset.loja;
     side.classList.toggle('com-seletor', !current_.hidden);
     if (!logged) set(false, false);
-    if (logged) void situacao(); else faixa(null);
+    if (logged) { void situacao(); void extras(); } else faixa(null);
   }};
 
   void situacao();
+  void extras();
 
   // The switcher of shops.
   const initials = name => { const w = name.split(/\s+/).filter(Boolean); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };

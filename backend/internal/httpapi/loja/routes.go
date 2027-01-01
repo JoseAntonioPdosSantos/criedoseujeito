@@ -32,11 +32,11 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byStore:      identity.NewLimiter(1200, 15*time.Minute),
 		byStoreAsset: identity.NewLimiter(6000, 15*time.Minute),
 		byWrite:      identity.NewLimiter(60, 15*time.Minute),
-		byContact:    identity.NewLimiter(5, time.Hour),
-		byCodeIP:     identity.NewLimiter(10, time.Hour),
-		byCodePhone:  identity.NewLimiter(3, time.Hour),
-		byCodeShop:   identity.NewLimiter(300, 24*time.Hour),
-		byProofIP:    identity.NewLimiter(20, time.Hour),
+		byContact:    identity.NewDurable(base.Pool, "shop-contact", 5, time.Hour),
+		byCodeIP:     identity.NewDurable(base.Pool, "shop-code-ip", 10, time.Hour),
+		byCodePhone:  identity.NewDurable(base.Pool, "shop-code-phone", 3, time.Hour),
+		byCodeShop:   identity.NewDurable(base.Pool, "shop-code-shop", 300, 24*time.Hour),
+		byProofIP:    identity.NewDurable(base.Pool, "shop-proof-ip", 20, time.Hour),
 	}
 	mux.HandleFunc("POST /api/v1/public/shops/{slug}/test-access", s.openTestLink)
 	mux.HandleFunc("POST /api/v1/public/shops/{slug}/proof", s.storefrontProofNew)
@@ -54,4 +54,8 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("GET /api/v1/public/shops/{slug}/products/{id}/photo", s.storefrontPhoto)
 	mux.HandleFunc("POST /api/v1/public/shops/{slug}/code", s.storefrontCode)
 	mux.HandleFunc("POST /api/v1/public/shops/{slug}/session", s.storefrontSession)
+	s.registerDiscover(mux)
+	s.registerQuote(mux)
+	mux.HandleFunc("GET /encontre/sair/{token}", s.leave)
+	mux.HandleFunc("POST /encontre/sair/{token}", s.leave)
 }

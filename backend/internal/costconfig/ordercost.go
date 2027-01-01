@@ -16,6 +16,8 @@ type LineInput struct {
 	ProductID  string
 	Config     product.Selection
 	TotalCents int64
+	// Unpriced: the value settled for the order cannot be told apart for this line.
+	Unpriced bool
 }
 
 // OrderLine is the cost of one product line. CostMicro is nil when it is not known; with state partial it is only
@@ -28,6 +30,8 @@ type OrderLine struct {
 	State      string `json:"state"`
 	CostMicro  *int64 `json:"costMicro"`
 	Reason     string `json:"reason,omitempty"`
+	FixedMicro int64  `json:"fixedMicro,omitempty"`
+	Unpriced   bool   `json:"unpriced,omitempty"`
 }
 
 // OrderCost is the cost of a whole order. PriceCents is the products only: the delivery fee is kept apart because
@@ -39,6 +43,7 @@ type OrderCost struct {
 	CostMicro     *int64      `json:"costMicro"`
 	Lines         []OrderLine `json:"lines"`
 	Note          string      `json:"note,omitempty"`
+	FixedMicro    int64       `json:"fixedMicro,omitempty"`
 }
 
 // Unrecorded is the cost of an order whose cost cannot be worked out.
@@ -56,7 +61,7 @@ func CostOrder(types []product.Type, lines []LineInput, deliveryCents int64, boo
 	var sum int64
 	anyKnown := false
 	for _, in := range lines {
-		l := OrderLine{ProductID: in.ProductID, PriceCents: in.TotalCents, Quantity: max(in.Config.Quantity, 1), State: costing.Unavailable}
+		l := OrderLine{ProductID: in.ProductID, PriceCents: in.TotalCents, Unpriced: in.Unpriced, Quantity: max(in.Config.Quantity, 1), State: costing.Unavailable}
 		out.PriceCents += in.TotalCents
 		i := slices.IndexFunc(types, func(t product.Type) bool { return t.ID == in.ProductID })
 		if i < 0 {
@@ -68,6 +73,8 @@ func CostOrder(types []product.Type, lines []LineInput, deliveryCents int64, boo
 			} else {
 				ev := Evaluate(offered, in.Config, book, rules[in.ProductID])
 				l.State, l.CostMicro, l.Reason = ev.State, ev.TotalMicro, ev.Error
+				l.FixedMicro = ev.FixedMicro
+				out.FixedMicro += ev.FixedMicro
 				if l.Quantity < ev.Quantity {
 					l.Quantity = ev.Quantity
 				}

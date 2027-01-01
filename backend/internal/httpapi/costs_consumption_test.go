@@ -92,7 +92,19 @@ func (e *env) shopWithDoce(a *http.Cookie) int {
 	e.publish(a, 1)
 	doc := e.catalog("GET", "", nil, a, 200).Draft
 	doc.Document.ProductTypes = append(doc.Document.ProductTypes, doce())
-	return e.catalog("PUT", "", map[string]any{"revision": doc.Revision, "document": doc.Document}, a, 200).Draft.Revision
+	revision := e.catalog("PUT", "", map[string]any{"revision": doc.Revision, "document": doc.Document}, a, 200).Draft.Revision
+	// The sweet has no base cost and goes without packaging.
+	e.declare(a, "doce", "not_applicable", "not_applicable")
+	return revision
+}
+
+// declare says what the shop does about the base and the packaging of a product.
+func (e *env) declare(a *http.Cookie, product, base, packaging string) {
+	e.t.Helper()
+	body := fmt.Sprintf(`{"productId":"%s","base":"%s","packaging":"%s"}`, product, base, packaging)
+	if w := e.do("PUT", "/api/v1/shop/costs/products", body, a); w.Code != http.StatusOK {
+		e.t.Fatalf("declare: %d %s", w.Code, w.Body)
+	}
 }
 
 func (e *env) manualSheet(a *http.Cookie, attr, option string, cents int) string {

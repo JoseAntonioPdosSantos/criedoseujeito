@@ -24,6 +24,11 @@ type SheetInput struct {
 	ManualCostCents *int64     `json:"manualCostCents"`
 	Lines           []Line     `json:"lines"`
 	Revision        int        `json:"revision"`
+	// Incidence is how the cost enters a sale and PerUnits how many pieces one lot covers (cost_sheet).
+	Incidence string `json:"incidence"`
+	PerUnits  *int   `json:"perUnits"`
+	// Note says why a cost typed as a whole is what it is; it is required for an explicit zero.
+	Note string `json:"note"`
 }
 
 // Sheet is a technical sheet as the panel sees it, with what it costs.
@@ -38,6 +43,9 @@ type Sheet struct {
 	CanonicalUnit   string     `json:"canonicalUnit"` // what Result.UnitCostMicro is per
 	ManualCostCents *int64     `json:"manualCostCents"`
 	Lines           []Line     `json:"lines"`
+	Incidence       string     `json:"incidence"`
+	PerUnits        *int       `json:"perUnits"`
+	Note            string     `json:"note"`
 	Active          bool       `json:"active"`
 	Revision        int        `json:"revision"`
 	UpdatedAt       time.Time  `json:"updatedAt"`
@@ -60,18 +68,24 @@ func (l *loaded) byID(id string) (Sheet, bool) {
 
 // load reads every supply and sheet of the shop, which is what any calculation needs. A shop has at
 // most MaxSheets sheets, so this stays small.
-func load(ctx context.Context, tx pgx.Tx) (*loaded, error) {
+func load(ctx context.Context, tx pgx.Tx) (*loaded, error) { return loadWith(ctx, tx, nil) }
+
+// loadWith is load with some supplies at another unit cost, for a preview that writes nothing.
+func loadWith(ctx context.Context, tx pgx.Tx, costs map[string]int64) (*loaded, error) {
 	g := &Graph{ingredients: map[string]ingredientCost{}, sheets: map[string]sheet{}}
-	rows, err := tx.Query(ctx, `SELECT id::text, name, kind, unit_cost_micro, active FROM cost_ingredient`)
+	rows, err := tx.Query(ctx, `SELECT id::text, name, kind, unit_cost_micro, active, yield_bps, category = 'packaging', behaviour = 'fixed' FROM cost_ingredient`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var id string
 		var c ingredientCost
-		if err := rows.Scan(&id, &c.name, &c.kind, &c.unitCostMicro, &c.active); err != nil {
+		if err := rows.Scan(&id, &c.name, &c.kind, &c.unitCostMicro, &c.active, &c.yieldBps, &c.packaging, &c.fixed); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if v, ok := costs[id]; ok {
+			c.unitCostMicro = v
 		}
 		g.ingredients[id] = c
 	}
@@ -83,7 +97,7 @@ func load(ctx context.Context, tx pgx.Tx) (*loaded, error) {
 	out := &loaded{graph: g}
 	rows, err = tx.Query(ctx, `
 		SELECT id::text, kind, name, product_id, attr_id, option_id, column_key, output_kind, output_unit, output_qty_milli,
-		       manual_cost_cents, active, revision, updated_at
+		       manual_cost_cents, active, revision, updated_at, incidence, per_units, note
 		FROM cost_sheet ORDER BY created_at, id`)
 	if err != nil {
 		return nil, err
@@ -93,7 +107,7 @@ func load(ctx context.Context, tx pgx.Tx) (*loaded, error) {
 		var t TargetRef
 		var qty int64
 		if err := rows.Scan(&s.ID, &s.Kind, &s.Name, &t.ProductID, &t.AttrID, &t.OptionID, &t.Column, &s.OutputKind, &s.OutputUnit, &qty,
-			&s.ManualCostCents, &s.Active, &s.Revision, &s.UpdatedAt); err != nil {
+			&s.ManualCostCents, &s.Active, &s.Revision, &s.UpdatedAt, &s.Incidence, &s.PerUnits, &s.Note); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -110,7 +124,7 @@ func load(ctx context.Context, tx pgx.Tx) (*loaded, error) {
 	}
 
 	rows, err = tx.Query(ctx, `
-		SELECT sheet_id::text, coalesce(ingredient_id, ref_sheet_id)::text, ingredient_id IS NOT NULL, qty_milli, unit, correction_bps
+		SELECT sheet_id::text, coalesce(ingredient_id, ref_sheet_id)::text, ingredient_id IS NOT NULL, qty_milli, unit, correction_bps, loss_stage
 		FROM cost_sheet_line ORDER BY sheet_id, position`)
 	if err != nil {
 		return nil, err
@@ -120,11 +134,11 @@ func load(ctx context.Context, tx pgx.Tx) (*loaded, error) {
 		byID[s.ID] = i
 	}
 	for rows.Next() {
-		var sheetID, refID, unit string
+		var sheetID, refID, unit, stage string
 		var isIngredient bool
 		var qty int64
 		var corr int
-		if err := rows.Scan(&sheetID, &refID, &isIngredient, &qty, &unit, &corr); err != nil {
+		if err := rows.Scan(&sheetID, &refID, &isIngredient, &qty, &unit, &corr, &stage); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -133,10 +147,10 @@ func load(ctx context.Context, tx pgx.Tx) (*loaded, error) {
 			ref = RefIngredient
 		}
 		sh := g.sheets[sheetID]
-		sh.lines = append(sh.lines, line{ref: ref, refID: refID, qtyMilli: qty, unit: unit, corrBps: corr})
+		sh.lines = append(sh.lines, line{ref: ref, refID: refID, qtyMilli: qty, unit: unit, corrBps: corr, stage: stage})
 		g.sheets[sheetID] = sh
 		i := byID[sheetID]
-		out.sheets[i].Lines = append(out.sheets[i].Lines, Line{Ref: ref, RefID: refID, Qty: FormatDecimal(qty, 3), Unit: unit, Correction: FormatDecimal(int64(corr), 2)})
+		out.sheets[i].Lines = append(out.sheets[i].Lines, Line{Ref: ref, RefID: refID, Qty: FormatDecimal(qty, 3), Unit: unit, Correction: FormatDecimal(int64(corr), 2), LossStage: stage})
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -172,6 +186,9 @@ type sheetRow struct {
 	outQty     int64
 	manual     *int64
 	lines      []line
+	incidence  string
+	perUnits   *int
+	note       string
 }
 
 func checkSheet(g *Graph, owner string, in SheetInput) (sheetRow, error) {
@@ -200,12 +217,35 @@ func checkSheet(g *Graph, owner string, in SheetInput) (sheetRow, error) {
 		return r, bad("outputQty", "Informe quanto a ficha rende (maior que zero, até 3 casas decimais)")
 	}
 	r.outKind, r.outUnit, r.outQty = u.kind, in.OutputUnit, q
+	switch in.Incidence {
+	case "", "unit", "order", "lot":
+	case "kg":
+		if u.kind != Mass {
+			return r, bad("incidence", "Só uma ficha em peso acompanha o peso do produto")
+		}
+	default:
+		return r, bad("incidence", "Diga como este custo entra na venda")
+	}
+	r.incidence = in.Incidence
+	if in.PerUnits != nil {
+		if in.Incidence != "lot" || *in.PerUnits < 1 || *in.PerUnits > 1_000_000 {
+			return r, bad("perUnits", "Informe quantas unidades cabem em um lote (de 1 a 1.000.000)")
+		}
+		r.perUnits = in.PerUnits
+	}
+	r.note = strings.TrimSpace(in.Note)
+	if utf8.RuneCountInString(r.note) > 200 || strings.ContainsRune(r.note, 0) {
+		return r, bad("note", "O motivo tem até 200 letras")
+	}
 	if in.ManualCostCents != nil {
 		if len(in.Lines) > 0 {
 			return r, bad("manualCostCents", "Use o custo manual ou a composição, não os dois: eles não se somam")
 		}
 		if *in.ManualCostCents < 0 || *in.ManualCostCents > 100_000_000 {
 			return r, bad("manualCostCents", "O custo manual vai de R$ 0,00 a R$ 1.000.000,00")
+		}
+		if *in.ManualCostCents == 0 && r.note == "" {
+			return r, bad("note", "Custo zero precisa de um motivo: diga por que este item não custa nada")
 		}
 		r.manual = in.ManualCostCents
 		return r, nil
@@ -241,11 +281,14 @@ type snapshot struct {
 	ManualCostCents *int64     `json:"manualCostCents,omitempty"`
 	Lines           []Line     `json:"lines,omitempty"`
 	Active          bool       `json:"active"`
+	Incidence       string     `json:"incidence,omitempty"`
+	PerUnits        *int       `json:"perUnits,omitempty"`
+	Note            string     `json:"note,omitempty"`
 }
 
 func record(ctx context.Context, tx pgx.Tx, actor string, s Sheet, event string) error {
 	snap, err := json.Marshal(snapshot{Name: s.Name, Target: s.Target, OutputQty: s.OutputQty, OutputUnit: s.OutputUnit,
-		ManualCostCents: s.ManualCostCents, Lines: s.Lines, Active: s.Active})
+		ManualCostCents: s.ManualCostCents, Lines: s.Lines, Active: s.Active, Incidence: s.Incidence, PerUnits: s.PerUnits, Note: s.Note})
 	if err != nil {
 		return err
 	}
@@ -268,9 +311,9 @@ func writeLines(ctx context.Context, tx pgx.Tx, id string, lines []line) error {
 			sub = &l.refID
 		}
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO cost_sheet_line (tenant_id, sheet_id, position, ingredient_id, ref_sheet_id, qty_milli, unit, correction_bps)
-			VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3::uuid, $4::uuid, $5, $6, $7)`,
-			id, i+1, ing, sub, l.qtyMilli, l.unit, l.corrBps); err != nil {
+			INSERT INTO cost_sheet_line (tenant_id, sheet_id, position, ingredient_id, ref_sheet_id, qty_milli, unit, correction_bps, loss_stage)
+			VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3::uuid, $4::uuid, $5, $6, $7, $8)`,
+			id, i+1, ing, sub, l.qtyMilli, l.unit, l.corrBps, l.stage); err != nil {
 			return err
 		}
 	}
@@ -279,6 +322,9 @@ func writeLines(ctx context.Context, tx pgx.Tx, id string, lines []line) error {
 
 // CreateSheet registers a sheet. tx is a transaction of the shop (db.WithTenant).
 func CreateSheet(ctx context.Context, tx pgx.Tx, actor string, in SheetInput) (Sheet, error) {
+	if err := Lock(ctx, tx, true); err != nil {
+		return Sheet{}, err
+	}
 	l, err := load(ctx, tx)
 	if err != nil {
 		return Sheet{}, err
@@ -293,10 +339,10 @@ func CreateSheet(ctx context.Context, tx pgx.Tx, actor string, in SheetInput) (S
 	var id string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO cost_sheet (tenant_id, kind, name, product_id, attr_id, option_id, column_key, output_kind, output_unit, output_qty_milli,
-			manual_cost_cents, updated_by)
-		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, nullif($11, '')::uuid)
+			manual_cost_cents, updated_by, incidence, per_units, note)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, nullif($11, '')::uuid, $12, $13, $14)
 		RETURNING id::text`, r.kind, r.name, r.target.ProductID, r.target.AttrID, r.target.OptionID, r.target.Column,
-		r.outKind, r.outUnit, r.outQty, r.manual, actor).Scan(&id)
+		r.outKind, r.outUnit, r.outQty, r.manual, actor, r.incidence, r.perUnits, r.note).Scan(&id)
 	if err != nil {
 		return Sheet{}, duplicateSheet(err)
 	}
@@ -325,6 +371,9 @@ func GetSheet(ctx context.Context, tx pgx.Tx, id string) (Sheet, error) {
 
 // UpdateSheet changes an active sheet. in.Revision must be the one the owner read.
 func UpdateSheet(ctx context.Context, tx pgx.Tx, actor, id string, in SheetInput) (Sheet, error) {
+	if err := Lock(ctx, tx, true); err != nil {
+		return Sheet{}, err
+	}
 	var rev int
 	var active bool
 	var kind string
@@ -356,8 +405,8 @@ func UpdateSheet(ctx context.Context, tx pgx.Tx, actor, id string, in SheetInput
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE cost_sheet SET name = $2, output_kind = $3, output_unit = $4, output_qty_milli = $5, manual_cost_cents = $6,
-			revision = revision + 1, updated_at = now(), updated_by = nullif($7, '')::uuid
-		WHERE id::text = $1`, id, r.name, r.outKind, r.outUnit, r.outQty, r.manual, actor); err != nil {
+			revision = revision + 1, updated_at = now(), updated_by = nullif($7, '')::uuid, incidence = $8, per_units = $9, note = $10
+		WHERE id::text = $1`, id, r.name, r.outKind, r.outUnit, r.outQty, r.manual, actor, r.incidence, r.perUnits, r.note); err != nil {
 		return Sheet{}, duplicateSheet(err)
 	}
 	if err := writeLines(ctx, tx, id, r.lines); err != nil {
@@ -372,6 +421,9 @@ func UpdateSheet(ctx context.Context, tx pgx.Tx, actor, id string, in SheetInput
 
 // SetSheetActive inactivates or reactivates a sheet. Nothing is ever deleted.
 func SetSheetActive(ctx context.Context, tx pgx.Tx, actor, id string, active bool) (Sheet, error) {
+	if err := Lock(ctx, tx, true); err != nil {
+		return Sheet{}, err
+	}
 	var was bool
 	err := tx.QueryRow(ctx, `SELECT active FROM cost_sheet WHERE id::text = $1 FOR UPDATE`, id).Scan(&was)
 	if errors.Is(err, pgx.ErrNoRows) {

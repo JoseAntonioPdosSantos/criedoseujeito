@@ -457,6 +457,7 @@ func TestOwnShopsAreNotAConflict(t *testing.T) {
 // is read, and the production role, which has no screens yet, gets only who they are and which shop it is.
 func TestEveryShopRouteChecksTheShopAndTheRole(t *testing.T) {
 	t.Setenv("MC_FEATURE_GUIDE", "on") // off, its routes do not exist (decision 0059)
+	t.Setenv("MC_FEATURE_DISCOVER", "on")
 	e := setup(t)
 	owner := e.login("a@exemplo.test")
 	e.newUser("producao@exemplo.test")
@@ -469,7 +470,9 @@ func TestEveryShopRouteChecksTheShopAndTheRole(t *testing.T) {
 	// What is of the person, not of a shop.
 	person := regexp.MustCompile(`^/api/v1/shop/(auth|invitations|companies|stores|limit-requests|overview|networks|me/contexts)`)
 	anyRole := map[string]bool{"GET /api/v1/shop/me": true, "PUT /api/v1/shop/me/context": true, "PUT /api/v1/shop/me/timezone": true,
-		"GET /api/v1/shop/plan": true, "GET /api/v1/shop/settings": true}
+		"GET /api/v1/shop/plan": true, "GET /api/v1/shop/settings": true,
+		// Only the names of the pages that open; the kitchen's page is the production's.
+		"GET /api/v1/shop/sections": true}
 	checked := 0
 	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
 		f := strings.Fields(line)

@@ -80,6 +80,10 @@ func (a Actor) SetRoles(ctx context.Context, tx pgx.Tx, userID string, roles []s
 	if a.Profile != "ADMIN" {
 		return ErrForbidden
 	}
+	// Segregation does not hold if someone can widen their own part in it: another administrator grants.
+	if userID == a.ID {
+		return &StateError{"Ninguém atribui função editorial a si mesmo. Peça a outro administrador."}
+	}
 	roles, err := subset("roles", roles, Roles)
 	if err != nil {
 		return err

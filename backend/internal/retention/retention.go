@@ -254,6 +254,14 @@ func sweepTenant(ctx context.Context, tx pgx.Tx, now time.Time) (Report, []Gone,
 	if _, err := tx.Exec(ctx, `DELETE FROM customer_session WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid AND expires_at < $1`, now); err != nil {
 		return r, nil, err
 	}
+	// Quotes and prepared changes of assistants hold no personal data; they still do not stay for ever. A quote that
+	// became an order is kept with it, as its origin.
+	if _, err := tx.Exec(ctx, `DELETE FROM commerce_quote WHERE expires_at < $1 AND order_id IS NULL`, now.AddDate(0, 0, -30)); err != nil {
+		return r, nil, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM mcp_action WHERE created_at < $1`, now.AddDate(0, 0, -90)); err != nil {
+		return r, nil, err
+	}
 	r.Photos = len(gone)
 	if r.any() {
 		if _, err := tx.Exec(ctx, `INSERT INTO audit_log (tenant_id, action) VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, 'RETENTION_SWEEP')`); err != nil {
@@ -309,6 +317,11 @@ func Sweep(ctx context.Context, pool *pgxpool.Pool, store *photos.Store, log *sl
 		`DELETE FROM gift_grant WHERE revoked_at IS NOT NULL`,
 		// Proofs of a phone by message live for minutes (decision 0060).
 		`DELETE FROM phone_proof WHERE expires_at <= now()`,
+		// Links sent by e-mail to customers (decision 0063).
+		`DELETE FROM account_email_token WHERE expires_at <= now()`,
+		// Limits past their window, and the trail of sensitive actions after 180 days (decision 0061).
+		`DELETE FROM rate_limit WHERE expires_at <= now()`,
+		`DELETE FROM security_event WHERE at < now() - interval '180 days'`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			log.Error("retention of gifts failed", "error", err)

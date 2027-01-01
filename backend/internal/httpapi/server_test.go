@@ -102,12 +102,18 @@ type env struct {
 	store   *photos.Store
 	dir     string
 	mail    string // where the pictures are kept
+	links   *attendance.Links
 }
 
 // setup creates shops A and B, each with an owner, and an attendant in A.
 func setup(t *testing.T) *env {
 	t.Helper()
-	d := testdb.New(t)
+	return setupOn(t, testdb.New(t))
+}
+
+// setupOn is the same over a database the caller made, as one stopped at an earlier migration.
+func setupOn(t *testing.T, d testdb.DB) *env {
+	t.Helper()
 	ctx := context.Background()
 	pool, err := db.Open(ctx, d.App)
 	if err != nil {
@@ -135,7 +141,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.Close(ctx) })
-	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}, wa: wa, bot: chat.New(pool, links), pool: pool, store: store, dir: dir, mail: mail}
+	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}, wa: wa, bot: chat.New(pool, links), pool: pool, store: store, dir: dir, mail: mail, links: links}
 
 	for _, s := range []string{"a", "b"} {
 		uid := identity.NewUserID()

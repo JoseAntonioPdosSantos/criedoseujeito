@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/phone"
 	"criedoseujeito/api/internal/verify"
@@ -57,7 +58,7 @@ type Service struct {
 }
 
 func New(pool *pgxpool.Pool, vault *verify.Vault) *Service {
-	return &Service{pool: pool, vault: vault, senders: identity.NewLimiter(12, 15*time.Minute)}
+	return &Service{pool: pool, vault: vault, senders: identity.NewDurable(pool, "proof-sender", 12, 15*time.Minute)}
 }
 
 // Message is what the person sends: the code inside a sentence that says what it is.
@@ -204,7 +205,9 @@ const (
 func (s *Service) Handle(ctx context.Context, e164, text string) ([]string, error) {
 	code := codeIn.FindString(strings.ToUpper(text))
 	yes := strings.EqualFold(strings.Trim(text, " \t\r\n.!"), "sim")
-	if e164 == "" || (code == "" && !yes) || !s.senders.Allow(e164) {
+	// Switched off, the platform reads and answers nothing. The count of a number is kept under a keyed hash.
+	if e164 == "" || (code == "" && !yes) || !containment.On(ctx, s.pool, containment.PlatformProof) ||
+		!s.senders.Allow(string(s.vault.Mark("limit", e164))) {
 		return nil, nil
 	}
 	var reply string

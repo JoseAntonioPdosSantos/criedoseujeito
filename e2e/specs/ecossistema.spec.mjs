@@ -1,8 +1,9 @@
 // The whole way across the ecosystem: two shops of different brands and one customer of both. From the shop page to
 // the builder, the order, the shop accepting it, the customer's own space, and a shop that stops taking orders.
 // Everything is made up, in the database the suite drops at the end.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
+import {createAccount} from './account-helper.mjs';
 import {execFileSync} from 'node:child_process';
 
 const password = 'senha-de-teste-e2e';
@@ -168,18 +169,12 @@ test('one customer, two shops: from the shop page to the accepted order and the 
   }
   expect((await api(staff, 'GET', '/orders')).orders.map(o => o.protocol)).toEqual([second]);
 
-  // The personal space, entered by a link: one shop until the code.
+  // By the link alone there is no personal space. With e-mail and password, confirmed, it shows both shops.
   await page.goto('/conta#pedidos');
-  await expect(page.locator('#orders .order-row')).toHaveCount(1);
-  await expect(page.locator('#orders')).toContainText(second);
+  await expect(page.getByRole('heading', {name: 'Você entrou pelo link da loja'})).toBeVisible();
   await expect(page.locator('body')).not.toContainText(first);
-  sql(`INSERT INTO phone_code (tenant_id, phone, code_hash, expires_at)
-    SELECT id, '+5581900004001', sha256(convert_to(id || '|account|+5581900004001|654321', 'UTF8')), now() + interval '5 minutes'
-    FROM tenant WHERE slug = 'jornada2'`);
-  await page.route('**/api/v1/account/code', route => route.fulfill({json: {shop: 'jornada2', name: 'Horta Doce'}}));
-  await page.getByRole('button', {name: 'Enviar código de confirmação'}).click();
-  await page.getByLabel('Código de confirmação').fill('654321');
-  await page.getByRole('button', {name: 'Confirmar'}).click();
+  await createAccount(page, {shop: 'jornada2', phone: '+5581900004001', email: 'dora@exemplo.test'});
+  await page.reload(); // the same address: only the section would change
   await expect(page.locator('#orders .order-row')).toHaveCount(2);
   await expect(page.locator('#orders')).toContainText('Confirmado');
   await expect(page.locator('#orders')).not.toContainText(/pago/i);
@@ -199,7 +194,6 @@ test('one customer, two shops: from the shop page to the accepted order and the 
     }
   }
 
-  // The link of the second shop no longer narrows what the code showed.
   await page.setViewportSize({width: 390, height: 844});
 
   // The second shop freezes: the shop page says so and offers nothing to build.

@@ -18,8 +18,11 @@ type Simulation struct {
 	Metrics  *costing.Metrics `json:"metrics"`
 	ByCMV    *Suggestion      `json:"byCmv"`
 	ByMargin *Suggestion      `json:"byMargin"`
-	Alerts   []string         `json:"alerts"`
-	Notes    []string         `json:"notes"`
+	// ByContribution reaches the contribution wanted, before any fixed cost.
+	ByContribution *Suggestion `json:"byContribution"`
+	Scenarios      *Scenarios  `json:"scenarios"`
+	Alerts         []string    `json:"alerts"`
+	Notes          []string    `json:"notes"`
 }
 
 // CostView is the cost side: with state partial or unavailable no margin is shown.
@@ -74,6 +77,65 @@ func pct(bps int64) string {
 	return fmt.Sprintf("%s%d,%02d%%", sign, bps/100, bps%100)
 }
 
+// Scenarios are hypotheses on top of a complete cost: nothing is saved and no price changes.
+type Scenarios struct {
+	// MaxDiscountCents keeps the contribution target (or zero contribution without one) at the price used.
+	MaxDiscountCents *int64 `json:"maxDiscountCents"`
+	DiscountFloorBps int    `json:"discountFloorBps"`
+	// FixedExpensesCents and BreakEvenUnits: how many of this configuration pay the period's fixed expenses.
+	FixedExpensesCents *int64           `json:"fixedExpensesCents"`
+	BreakEvenUnits     *int64           `json:"breakEvenUnits"`
+	CostChangeBps      int              `json:"costChangeBps"`
+	Changed            *costing.Metrics `json:"changed"`
+}
+
+// analyze is the profitability of a configuration at a price: the fixed part of its direct cost is not part of the
+// contribution (the result is the same either way).
+func analyze(ev Evaluation, price int64, policy costing.Policy) (costing.Metrics, error) {
+	m, err := costing.Analyze(*ev.TotalMicro, price, policy)
+	if err != nil || ev.FixedMicro == 0 {
+		return m, err
+	}
+	fixed := cents(ev.FixedMicro)
+	m.ContributionCents += fixed
+	m.ContributionBps = bps(m.ContributionCents, price)
+	m.FixedCents += fixed
+	return m, nil
+}
+
+// Plan adds the scenarios to a simulation with a complete cost and a price.
+func Plan(sim *Simulation, ev Evaluation, fixedExpenses *int64, costChangeBps int) {
+	if sim.Metrics == nil || ev.TotalMicro == nil {
+		return
+	}
+	policy := sim.Policy
+	out := &Scenarios{FixedExpensesCents: fixedExpenses, CostChangeBps: costChangeBps}
+	if policy.TargetContribBps != nil {
+		out.DiscountFloorBps = *policy.TargetContribBps
+	}
+	price := sim.Metrics.PriceCents
+	if d, ok := costing.MaxDiscount(*ev.TotalMicro-ev.FixedMicro, price, policy, out.DiscountFloorBps); ok {
+		out.MaxDiscountCents = &d
+	}
+	if fixedExpenses != nil {
+		// per unit of the quantity simulated
+		per := sim.Metrics.ContributionCents / int64(max(ev.Quantity, 1))
+		if n, ok := costing.BreakEven(*fixedExpenses, per); ok {
+			out.BreakEvenUnits = &n
+		}
+	}
+	if costChangeBps != 0 {
+		if c, ok := costing.Shift(*ev.TotalMicro, costChangeBps); ok {
+			changed := ev
+			changed.TotalMicro = &c
+			if m, err := analyze(changed, price, policy); err == nil {
+				out.Changed = &m
+			}
+		}
+	}
+	sim.Scenarios = out
+}
+
 // Simulate joins a cost, the menu's price (nil when the engine has none), a price typed by the owner (nil
 // to use the menu's) and a policy.
 func Simulate(ev Evaluation, engine *EnginePrice, informed *int64, policy costing.Policy) Simulation {
@@ -116,7 +178,7 @@ func Simulate(ev Evaluation, engine *EnginePrice, informed *int64, policy costin
 	}
 
 	if sim.Price.UsedCents != nil {
-		if m, err := costing.Analyze(*ev.TotalMicro, *sim.Price.UsedCents, policy); err != nil {
+		if m, err := analyze(ev, *sim.Price.UsedCents, policy); err != nil {
 			sim.Notes = append(sim.Notes, message(err))
 		} else {
 			sim.Metrics = &m
@@ -140,7 +202,7 @@ func Simulate(ev Evaluation, engine *EnginePrice, informed *int64, policy costin
 		if err != nil {
 			return &Suggestion{Unavailable: message(err)}
 		}
-		m, err := costing.Analyze(*ev.TotalMicro, p, policy)
+		m, err := analyze(ev, p, policy)
 		if err != nil {
 			return &Suggestion{Unavailable: message(err)}
 		}
@@ -151,6 +213,9 @@ func Simulate(ev Evaluation, engine *EnginePrice, informed *int64, policy costin
 	})
 	sim.ByMargin = suggest(policy.TargetMarBps != nil, "Defina a meta de margem.", func() (int64, error) {
 		return costing.PriceForMargin(*ev.TotalMicro, policy, *policy.TargetMarBps)
+	})
+	sim.ByContribution = suggest(policy.TargetContribBps != nil, "Defina a meta de contribuição.", func() (int64, error) {
+		return costing.PriceForContribution(*ev.TotalMicro-ev.FixedMicro, policy, *policy.TargetContribBps)
 	})
 	return sim
 }

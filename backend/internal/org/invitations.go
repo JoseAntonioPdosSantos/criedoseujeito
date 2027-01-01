@@ -450,6 +450,7 @@ func transfer(ctx context.Context, tx pgx.Tx, a Actor, v Invitation, answer Answ
 		{`INSERT INTO membership (user_id, tenant_id, role) VALUES ($1, $2::uuid, 'OWNER')
 			ON CONFLICT (user_id, tenant_id) DO UPDATE SET role = 'OWNER', status = 'ACTIVE'`, []any{a.UserID, v.ShopID}},
 		{`UPDATE membership SET status = 'REVOKED' WHERE tenant_id::text = $1 AND user_id <> $2`, []any{v.ShopID, a.UserID}},
+		{`DELETE FROM mcp_token WHERE tenant_id::text = $1 AND user_id <> $2`, []any{v.ShopID, a.UserID}},
 		{`UPDATE tenant SET company_id = $2::uuid, kind = $3, representation_proved_at = NULL,
 			identity_proved_at = (SELECT identity_proved_at FROM account_identity WHERE user_id = $4) WHERE id::text = $1`, []any{v.ShopID, company, kind, a.UserID}},
 		{`DELETE FROM company_claim WHERE tenant_id::text = $1`, []any{v.ShopID}},

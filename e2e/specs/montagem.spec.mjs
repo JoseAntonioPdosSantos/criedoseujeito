@@ -1,6 +1,6 @@
 // Building a product on a small phone: the views that make sense, and the
 // drawing following each choice without being cut off.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import {signUp} from './cadastro-helper.mjs';
 
 test('the drawing on a small phone', async ({page, browser}) => {

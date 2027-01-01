@@ -6,6 +6,7 @@ package costconfig
 
 import (
 	"math/big"
+	"slices"
 	"strings"
 
 	"criedoseujeito/api/internal/costing"
@@ -20,9 +21,18 @@ type Line struct {
 	OptionID string `json:"optionId,omitempty"`
 	Tier     int    `json:"tier"`
 	State    string `json:"state"`
-	// CostMicro is in micro-reais, for one product.
+	// CostMicro is in micro-reais, for one occurrence of the line: Units says how many occur.
 	CostMicro *int64 `json:"costMicro"`
 	Reason    string `json:"reason,omitempty"`
+	// Basis is what the line is counted by: unit (each product), order (once), lot, or piece (the pieces of a
+	// quantity divided among options). Units is how many times it counts and TotalMicro CostMicro times that.
+	Basis      string `json:"basis"`
+	Units      int    `json:"units"`
+	TotalMicro *int64 `json:"totalMicro"`
+
+	fixedMicro int64    // of one occurrence
+	packaging  bool     // a packaging supply is in it
+	loss       []string // supplies whose loss may be counted twice
 }
 
 // Evaluation is the cost of one configuration of one product.
@@ -35,7 +45,22 @@ type Evaluation struct {
 	Lines      []Line   `json:"lines"`
 	Missing    []string `json:"missing"` // what the customer still has to answer
 	Error      string   `json:"error,omitempty"`
+	// FixedMicro is the part of TotalMicro that does not move with what is sold.
+	FixedMicro int64 `json:"fixedMicro,omitempty"`
+	// Warnings are things to review that do not make the cost unknown.
+	Warnings []string `json:"warnings,omitempty"`
 }
+
+// Bases of a line.
+const (
+	PerProduct = "unit"
+	PerOrder   = "order"
+	PerLot     = "lot"
+	PerPiece   = "piece"
+)
+
+// Version is the calculation that writes kept costs. Costs kept by version 1 carry the errors of the audit.
+const Version = 2
 
 func known(micro int64, state string) (*int64, string) { return &micro, state }
 
@@ -49,28 +74,16 @@ func Evaluate(t product.Type, sel product.Selection, book *costing.Book, rules m
 	}
 	ev.Quantity, ev.WeightG, ev.Missing = r.Units, r.WeightG, r.Missing
 
-	// The base of the product: its sheet if there is one; if the product charges a base and has none, that is unknown.
-	baseRef := costing.TargetRef{ProductID: t.ID}
-	if sh, ok := book.Sheet(baseRef); ok {
-		l := Line{Code: "BASE", Label: t.Name, State: sh.Result.State, CostMicro: sh.Result.TotalMicro}
-		if t.BasePerKgCents != nil && *t.BasePerKgCents > 0 && sh.OutputKind == costing.Mass {
-			switch {
-			case r.WeightG <= 0:
-				l.State, l.CostMicro, l.Reason = costing.Unavailable, nil, "falta o peso: escolha o tamanho"
-			case sh.Result.UnitCostMicro == nil:
-				l.State, l.CostMicro = costing.Unavailable, nil
-			default:
-				c, ok := costing.PortionCostMicro(*sh.Result.UnitCostMicro, int64(r.WeightG)*1000, "g", 1, 1)
-				if !ok {
-					l.State, l.CostMicro = costing.Unavailable, nil
-				} else {
-					l.CostMicro = &c
-				}
-			}
-		}
-		ev.Lines = append(ev.Lines, withReason(l, sh))
-	} else if baseCharged(t) {
-		ev.Lines = append(ev.Lines, Line{Code: "BASE", Label: t.Name, State: costing.Unavailable, Reason: "sem ficha da base do produto"})
+	c := scope{t: t, quantity: ev.Quantity, weightG: r.WeightG, lot: soldByLot(t), varies: sizesVary(t), book: book}
+	declared := book.Declaration(t.ID)
+
+	// The base of the product: what goes in every sale besides the choices. It is needed whether or not the
+	// menu charges for it; only a declaration takes it out.
+	if sh, ok := book.Sheet(costing.TargetRef{ProductID: t.ID}); ok {
+		ev.Lines = append(ev.Lines, c.base(sh))
+	} else if declared.Base != "not_applicable" {
+		ev.Lines = append(ev.Lines, Line{Code: "BASE", Label: t.Name, State: costing.Unavailable, Basis: PerProduct, Units: 1,
+			Reason: "sem ficha da base do produto (ou diga que ele não tem custo de base)"})
 	}
 
 	for _, p := range r.Picks {
@@ -88,17 +101,162 @@ func Evaluate(t product.Type, sel product.Selection, book *costing.Book, rules m
 					continue
 				}
 			}
-			ev.Lines = append(ev.Lines, option1(l, t, p, po, rule, hasRule, book))
+			ev.Lines = append(ev.Lines, c.option(l, p, po, rule, hasRule))
 		}
 	}
-	return finish(ev)
+	if l, ok := packagingLine(declared, ev.Lines); ok {
+		ev.Lines = append(ev.Lines, l)
+	}
+	return finish(ev, c.lot)
+}
+
+// scope is what the incidence of every line depends on.
+type scope struct {
+	t        product.Type
+	quantity int
+	weightG  int
+	lot      bool // sold as one configuration of many pieces
+	varies   bool // the size changes what is spent
+	book     *costing.Book
+}
+
+// soldByLot says the quantity counts pieces of one configuration, as the price engine reads it: the choices are
+// made once and split choices already add up to the quantity.
+func soldByLot(t product.Type) bool {
+	return t.Lot != nil || slices.ContainsFunc(t.Attributes, func(a product.Attribute) bool { return a.Active && a.Interaction == product.Split })
+}
+
+// sizesVary says the product is offered in sizes that are not the same thing.
+func sizesVary(t product.Type) bool {
+	for _, a := range t.Attributes {
+		if !a.Active || a.Interaction != product.Size {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, o := range a.ActiveOptions() {
+			seen[itoa(o.WeightG)+"/"+o.Column()+"/"+o.ID] = true
+		}
+		if len(seen) > 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// spread sets how often a line counts from what its sheet says, or from how the product is sold.
+func (c scope) spread(l Line, sh costing.Sheet, def string) Line {
+	basis := sh.Incidence
+	if basis == "" || basis == "kg" {
+		basis = def
+	}
+	l.Basis, l.Units = basis, 1
+	switch basis {
+	case PerProduct:
+		// of a configuration of many pieces, "each product" is each piece
+		l.Units = c.quantity
+	case PerLot:
+		size := 0
+		if c.t.Lot != nil {
+			size = c.t.Lot.Size
+		}
+		if sh.PerUnits != nil {
+			size = *sh.PerUnits
+		}
+		if size < 1 {
+			return unknown(l, "informe quantas unidades cabem em um lote")
+		}
+		l.Units = (c.quantity + size - 1) / size
+	}
+	return l
+}
+
+func (c scope) base(sh costing.Sheet) Line {
+	l := Line{Code: "BASE", Label: c.t.Name, State: sh.Result.State, CostMicro: sh.Result.TotalMicro, fixedMicro: sh.Result.FixedMicro,
+		packaging: sh.Result.HasPackaging, loss: sh.Result.LossReview}
+	def := PerProduct
+	if c.lot {
+		def = PerLot
+		if c.t.Lot == nil {
+			def = PerOrder
+		}
+	}
+	perKg := c.t.BasePerKgCents != nil && *c.t.BasePerKgCents > 0
+	byWeight := sh.OutputKind == costing.Mass && (sh.Incidence == "kg" || sh.Incidence == "" && perKg)
+	if byWeight {
+		switch {
+		case c.weightG <= 0:
+			return unknown(l, "falta o peso: escolha o tamanho")
+		case sh.Result.UnitCostMicro == nil:
+			return unknown(l, "a ficha está sem custo")
+		}
+		v, ok := costing.PortionCostMicro(*sh.Result.UnitCostMicro, int64(c.weightG)*1000, "g", 1, 1)
+		if !ok {
+			return unknown(l, "custo grande demais")
+		}
+		if total := sh.Result.TotalMicro; total != nil && *total > 0 {
+			l.fixedMicro = new(big.Int).Quo(new(big.Int).Mul(big.NewInt(v), big.NewInt(sh.Result.FixedMicro)), big.NewInt(*total)).Int64()
+		}
+		l.CostMicro = &v
+	}
+	l = c.spread(l, sh, def)
+	if !byWeight && sh.Incidence == "" && def == PerProduct && c.varies && l.State == costing.Complete {
+		l.State, l.Reason = costing.Partial, "o produto tem tamanhos: diga se o custo da base muda com o tamanho"
+	}
+	return withReason(l, sh)
+}
+
+// packagingLine is the pending of a product whose packaging is neither in a composition nor declared.
+func packagingLine(d costing.Declaration, lines []Line) (Line, bool) {
+	if d.Packaging == "not_applicable" || d.Packaging == "included" || slices.ContainsFunc(lines, func(l Line) bool { return l.packaging }) {
+		return Line{}, false
+	}
+	reason := "diga se este produto usa embalagem"
+	if d.Packaging == "required" {
+		reason = "falta a embalagem na composição"
+	}
+	return Line{Code: "PACKAGING", Label: "Embalagem", State: costing.Unavailable, Basis: PerProduct, Units: 1, Reason: reason}, true
+}
+
+// option costs one chosen option and says how often it counts.
+func (c scope) option(l Line, p product.Pick, po product.PickedOption, rule costing.Consumption, hasRule bool) Line {
+	ref := costing.TargetRef{ProductID: c.t.ID, AttrID: p.Attr, OptionID: po.ID}
+	if po.Charge == product.BySize && len(po.Parts) > 0 {
+		ref.Column = po.Parts[0].Column
+	}
+	sh, ok := c.book.Sheet(ref)
+	l = option1(l, c.t, p, po, rule, hasRule, c.book)
+	l.Basis, l.Units = PerProduct, c.quantity
+	if ok {
+		l.fixedMicro, l.packaging, l.loss = share(l.CostMicro, sh), sh.Result.HasPackaging, sh.Result.LossReview
+	}
+	switch {
+	case p.Interaction == product.Split:
+		l.Basis, l.Units = PerPiece, 1
+		return l
+	case c.lot:
+		l.Basis, l.Units = PerOrder, 1
+	}
+	if ok && sh.Incidence != "" && sh.Incidence != "kg" {
+		l = c.spread(l, sh, sh.Incidence)
+	}
+	// Without a rule nor an incidence, the same sheet would go into every size: that has to be said, not assumed.
+	counted := po.Charge == product.PerUnit || po.Charge == product.BySize || p.Interaction == product.Size
+	if c.varies && !c.lot && !hasRule && !counted && sh.Incidence == "" && l.State == costing.Complete {
+		l.State, l.Reason = costing.Partial, "o produto tem tamanhos: diga se o consumo muda com o tamanho"
+	}
+	return l
+}
+
+// share is the fixed part of a line's cost, in proportion to the sheet's.
+func share(cost *int64, sh costing.Sheet) int64 {
+	if cost == nil || sh.Result.TotalMicro == nil || *sh.Result.TotalMicro <= 0 || sh.Result.FixedMicro <= 0 {
+		return 0
+	}
+	n := new(big.Int).Mul(big.NewInt(*cost), big.NewInt(sh.Result.FixedMicro))
+	return n.Quo(n, big.NewInt(*sh.Result.TotalMicro)).Int64()
 }
 
 func itoa(n int) string { return big.NewInt(int64(n)).String() }
-
-func baseCharged(t product.Type) bool {
-	return (t.BaseCents != nil && *t.BaseCents > 0) || (t.BasePerKgCents != nil && *t.BasePerKgCents > 0)
-}
 
 func withReason(l Line, sh costing.Sheet) Line {
 	if l.Reason == "" && l.State != costing.Complete {
@@ -246,28 +404,45 @@ func option1(l Line, t product.Type, p product.Pick, po product.PickedOption, ru
 }
 
 // finish adds the lines up and says how much of the cost is known.
-func finish(ev Evaluation) Evaluation {
-	sum, knownN, complete := new(big.Int), 0, true
-	for _, l := range ev.Lines {
+func finish(ev Evaluation, lot bool) Evaluation {
+	sum, fixed, knownN, complete := new(big.Int), new(big.Int), 0, true
+	for i := range ev.Lines {
+		l := &ev.Lines[i]
 		if l.CostMicro != nil {
-			sum.Add(sum, big.NewInt(*l.CostMicro))
-			knownN++
+			n := big.NewInt(int64(l.Units))
+			total := new(big.Int).Mul(big.NewInt(*l.CostMicro), n)
+			if total.IsInt64() {
+				v := total.Int64()
+				l.TotalMicro = &v
+				sum.Add(sum, total)
+				fixed.Add(fixed, new(big.Int).Mul(big.NewInt(l.fixedMicro), n))
+				knownN++
+			} else {
+				*l = unknown(*l, "custo grande demais")
+			}
 		}
 		if l.State != costing.Complete {
 			complete = false
+		}
+		for _, name := range l.loss {
+			w := name + ": o rendimento e o fator de correção podem contar a mesma perda duas vezes; revise a ficha"
+			if !slices.Contains(ev.Warnings, w) {
+				ev.Warnings = append(ev.Warnings, w)
+			}
 		}
 	}
 	if knownN == 0 || !sum.IsInt64() {
 		ev.State = costing.Unavailable
 		return ev
 	}
-	u := sum.Int64()
-	ev.UnitMicro = &u
-	total := new(big.Int).Mul(sum, big.NewInt(int64(ev.Quantity)))
-	if total.IsInt64() {
-		t := total.Int64()
-		ev.TotalMicro = &t
+	total := sum.Int64()
+	ev.TotalMicro, ev.FixedMicro = &total, fixed.Int64()
+	// One product: of a configuration of many pieces it is the whole configuration, as the price engine charges it.
+	unit := total
+	if !lot && ev.Quantity > 1 {
+		unit = (total + int64(ev.Quantity)/2) / int64(ev.Quantity)
 	}
+	ev.UnitMicro = &unit
 	ev.State = costing.Partial
 	if complete && len(ev.Missing) == 0 {
 		ev.State = costing.Complete

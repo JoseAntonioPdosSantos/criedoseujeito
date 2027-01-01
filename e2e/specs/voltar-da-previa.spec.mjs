@@ -1,5 +1,5 @@
 // From the first steps to the private preview and back.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp} from './cadastro-helper.mjs';
 

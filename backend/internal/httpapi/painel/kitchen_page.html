@@ -1,0 +1,55 @@
+{{define "page"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozinha protegida · Crie do Seu Jeito</title>
+<link rel="stylesheet" href="/painel/cozinha.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Cozinha protegida</h1>
+<p class="nota">Só para quem é dono e para a produção. Não fotografe, não repasse e não comente fora da cozinha. Revisar não é declarar ausência de risco.</p>
+{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
+{{if .Saved}}<p role="status"><strong>Revisão registrada.</strong></p>{{end}}
+{{range .Notices}}<p class="erro"><strong>Orientação atualizada:</strong> {{.}} Revise as declarações do cardápio.</p>{{end}}
+{{if not .Orders}}<p>Nenhum pedido aguardando cuidado especial.</p>{{end}}
+<ul class="lista">
+{{range .Orders}}
+<li>
+<h2>Pedido {{.Order.Protocol}}</h2>
+<p class="nota">{{date .Order.Day}} {{.Order.Window}} · {{if eq .Order.Status "CONFIRMADO"}}confirmado{{else}}aguardando resposta{{end}} · <span class="estado">{{index $.States .Protection.State}}</span></p>
+{{if eq .Protection.State "WITHDRAWN"}}
+<p class="erro">A autorização não vale mais. Não há o que mostrar: recuse ou cancele pelo painel de pedidos e fale com quem pediu, sem citar motivo.</p>
+{{else}}
+<div class="alerta sensivel" role="alert">
+<p><strong>&#9888; ALERTA PRIORITÁRIO NA PRODUÇÃO</strong></p>
+{{if .Protection.Allergens}}<p>Preparar sem: <strong>{{join .Protection.Allergens}}</strong>, inclusive por contato cruzado.</p>{{end}}
+{{if .Protection.Other}}<p><strong>Há restrição fora da lista.</strong> Esclareça em particular antes de produzir.</p>{{end}}
+{{if .Protection.Ended}}<p>A autorização foi retirada depois da confirmação. Mantenha o cuidado até a entrega e fale com quem pediu.</p>{{end}}
+</div>
+<ul>{{range .Order.Snapshot.Extras}}<li>{{.Title}}<small>{{range .Details}} · {{.Label}}: {{.Value}}{{end}}</small></li>{{end}}</ul>
+{{if eq .Protection.State "BLOCKED"}}<p class="erro">Como foi escolhido, o pedido não cabe no que vale hoje. Não substitua nada por conta própria.</p>{{end}}
+<form method="post" action="{{$.Action}}">
+<input type="hidden" name="order" value="{{.Order.ID}}">
+<fieldset>
+<legend>Revisão do pedido {{.Order.Protocol}}</legend>
+<label class="opcao"><input type="checkbox" name="ingredients" value="1"> <span>Conferi os ingredientes e os fornecedores</span></label>
+<label class="opcao"><input type="checkbox" name="process" value="1"> <span>Consigo seguir o procedimento de preparo</span></label>
+<label class="opcao"><input type="checkbox" name="contact" value="1"> <span>Conferi o contato cruzado: bancada, utensílios e forno</span></label>
+</fieldset>
+<div class="acoes">
+<button type="submit" name="decision" value="CAN">Confirmo que consigo produzir</button>
+<button type="submit" name="decision" value="CLARIFY" class="secundario">Preciso esclarecer</button>
+<button type="submit" name="decision" value="CANNOT" class="secundario">Não consigo produzir</button>
+</div>
+</form>
+{{end}}
+</li>
+{{end}}
+</ul>
+<p class="nota"><a href="/painel/pedidos">Voltar aos pedidos</a></p>
+</main>
+</body>
+</html>{{end}}

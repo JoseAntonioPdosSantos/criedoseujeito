@@ -29,3 +29,10 @@
 #adjust h2{margin-top:0}
 #adjust-list li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 #adjust-list .button{min-height:44px;display:inline-flex;align-items:center}
+.plan-recommended{align-self:flex-start;padding:2px 10px;border:1px solid var(--action);border-radius:999px;font-size:13px;font-weight:700}
+.plan-includes{list-style:disc;margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.plan-includes li{display:list-item;padding:0;border:0;background:none}
+.plan-founder{font-weight:700}
+.plan-reached{padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--action);border-radius:var(--radius-sm);color:var(--ink)}
+#plan .button{min-height:44px;display:inline-flex;align-items:center}
+#compare-table th,#compare-table td{overflow-wrap:normal;word-break:normal;min-width:84px}

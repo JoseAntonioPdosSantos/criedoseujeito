@@ -9,6 +9,9 @@ import (
 
 const CustomerCookie = "__Host-mc_customer"
 
+// QuoteCookie remembers, for a day, which quote of an assistant this browser reviewed (decision 0067).
+const QuoteCookie = "__Host-mc_quote"
+
 func CustomerToken(r *http.Request) string {
 	c, err := r.Cookie(CustomerCookie)
 	if err != nil {

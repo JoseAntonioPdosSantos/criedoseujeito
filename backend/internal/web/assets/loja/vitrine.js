@@ -108,7 +108,7 @@ async function start() {
   header();
   if (!preview) try {
     const me = await fetch('/api/v1/public/me', {headers: {Accept: 'application/json'}});
-    if (me.ok) entered = (await me.json()).shopName === shop.name;
+    if (me.ok) entered = (await me.json()).slug === slug;
   } catch { /* browsing does not need it */ }
   notice();
   footer();

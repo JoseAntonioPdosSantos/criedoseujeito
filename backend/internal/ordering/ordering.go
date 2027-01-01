@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 
 	"criedoseujeito/api/internal/catalog"
 	platform "criedoseujeito/api/internal/clock"
+	"criedoseujeito/api/internal/connect/outbox"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/pricing"
 	"criedoseujeito/api/internal/safety"
@@ -39,10 +41,12 @@ var (
 	ErrCatalogChanged = errors.New("ordering: the catalogue changed")
 	ErrPriceChanged   = errors.New("ordering: the price is not the accepted one")
 	ErrUnavailable    = errors.New("ordering: day or time not available")
-	ErrKeyReused      = errors.New("ordering: key used for another order")
-	ErrNotFound       = errors.New("ordering: no such order")
-	ErrState          = errors.New("ordering: not possible in this state")
-	ErrAgreement      = errors.New("ordering: the value still has to be agreed")
+	// ErrFull is a day that has no room left; it is an ErrUnavailable.
+	ErrFull      = fmt.Errorf("%w: the day is full", ErrUnavailable)
+	ErrKeyReused = errors.New("ordering: key used for another order")
+	ErrNotFound  = errors.New("ordering: no such order")
+	ErrState     = errors.New("ordering: not possible in this state")
+	ErrAgreement = errors.New("ordering: the value still has to be agreed")
 )
 
 // TooManyError says the customer already has as many orders waiting as the
@@ -138,6 +142,10 @@ type Order struct {
 	Erased bool        `json:"erased"` // the personal data was erased
 	// Gift is set only in the shop's panel: a present, to be checked before it is accepted.
 	Gift bool `json:"gift,omitempty"`
+	// GiftReview: something a confirmed present was judged on changed; it is held until the shop looks again.
+	GiftReview bool `json:"giftReview,omitempty"`
+	// Kitchen is set only in the shop's panel, for an order the production has to review: PENDING or CLEARED.
+	Kitchen string `json:"kitchen,omitempty"`
 }
 
 // Availability lists the days that take the order being built. With nothing in
@@ -373,6 +381,12 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	}
 	load := loadOf(cart, quote)
 	if !agenda.Fits(day, used, agenda.Need(load), quote.LeadDays, now) {
+		// Refused for capacity alone: with no limit the same day would have taken it.
+		open := agenda
+		open.Limited = false
+		if open.Fits(day, used, nil, quote.LeadDays, now) {
+			return o, false, ErrFull
+		}
 		return o, false, ErrUnavailable
 	}
 	points := max(quote.Points, 1)
@@ -406,6 +420,9 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 		linkID, protocol(), Sent, req.Day, req.Window, points, quote.TotalCents,
 		quote.FloorCents, quote.CeilingCents, quote.Partial, encoded, hold, key, sum[:], now, taken, start, end, zone).Scan(&id)
 	if err != nil {
+		return o, false, err
+	}
+	if err := outbox.Order(ctx, tx, outbox.Created, id); err != nil {
 		return o, false, err
 	}
 	if err := trackDaily(ctx, tx, id, 1, 0); err != nil {
@@ -515,8 +532,16 @@ const selectOrder = `
 
 func list(ctx context.Context, tx pgx.Tx, now time.Time, where string, args ...any) ([]Order, error) {
 	// Holds that ran out are marked when someone looks.
-	if _, err := tx.Exec(ctx, `UPDATE customer_order SET status = $1 WHERE status = $2 AND hold_expires_at <= $3`,
-		Expired, Sent, now); err != nil {
+	ran, err := tx.Query(ctx, `UPDATE customer_order SET status = $1 WHERE status = $2 AND hold_expires_at <= $3 RETURNING id::text`,
+		Expired, Sent, now)
+	if err != nil {
+		return nil, err
+	}
+	expired, err := pgx.CollectRows(ran, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	if err := outbox.Order(ctx, tx, outbox.Expired, expired...); err != nil {
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, selectOrder+where, args...)
@@ -627,6 +652,27 @@ type Decision struct {
 	// Agreed says the shop settled with the customer the value of the items
 	// that had none.
 	Agreed bool `json:"agreed"`
+	// AgreedCents is the value settled for the products of an order that had items without a price, and
+	// AgreedDeliveryCents that of the delivery (empty: the delivery already quoted).
+	AgreedCents         *int64 `json:"agreedCents"`
+	AgreedDeliveryCents *int64 `json:"agreedDeliveryCents"`
+}
+
+// agree keeps the value settled with the customer. The order itself keeps what was quoted.
+func agree(ctx context.Context, tx pgx.Tx, id, userID string, d Decision) error {
+	const most = 100_000_000_000
+	if *d.AgreedCents < 0 || *d.AgreedCents > most {
+		return &FieldError{"agreedCents", "informe o valor combinado dos produtos"}
+	}
+	if d.AgreedDeliveryCents != nil && (*d.AgreedDeliveryCents < 0 || *d.AgreedDeliveryCents > most) {
+		return &FieldError{"agreedDeliveryCents", "informe o valor combinado da entrega"}
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO order_agreement (tenant_id, order_id, products_cents, delivery_cents, recorded_by)
+		SELECT o.tenant_id, o.id, $2, coalesce($3::bigint, greatest(o.total_cents - coalesce((
+		    SELECT sum((e->>'totalCents')::bigint) FROM jsonb_array_elements(o.snapshot->'extras') e), 0), 0)::bigint), nullif($4, '')::uuid
+		FROM customer_order o WHERE o.id::text = $1`, id, *d.AgreedCents, d.AgreedDeliveryCents, userID)
+	return err
 }
 
 // Decide applies the shop's answer.
@@ -650,8 +696,13 @@ func Decide(ctx context.Context, tx pgx.Tx, id, userID string, d Decision, now t
 	var next string
 	switch {
 	case d.Action == "confirm" && waiting:
-		if partial && !d.Agreed {
-			return Order{}, ErrAgreement
+		if partial {
+			if !d.Agreed || d.AgreedCents == nil {
+				return Order{}, ErrAgreement
+			}
+			if err := agree(ctx, tx, id, userID, d); err != nil {
+				return Order{}, err
+			}
 		}
 		next = Confirmed
 	case d.Action == "refuse" && waiting:
@@ -664,6 +715,9 @@ func Decide(ctx context.Context, tx pgx.Tx, id, userID string, d Decision, now t
 	if _, err := tx.Exec(ctx, `
 		UPDATE customer_order SET status = $2, decided_at = $3, decided_by = $4, decision_note = $5 WHERE id::text = $1`,
 		id, next, now, userID, d.Note); err != nil {
+		return Order{}, err
+	}
+	if err := outbox.Order(ctx, tx, map[string]string{Confirmed: outbox.Confirmed, Refused: outbox.Refused, Cancelled: outbox.Cancelled}[next], id); err != nil {
 		return Order{}, err
 	}
 	switch next {
@@ -785,4 +839,13 @@ func customerZone(ctx context.Context, tx pgx.Tx, linkID, reported string) (stri
 		return reported, nil
 	}
 	return "", nil
+}
+
+// RecordRefusal keeps that a send was refused because its day was full (decision 0065): the day and a digest of the
+// send's key, once per send, and nothing about who asked.
+func RecordRefusal(ctx context.Context, tx pgx.Tx, linkID, key, day string) error {
+	ref := sha256.Sum256([]byte(linkID + "\x00" + key))
+	_, err := tx.Exec(ctx, `INSERT INTO capacity_refusal (tenant_id, ref, day)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2::date) ON CONFLICT DO NOTHING`, ref[:], day)
+	return err
 }

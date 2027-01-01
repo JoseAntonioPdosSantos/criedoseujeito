@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp} from './cadastro-helper.mjs';
 
@@ -289,6 +289,12 @@ test('fichas técnicas: receita com fator de correção, ficha de um componente 
   await rec.getByRole('button', {name: 'Editar receita Massa de teste'}).click();
   await expect(dlg.getByRole('heading', {name: 'Editar receita'})).toBeVisible();
   await expect(dlg.locator('#fs-history li').first()).toContainText('Criada');
+  // Duplicar abre um rascunho não salvo: fechar não cria nada.
+  await dlg.getByRole('button', {name: 'Duplicar'}).click();
+  await expect(dlg.getByLabel('Nome da receita')).toHaveValue('Massa de teste (cópia)');
+  await dlg.getByRole('button', {name: 'Cancelar'}).click();
+  await expect(page.locator('.f-target', {hasText: 'Massa de teste'})).toHaveCount(1);
+  await rec.getByRole('button', {name: 'Editar receita Massa de teste'}).click();
   await dlg.getByRole('button', {name: 'Inativar'}).click();
   await expect(dlg).toBeHidden();
   await expect(page.locator('.f-target', {hasText: 'Massa de teste'})).toHaveCount(0);
@@ -324,6 +330,9 @@ async function withDoce(page) {
   v.draft.document.productTypes.push(DOCE);
   const put = await page.request.put('/api/v1/shop/catalog', {data: {revision: v.draft.revision, document: v.draft.document}});
   expect(put.ok(), await put.text()).toBeTruthy();
+  // O doce não tem custo de base nem vai em caixa: a loja declara, senão o custo fica pendente.
+  const declared = await page.request.put('/api/v1/shop/costs/products', {data: {productId: 'doce', base: 'not_applicable', packaging: 'not_applicable', revision: 0}});
+  expect(declared.ok(), await declared.text()).toBeTruthy();
 }
 const manual = (page, attr, option, cents) => page.request.post('/api/v1/shop/costs/sheets', {data: {kind: 'target', target: {productId: 'doce', attrId: attr, optionId: option}, outputQty: '1', outputUnit: 'kg', manualCostCents: cents}});
 
@@ -449,9 +458,9 @@ test('precificação: sem custo completo não há margem; com custo, CMV, result
   await page.getByLabel('Meta de CMV (%)').fill('30');
   await page.getByLabel('Meta de margem (%)').fill('20');
   await page.getByLabel('Preço simulado').fill('80,00');
-  await expect(result.locator('.sim-stats')).toContainText('26,00%');          // CMV 20,80 / 80,00
-  await expect(result.locator('.sim-stats')).toContainText('R$ 55,20');        // 80 - 20,80 - 4,00
-  await expect(result.locator('.sim-stats')).toContainText('R$ 40,20');        // menos o rateio de 15,00
+  await expect(result.locator('.sim-stats').first()).toContainText('26,00%');          // CMV 20,80 / 80,00
+  await expect(result.locator('.sim-stats').first()).toContainText('R$ 55,20');        // 80 - 20,80 - 4,00
+  await expect(result.locator('.sim-stats').first()).toContainText('R$ 40,20');        // menos o rateio de 15,00
   await expect(result.locator('.sim-sugs')).toContainText('R$ 69,34');         // 20,80 / 0,30, para cima
   await expect(result.locator('.sim-sugs')).toContainText('R$ 47,74');         // (20,80 + 15) / 0,75, para cima
   await expect(result.locator('.sim-alerts')).toHaveCount(0);
@@ -463,7 +472,7 @@ test('precificação: sem custo completo não há margem; com custo, CMV, result
   expect(await serious(page)).toEqual([]);
   await result.getByRole('button', {name: 'Simular com este preço'}).first().click();
   await expect(page.getByLabel('Preço simulado')).toHaveValue('69,34');
-  await expect(result.locator('.sim-stats')).toContainText('30,00%');
+  await expect(result.locator('.sim-stats').first()).toContainText('30,00%');
 
   // Simular não grava nada; salvar grava e volta preenchido.
   const before = await (await page.request.get('/api/v1/shop/costs/policy')).json();
@@ -496,11 +505,11 @@ test('precificação no celular: sem rolagem lateral', async ({page}) => {
 // Entrega 5: visão geral. O cálculo é conferido nos testes do servidor (com pedidos de verdade); aqui se confere a tela.
 const OVERVIEW = {from: '2026-12-01', to: '2026-12-30',
   policy: {saved: true, variableBps: 500, fixedCents: 1500, targetCmvBps: 3000, targetMarginBps: 2000, revision: 1},
-  orders: {confirmed: 4, complete: 2, partial: 1, unavailable: 0, withoutRecord: 1}, revenueCents: 41400,
+  orders: {confirmed: 4, complete: 2, partial: 1, unavailable: 0, withoutRecord: 1}, revenueCents: 41400, deliveryRevenueCents: 2000, upcomingRevenueCents: 0, receivedCents: null,
   totals: {orders: 2, priceCents: 24000, costCents: 6240, cmvBps: 2600, variableCents: 1200, contributionCents: 16560, contributionBps: 6900, fixedCents: 3000, resultCents: 13560, resultBps: 5650},
   products: [
     {productId: 'bolo', name: 'Bolo de aniversário', units: 3, lines: 3, linesKnown: 2, priceCents: 24000, costCents: 6240, cmvBps: 2600, contributionCents: 16560, contributionBps: 6900},
-    {productId: 'doce', name: 'Docinhos', units: 2, lines: 1, linesKnown: 0, priceCents: 0, costCents: 0, cmvBps: 0, contributionCents: 0, contributionBps: 0}],
+    {productId: 'doce', name: 'Docinhos', units: 2, lines: 1, linesKnown: 0, priceCents: null, costCents: null, cmvBps: null, contributionCents: null, contributionBps: null}],
   alerts: ['O CMV do período está acima da meta da loja.'], truncated: false};
 
 test('visão geral: é a primeira aba, vazia diz isso, e o período pede o intervalo certo ao servidor', async ({page}) => {
@@ -529,8 +538,8 @@ test('visão geral com pedidos: resultado, cobertura, alertas e produtos; celula
     await page.goto('/painel/custos');
     const r = page.locator('#ov-result');
     await expect(r).toContainText('R$ 240,00');                      // vendido com custo completo
-    await expect(r.locator('.sim-stats')).toContainText('26,00%');   // CMV
-    await expect(r.locator('.sim-stats')).toContainText('R$ 135,60'); // resultado
+    await expect(r.locator('.sim-stats').first()).toContainText('26,00%');   // CMV
+    await expect(r.locator('.sim-stats').first()).toContainText('R$ 135,60'); // resultado
     await expect(r).toContainText('2 de 4');
     await expect(r).toContainText('1 confirmado antes de o custo ser registrado');
     await expect(r).toContainText('custo desconhecido nunca vira zero');
@@ -593,6 +602,7 @@ test('cmv real: fechamento é digitado, calculado pelo servidor, salvo, editado 
   await page.getByRole('button', {name: /Editar o fechamento de/}).click();
   await expect(page.getByRole('heading', {name: /Editar fechamento de/})).toBeVisible();
   await page.getByLabel('Compras no período (R$)').fill('5500');
+  await page.getByLabel('Por que está revisando este fechamento').fill('nota de compra esquecida');
   await expect(r).toContainText('R$ 6.340,00');
   await page.getByRole('button', {name: 'Salvar alterações'}).click();
   await expect(page.locator('#message')).toContainText('Fechamento atualizado');
@@ -634,4 +644,42 @@ test('cmv real: comparação com o custo teórico, no computador e no celular', 
   await page.reload();
   await expect(page.locator('#cl-result')).toContainText('Sem comparação');
   await expect(page.locator('#cl-result')).toContainText('Nem todos os pedidos do período têm custo completo');
+});
+
+// Decisões 0076 a 0078: valor combinado, cenários, importação e declarações, no celular e no computador.
+test('custos: importar planilha, declarar a embalagem e o que não se sabe não vira zero', async ({page}) => {
+  await page.setViewportSize({width: 360, height: 780});
+  await shop(page);
+  await withDoce(page);
+  await page.goto('/painel/custos#insumos');
+  await page.getByText('Importar ou exportar custos').click();
+  await page.getByLabel('Arquivo CSV').setInputFiles({name: 'custos.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('nome;tipo;unidade;quantidade;preco\nFarinha;peso;kg;1;6,00\nChocolate;peso;kg;1;40,00\n')});
+  await expect(page.locator('#imp-result')).toContainText('cadastrar Farinha');
+  await expect(page.locator('.cost-row')).toHaveCount(0); // a prévia não grava
+  await page.getByRole('button', {name: 'Gravar 2 linhas'}).click();
+  await expect(page.locator('.cost-row')).toHaveCount(2);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  expect(await serious(page)).toEqual([]);
+
+  await page.getByRole('tab', {name: 'Fichas técnicas'}).click();
+  const product = page.locator('.f-product', {hasText: 'Doce'});
+  await product.locator('> summary').click();
+  await expect(product.getByLabel('Embalagem de Doce')).toHaveValue('not_applicable');
+  await product.getByLabel('Embalagem de Doce').selectOption('required');
+  await expect(page.locator('#message')).toContainText('Salvo');
+  await expect(product.locator('.f-pend summary')).toContainText('pendências de custo');
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  expect(await serious(page)).toEqual([]);
+
+  await page.getByRole('tab', {name: 'Precificação'}).click();
+  await page.getByText('Despesas fixas do mês e rateio').click();
+  await page.getByLabel('Início', {exact: true}).fill('2027-01-01');
+  await page.getByLabel('Fim', {exact: true}).fill('2027-01-31');
+  await page.getByLabel('Volume previsto').fill('100');
+  await page.getByLabel('Despesas, uma por linha').fill('Aluguel; 1.500,00');
+  await page.getByRole('button', {name: 'Salvar plano'}).click();
+  await expect(page.locator('#fp-result')).toContainText('R$ 15,00 por unidade');
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  expect(await serious(page)).toEqual([]);
 });

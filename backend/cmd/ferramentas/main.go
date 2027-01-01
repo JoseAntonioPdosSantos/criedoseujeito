@@ -15,14 +15,19 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/feature"
 	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/process"
+	"criedoseujeito/api/internal/regmonitor"
+	"criedoseujeito/api/internal/retention"
 	"criedoseujeito/api/internal/tenant"
 )
 
@@ -37,7 +42,7 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("use: ferramentas migrate | create-shop | create-admin | load-catalog | fold-presets | contracts | switch")
+		return errors.New("use: ferramentas migrate | create-shop | create-admin | load-catalog | fold-presets | contracts | switch | guide-monitor | wa-retention | mcp-client | mcp-block | reserved-addresses | discover")
 	}
 	switch args[0] {
 	case "migrate":
@@ -58,6 +63,26 @@ func run(ctx context.Context, args []string) error {
 		return openContracts(ctx, args[1:])
 	case "switch":
 		return switchFeature(ctx, args[1:])
+	case "guide-monitor":
+		return guideMonitor(ctx, args[1:])
+	case "wa-retention":
+		return waRetention(ctx, args[1:])
+	case "mcp-client":
+		return mcpClient(ctx, args[1:])
+	case "discover":
+		return discoverAdmin(ctx, args[1:])
+	case "reserved-addresses":
+		return reservedAddresses(ctx)
+	case "supplier":
+		return supplierAdmin(ctx, args[1:])
+	case "connect":
+		return connectAdmin(ctx, args[1:])
+	case "group-lot":
+		return groupLot(ctx, args[1:])
+	case "rfq-hold":
+		return rfqHold(ctx, args[1:])
+	case "mcp-block":
+		return mcpBlock(ctx, args[1:])
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }
@@ -301,10 +326,18 @@ func openContracts(ctx context.Context, args []string) error {
 	return nil
 }
 
-// switchFeature turns gifts or health off at once, or gives them back to the environment (decision 0058).
+// The switches that can be turned off at once, by the name typed (decisions 0058 and 0061).
+var switches = map[string]string{
+	"gifts": "gifts", "health": "health", "guide": "guide", "guide-monitor": "guide_monitor",
+	"space": containment.Space, "platform-proof": containment.PlatformProof, "number-change": containment.NumberChange,
+	"personal": feature.Personal, "protect": feature.Protect, "growth": feature.Growth, "rfq": feature.RFQ, "events": feature.Events,
+	"supply": feature.Supply, "supply-group": feature.SupplyGroup, "intelligence": feature.Intelligence, "connect": feature.Connect,
+}
+
+// switchFeature turns a function off at once, or gives it back to the environment.
 func switchFeature(ctx context.Context, args []string) error {
-	if len(args) != 2 || (args[0] != "gifts" && args[0] != "health" && args[0] != "guide") || (args[1] != "off" && args[1] != "env") {
-		return errors.New("use: ferramentas switch gifts|health|guide off|env")
+	if len(args) != 2 || switches[args[0]] == "" || (args[1] != "off" && args[1] != "env") {
+		return errors.New("use: ferramentas switch gifts|health|guide|guide-monitor|space|platform-proof|number-change|personal|protect|growth|rfq|events|supply|supply-group|intelligence|connect off|env")
 	}
 	url, err := process.Env("MC_DATABASE_URL")
 	if err != nil {
@@ -315,5 +348,75 @@ func switchFeature(ctx context.Context, args []string) error {
 		return err
 	}
 	defer pool.Close()
-	return gift.Switch(ctx, pool, args[0], args[1] == "off")
+	return gift.Switch(ctx, pool, switches[args[0]], args[1] == "off")
+}
+
+// guideMonitor runs the regulatory monitor once, over fixtures: there is no reader of the network. It is off unless
+// MC_FEATURE_GUIDE_MONITOR is on and it was not switched off. It publishes nothing.
+func guideMonitor(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("guide-monitor", flag.ContinueOnError)
+	fixtures := flags.String("fixtures", "", "folder with *.json fixtures")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *fixtures == "" {
+		return errors.New("guide-monitor needs -fixtures: reading a real source is not authorised")
+	}
+	if !regmonitor.Enabled() {
+		return errors.New("guide-monitor is off (MC_FEATURE_GUIDE_MONITOR)")
+	}
+	url, err := process.Env("MC_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	var off bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM platform_switch WHERE feature = 'guide_monitor' AND off)`).Scan(&off); err != nil {
+		return err
+	}
+	if off {
+		return errors.New("guide-monitor is switched off")
+	}
+	result, err := regmonitor.Run(ctx, pool, regmonitor.Fixtures{FS: os.DirFS(*fixtures)}, time.Second)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d novo(s) para a curadoria, %d já conhecido(s), %d recusado(s)\n", result.New, result.Same, result.Refused)
+	return nil
+}
+
+// waRetention only reports: no time limit was decided for the WhatsApp store, and nothing is deleted.
+func waRetention(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("wa-retention", flag.ContinueOnError)
+	days := flags.Int("days", 0, "limit to try, in days")
+	limit := flags.Int("limit", 10000, "most rows per table")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	url, err := process.Env("MC_CHAT_DATABASE_URL")
+	if err != nil {
+		return err
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(ctx)
+	report, err := retention.WhatsAppReport(ctx, conn, time.Duration(*days)*24*time.Hour, *limit, time.Now())
+	if err != nil {
+		return err
+	}
+	fmt.Println("simulação: nada é apagado")
+	for _, t := range report {
+		dated := "sem data"
+		if t.Dated {
+			dated = fmt.Sprintf("sairiam %d", t.WouldDelete)
+		}
+		fmt.Printf("%s\tlinhas %d\tcom número %d\tcom + %d\t%s\n", t.Table, t.Rows, t.Numbers, t.Plus, dated)
+	}
+	return nil
 }

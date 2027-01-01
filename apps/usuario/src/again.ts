@@ -42,12 +42,17 @@ export function again(doc: Catalog, order: SentOrder): Again | undefined {
 }
 
 // The customer's earlier orders, each with the way to order it again.
+// By a link or code alone the server gives only what is still going on (decision 0063), and that is said.
+let onlyGoingOn = false;
+export const setOnlyGoingOn = (yes: boolean) => { onlyGoingOn = yes; };
+
 // A ready-made reservation can only be repeated while there is stock: `ready`
 // says what today allows (undefined: not known yet, the button decides).
 export function pastOrders(orders: SentOrder[], repeat: (order: SentOrder) => void, ready?: (order: SentOrder) => Availability, closed = false): HTMLElement[] {
   if (!orders.length) return [];
   return [el('details', {className: 'orders', open: closed},
     el('summary', {textContent: `Seus pedidos (${orders.length})` + (!closed && orders.some(canRepeat) ? ' · pedir de novo' : '')}),
+    ...(onlyGoingOn ? [el('p', {className: 'hint', textContent: 'Aqui aparecem os pedidos em andamento. O histórico fica na sua conta, com e-mail e senha.'})] : []),
     el('ul', {className: 'past'}, ...orders.map(x => el('li', {className: 'past-order'},
       el('div', {className: 'past-head'},
         el('strong', {textContent: x.protocol}),

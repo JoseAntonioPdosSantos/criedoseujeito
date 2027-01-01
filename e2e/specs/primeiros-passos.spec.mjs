@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 // Cadastro (máscaras, senha, endereço) e a jornada de primeiros passos até a conclusão.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp, publishShop} from './cadastro-helper.mjs';
 

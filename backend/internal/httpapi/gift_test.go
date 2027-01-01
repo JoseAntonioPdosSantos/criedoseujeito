@@ -75,7 +75,7 @@ func (e giftEnv) person(phone, email string) person {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	e.exec(`UPDATE customer_account SET email = $2, password_hash = $3 WHERE id = $1`, p.id, email, hashed)
+	e.exec(`UPDATE customer_account SET email = $2, password_hash = $3, email_verified_at = now() WHERE id = $1`, p.id, email, hashed)
 	w := e.account("POST", "/login", `{"email":"`+email+`","password":"`+password+`"}`, nil)
 	if p.account = cookieNamed(w.Result().Cookies(), accountCookie); p.account == nil {
 		e.t.Fatalf("login: %d %s", w.Code, w.Body)

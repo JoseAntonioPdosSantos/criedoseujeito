@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import {signUp} from './cadastro-helper.mjs';
 
 let problems;

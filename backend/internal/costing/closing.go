@@ -20,6 +20,7 @@ type ClosingInput struct {
 	ClosingCents   int64  `json:"closingCents"`
 	Note           string `json:"note"`
 	Revision       int    `json:"revision"`
+	Reason         string `json:"reason"` // why a saved closing is being changed
 }
 
 const (
@@ -57,6 +58,13 @@ func (in ClosingInput) Validate(today time.Time) (ClosingInput, error) {
 	in.Note = strings.TrimSpace(in.Note)
 	if utf8.RuneCountInString(in.Note) > 300 || strings.ContainsRune(in.Note, 0) {
 		return in, bad("note", "Texto longo demais (máximo 300 letras)")
+	}
+	in.Reason = strings.TrimSpace(in.Reason)
+	if utf8.RuneCountInString(in.Reason) > 200 || strings.ContainsRune(in.Reason, 0) {
+		return in, bad("reason", "O motivo tem até 200 letras")
+	}
+	if in.Revision > 0 && utf8.RuneCountInString(in.Reason) < 3 {
+		return in, bad("reason", "Diga por que este fechamento está sendo revisado")
 	}
 	return in, nil
 }

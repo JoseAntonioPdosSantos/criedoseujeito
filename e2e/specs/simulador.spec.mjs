@@ -1,6 +1,6 @@
 // Each product has its own 3D drawing, and the shop sees its page as the
 // customer will, with what it is still editing.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp} from './cadastro-helper.mjs';
 

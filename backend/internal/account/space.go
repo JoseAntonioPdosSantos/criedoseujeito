@@ -73,14 +73,18 @@ func (s *Service) Sessions(ctx context.Context, id, token string) ([]Session, er
 
 // EndOtherSessions leaves only this browser inside: the other sessions of the account end, and so do the
 // sessions of its shops opened elsewhere. shopToken is the shop session of this browser, if any, which stays.
-func (s *Service) EndOtherSessions(ctx context.Context, id, token, shopToken string) error {
+// Only who is logged in may ask for it (decision 0063).
+func (s *Service) EndOtherSessions(ctx context.Context, a Account, token, shopToken string) error {
+	if !a.LoggedIn() {
+		return ErrNeedLogin
+	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `DELETE FROM account_session WHERE account_id = $1 AND token_hash <> $2`, id, hash(token)); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM account_session WHERE account_id = $1 AND token_hash <> $2`, a.ID, hash(token)); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
 			DELETE FROM customer_session c USING account_shop x
-			WHERE x.account_id = $1 AND c.tenant_id = x.tenant_id AND c.link_id = x.link_id AND c.token_hash <> $2`, id, hash(shopToken))
+			WHERE x.account_id = $1 AND c.tenant_id = x.tenant_id AND c.link_id = x.link_id AND c.token_hash <> $2`, a.ID, hash(shopToken))
 		return err
 	})
 }

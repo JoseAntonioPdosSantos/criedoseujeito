@@ -2,10 +2,10 @@
 // one verified phone number, the shops where they ordered, a photo and, if they
 // want, an e-mail and password to enter without a link.
 //
-// The phone is never taken from the browser: it comes from the personal link
-// the system sent to that number (see attendance). A person with such a link
-// enters their account without a password; one who opens the address directly
-// needs the e-mail and password they registered.
+// The phone is never taken from the browser: it comes from the personal link or
+// code the system sent to that number (see attendance). The account, for the
+// person, is an e-mail and a password (decision 0063): a link or code of a shop
+// serves only to order there, and to make the account while there is none.
 package account
 
 import (
@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/phone"
@@ -48,6 +49,8 @@ var (
 	ErrBadEmail    = errors.New("account: not a usable e-mail")
 	ErrNeedCurrent = errors.New("account: the current password is needed")
 	ErrNeedCode    = errors.New("account: the code sent to the phone is needed")
+	ErrNeedLogin   = errors.New("account: e-mail and password are needed")
+	ErrUnconfirmed = errors.New("account: the e-mail is not confirmed yet")
 	ErrNoShop      = errors.New("account: no link to this shop")
 	ErrName        = errors.New("account: the name has 1 to 80 letters")
 )
@@ -64,12 +67,21 @@ type Account struct {
 	HasPhoto    bool      `json:"hasPhoto"`
 	Via         string    `json:"via"`
 	Since       time.Time `json:"since"`
-	// AllShops: the orders of every shop are shown. A session opened by a link, which can be forwarded, only
-	// after the code sent to the phone.
+	// EmailVerified: the link sent to the e-mail was used.
+	EmailVerified bool `json:"emailVerified"`
+	// AllShops: the orders of every shop are shown. Only with e-mail and password, and the e-mail confirmed.
 	AllShops bool `json:"allShops"`
-	// OpenedBy is the shop whose link opened the session, empty when not known.
+	// OpenedBy is the shop the session came from: the one whose link opened it or, with a password, the one this
+	// browser had open. Empty when none.
 	OpenedBy string `json:"-"`
 }
+
+// LoggedIn says the session was opened with e-mail and password. A link or code of a shop, which can be
+// forwarded or read by who holds the shop's phone, is not a way into the account.
+func (a Account) LoggedIn() bool { return a.Via == ViaPassword }
+
+// Full is a session that may do everything: logged in, with the e-mail confirmed.
+func (a Account) Full() bool { return a.LoggedIn() && a.EmailVerified }
 
 // Sees says whether this session may be shown what the person has in a shop.
 func (a Account) Sees(tenantID string) bool {
@@ -169,7 +181,21 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Account, erro
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, ErrNoSession
 	}
-	return a, err
+	if err != nil {
+		return a, err
+	}
+	// The containment switch is applied where the session is read, so every instance and every screen agree.
+	if a.AllShops && !containment.On(ctx, s.pool, containment.Space) {
+		a.AllShops = false
+	}
+	return a, nil
+}
+
+// Record keeps that a sensitive action was tried. Never a code, a number, a name or an e-mail.
+func (s *Service) Record(ctx context.Context, accountID, event string, ok bool, requestID string) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO security_event (account_id, event, ok, request_id) VALUES (nullif($1, '')::uuid, $2, $3, $4)`,
+		accountID, event, ok, requestID)
+	return err
 }
 
 // Login checks e-mail and password and opens a session.
@@ -213,9 +239,10 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return err
 }
 
-// Confirm records that who holds this session typed the code sent to the phone of the account.
-func (s *Service) Confirm(ctx context.Context, token string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE account_session SET confirmed_at = now() WHERE token_hash = $1`, hash(token))
+// Narrow records the shop this browser had open when the person entered with the password: until the e-mail is
+// confirmed, the session is shown only what is of it.
+func (s *Service) Narrow(ctx context.Context, token, tenantID string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE account_session SET opened_by = nullif($2, '')::uuid WHERE token_hash = $1`, hash(token), tenantID)
 	return err
 }
 
@@ -229,67 +256,108 @@ func (s *Service) SetName(ctx context.Context, id, name string) error {
 	return err
 }
 
-// Proof is what shows that who asks for a change of the way in, or for the end of the account, is its owner. A
-// link alone does not: it can be forwarded.
-type Proof struct {
-	// Current is the password, asked of a session opened with it.
-	Current string
-	// Code checks what was sent to the phone of the account, asked of a session opened by a link. It is called
-	// only when the rest of the request is good, because a right code is used up.
-	Code func() (bool, error)
-}
-
-func (s *Service) prove(ctx context.Context, a Account, p Proof) error {
-	if a.Via != ViaPassword {
-		if p.Code == nil {
-			return ErrNeedCode
-		}
-		ok, err := p.Code()
-		if err == nil && !ok {
-			return ErrNeedCode
-		}
-		return err
-	}
+// password asks a session opened with the password to type it again.
+func (s *Service) password(ctx context.Context, a Account, typed string) error {
 	var stored string
 	if err := s.pool.QueryRow(ctx, `SELECT password_hash FROM customer_account WHERE id = $1`, a.ID).Scan(&stored); err != nil {
 		return err
 	}
-	ok, err := identity.CheckPassword(stored, a.ID, p.Current)
+	ok, err := identity.CheckPassword(stored, a.ID, typed)
 	if err == nil && !ok {
 		return ErrNeedCurrent
 	}
 	return err
 }
 
-// SetCredentials registers the e-mail and password that let the person enter without a link, and changes them. A
-// forgotten password is recovered by entering with a link and the code. The other sessions end.
-func (s *Service) SetCredentials(ctx context.Context, a Account, token, email, password string, proof Proof) error {
-	addr, err := mail.ParseAddress(strings.TrimSpace(email))
-	if err != nil || addr.Address != strings.TrimSpace(email) || len(addr.Address) > 254 {
-		return ErrBadEmail
+// CheckPassword asks a session opened with the password to type it again.
+func (s *Service) CheckPassword(ctx context.Context, a Account, password string) error {
+	if !a.LoggedIn() {
+		return ErrNeedLogin
 	}
-	if err := s.prove(ctx, a, proof); err != nil {
+	return s.password(ctx, a, password)
+}
+
+func usableEmail(typed string) (string, error) {
+	addr, err := mail.ParseAddress(strings.TrimSpace(typed))
+	if err != nil || addr.Address != strings.TrimSpace(typed) || len(addr.Address) > 254 {
+		return "", ErrBadEmail
+	}
+	return addr.Address, nil
+}
+
+func emailTaken(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" {
+		return ErrEmailTaken
+	}
+	return err
+}
+
+// Create makes the account of who holds a session of a link or code: the e-mail and password that did not exist.
+// code checks what was sent to the phone, because a link can be forwarded; it is called only when the rest of the
+// request is good, as a right code is used up. An account that has a password is never changed here. The
+// sessions from before end and the token of a logged in one is returned.
+func (s *Service) Create(ctx context.Context, a Account, email, password string, code func() (bool, error)) (string, error) {
+	address, err := usableEmail(email)
+	if err != nil {
+		return "", err
+	}
+	if a.LoggedIn() || a.HasPassword {
+		return "", ErrNeedLogin
+	}
+	if ok, err := code(); err != nil {
+		return "", err
+	} else if !ok {
+		return "", ErrNeedCode
+	}
+	hashed, err := identity.HashPassword(a.ID, password)
+	if err != nil {
+		return "", err
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE customer_account SET email = $2, password_hash = $3, email_verified_at = NULL
+		WHERE id = $1 AND password_hash IS NULL`, a.ID, address, hashed)
+	if err != nil {
+		return "", emailTaken(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return "", ErrNeedLogin
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM account_session WHERE account_id = $1`, a.ID); err != nil {
+		return "", err
+	}
+	return s.OpenSession(ctx, a.ID, ViaPassword, a.OpenedBy)
+}
+
+// SetCredentials changes the e-mail and password of who is logged in and types the current password. A new
+// e-mail has to be confirmed again, and the links sent to the one before stop working. The other sessions end.
+func (s *Service) SetCredentials(ctx context.Context, a Account, token, email, password, current string) error {
+	address, err := usableEmail(email)
+	if err != nil {
 		return err
 	}
-	// A session from a link has just shown the code: it is confirmed.
-	if a.Via != ViaPassword {
-		if err := s.Confirm(ctx, token); err != nil {
-			return err
-		}
+	if !a.LoggedIn() {
+		return ErrNeedLogin
+	}
+	if err := s.password(ctx, a, current); err != nil {
+		return err
 	}
 	hashed, err := identity.HashPassword(a.ID, password)
 	if err != nil {
 		return err
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE customer_account SET email = $2, password_hash = $3 WHERE id = $1`, a.ID, addr.Address, hashed)
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23505" {
-		return ErrEmailTaken
-	}
-	if err != nil {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		changed := !strings.EqualFold(address, a.Email)
+		if _, err := tx.Exec(ctx, `UPDATE customer_account SET email = $2, password_hash = $3,
+			email_verified_at = CASE WHEN $4 THEN NULL ELSE email_verified_at END WHERE id = $1`, a.ID, address, hashed, changed); err != nil {
+			return emailTaken(err)
+		}
+		// A link to set a password, asked before this change, must not undo it.
+		if _, err := tx.Exec(ctx, `DELETE FROM account_email_token WHERE account_id = $1 AND ($2 OR purpose = 'RESET')`, a.ID, changed); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM account_session WHERE account_id = $1 AND token_hash <> $2`, a.ID, hash(token))
 		return err
-	}
-	_, err = s.pool.Exec(ctx, `DELETE FROM account_session WHERE account_id = $1 AND token_hash <> $2`, a.ID, hash(token))
+	})
 	return err
 }
 
@@ -306,10 +374,16 @@ func (s *Service) Avatar(ctx context.Context, id string) ([]byte, error) {
 	return b, err
 }
 
-// Delete removes the account. The shops keep their orders under their own
-// retention rules; the links stay, without the account. The @ is never given again.
-func (s *Service) Delete(ctx context.Context, a Account, proof Proof) error {
-	if err := s.prove(ctx, a, proof); err != nil {
+// Delete removes the account. It asks for the e-mail confirmed and the password again. The shops keep their
+// orders under their own retention rules; the links stay, without the account. The @ is never given again.
+func (s *Service) Delete(ctx context.Context, a Account, password string) error {
+	if !a.LoggedIn() {
+		return ErrNeedLogin
+	}
+	if !a.EmailVerified {
+		return ErrUnconfirmed
+	}
+	if err := s.password(ctx, a, password); err != nil {
 		return err
 	}
 	_, err := s.pool.Exec(ctx, `DELETE FROM customer_account WHERE id = $1`, a.ID)
@@ -358,13 +432,13 @@ func (s *Service) ShopLink(ctx context.Context, id, slug string) (tenantID, link
 
 const accountSelect = `SELECT a.id::text, a.phone, a.name, coalesce((SELECT h.handle FROM account_handle h WHERE h.account_id = a.id), ''),
 	coalesce(a.email::text, ''), a.password_hash IS NOT NULL, a.avatar IS NOT NULL, s.via, a.created_at,
-	s.via = 'PASSWORD' OR s.confirmed_at IS NOT NULL, coalesce(s.opened_by::text, '') `
+	a.email_verified_at IS NOT NULL, s.via = 'PASSWORD' AND a.email_verified_at IS NOT NULL, coalesce(s.opened_by::text, '') `
 
 // row adapts a pgx row so Authenticate can fill an Account in one place.
 type accountRow struct{ pgx.Row }
 
 func (r accountRow) scan(a *Account) error {
-	if err := r.Row.Scan(&a.ID, &a.Phone, &a.Name, &a.Handle, &a.Email, &a.HasPassword, &a.HasPhoto, &a.Via, &a.Since, &a.AllShops, &a.OpenedBy); err != nil {
+	if err := r.Row.Scan(&a.ID, &a.Phone, &a.Name, &a.Handle, &a.Email, &a.HasPassword, &a.HasPhoto, &a.Via, &a.Since, &a.EmailVerified, &a.AllShops, &a.OpenedBy); err != nil {
 		return err
 	}
 	a.PhoneHint = hint(a.Phone)

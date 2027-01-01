@@ -1,5 +1,5 @@
 // A reservation of what is ready today is made again only while there is stock.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 
 test('a ready-made reservation is repeated while there is stock', async ({page}) => {
   const problems = [];

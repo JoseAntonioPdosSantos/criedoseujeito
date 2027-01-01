@@ -2,10 +2,12 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"criedoseujeito/api/internal/db"
@@ -124,7 +126,18 @@ func TestEveryTableIsClassified(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 
-	global := []string{"account_consent", "account_handle", "account_handle_claimed", "account_identity", "account_restriction", "account_session", "account_shop", "account_taste", "admin_session", "app_user", "chat_device", "cnae_override", "commercial_group", "commercial_group_member", "company", "company_claim", "company_establishment", "company_member", "contact_challenge", "contract_batch", "contract_document", "customer_account", "customer_session", "franchise_link", "franchise_network", "gateway_event", "gift_grant", "gift_invite", "guide_draft", "guide_feedback", "guide_gap", "guide_review", "guide_role", "guide_source", "guide_stat", "guide_topic", "guide_version", "import_key", "invitation", "link_route", "membership", "org_policy", "password_reset", "payment", "phone_proof", "plan", "plan_offer", "plan_version", "platform_admin", "platform_audit_log", "platform_default", "platform_switch", "platform_wa_device", "product_segment", "product_template", "product_template_version", "schema_migration", "shop_creation", "shop_daily", "shop_deletion_policy", "shop_limit_grant", "shop_limit_request", "signup_pending", "staff_session", "subscription", "tenant", "tenant_old_slug", "theme_template", "theme_template_draft", "theme_template_revision", "trust_audit", "trust_case", "trust_event", "trust_snapshot"}
+	global := []string{"account_consent", "account_email_token", "account_handle", "account_handle_claimed", "account_identity", "account_restriction", "account_session", "account_shop", "account_taste", "account_tombstone", "admin_session", "app_user", "chat_device", "cnae_override", "commercial_group", "commercial_group_member", "company", "company_claim", "company_establishment", "company_member", "contact_challenge", "contract_batch", "contract_document", "customer_account", "customer_session", "discovery_hold", "discovery_listing", "franchise_link", "franchise_network", "gateway_event", "gift_block", "gift_grant", "gift_invite", "guide_draft", "guide_gap", "guide_monitor_item", "guide_monitor_run", "guide_review", "guide_role", "guide_source", "guide_stat", "guide_topic", "guide_version", "import_key", "invitation", "link_route", "mcp_block", "mcp_client", "mcp_token", "membership", "org_policy", "password_reset", "payment", "phone_proof", "plan", "plan_offer", "plan_version", "platform_admin", "platform_audit_log", "platform_default", "platform_switch", "platform_wa_device", "product_segment", "product_template", "product_template_version", "rate_limit", "schema_migration", "security_event", "shop_creation", "shop_daily", "shop_deletion_policy", "shop_limit_grant", "shop_limit_request", "signup_pending", "staff_session", "subscription", "tenant", "tenant_old_slug", "theme_template", "theme_template_draft", "theme_template_revision", "trust_audit", "trust_case", "trust_event", "trust_snapshot"}
+	// Of the person's account (decisions 0068, 0071 and 0072), of the way out of a shop's messages (0070) and of the
+	// curation (0069): none belongs to one shop; what a shop proposes or decides about them is under the policy.
+	global = append(global, "account_favorite", "account_occasion", "account_preference", "event_plan", "occasion_reminder", "optin_token",
+		"regulatory_change", "rfq_offer_ref", "rfq_request")
+	// Of suppliers (decision 0073), which are not shops: what a shop asks or pledges is under the policy.
+	global = append(global, "group_lot", "supplier_account", "supplier_session", "supply_offer")
+	// Counts without anyone in them (decision 0074).
+	global = append(global, "intelligence_cell", "intelligence_month", "search_signal")
+	// Applications of developers and their use, of no shop (decision 0075).
+	global = append(global, "connect_app_log", "ext_app")
+	slices.Sort(global)
 	rows, err := conn.Query(ctx, `
 		SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
@@ -235,5 +248,28 @@ func TestTheDatabaseHoldsNoRuleOfItsOwn(t *testing.T) {
 			t.Errorf("the database has a %s of its own: %s", what, name)
 		}
 		rows.Close()
+	}
+}
+
+// What only asks is not able to write, and sees its own shop alone (decision 0066).
+func TestReadTenantRefusesWrites(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	pool, err := db.Open(ctx, d.App)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	const shop = "11111111-1111-1111-1111-111111111111"
+	err = db.ReadTenant(ctx, pool, shop, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO schedule (tenant_id) VALUES ($1)`, shop)
+		return err
+	})
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "25006" {
+		t.Errorf("a write in a reading transaction: %v", err)
+	}
+	if err := db.ReadTenant(ctx, pool, "", func(pgx.Tx) error { return nil }); err == nil {
+		t.Error("no shop was named")
 	}
 }

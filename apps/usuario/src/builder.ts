@@ -8,6 +8,7 @@ import {createCategories} from './categories';
 import {answerNames, describe, isDrawn, sized, sizeText, views, visual} from './cake';
 import {blank, broken, clear, pending, resize, restore, sizeMode, sizeModes, sizeOf, slots, tiersOf, toggle, unavailable, weightOf, type Config, type ConfiguredLine, type SizeMode} from './configured';
 import {$, brl, el} from './dom';
+import {haveAccount} from './signin';
 import {lines, setLines, words} from './extras';
 import {createHelper, type Helper} from './helper';
 import {roleOf} from './looks';
@@ -521,6 +522,7 @@ export function createBuilder(o: BuilderOptions) {
     }
     return [
       el('h3', {textContent: 'Seu pedido'}),
+      haveAccount(t.id),
       field('name', 'Seu nome', 80, {autocomplete: 'name'}),
       ...(state.zoneId !== '-' ? [field('address', 'Endereço de entrega', 300, {autocomplete: 'street-address'})] : []),
       field('cakeMessage', 'Frase no bolo (opcional)', 60),

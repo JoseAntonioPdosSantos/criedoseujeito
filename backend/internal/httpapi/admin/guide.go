@@ -86,6 +86,10 @@ func (s *server) guideHome(w http.ResponseWriter, r *http.Request, a identity.Ad
 	}
 	s.curate(w, r, a, func(tx pgx.Tx, actor guide.Actor) (any, error) {
 		for i := range people {
+			// Who does not manage the platform sees enough to tell colleagues apart, not their addresses.
+			if actor.Profile != "ADMIN" && people[i].ID != actor.ID {
+				people[i].Email = masked(people[i].Email)
+			}
 			who, err := guide.Who(r.Context(), tx, people[i].ID, "")
 			if err != nil {
 				return nil, err
@@ -104,6 +108,10 @@ func (s *server) guideHome(w http.ResponseWriter, r *http.Request, a identity.Ad
 		if err != nil {
 			return nil, err
 		}
+		monitor, err := guide.ReadMonitor(r.Context(), tx)
+		if err != nil {
+			return nil, err
+		}
 		gaps, err := guide.Gaps(r.Context(), tx)
 		if err != nil {
 			return nil, err
@@ -114,7 +122,7 @@ func (s *server) guideHome(w http.ResponseWriter, r *http.Request, a identity.Ad
 		}
 		return map[string]any{
 			"me":     map[string]any{"id": actor.ID, "profile": actor.Profile, "roles": actor.Roles},
-			"people": people, "sources": sources, "topics": topics, "feedback": feedback, "gaps": gaps, "stats": stats,
+			"people": people, "sources": sources, "topics": topics, "feedback": feedback, "gaps": gaps, "stats": stats, "monitor": monitor,
 		}, nil
 	})
 }
@@ -251,4 +259,21 @@ func (s *server) guideCloseGap(w http.ResponseWriter, r *http.Request, a identit
 		return
 	}
 	s.curate(w, r, a, func(tx pgx.Tx, actor guide.Actor) (any, error) { return nil, actor.CloseGap(r.Context(), tx, id) })
+}
+
+// masked keeps the first two letters of an address.
+func masked(email string) string {
+	r := []rune(email)
+	return string(r[:min(2, len(r))]) + "…"
+}
+
+func (s *server) guideMonitorReview(w http.ResponseWriter, r *http.Request, a identity.Admin) {
+	var in struct{ Status, Note string }
+	id, ok := uuidPath(w, r, "id")
+	if !ok || !comum.Decode(w, r, &in) {
+		return
+	}
+	s.curate(w, r, a, func(tx pgx.Tx, actor guide.Actor) (any, error) {
+		return nil, actor.ReviewMonitorItem(r.Context(), tx, id, in.Status, in.Note)
+	})
 }

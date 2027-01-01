@@ -11,6 +11,14 @@ Revisão independente do código (decisões 0056 a 0060, migrações 056 a 063).
   confirmação por código da loja como prova forte sem decidir o A3.
 - Presentes, alergias e Guia seguem desligados e devem continuar assim até os gates G1, G4 e G5.
 
+## Depois desta revisão (decisão 0061)
+
+O comportamento de acesso não mudou: **A2 e A3 continuam abertos**. O dono aceitou o A2 por ora; para o A3 há um
+desenho em confirmação com ele, ainda não implementado (0061). Foram
+tratados M4, B2, B3 e B6, e entraram as chaves `space`, `platform_proof` e `number_change`, ligadas por padrão, que
+permitem conter um incidente. Nenhuma delas fecha A2 ou A3 enquanto estiver ligada. O texto abaixo é o da revisão como
+foi feita.
+
 ## Achados
 
 ### Alto
@@ -139,3 +147,40 @@ confirmação (como descreve a 0057); `mc_app` sem `UPDATE`/`DELETE` em `account
 Número e aparelho reais (inclusive LID, conta sem nono dígito, `wa.me`); pareamento real da plataforma; concorrência de
 trocas de número e de pedidos durante a junção; carga e inundação reais; cabeçalhos atrás do proxy publicado; varredura
 dinâmica de XSS; suíte completa de navegador (rodaram só os specs afetados); backups; ambiente 8091.
+
+## Depois da decisão 0063 (conta com e-mail e senha)
+
+Vale sobre o que a revisão acima diz a respeito de A3, B6 e da matriz da conta; a matriz atual é
+`docs/prontidao/matriz-de-autorizacao.md`.
+
+- **A3, parte fechada**: código ou link de loja não dá acesso a conta que já tem senha, não troca senha nem e-mail, não
+  mostra outras lojas nem histórico e não exclui.
+- **A3, parte aberta e aceita pelo dono**: a loja pode criar a conta antes do cliente.
+- **A2** continua aberto; sem o número da plataforma pareado, não há como explorá-lo.
+
+### Modelo de ameaças do que é novo
+
+| Ameaça | Controle | Resíduo |
+|---|---|---|
+| Link de atendimento repassado | sessão só para pedidos; endereço e histórico fora; conta só se cria com o código enviado ao número | quem tem o link vê os pedidos em andamento daquela loja e pede nela |
+| Adivinhar ou reusar o link do e-mail | 256 bits, só o hash, uso único, 48 h / 30 min, o novo substitui o anterior, preso ao e-mail atual | quem lê a caixa de e-mail controla a conta |
+| Token em log ou `Referer` | vai depois do `#`, sai da barra ao abrir, corpo de POST | histórico do navegador antes da limpeza |
+| Enumerar contas | "esqueci a senha" responde igual e antes de consultar; login com uma só mensagem | `EMAIL_TAKEN` na criação, com sessão de link, código e limite |
+| Inundar e-mail de alguém | 3 por hora por endereço, 10 por IP; reenvio 5 por hora por conta, 20 por IP | terceiro pode gastar o limite do dono por uma hora |
+| Programa de e-mail abre o link | confirmar e trocar exigem apertar o botão | - |
+| Sessão que sobrevive à troca | trocar a senha pelo link encerra as da conta e das lojas | - |
+| CSRF | `CrossOriginProtection`, cookie `__Host-` | - |
+| XSS nas telas novas | só `textContent` e atributos; nada vira HTML | - |
+
+### Lista de verificação
+
+- [x] Servidor recusa toda rota da conta a quem só tem o link (teste percorre `routes.txt`).
+- [x] Senha com o mesmo hash e força das demais; tokens guardados como hash.
+- [x] Limites duráveis em criação, login, e-mails e sugestões.
+- [x] Sem e-mail, telefone ou token nos registros.
+- [ ] Segundo fator para a conta de cliente (não há).
+- [ ] Envio real de e-mail, entregabilidade, SPF/DKIM/DMARC.
+- [ ] Revisão jurídica do texto de privacidade.
+
+Testes negativos: `backend/internal/httpapi/access_test.go`, `containment_test.go`, `number_test.go`,
+`phoneproof_test.go`; navegador: `e2e/specs/conta.spec.mjs`.

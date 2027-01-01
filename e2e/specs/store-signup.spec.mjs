@@ -1,5 +1,5 @@
 // The two steps of opening a shop: words, the public address, moving between steps and what is kept.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const SHOTS = process.env.SHOTS_CADASTRO;

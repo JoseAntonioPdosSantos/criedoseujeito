@@ -18,6 +18,10 @@ import (
 
 // ownOrder runs fn with one order of the session's customer. The shop's preview answers for no one.
 func (s *server) ownOrder(w http.ResponseWriter, r *http.Request, fn func(pgx.Tx, attendance.Customer, reputation.Order) error) bool {
+	full, ok := s.fullHistory(w, r)
+	if !ok {
+		return false
+	}
 	err := s.Links.Records(r.Context(), comum.CustomerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
 		if c.Preview {
 			return reputation.ErrNotYet
@@ -25,6 +29,10 @@ func (s *server) ownOrder(w http.ResponseWriter, r *http.Request, fn func(pgx.Tx
 		o, err := reputation.OwnOrder(r.Context(), tx, c.LinkID, r.PathValue("protocol"))
 		if err != nil {
 			return err
+		}
+		// A concluded order is history: by a link or code alone it is not there (decision 0063).
+		if !full && !ongoing(o.Status, o.Day.Format("2006-01-02"), time.Now()) {
+			return reputation.ErrNotFound
 		}
 		return fn(tx, c, o)
 	})

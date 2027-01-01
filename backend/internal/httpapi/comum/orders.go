@@ -68,7 +68,7 @@ func (s *Server) OrderError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ordering.ErrState):
 		Problem(w, r, http.StatusConflict, "INVALID_STATE", "O pedido já mudou de situação. Atualize a lista.")
 	case errors.Is(err, ordering.ErrAgreement):
-		Problem(w, r, http.StatusConflict, "VALUE_NOT_AGREED", "Combine com o cliente o valor dos itens a calcular e marque a confirmação.")
+		Problem(w, r, http.StatusConflict, "VALUE_NOT_AGREED", "Combine com o cliente o valor dos itens a calcular, informe o valor fechado e marque a confirmação.")
 	default:
 		s.CatalogError(w, r, err)
 	}

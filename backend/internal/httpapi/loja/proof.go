@@ -1,5 +1,5 @@
 // Entering from the shop's page by sending a code to the platform (decision 0060): the number comes from who sent
-// the message, so the visitor types none, and the session it opens is a confirmed one.
+// the message, so the visitor types none.
 package loja
 
 import (
@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/phoneproof"
@@ -76,15 +77,14 @@ func (s *server) storefrontProofState(w http.ResponseWriter, r *http.Request) {
 	comum.WriteJSON(w, http.StatusOK, map[string]string{"state": state})
 }
 
-// storefrontProofSession trades the confirmed proof for the session in the shop, as a right code does, and for a
-// confirmed session of the account.
+// storefrontProofSession trades the confirmed proof for the session in the shop, as a right code does.
 func (s *server) storefrontProofSession(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Name string }
 	if !comum.Decode(w, r, &in) {
 		return
 	}
 	tenantID, found := s.storefrontTenant(w, r)
-	if !found {
+	if !found || !s.On(w, r, containment.PlatformProof) {
 		return
 	}
 	secret := proofSecret(r)
@@ -116,6 +116,6 @@ func (s *server) storefrontProofSession(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: proofCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
-	s.StartProvenSession(w, r, session, customer)
+	s.StartCustomerSession(w, r, session, customer)
 	comum.WriteJSON(w, http.StatusOK, map[string]string{"url": "/" + r.PathValue("slug") + "/a"})
 }

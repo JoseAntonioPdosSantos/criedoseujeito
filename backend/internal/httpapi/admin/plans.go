@@ -49,10 +49,10 @@ func (s *server) adminPlans(w http.ResponseWriter, r *http.Request, _ identity.A
 		s.Fail(w, r, err)
 		return
 	}
-	comum.WriteJSON(w, http.StatusOK, map[string]any{"plans": list, "default": def})
+	comum.WriteJSON(w, http.StatusOK, map[string]any{"plans": list, "default": def, "capabilities": plans.Capabilities()})
 }
 
-func (s *server) adminCreatePlan(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
+func (s *server) adminCreatePlan(w http.ResponseWriter, r *http.Request, a identity.Admin) {
 	var in struct {
 		Code string `json:"code"`
 		plans.Spec
@@ -64,7 +64,9 @@ func (s *server) adminCreatePlan(w http.ResponseWriter, r *http.Request, _ ident
 		s.FieldProblem(w, r, "code", "Código com letras minúsculas, números e hífens (até 40).")
 		return
 	}
-	err := db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) error { return plans.Create(r.Context(), tx, in.Code, in.Spec) })
+	err := db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		return planChange(r, tx, a.UserID, "PLAN_CREATED", in.Code, func() error { return plans.Create(r.Context(), tx, in.Code, in.Spec) })
+	})
 	if err != nil {
 		if !s.planProblem(w, r, err) {
 			s.Fail(w, r, err)
@@ -75,15 +77,17 @@ func (s *server) adminCreatePlan(w http.ResponseWriter, r *http.Request, _ ident
 }
 
 // adminEditPlan makes the next version of a plan; shops already on it keep theirs.
-func (s *server) adminEditPlan(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
+func (s *server) adminEditPlan(w http.ResponseWriter, r *http.Request, a identity.Admin) {
 	var in plans.Spec
 	if !comum.Decode(w, r, &in) {
 		return
 	}
 	var version int
 	err := db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) (err error) {
-		version, err = plans.NewVersion(r.Context(), tx, r.PathValue("code"), in)
-		return err
+		return planChange(r, tx, a.UserID, "PLAN_VERSION", r.PathValue("code"), func() (err error) {
+			version, err = plans.NewVersion(r.Context(), tx, r.PathValue("code"), in)
+			return err
+		})
 	})
 	if err != nil {
 		if !s.planProblem(w, r, err) {
@@ -94,14 +98,16 @@ func (s *server) adminEditPlan(w http.ResponseWriter, r *http.Request, _ identit
 	comum.WriteJSON(w, http.StatusOK, map[string]any{"code": r.PathValue("code"), "version": version})
 }
 
-func (s *server) adminPlanActive(w http.ResponseWriter, r *http.Request, _ identity.Admin) {
+func (s *server) adminPlanActive(w http.ResponseWriter, r *http.Request, a identity.Admin) {
 	var in struct {
 		Active bool `json:"active"`
 	}
 	if !comum.Decode(w, r, &in) {
 		return
 	}
-	err := db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) error { return plans.SetActive(r.Context(), tx, r.PathValue("code"), in.Active) })
+	err := db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		return planChange(r, tx, a.UserID, "PLAN_ACTIVE", r.PathValue("code"), func() error { return plans.SetActive(r.Context(), tx, r.PathValue("code"), in.Active) })
+	})
 	if err != nil {
 		if !s.planProblem(w, r, err) {
 			s.Fail(w, r, err)

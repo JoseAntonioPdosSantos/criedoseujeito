@@ -66,9 +66,9 @@ func (c *commerce) sweep(day string) {
 	}
 }
 
-func (c *commerce) str(sql string, args ...any) (out string) {
+func (c *env) str(sql string, args ...any) (out string) {
 	c.t.Helper()
-	if err := c.env.admin.QueryRow(context.Background(), sql, args...).Scan(&out); err != nil {
+	if err := c.admin.QueryRow(context.Background(), sql, args...).Scan(&out); err != nil {
 		c.t.Fatalf("%s: %v", sql, err)
 	}
 	return out

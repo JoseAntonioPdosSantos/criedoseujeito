@@ -41,6 +41,8 @@ type Ingredient struct {
 	Active          bool      `json:"active"`
 	Revision        int       `json:"revision"`
 	UpdatedAt       time.Time `json:"updatedAt"`
+	Category        string    `json:"category"`
+	Behaviour       string    `json:"behaviour"`
 }
 
 // Input is what the owner sends. Numbers that are not whole come as text, so no float is involved.
@@ -54,6 +56,8 @@ type Input struct {
 	Source       string `json:"source"`
 	ValidFrom    string `json:"validFrom"` // YYYY-MM-DD; empty is today
 	Revision     int    `json:"revision"`  // update only: the one that was read
+	Category     string `json:"category"`  // empty: material
+	Behaviour    string `json:"behaviour"` // empty: variable
 }
 
 type row struct {
@@ -63,6 +67,7 @@ type row struct {
 	yieldBps           int
 	unitCost           int64
 	validFrom          time.Time
+	category, behave   string
 }
 
 func bad(field, message string) error { return &FieldError{field, message} }
@@ -76,11 +81,15 @@ func check(in Input, today time.Time) (row, error) {
 	if utf8.RuneCountInString(r.source) > 80 {
 		return r, bad("source", "A origem do custo tem até 80 letras")
 	}
+	var err error
+	if r.category, r.behave, err = checkClass(in.Category, in.Behaviour); err != nil {
+		return r, err
+	}
 	if len(Units(r.kind)) == 0 {
-		return r, bad("kind", "Escolha o que o insumo mede: peso, volume ou unidade")
+		return r, bad("kind", "Escolha o que o insumo mede: peso, volume, unidade, tempo ou comprimento")
 	}
 	if _, ok := units[r.unit]; !ok || units[r.unit].kind != r.kind {
-		return r, bad("purchaseUnit", "Essa unidade não serve para este tipo de insumo: peso usa kg ou g, volume usa L ou ml")
+		return r, bad("purchaseUnit", "Essa unidade não serve para este tipo de insumo: peso usa kg ou g, volume usa L ou ml, tempo usa h ou min, comprimento usa m ou cm")
 	}
 	q, err := ParseDecimal(in.PackQty, 3)
 	if err != nil || q < 1 || q > 1_000_000_000 {
@@ -117,14 +126,14 @@ func check(in Input, today time.Time) (row, error) {
 }
 
 const columns = `id::text, name, kind, purchase_unit, pack_qty_milli, price_cents, yield_bps, unit_cost_micro, source,
-	valid_from::text, active, revision, updated_at`
+	valid_from::text, active, revision, updated_at, category, behaviour`
 
 func scan(row pgx.Row) (Ingredient, error) {
 	var i Ingredient
 	var qty int64
 	var yield int
 	err := row.Scan(&i.ID, &i.Name, &i.Kind, &i.PurchaseUnit, &qty, &i.PriceCents, &yield, &i.UnitCostMicro, &i.Source,
-		&i.ValidFrom, &i.Active, &i.Revision, &i.UpdatedAt)
+		&i.ValidFrom, &i.Active, &i.Revision, &i.UpdatedAt, &i.Category, &i.Behaviour)
 	i.PackQty, i.YieldPercent, i.ConsumptionUnit = FormatDecimal(qty, 3), FormatDecimal(int64(yield), 2), i.Kind.Canonical()
 	return i, err
 }
@@ -150,6 +159,9 @@ func history(ctx context.Context, tx pgx.Tx, id, event string, actor string, old
 // Create registers a supply. tx is a transaction of the shop (db.WithTenant): the row-level
 // security keeps it inside the shop. actor is the user that is registering it.
 func Create(ctx context.Context, tx pgx.Tx, actor string, in Input, today time.Time) (Ingredient, error) {
+	if err := Lock(ctx, tx, true); err != nil {
+		return Ingredient{}, err
+	}
 	r, err := check(in, today)
 	if err != nil {
 		return Ingredient{}, err
@@ -157,9 +169,9 @@ func Create(ctx context.Context, tx pgx.Tx, actor string, in Input, today time.T
 	var id string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO cost_ingredient (tenant_id, name, kind, purchase_unit, pack_qty_milli, price_cents, yield_bps,
-			unit_cost_micro, source, valid_from, updated_by)
-		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7, $8, $9, nullif($10, '')::uuid)
-		RETURNING id::text`, r.name, r.kind, r.unit, r.qtyMilli, r.price, r.yieldBps, r.unitCost, r.source, r.validFrom, actor).Scan(&id)
+			unit_cost_micro, source, valid_from, updated_by, category, behaviour)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7, $8, $9, nullif($10, '')::uuid, $11, $12)
+		RETURNING id::text`, r.name, r.kind, r.unit, r.qtyMilli, r.price, r.yieldBps, r.unitCost, r.source, r.validFrom, actor, r.category, r.behave).Scan(&id)
 	if err != nil {
 		return Ingredient{}, duplicate(err)
 	}
@@ -181,6 +193,9 @@ func Get(ctx context.Context, tx pgx.Tx, id string) (Ingredient, error) {
 // Update changes a supply that is active. in.Revision must be the one the owner read. A different
 // cost is recorded as a change of cost (with the old and new values); other changes as an edit.
 func Update(ctx context.Context, tx pgx.Tx, actor, id string, in Input, today time.Time) (Ingredient, error) {
+	if err := Lock(ctx, tx, true); err != nil {
+		return Ingredient{}, err
+	}
 	r, err := check(in, today)
 	if err != nil {
 		return Ingredient{}, err
@@ -188,12 +203,12 @@ func Update(ctx context.Context, tx pgx.Tx, actor, id string, in Input, today ti
 	var rev int
 	var active bool
 	var oldPrice, oldCost, oldQty int64
-	var oldName, oldSource, oldUnit string
+	var oldName, oldSource, oldUnit, oldCategory, oldBehave string
 	var oldYield int
 	var oldFrom time.Time
 	err = tx.QueryRow(ctx, `
-		SELECT revision, active, price_cents, unit_cost_micro, pack_qty_milli, name, source, purchase_unit, yield_bps, valid_from
-		FROM cost_ingredient WHERE id::text = $1 FOR UPDATE`, id).Scan(&rev, &active, &oldPrice, &oldCost, &oldQty, &oldName, &oldSource, &oldUnit, &oldYield, &oldFrom)
+		SELECT revision, active, price_cents, unit_cost_micro, pack_qty_milli, name, source, purchase_unit, yield_bps, valid_from, category, behaviour
+		FROM cost_ingredient WHERE id::text = $1 FOR UPDATE`, id).Scan(&rev, &active, &oldPrice, &oldCost, &oldQty, &oldName, &oldSource, &oldUnit, &oldYield, &oldFrom, &oldCategory, &oldBehave)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Ingredient{}, ErrNotFound
 	}
@@ -207,14 +222,14 @@ func Update(ctx context.Context, tx pgx.Tx, actor, id string, in Input, today ti
 		return Ingredient{}, ErrInactive
 	}
 	costChanged := oldPrice != r.price || oldQty != r.qtyMilli || oldUnit != r.unit || oldYield != r.yieldBps || oldCost != r.unitCost
-	changed := costChanged || oldName != r.name || oldSource != r.source || !oldFrom.Equal(r.validFrom)
+	changed := costChanged || oldName != r.name || oldSource != r.source || !oldFrom.Equal(r.validFrom) || oldCategory != r.category || oldBehave != r.behave
 	if !changed {
 		return Get(ctx, tx, id)
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE cost_ingredient SET name = $2, kind = $3, purchase_unit = $4, pack_qty_milli = $5, price_cents = $6, yield_bps = $7,
-			unit_cost_micro = $8, source = $9, valid_from = $10, revision = revision + 1, updated_at = now(), updated_by = nullif($11, '')::uuid
-		WHERE id::text = $1`, id, r.name, r.kind, r.unit, r.qtyMilli, r.price, r.yieldBps, r.unitCost, r.source, r.validFrom, actor); err != nil {
+			unit_cost_micro = $8, source = $9, valid_from = $10, revision = revision + 1, updated_at = now(), updated_by = nullif($11, '')::uuid, category = $12, behaviour = $13
+		WHERE id::text = $1`, id, r.name, r.kind, r.unit, r.qtyMilli, r.price, r.yieldBps, r.unitCost, r.source, r.validFrom, actor, r.category, r.behave); err != nil {
 		return Ingredient{}, duplicate(err)
 	}
 	event := "edited"
@@ -229,6 +244,9 @@ func Update(ctx context.Context, tx pgx.Tx, actor, id string, in Input, today ti
 
 // SetActive inactivates or reactivates a supply. Nothing is ever deleted.
 func SetActive(ctx context.Context, tx pgx.Tx, actor, id string, active bool) (Ingredient, error) {
+	if err := Lock(ctx, tx, true); err != nil {
+		return Ingredient{}, err
+	}
 	var price, cost int64
 	var source string
 	var from time.Time
@@ -340,4 +358,23 @@ func History(ctx context.Context, tx pgx.Tx, id string) ([]Change, error) {
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// Categories of a supply, and how its cost behaves with what is sold.
+func checkClass(category, behaviour string) (string, string, error) {
+	if category == "" {
+		category = "material"
+	}
+	if behaviour == "" {
+		behaviour = "variable"
+	}
+	switch category {
+	case "material", "packaging", "labor", "energy", "service", "other":
+	default:
+		return category, behaviour, bad("category", "Escolha o que este item é")
+	}
+	if behaviour != "variable" && behaviour != "fixed" {
+		return category, behaviour, bad("behaviour", "Diga se este custo é variável ou fixo")
+	}
+	return category, behaviour, nil
 }

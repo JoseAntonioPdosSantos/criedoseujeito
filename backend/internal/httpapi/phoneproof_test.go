@@ -87,138 +87,73 @@ func (e *env) allShops(c *http.Cookie) bool {
 
 const (
 	proofNew   = "/api/v1/account/proof"
-	proofState = "/api/v1/account/proof?purpose=confirm"
-	proofUse   = "/api/v1/account/proof/confirm"
-	askConfirm = `{"purpose":"confirm"}`
+	proofState = "/api/v1/account/proof?purpose=number"
 )
 
-func TestALinkSessionConfirmsByWritingToThePlatform(t *testing.T) {
+// A session of a link gets nothing from the platform's number; who is signed in proves a new one with it.
+func TestTheProofByThePlatformIsOnlyForWhoIsSignedIn(t *testing.T) {
 	e := setup(t)
 	e.publish(e.login("a@exemplo.test"), 1)
+	owner := e.register("a", ana, "ana@exemplo.test")
 	_, token := e.askLink("a", ana)
-	acct, _ := e.enter(token)
-	_, other := e.askLink("a", stranger)
-	strangers, _ := e.enter(other)
+	link, _ := e.enter(token)
 
 	// Without the platform's connection nothing of this is offered.
-	if w := e.do("POST", proofNew, askConfirm, acct); w.Code != http.StatusServiceUnavailable {
+	if w := e.do("POST", proofNew, askMove, owner); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("without a connection: %d %s", w.Code, w.Body)
 	}
-	if w := e.account("GET", "/me", "", acct); strings.Contains(w.Body.String(), `"direct"`) {
-		t.Errorf("offered: %s", w.Body)
-	}
 	p := newPlatform(e)
-	if w := e.account("GET", "/me", "", acct); !strings.Contains(w.Body.String(), `"direct":true`) {
-		t.Errorf("not offered: %s", w.Body)
-	}
-	if w := e.do("POST", proofNew, askConfirm, nil); w.Code != 401 {
+	if w := e.do("POST", proofNew, askMove, nil); w.Code != 401 {
 		t.Errorf("no session: %d", w.Code)
 	}
-	if w := e.do("POST", proofNew, askConfirm, acct, "Sec-Fetch-Site", "cross-site"); w.Code != 403 {
+	if w := e.do("POST", proofNew, askMove, owner, "Sec-Fetch-Site", "cross-site"); w.Code != 403 {
 		t.Errorf("another site: %d", w.Code)
 	}
-	if w := e.do("POST", proofNew, `{"purpose":"ENTRY"}`, acct); w.Code != 422 {
-		t.Errorf("another purpose: %d", w.Code)
+	for _, body := range []string{`{"purpose":"confirm"}`, `{"purpose":"ENTRY"}`} {
+		if w := e.do("POST", proofNew, body, owner); w.Code != 422 {
+			t.Errorf("another purpose %s: %d", body, w.Code)
+		}
 	}
-	if w := e.do("POST", proofNew, `{"purpose":"number"}`, acct); w.Code != 403 {
-		t.Errorf("a new number by a link session: %d", w.Code)
+	for _, call := range [][3]string{{"POST", proofNew, askMove}, {"GET", proofState, ""}} {
+		if w := e.do(call[0], call[1], call[2], link); w.Code != 403 || !strings.Contains(w.Body.String(), "PASSWORD_REQUIRED") {
+			t.Errorf("by a link session %s: %d %s", call[0], w.Code, w.Body)
+		}
 	}
-	o, _ := p.offer(proofNew, askConfirm, acct)
+	for _, path := range []string{"/api/v1/account/confirm", "/api/v1/account/proof/confirm"} {
+		if w := e.do("POST", path, `{"code":"000000"}`, link); w.Code != 404 && w.Code != 405 {
+			t.Errorf("the route %s still answers: %d", path, w.Code)
+		}
+	}
+	o, _ := p.offer(proofNew, askMove, owner)
 	var stored int
 	if err := e.admin.QueryRow(context.Background(), `SELECT count(*) FROM phone_proof WHERE position($1::bytea IN code_mac) > 0`, []byte(o.Code)).Scan(&stored); err != nil || stored != 0 {
 		t.Errorf("the code is kept readable: %d %v", stored, err)
-	}
-
-	// A number that could not be told is no number; chatter gets no answer.
-	for _, m := range [][2]string{{"", o.Message}, {ana, "oi, tudo bem?"}, {ana, "SIM"}, {ana, "menu"}} {
-		if got := p.writes(m[0], m[1]); got != "" {
-			t.Errorf("%q from %q answered %q", m[1], m[0], got)
-		}
-	}
-	// Another number than the account's: nothing.
-	if got := p.writes(stranger, o.Message); !strings.Contains(got, "não vale") {
-		t.Errorf("wrong sender: %q", got)
-	}
-	if got := p.writes(stranger, "SIM"); got != "" || p.state(proofState, acct) != "waiting" {
-		t.Errorf("wrong sender then SIM: %q %s", got, p.state(proofState, acct))
-	}
-	// The account's number, in its old form, and typed in small letters.
-	warning := p.writes(anaOld, strings.ToLower(o.Message))
-	for _, want := range []string{"computador", "todas as lojas", "responda SIM", "não responda"} {
-		if !strings.Contains(warning, want) {
-			t.Errorf("warning without %q: %s", want, warning)
-		}
-	}
-	// Received is not confirmed.
-	if p.state(proofState, acct) != "received" || e.allShops(acct) {
-		t.Fatal("released without SIM")
-	}
-	if w := e.do("POST", proofUse, "", acct); w.Code != 403 {
-		t.Errorf("used without SIM: %d", w.Code)
-	}
-	if got := p.writes(stranger, "sim"); got != "" || p.state(proofState, acct) != "received" {
-		t.Errorf("SIM of another number: %q", got)
-	}
-	if got := p.writes(ana, " Sim! "); !strings.Contains(got, "Pronto") {
-		t.Errorf("SIM: %q", got)
-	}
-	// Only the session that showed the code takes it.
-	if p.state(proofState, strangers) != "none" {
-		t.Error("another session sees it")
-	}
-	if w := e.do("POST", proofUse, "", strangers); w.Code != 403 || e.allShops(strangers) {
-		t.Errorf("another session used it: %d", w.Code)
-	}
-	if w := e.do("POST", proofUse, "", acct); w.Code != 204 || !e.allShops(acct) {
-		t.Fatalf("use: %d %s", w.Code, w.Body)
-	}
-	// Once.
-	if w := e.do("POST", proofUse, "", acct); w.Code != 403 {
-		t.Errorf("used twice: %d", w.Code)
-	}
-	if got := p.writes(ana, o.Message); !strings.Contains(got, "não vale") {
-		t.Errorf("the code again: %q", got)
 	}
 }
 
 func TestProofsExpireAndAFloodIsIgnored(t *testing.T) {
 	e := setup(t)
 	e.publish(e.login("a@exemplo.test"), 1)
-	_, token := e.askLink("a", ana)
-	acct, _ := e.enter(token)
+	acct := e.register("a", ana, "ana@exemplo.test")
 	p := newPlatform(e)
+	const newOne = "+5581912341234"
 
-	old, _ := p.offer(proofNew, askConfirm, acct)
+	old, _ := p.offer(proofNew, askMove, acct)
 	// A new code ends the one before.
-	o, _ := p.offer(proofNew, askConfirm, acct)
-	if got := p.writes(ana, old.Message); !strings.Contains(got, "não vale") {
+	o, _ := p.offer(proofNew, askMove, acct)
+	if got := p.writes(newOne, old.Message); !strings.Contains(got, "não vale") {
 		t.Errorf("the replaced code: %q", got)
 	}
 	e.exec(`UPDATE phone_proof SET expires_at = now() - interval '1 second'`)
-	if got := p.writes(ana, o.Message); !strings.Contains(got, "não vale") {
+	if got := p.writes(newOne, o.Message); !strings.Contains(got, "não vale") {
 		t.Errorf("expired code: %q", got)
 	}
-	// Expired between the message and the SIM, and between the SIM and the use.
-	o, _ = p.offer(proofNew, askConfirm, acct)
-	p.writes(ana, o.Message)
+	// Expired between the message and the SIM.
+	o, _ = p.offer(proofNew, askMove, acct)
+	p.writes(newOne, o.Message)
 	e.exec(`UPDATE phone_proof SET expires_at = now() - interval '1 second'`)
-	if got := p.writes(ana, "SIM"); got != "" {
+	if got := p.writes(newOne, "SIM"); got != "" {
 		t.Errorf("SIM after the time: %q", got)
-	}
-	o, _ = p.offer(proofNew, askConfirm, acct)
-	p.writes(ana, o.Message)
-	p.writes(ana, "SIM")
-	e.exec(`UPDATE phone_proof SET expires_at = now() - interval '1 second'`)
-	if w := e.do("POST", proofUse, "", acct); w.Code != 403 || e.allShops(acct) {
-		t.Errorf("used after the time: %d", w.Code)
-	}
-	// Wrong numbers use the proof up.
-	o, _ = p.offer(proofNew, askConfirm, acct)
-	for i := range 5 {
-		p.writes("+55819000011"+string(rune('0'+i))+"0", o.Message)
-	}
-	if got := p.writes(ana, o.Message); !strings.Contains(got, "não vale") {
-		t.Errorf("after five wrong numbers: %q", got)
 	}
 	// One number cannot make the platform answer without end.
 	answered := 0
@@ -232,9 +167,9 @@ func TestProofsExpireAndAFloodIsIgnored(t *testing.T) {
 	}
 	// Nor can one account ask for codes without end.
 	for range 20 {
-		e.do("POST", proofNew, askConfirm, acct)
+		e.do("POST", proofNew, askMove, acct)
 	}
-	if w := e.do("POST", proofNew, askConfirm, acct); w.Code != 429 {
+	if w := e.do("POST", proofNew, askMove, acct); w.Code != 429 {
 		t.Errorf("codes without end: %d", w.Code)
 	}
 }
@@ -289,8 +224,9 @@ func TestEnteringTheShopByWritingToThePlatform(t *testing.T) {
 	if err := e.admin.QueryRow(context.Background(), `SELECT phone, name, phone_verified FROM customer_link WHERE tenant_id = $1`, e.ids["a"]).Scan(&phone, &name, &verified); err != nil {
 		t.Fatal(err)
 	}
-	if phone != ana || name != "Ana" || !verified || !e.allShops(acct) {
-		t.Errorf("link: %s %s %v, confirmed %v", phone, name, verified, e.allShops(acct))
+	// The session is one of a link: it serves to order there, not to see the whole account.
+	if phone != ana || name != "Ana" || !verified || e.allShops(acct) {
+		t.Errorf("link: %s %s %v, sees all %v", phone, name, verified, e.allShops(acct))
 	}
 	if w := e.do("POST", shopA+"/session", `{}`, browser); w.Code != 403 {
 		t.Errorf("twice: %d", w.Code)

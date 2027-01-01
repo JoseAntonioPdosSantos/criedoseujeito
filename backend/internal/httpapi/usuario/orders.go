@@ -10,6 +10,8 @@ import (
 
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/commerce"
+	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/ordering"
@@ -133,10 +135,23 @@ func (s *server) customerOrders(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Orders []customerOrder `json:"orders"`
 	}{[]customerOrder{}}
+	full, ok := s.fullHistory(w, r)
+	if !ok {
+		return
+	}
 	err := s.Links.Records(r.Context(), comum.CustomerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
-		orders, err := ordering.OfLink(r.Context(), tx, c.LinkID, time.Now())
+		now := time.Now()
+		orders, err := ordering.OfLink(r.Context(), tx, c.LinkID, now)
 		for _, o := range orders {
-			out.Orders = append(out.Orders, forCustomer(o))
+			mine := forCustomer(o)
+			if !full && !c.Preview {
+				// By a link or code alone: only what is still going on, and never the address (decision 0063).
+				if !ongoing(o.Status, o.Day, now) {
+					continue
+				}
+				mine.Address = ""
+			}
+			out.Orders = append(out.Orders, mine)
 		}
 		return err
 	})
@@ -186,13 +201,33 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 		}
 		order, created, err = ordering.Submit(r.Context(), tx, c.LinkID, c.Phone, r.Header.Get("Idempotency-Key"), in, time.Now())
 		if err == nil && created {
-			err = gift.Mark(r.Context(), tx, order.ID, choice)
+			if err = gift.Mark(r.Context(), tx, order.ID, choice); err == nil {
+				err = s.Protect.Attach(r.Context(), tx, order.ID, choice)
+			}
 		}
 		return err
 	})
+	// Where the order came from, kept apart: it never changes the answer.
+	if err == nil && created {
+		if c, noCookie := r.Cookie(comum.QuoteCookie); noCookie == nil && commerce.On() {
+			if keep := db.WithTenant(r.Context(), s.Pool, tenantID, func(tx pgx.Tx) error {
+				return commerce.Attribute(r.Context(), tx, c.Value, order.ID)
+			}); keep != nil {
+				s.Log.Error("quote not attributed", "error", keep)
+			}
+		}
+	}
 	if errors.Is(err, errSimulated) {
 		writeSimulated(w, customer.ShopName, order)
 		return
+	}
+	if errors.Is(err, ordering.ErrFull) && !customer.Preview {
+		// The order's transaction was undone; the count of refusals is kept apart and never changes the answer.
+		if keep := s.Links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) error {
+			return ordering.RecordRefusal(r.Context(), tx, c.LinkID, r.Header.Get("Idempotency-Key"), in.Day)
+		}); keep != nil {
+			s.Log.Error("refusal not recorded", "error", keep)
+		}
 	}
 	if err != nil {
 		s.choiceError(w, r, who, err, s.OrderError)

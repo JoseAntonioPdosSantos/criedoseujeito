@@ -1,0 +1,190 @@
+{{define "head"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.}} · Crie do Seu Jeito</title>
+{{end}}
+
+{{define "terms"}}
+<label for="pack-{{.ID}}">Quanto vem na embalagem</label>
+<input id="pack-{{.ID}}" name="pack" inputmode="decimal" required>
+<label for="unit-{{.ID}}">Unidade</label>
+<select id="unit-{{.ID}}" name="unit">{{range .Units}}<option>{{.}}</option>{{end}}</select>
+<label for="price-{{.ID}}">Preço da embalagem (R$)</label>
+<input id="price-{{.ID}}" name="price" inputmode="decimal" required>
+<label for="min-{{.ID}}">Mínimo de embalagens</label>
+<input id="min-{{.ID}}" name="min" inputmode="numeric" value="1" required>
+<label for="freight-{{.ID}}">Frete (R$; vazio se não informado)</label>
+<input id="freight-{{.ID}}" name="freight" inputmode="decimal">
+<label for="lead-{{.ID}}">Prazo de entrega em dias</label>
+<input id="lead-{{.ID}}" name="lead" inputmode="numeric" value="0">
+<label for="valid-{{.ID}}">Vale até</label>
+<input id="valid-{{.ID}}" name="valid" type="date" required>
+{{end}}
+
+{{define "shop"}}{{template "head" "Insumos e compras"}}<link rel="stylesheet" href="/painel/cozinha.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Insumos e compras</h1>
+<p class="nota">Necessidade bruta das encomendas confirmadas, pelas fichas técnicas. O sistema não tem saldo de estoque: não é o que falta comprar. Nada aqui é pagamento nem pedido de compra.</p>
+{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
+{{if .Saved}}<p role="status"><strong>Feito.</strong></p>{{end}}
+
+<h2>Necessidade do período</h2>
+<form method="get" action="/painel/insumos">
+<input type="hidden" name="loja" value="{{.Shop}}">
+<label for="inicio">De</label><input id="inicio" name="inicio" type="date" value="{{.From}}" required>
+<label for="fim">Até</label><input id="fim" name="fim" type="date" value="{{.To}}" required>
+<div class="acoes"><button type="submit" class="secundario">Calcular</button></div>
+</form>
+{{with .Plan}}
+<p>{{.Orders}} encomendas confirmadas, {{.Lines}} itens: {{.Complete}} calculados por inteiro, {{.Partial}} incompletos e {{.Out}} fora da conta.</p>
+{{if not .Whole}}<p class="erro">Cobertura parcial: os valores abaixo são o mínimo, não o total.</p>{{end}}
+<ul class="lista">
+{{range .Needs}}<li><strong>{{.Name}}</strong><p>Usar {{qty .UseMilli .Kind}} · comprar ao menos {{qty .BuyMilli .Kind}}</p></li>
+{{else}}<li>Nenhum insumo calculado no período.</li>{{end}}
+</ul>
+{{with .Left}}<h2>Fora da conta</h2><ul class="lista">{{range .}}<li>{{.Product}}: {{.Reason}} ({{.Lines}})</li>{{end}}</ul>{{end}}
+{{else}}<p class="nota">O seu plano não inclui fichas técnicas: a necessidade não pode ser calculada.</p>{{end}}
+
+<h2>Ofertas de fornecedores</h2>
+<form method="get" action="/painel/insumos">
+<input type="hidden" name="loja" value="{{.Shop}}">
+<label for="insumo">Insumo</label><input id="insumo" name="insumo" value="{{.Search}}" maxlength="80" required>
+<div class="acoes"><button type="submit" class="secundario">Buscar ofertas</button></div>
+</form>
+{{if .Search}}<ul class="lista">
+{{range .Offers}}<li><strong>{{.Item}}</strong> · {{.Supplier}} ({{.City}}/{{.UF}})
+<p>{{qty .PackMilli .Kind}} por {{reais .PriceCents}} · mínimo {{.MinPacks}} · frete {{reais .FreightCents}} · prazo {{.LeadDays}} dias · até {{date .ValidUntil}}</p></li>
+{{else}}<li>Nenhuma oferta válida para esse insumo.</li>{{end}}
+</ul>{{end}}
+
+<h2>Pedir cotação</h2>
+<form method="post" action="{{.Action}}">
+<p class="nota">Os fornecedores do estado veem o insumo, a quantidade, a cidade e a data. Não veem a loja.</p>
+<label for="item">Insumo</label><input id="item" name="item" maxlength="80" required>
+<label for="qty">Quantidade</label><input id="qty" name="qty" inputmode="decimal" required>
+<label for="unit">Unidade</label><select id="unit" name="unit">{{range .Units}}<option>{{.}}</option>{{end}}</select>
+<label for="city">Cidade</label><input id="city" name="city" maxlength="80" required>
+<label for="uf">Estado (UF)</label><input id="uf" name="uf" maxlength="2" required>
+<label for="needed">Para quando</label><input id="needed" name="needed" type="date" required>
+<div class="acoes"><button type="submit" name="action" value="ask">Enviar pedido de cotação</button></div>
+</form>
+
+<h2>Seus pedidos de cotação</h2>
+<ul class="lista">
+{{range $r := .Requests}}<li>
+<strong>{{$r.Item}}</strong> · {{qty $r.QtyMilli $r.Kind}} · para {{date $r.NeededBy}} · <span class="estado">{{states $r.Status}}</span>
+{{range $q := $r.Quotes}}
+<p>{{$q.Supplier}}: {{qty $q.PackMilli $r.Kind}} por {{reais $q.PriceCents}} × {{$q.Total.Packs}} = {{reais $q.Total.GoodsCents}} · frete {{reais $q.FreightCents}} · total entregue {{reais $q.Total.TotalCents}} · prazo {{$q.LeadDays}} dias · até {{date $q.ValidUntil}} · <span class="estado">{{states $q.Status}}</span></p>
+{{with $q.Conditions}}<p class="nota">{{.}}</p>{{end}}
+{{if and (eq $r.Status "OPEN") (eq $q.Status "SENT")}}
+<form method="post" action="{{$.Action}}">
+<input type="hidden" name="request" value="{{$r.ID}}"><input type="hidden" name="quote" value="{{$q.ID}}"><input type="hidden" name="version" value="{{$q.Version}}">
+<label for="name-{{$q.ID}}">Seu nome</label><input id="name-{{$q.ID}}" name="name" maxlength="80" required>
+<label for="phone-{{$q.ID}}">Seu telefone</label><input id="phone-{{$q.ID}}" name="phone" maxlength="30" required>
+<label class="opcao"><input type="checkbox" name="share" value="1" required> Autorizo enviar meu nome e telefone a este fornecedor</label>
+<div class="acoes"><button type="submit" name="action" value="accept">Aceitar esta cotação</button></div>
+</form>
+{{end}}
+{{else}}<p class="nota">Ainda sem cotação.</p>{{end}}
+{{if or (eq $r.Status "OPEN") (eq $r.Status "ACCEPTED")}}
+<form method="post" action="{{$.Action}}"><input type="hidden" name="request" value="{{$r.ID}}">
+<div class="acoes"><button type="submit" name="action" value="cancel" class="secundario">Cancelar este pedido</button></div></form>
+{{end}}
+</li>{{else}}<li>Nenhum pedido de cotação.</li>{{end}}
+</ul>
+
+{{if .Group}}
+<h2>Compras coletivas</h2>
+<p class="nota">Participar registra uma intenção: não há cobrança nem pedido. O total só aparece quando há pelo menos 3 lojas.</p>
+<ul class="lista">
+{{range $l := .Lots}}<li>
+<strong>{{$l.Item}}</strong> · {{$l.Supplier}} · <span class="estado">{{states $l.Status}}</span>
+<p>{{qty $l.PackMilli $l.Kind}} por {{reais $l.PriceCents}} · mínimo de {{$l.MinPacks}} embalagens · até {{when $l.ClosesAt}}</p>
+<p>Retirada: {{$l.Pickup}}</p><p class="nota">{{$l.Terms}}</p>
+<p class="nota">Total das lojas: {{with $l.Total}}{{.}} embalagens{{else}}ainda sem lojas suficientes para informar{{end}}.</p>
+{{if eq $l.MineStatus "ACTIVE"}}<p>Você participa com {{$l.Mine}} embalagens.</p>{{end}}
+{{if eq $l.Status "OPEN"}}
+<form method="post" action="{{$.Action}}">
+<input type="hidden" name="lot" value="{{$l.ID}}"><input type="hidden" name="terms" value="{{$l.TermsHash}}">
+<label for="packs-{{$l.ID}}">Quantas embalagens</label><input id="packs-{{$l.ID}}" name="packs" inputmode="numeric" value="{{if $l.Mine}}{{$l.Mine}}{{end}}">
+<label class="opcao"><input type="checkbox" name="agree" value="1"> Li a retirada e as condições desta compra</label>
+<div class="acoes"><button type="submit" name="action" value="join">Participar</button>
+{{if eq $l.MineStatus "ACTIVE"}}<button type="submit" name="action" value="leave" class="secundario">Sair desta compra</button>{{end}}</div>
+</form>
+{{end}}
+</li>{{else}}<li>Nenhuma compra coletiva aberta.</li>{{end}}
+</ul>
+{{end}}
+<p class="nota"><a href="/painel">Voltar ao painel</a></p>
+</main>
+</body>
+</html>{{end}}
+
+{{define "portal"}}{{template "head" "Fornecedor"}}<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/fornecedor/estilo.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Área do fornecedor</h1>
+{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
+{{if .Saved}}<p role="status"><strong>Feito.</strong></p>{{end}}
+{{if not .Who.ID}}
+<form method="post" action="/fornecedor">
+<label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username" required>
+<label for="password">Senha</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+<div class="acoes"><button type="submit" name="action" value="login">Entrar</button></div>
+</form>
+<p class="nota">O cadastro de fornecedor é feito pela plataforma.</p>
+{{else}}
+<p>{{.Who.Name}} · {{.Who.City}}/{{.Who.UF}}</p>
+<form method="post" action="/fornecedor"><div class="acoes"><button type="submit" name="action" value="logout" class="secundario">Sair</button></div></form>
+
+<h2>Pedidos de cotação do seu estado</h2>
+<p class="nota">A loja não é identificada. Nome e telefone só aparecem se ela aceitar a sua cotação.</p>
+<ul class="lista">
+{{range $r := .Requests}}<li>
+<strong>{{$r.Item}}</strong> · {{qty $r.QtyMilli $r.Kind}} · {{$r.City}}/{{$r.UF}} · para {{date $r.NeededBy}} · <span class="estado">{{states $r.Status}}</span>
+{{range $q := $r.Quotes}}<p>Sua cotação: {{qty $q.PackMilli $r.Kind}} por {{reais $q.PriceCents}} · <span class="estado">{{states $q.Status}}</span></p>
+{{if $q.ContactPhone}}<p>Contato da loja: {{$q.ContactName}} · {{$q.ContactPhone}}</p>{{end}}
+{{if eq $q.Status "SENT"}}<form method="post" action="/fornecedor"><input type="hidden" name="request" value="{{$r.ID}}"><div class="acoes"><button type="submit" name="action" value="withdraw" class="secundario">Retirar cotação</button></div></form>{{end}}
+{{end}}
+{{if eq $r.Status "OPEN"}}
+<details><summary>Cotar este pedido</summary>
+<form method="post" action="/fornecedor">
+<input type="hidden" name="request" value="{{$r.ID}}">
+{{template "terms" (dict $r.ID $.Units)}}
+<label for="cond-{{$r.ID}}">Condições (opcional)</label><textarea id="cond-{{$r.ID}}" name="conditions" maxlength="300"></textarea>
+<div class="acoes"><button type="submit" name="action" value="quote">Enviar cotação</button></div>
+</form>
+</details>
+{{end}}
+</li>{{else}}<li>Nenhum pedido agora.</li>{{end}}
+</ul>
+
+<h2>Suas ofertas</h2>
+<ul class="lista">
+{{range .Offers}}<li><strong>{{.Item}}</strong><p>{{qty .PackMilli .Kind}} por {{reais .PriceCents}} · mínimo {{.MinPacks}} · frete {{reais .FreightCents}} · até {{date .ValidUntil}}</p>
+<form method="post" action="/fornecedor"><input type="hidden" name="offer" value="{{.ID}}"><div class="acoes"><button type="submit" name="action" value="withdraw-offer" class="secundario">Retirar oferta</button></div></form></li>
+{{else}}<li>Nenhuma oferta publicada.</li>{{end}}
+</ul>
+<h2>Publicar oferta</h2>
+<form method="post" action="/fornecedor">
+<label for="item">Insumo</label><input id="item" name="item" maxlength="80" required>
+{{template "terms" (dict "offer" .Units)}}
+<div class="acoes"><button type="submit" name="action" value="offer">Publicar</button></div>
+</form>
+
+{{with .Lots}}<h2>Compras coletivas</h2><ul class="lista">
+{{range .}}<li><strong>{{.Item}}</strong> · <span class="estado">{{states .Status}}</span>
+<p>mínimo de {{.MinPacks}} · até {{when .ClosesAt}} · total das lojas: {{with .Total}}{{.}} embalagens{{else}}menos de 3 lojas{{end}}</p></li>{{end}}
+</ul>{{end}}
+{{end}}
+</main>
+</body>
+</html>{{end}}

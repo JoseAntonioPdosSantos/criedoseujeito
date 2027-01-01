@@ -15,7 +15,7 @@ import (
 // The content of a shop, in the order the references allow. What is not here is kept: the shop's row without a name,
 // its addresses, what was charged and paid, the audit, the complaints and the trust records.
 var content = []string{
-	"payment_receipt", "test_link", "order_photo", "order_delivery", "order_cost_snapshot", "order_gift", "customer_order", "review",
+	"payment_receipt", "test_link", "capacity_refusal", "order_photo", "order_delivery", "order_cost_snapshot", "order_gift", "customer_order", "review",
 	"guide_feedback", "guide_progress", "guide_profile",
 	"account_shop", "customer_session", "phone_code", "customer_link",
 	"chat_flow_contact", "chat_contact", "chat_device", "chat_flow", "chat_menu",
@@ -23,7 +23,7 @@ var content = []string{
 	"cost_consumption_history", "cost_consumption", "cost_reference", "cost_policy_history", "cost_policy",
 	"cost_closing_history", "cost_closing", "ready_stock", "ready_day", "ready_item",
 	"import_item", "import_batch", "import_photo", "product_image", "brand_draft", "brand_revision", "brand_asset",
-	"catalog", "schedule", "store_profile", "shop_visitor", "company_claim", "membership",
+	"catalog", "schedule", "store_profile", "shop_visitor", "company_claim", "commerce_quote", "mcp_action", "mcp_grant", "discovery_event", "discovery_profile", "discovery_listing", "supply_quote", "supply_request", "group_pledge", "intelligence_optin", "webhook_delivery", "webhook_subscription", "membership",
 }
 
 func erase(ctx context.Context, tx pgx.Tx, tenantID string, now time.Time) error {

@@ -18,6 +18,9 @@ func apply(ctx context.Context, tx pgx.Tx, c *Contract, x Change, from string, s
 		if !done {
 			return decide(ctx, tx, x.ID, "NOT_APPLIED", "Não há plano gratuito configurado.")
 		}
+		if err := dropFounderEnd(ctx, tx, c.ID); err != nil {
+			return err
+		}
 		return decide(ctx, tx, x.ID, "APPLIED", "")
 	}
 	if x.versionID == nil || x.PriceCents == nil || x.Cycle == nil {
@@ -75,7 +78,19 @@ func apply(ctx context.Context, tx pgx.Tx, c *Contract, x Change, from string, s
 			return err
 		}
 	}
-	return decide(ctx, tx, x.ID, "APPLIED", "")
+	if err := decide(ctx, tx, x.ID, "APPLIED", ""); err != nil {
+		return err
+	}
+	// Another plan or cycle in effect: what was to follow the founder's price no longer applies.
+	if x.Origin == "OWNER" {
+		if err := dropFounderEnd(ctx, tx, c.ID); err != nil {
+			return err
+		}
+	}
+	if x.founderMonths != nil && x.founderList != nil {
+		return seatFounder(ctx, tx, c, x, from)
+	}
+	return nil
 }
 
 // goFree ends the paid plan: the same contract goes on, on the free plan. Nothing is erased. It reports false when no

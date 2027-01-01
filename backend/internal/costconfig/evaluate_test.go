@@ -76,12 +76,17 @@ func book(skip ...string) *costing.Book {
 			list = append(list, s)
 		}
 	}
-	return costing.NewBook(list)
+	for i := range list {
+		if list[i].Target.AttrID == "caixa" {
+			list[i].Incidence = "unit" // the same box for every size, and said so
+		}
+	}
+	return costing.NewBook(list).Declare(costing.Declaration{ProductID: "torta", Packaging: "included"})
 }
 
 func sheetBase() costing.Sheet {
 	ref := costing.TargetRef{ProductID: "torta"}
-	return costing.Sheet{Kind: costing.Target, Target: &ref, Active: true, OutputKind: costing.Unit, Result: costing.TestResult(costing.Complete, p64(1_000_000), p64(1_000_000))}
+	return costing.Sheet{Kind: costing.Target, Target: &ref, Active: true, OutputKind: costing.Unit, Incidence: "unit", Result: costing.TestResult(costing.Complete, p64(1_000_000), p64(1_000_000))}
 }
 
 // rule is the consumption of one attribute, as the store would read it.
@@ -220,15 +225,19 @@ func TestWhatIsNotKnownIsNeverZero(t *testing.T) {
 	if *ev.UnitMicro != 29_500_000-12_000_000-3_000_000 {
 		t.Errorf("only what is known is added: %d", *ev.UnitMicro)
 	}
-	// A base that is charged and has no sheet is unknown too; a free base with no sheet is not asked for.
+	// A base with no sheet is unknown whether or not the menu charges for it; only a declaration takes it out.
 	ev = Evaluate(torta(), sel("p", "r1"), book("base"), base(t, costing.StrategyEqual))
 	if l := line(t, ev, "", ""); l.Code != "BASE" || l.CostMicro != nil || ev.State != costing.Partial {
 		t.Errorf("base: %+v", l)
 	}
 	free := torta()
 	free.BaseCents = p64(0)
-	if ev = Evaluate(free, sel("p", "r1"), book("base"), base(t, costing.StrategyEqual)); ev.State != costing.Complete {
+	if ev = Evaluate(free, sel("p", "r1"), book("base"), base(t, costing.StrategyEqual)); ev.State != costing.Partial {
 		t.Errorf("a free base without sheet: %s", ev.State)
+	}
+	declared := book("base").Declare(costing.Declaration{ProductID: "torta", Base: "not_applicable", Packaging: "not_applicable"})
+	if ev = Evaluate(free, sel("p", "r1"), declared, base(t, costing.StrategyEqual)); ev.State != costing.Complete {
+		t.Errorf("declared without base cost: %s %+v", ev.State, ev.Lines)
 	}
 	// Nothing known at all: unavailable, with no cost, not R$ 0,00.
 	ev = Evaluate(torta(), sel("p", "r1"), costing.NewBook(nil), nil)

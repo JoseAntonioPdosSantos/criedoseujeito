@@ -1,7 +1,6 @@
 'use strict';
-// The customer's account: the shops where they ordered, a photo, and the e-mail
-// and password that let them enter without a link. Everything is decided by the
-// server; this only shows it.
+// The customer's account (decision 0063): an e-mail and a password. A link or code of a shop, without signing in,
+// serves only to order there and to make the account. Everything is decided by the server; this only shows it.
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const node = document.createElement(tag);
@@ -15,7 +14,16 @@ const el = (tag, props = {}, ...kids) => {
 const say = (id, text, error) => { const n = $(id); n.textContent = text; n.classList.toggle('error', !!error); n.classList.toggle('ok', !error && !!text); };
 
 // The shop the person came from, if any: after entering, they are taken to it.
-const wanted = new URLSearchParams(location.search).get('loja') || '';
+// Only the name of a shop, never a path: it becomes the address of the "Voltar à loja" link.
+const shopNamed = new URLSearchParams(location.search).get('loja') || '';
+const wanted = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(shopNamed) ? shopNamed : '';
+// "Já tenho conta", asked in a shop: the sign-in is shown even to who came by a link, and then the shop again.
+const signingIn = new URLSearchParams(location.search).get('entrar') === '1';
+// A link from an e-mail: its token comes after "#" and leaves the address at once.
+const fromEmail = /^#(confirmar|redefinir)=([\w-]{20,100})$/.exec(location.hash);
+if (fromEmail) history.replaceState(null, '', location.pathname);
+// The same, opened over a page of the account already there.
+addEventListener('hashchange', () => { if (/^#(confirmar|redefinir)=/.test(location.hash)) location.reload(); });
 
 async function call(method, path, body) {
   const init = {method, headers: {}};
@@ -27,25 +35,114 @@ async function call(method, path, body) {
   return data;
 }
 
-const show = which => { for (const id of ['loading', 'login', 'home']) $(id).hidden = id !== which; };
+const SCREENS = ['loading', 'login', 'forgot', 'reset', 'verify', 'visitor', 'welcome', 'home'];
+const show = which => { for (const id of SCREENS) $(id).hidden = id !== which; };
 let me;
+// The shop of the link this person came by, to go back to it.
+let backTo = '';
 
 async function start() {
+  if (fromEmail) { await (fromEmail[1] === 'confirmar' ? confirmScreen : resetScreen)(fromEmail[2]); return; }
   try {
     me = await call('GET', '/me');
   } catch (e) {
     if (e.status !== 401) { $('loading').textContent = 'Não foi possível carregar. Tente de novo.'; return; }
-    show('login');
-    $('login-email').focus();
+    signIn();
+    return;
+  }
+  if (me.via !== 'PASSWORD') {
+    // Asked to sign in from a shop: straight to it.
+    if (signingIn || wanted) signIn(); else visitor();
     return;
   }
   if (wanted && await openShop(wanted, true)) return;
   await home();
 }
 
+function signIn(text, error) {
+  show('login');
+  say('login-message', text || '', error);
+  $('login-email').focus();
+}
+
+// Who has only the link or code of a shop: back to the shop, or make the account.
+function visitor() {
+  backTo = me.shop ? me.shop.slug : backTo;
+  $('visitor-shop').hidden = !me.shop;
+  if (me.shop) { $('visitor-shop').href = `/${me.shop.slug}/a`; $('visitor-shop').textContent = `Voltar à loja ${me.shop.name}`; }
+  $('create-form').hidden = me.hasPassword;
+  $('visitor-has').hidden = !me.hasPassword;
+  $('fresh-box').hidden = !me.fresh;
+  show('visitor');
+}
+
+function forgot() {
+  show('forgot');
+  say('forgot-message', '');
+  $('forgot-email').value = $('login-email').value;
+  $('forgot-email').focus();
+}
+$('forgot-open').onclick = forgot;
+$('visitor-forgot').onclick = forgot;
+$('reset-again').onclick = forgot;
+$('forgot-back').onclick = () => signIn();
+$('forgot-form').onsubmit = async event => {
+  event.preventDefault();
+  const email = $('forgot-email').value.trim();
+  if (!email) { say('forgot-message', 'Informe o e-mail.', true); return; }
+  $('forgot-submit').disabled = true;
+  try {
+    say('forgot-message', (await call('POST', '/password/forgot', {email})).message);
+  } catch (e) { say('forgot-message', e.status ? e.message : 'Sem conexão. Tente de novo.', true); }
+  $('forgot-submit').disabled = false;
+};
+
+async function resetScreen(token) {
+  show('reset');
+  try {
+    await call('POST', '/password/check', {token});
+  } catch (e) {
+    say('reset-message', e.status ? e.message : 'Sem conexão. Abra o link de novo.', true);
+    $('reset-submit').disabled = true;
+    return;
+  }
+  $('reset-password').focus();
+  $('reset-form').onsubmit = async event => {
+    event.preventDefault();
+    const password = $('reset-password').value;
+    if (Campos.password.problem(password)) { say('reset-message', Campos.password.problem(password), true); $('reset-password').focus(); return; }
+    $('reset-submit').disabled = true;
+    try {
+      await call('POST', '/password/reset', {token, password});
+      $('reset-password').value = '';
+      signIn('Senha trocada. Entre com a nova senha.');
+      return;
+    } catch (e) { say('reset-message', e.message, true); }
+    $('reset-submit').disabled = false;
+  };
+}
+
+// The address is confirmed by pressing the button, not by opening the page: mail programs open links.
+async function confirmScreen(token) {
+  show('verify');
+  $('verify-submit').focus();
+  $('verify-submit').onclick = async () => {
+    $('verify-submit').disabled = true;
+    try {
+      await call('POST', '/email/confirm', {token});
+      say('verify-message', 'E-mail confirmado.');
+      $('verify-submit').hidden = true;
+    } catch (e) {
+      say('verify-message', e.message, true);
+      $('verify-submit').disabled = false;
+    }
+    $('verify-go').hidden = false;
+  };
+}
+
 // The sections of the person's space, by the address after "#". A new one (decision 0057) is a link in the
 // menu, a section with id view-<name> and a line here.
-const VIEWS = {visao: showOverview, pedidos: showOrders, pedido: showOrder, lojas: showShops, perfil: () => {}, seguranca: showSecurity, privacidade: () => {}};
+const VIEWS = {visao: showOverview, pedidos: showOrders, pedido: showOrder, lojas: showShops, perfil: () => {}, seguranca: showSecurity, privacidade: showRights};
 
 const STATUS = {ENVIADO: 'Aguardando a loja', CONFIRMADO: 'Confirmado', RECUSADO: 'Não aceito', EXPIRADO: 'Sem resposta no prazo', CANCELADO: 'Cancelado'};
 const brl = cents => (cents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
@@ -65,34 +162,10 @@ const orderRow = o => el('li', {className: 'order-row'},
     el('small', {textContent: `${o.protocol} · feito em ${Fuso.date(o.createdAt)} · para ${when(o)}`}),
     el('span', {className: 'order-state'}, el('b', {textContent: STATUS[o.status] || 'Situação não informada'}), el('span', {textContent: worth(o.value)}))));
 
-// How a session by link is confirmed: writing to the platform when its number is connected, else the shop's code.
-function waysToConfirm(direct) {
-  $('confirm-direct').hidden = !direct;
-  $('confirm-shop').hidden = direct;
-}
-$('confirm-other').onclick = () => { Prova.stop(); waysToConfirm(false); $('confirm-send').focus(); };
-$('confirm-write').onclick = async () => {
-  $('confirm-write').disabled = true;
-  say('confirm-message', '');
-  try {
-    const offer = await call('POST', '/proof', {purpose: 'confirm'});
-    Prova.show($('confirm-proof'), offer, {
-      state: () => call('GET', '/proof?purpose=confirm'),
-      done: async () => {
-        await call('POST', '/proof/confirm', {});
-        await refresh();
-        await route(false);
-      },
-    });
-  } catch (e) { fail('confirm-message', e); }
-  $('confirm-write').disabled = false;
-};
-
 async function home() {
   await refresh();
-  waysToConfirm(!!me.direct);
-  $('fresh-box').hidden = !me.fresh;
   await window.Presentes.setup(me.gifts);
+  await window.Pessoal.setup();
   show('home');
   await route(false);
 }
@@ -105,26 +178,21 @@ async function refresh() {
   $('handle').value = me.handle ? `@${me.handle}` : '';
   // Chosen once: afterwards it is only shown.
   $('handle').readOnly = !!me.handle;
-  $('handle-sure-label').hidden = $('handle-save').hidden = !!me.handle;
+  $('handle-sure-label').hidden = $('handle-save').hidden = !!me.handle || !me.space;
+  $('space-off').hidden = me.space;
   const avatar = $('avatar');
   if (me.hasPhoto) avatar.replaceChildren(el('img', {src: `/api/v1/account/photo?t=${Date.now()}`, alt: '', width: 84, height: 84}));
   else avatar.textContent = (me.name || '?').trim().slice(0, 1).toUpperCase();
   $('photo-remove').hidden = !me.hasPhoto;
 
-  // The way in without a link.
-  const viaPassword = me.hasPassword && me.via === 'PASSWORD';
-  $('creds-intro').textContent = !me.hasPassword
-    ? 'Cadastre um e-mail e uma senha para entrar aqui sem precisar do link do WhatsApp. Sem isso, só o link entra na sua conta.'
-    : me.via === 'LINK'
-      ? `O seu e-mail é ${me.email}. Como você entrou pelo link do WhatsApp, pode definir uma nova senha com um código em vez da antiga.`
-      : `O seu e-mail é ${me.email}. Para trocar, digite a senha atual.`;
-  $('code-box').hidden = me.via !== 'LINK';
+  $('unverified').hidden = me.emailVerified;
+  $('unverified-email').textContent = me.email;
+  $('unverified-shop').hidden = !backTo;
+  if (backTo) $('unverified-shop').href = `/${backTo}/a`;
+  $('creds-intro').textContent = `O seu e-mail é ${me.email}${me.emailVerified ? ', confirmado' : ', ainda não confirmado'}. Um e-mail novo precisa ser confirmado de novo.`;
   $('creds-email').value = me.email || '';
-  $('current-label').hidden = !viaPassword;
-  $('creds-current').required = viaPassword;
-  $('delete-label').hidden = !viaPassword;
-  $('delete-code-box').hidden = viaPassword;
-  $('creds-submit').textContent = me.hasPassword ? 'Trocar e-mail e senha' : 'Salvar e-mail e senha';
+  $('delete-locked').hidden = me.emailVerified;
+  $('delete-label').hidden = $('delete').hidden = !me.emailVerified;
 }
 
 // Shows the section of the address. `moved` takes the focus to it, as a new page would.
@@ -139,9 +207,6 @@ async function route(moved = true) {
     if (link.getAttribute('href') === `#${current}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
   say('space-message', '');
-  // A session by link sees one shop until the code: said where that makes a difference, whether or not there is
-  // anything elsewhere.
-  $('confirm-box').hidden = me.allShops || !['visao', 'pedidos', 'pedido', 'lojas', 'perfil'].includes(name);
   if (moved) $(`h-${name}`).focus({preventScroll: true});
   try {
     await VIEWS[name](...rest.map(decodeURIComponent));
@@ -234,7 +299,7 @@ async function showOrder(slug, protocol) {
     ...(estimate ? [el('p', {className: 'hint', textContent: estimate})] : []),
     el('p', {className: 'hint', textContent: 'Pagamento não registrado na plataforma: é combinado direto com a loja.'}),
     ...(o.erased ? [el('p', {className: 'hint', textContent: 'Os dados pessoais deste pedido já foram apagados pelo prazo de guarda.'})]
-      : o.private ? [el('p', {className: 'hint', textContent: 'Endereço e observações só aparecem para quem entra com e-mail e senha.'})] : []),
+      : []),
     ...(o.repeatable ? [el('button', {type: 'button', className: 'primary', textContent: 'Pedir de novo',
       onclick: () => openShop(o.shop.slug, false, o.protocol)}),
       el('p', {className: 'hint', textContent: 'O pedido abre no montador com os preços e as opções de hoje. Nada é enviado antes de você confirmar.'})] : []),
@@ -288,28 +353,49 @@ $('handle-form').onsubmit = async event => {
   } catch (e) { fail('handle-message', e); }
 };
 
-$('confirm-send').onclick = async () => {
-  $('confirm-send').disabled = true;
+$('resend').onclick = async () => {
+  $('resend').disabled = true;
   try {
-    const sent = await call('POST', '/code');
-    say('confirm-message', `Código enviado pelo WhatsApp de ${sent.name}.`);
-    $('confirm-code').focus();
-  } catch (e) { fail('confirm-message', e); }
-  $('confirm-send').disabled = false;
-};
-$('confirm-form').onsubmit = async event => {
-  event.preventDefault();
-  if (!$('confirm-code').value.trim()) { say('confirm-message', 'Digite o código recebido.', true); return; }
-  try {
-    await call('POST', '/confirm', {code: $('confirm-code').value});
-    $('confirm-code').value = '';
-    say('confirm-message', '');
+    await call('POST', '/email/resend', {});
     await refresh();
-    await route(false);
-  } catch (e) { fail('confirm-message', e); }
+    say('resend-message', me.emailVerified ? 'O seu e-mail já está confirmado.' : 'Link enviado. Confira também a caixa de spam.');
+    if (me.emailVerified) await route(false);
+  } catch (e) { fail('resend-message', e); }
+  $('resend').disabled = false;
 };
 
 // repeat: the order to start again from, once inside the shop.
+// The person's rights over what the account keeps. The server asks for the password; this only shows it.
+const PURPOSES = {GIFT: 'Receber surpresas', GIFT_TASTES: 'Usar meus gostos nas surpresas', HEALTH_SELF: 'Usar minhas alergias', HEALTH_GIFT: 'Usar minhas alergias em presentes'};
+async function showRights() {
+  try {
+    const {consents} = await call('GET', '/privacy');
+    const live = [...new Set(consents.filter(c => !c.revokedAt).map(c => c.purpose))];
+    $('rights-consents').replaceChildren(...(live.length ? live.map(purpose => el('li', {},
+      el('strong', {textContent: PURPOSES[purpose] || purpose}),
+      el('button', {type: 'button', className: 'button', textContent: 'Retirar', 'aria-label': `Retirar autorização: ${PURPOSES[purpose] || purpose}`,
+        onclick: async () => {
+          try {
+            await call('DELETE', `/privacy/consents/${purpose}`);
+            await showRights();
+            say('rights-message', 'Autorização retirada.');
+          } catch (e) { fail('rights-message', e); }
+        }}))) : [el('li', {textContent: 'Nenhuma autorização em vigor.'})]));
+  } catch (e) { fail('rights-message', e); }
+}
+$('export-form').onsubmit = async event => {
+  event.preventDefault();
+  say('rights-message', 'Preparando o arquivo…');
+  try {
+    const copy = await call('POST', '/privacy/export', {password: $('export-password').value});
+    const url = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], {type: 'application/json'}));
+    el('a', {href: url, download: 'meus-dados.json'}).click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    $('export-password').value = '';
+    say('rights-message', copy.partial ? 'Arquivo baixado. Parte dos pedidos ficou de fora.' : 'Arquivo baixado.');
+  } catch (e) { fail('rights-message', e); }
+};
+
 async function openShop(slug, quiet, repeat) {
   try {
     const {url} = await call('POST', `/shops/${encodeURIComponent(slug)}/open`);
@@ -340,7 +426,6 @@ function signInToMove() {
   $('login-email').focus();
 }
 $('have-account').onclick = signInToMove;
-$('number-login').onclick = signInToMove;
 
 $('login-form').onsubmit = async event => {
   event.preventDefault();
@@ -353,7 +438,7 @@ $('login-form').onsubmit = async event => {
     say('login-message', '');
     $('login-password').value = '';
     if (moving) { moving = false; history.replaceState(null, '', '#seguranca'); await home(); }
-    else if (!wanted || !(await openShop(wanted, true))) await home();
+    else if (!wanted || !(await openShop(wanted, true))) { backTo = backTo || wanted; await home(); }
   } catch (e) {
     say('login-message', e.status === 429 ? 'Muitas tentativas. Aguarde alguns minutos.' : e.message, true);
   }
@@ -384,34 +469,80 @@ $('photo-remove').onclick = async () => {
   try { await call('DELETE', '/photo'); say('photo-message', ''); await refresh(); } catch (e) { say('photo-message', e.message, true); }
 };
 
-// The code and the shop that sent it, for who entered by a link. A new code replaces the one before.
+// The code that making the account asks for, sent by the shop of the link. A new code replaces the one before.
 let codeShop = '';
-const proof = input => ({code: $(input).value.trim(), codeShop});
-for (const [button, message, input] of [['code-send', 'code-message', 'creds-code'], ['delete-code-send', 'delete-code-message', 'delete-code']]) {
-  $(button).onclick = async () => {
-    $(button).disabled = true;
-    try {
-      const sent = await call('POST', '/code');
-      codeShop = sent.shop;
-      say(message, `Código enviado pelo WhatsApp de ${sent.name}.`);
-      $(input).focus();
-    } catch (e) { say(message, e.message, true); }
-    $(button).disabled = false;
-  };
+$('code-send').onclick = async () => {
+  $('code-send').disabled = true;
+  try {
+    const sent = await call('POST', '/code');
+    codeShop = sent.shop;
+    say('code-message', `Código enviado pelo WhatsApp de ${sent.name}.`);
+    $('create-code').focus();
+  } catch (e) { say('code-message', e.message, true); }
+  $('code-send').disabled = false;
+};
+
+$('create-form').onsubmit = async event => {
+  event.preventDefault();
+  const email = $('create-email').value.trim(), password = $('create-password').value;
+  if (!email) { say('create-message', 'Informe o e-mail.', true); $('create-email').focus(); return; }
+  if (Campos.password.problem(password)) { say('create-message', Campos.password.problem(password), true); $('create-password').focus(); return; }
+  $('create-submit').disabled = true;
+  say('create-message', '');
+  try {
+    await call('PUT', '/credentials', {email, password, code: $('create-code').value.trim(), codeShop});
+    $('create-password').value = ''; $('create-code').value = '';
+    await welcome();
+  } catch (e) { say('create-message', e.message, true); }
+  $('create-submit').disabled = false;
+};
+$('visitor-login').onclick = () => signIn();
+$('visitor-logout').onclick = async () => {
+  try { await call('POST', '/logout'); } catch { /* leaving anyway */ }
+  location.assign('/conta');
+};
+
+// Right after the password: the @, optional, with free suggestions made from the name.
+async function welcome() {
+  me = await call('GET', '/me');
+  if (me.handle) { await home(); return; }
+  show('welcome');
+  $('h-welcome').focus();
+  let list = [];
+  try { list = (await call('GET', '/handle/suggestions')).suggestions; } catch { /* the field is enough */ }
+  $('suggestions').hidden = !list.length;
+  $('suggestions').replaceChildren(...list.map(handle => el('button', {type: 'button', className: 'button', textContent: `@${handle}`, 'aria-pressed': 'false',
+    onclick: event => {
+      $('welcome-handle').value = `@${handle}`;
+      for (const b of $('suggestions').children) b.setAttribute('aria-pressed', String(b === event.currentTarget));
+    }})));
 }
+$('welcome-handle').oninput = () => { for (const b of $('suggestions').children) b.setAttribute('aria-pressed', 'false'); };
+const leaveWelcome = async () => { history.replaceState(null, '', location.pathname); await home(); };
+$('welcome-later').onclick = leaveWelcome;
+$('welcome-form').onsubmit = async event => {
+  event.preventDefault();
+  if (!$('welcome-handle').value.trim()) { say('welcome-message', 'Escolha uma sugestão ou escreva o @ que você quer.', true); return; }
+  if (!$('welcome-sure').checked) { say('welcome-message', 'Marque que você entende que o @ é para sempre.', true); return; }
+  try {
+    await call('PUT', '/handle', {handle: $('welcome-handle').value, permanent: true});
+    await leaveWelcome();
+  } catch (e) { say('welcome-message', e.message, true); }
+};
 
 $('creds-form').onsubmit = async event => {
   event.preventDefault();
   const email = $('creds-email').value.trim(), password = $('creds-password').value;
   if (!email) { say('creds-message', 'Informe o e-mail.', true); $('creds-email').focus(); return; }
+  if (!$('creds-current').value) { say('creds-message', 'Digite a senha atual.', true); $('creds-current').focus(); return; }
   if (Campos.password.problem(password)) { say('creds-message', Campos.password.problem(password), true); $('creds-password').focus(); return; }
   $('creds-submit').disabled = true;
   try {
-    await call('PUT', '/credentials', {email, password, currentPassword: $('creds-current').value, ...proof('creds-code')});
-    $('creds-password').value = ''; $('creds-current').value = ''; $('creds-code').value = '';
+    await call('PUT', '/credentials', {email, password, currentPassword: $('creds-current').value});
+    $('creds-password').value = ''; $('creds-current').value = '';
     await refresh();
-    $('confirm-box').hidden = true;
-    say('creds-message', 'Pronto: agora você entra com este e-mail e esta senha.');
+    say('creds-message', me.emailVerified ? 'Pronto: agora você entra com este e-mail e esta senha.'
+      : 'Salvo. Enviamos um link para confirmar o novo e-mail.');
   } catch (e) { say('creds-message', e.message, true); }
   $('creds-submit').disabled = false;
 };
@@ -426,7 +557,7 @@ $('delete').onclick = async () => {
   const button = $('delete');
   if (!button.dataset.armed) { button.dataset.armed = '1'; button.textContent = 'Tocar de novo para excluir'; return; }
   try {
-    await call('DELETE', '', {currentPassword: $('delete-current').value, ...proof('delete-code')});
+    await call('DELETE', '', {currentPassword: $('delete-current').value});
     location.assign('/conta');
   } catch (e) {
     delete button.dataset.armed;

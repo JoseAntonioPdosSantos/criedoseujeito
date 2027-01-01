@@ -205,6 +205,41 @@ function sourceItem(s) {
 const none = text => [el('li', {textContent: text})];
 const list = (id, items, render, empty) => $(id).replaceChildren(...(items.length ? items.map(render) : none(empty)));
 
+// ---- changes of guidance (decision 0069) ----
+const CHANGE = {DRAFT: 'Rascunho', APPROVED: 'Aprovada', ACTIVE: 'Aplicada', ROLLED_BACK: 'Desfeita', REJECTED: 'Recusada'};
+async function regulatory() {
+  const d = await api('GET', '/regulatory');
+  const move = (c, action, label) => button(label, async () => {
+    await api('POST', `/regulatory/${c.id}/${action}`, {version: c.version});
+    await load();
+    say('Registrado.');
+  }, {ariaLabel: `${label}: ${c.title}`});
+  list('regulatory', d.changes || [], c => el('li', {className: 'shop'},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: c.title}), el('small', {textContent: c.analysis}),
+      el('small', {textContent: `Aviso: ${c.notice}`}),
+      el('small', {textContent: c.impact.shops === undefined ? 'Impacto não simulado' : `Impacto: ${c.impact.shops} loja(s), ${c.impact.products} produto(s)`})),
+    badge(CHANGE[c.status], c.status !== 'ACTIVE'),
+    el('div', {},
+      c.status === 'DRAFT' && can('AUTHOR', 'REVIEWER_TECHNICAL') ? button('Simular impacto', async () => { await api('POST', `/regulatory/${c.id}/impact`); await load(); }, {ariaLabel: `Simular impacto: ${c.title}`}) : null,
+      c.status === 'DRAFT' && can('REVIEWER_TECHNICAL') && c.proposedBy !== d.me.id ? move(c, 'approve', 'Aprovar') : null,
+      c.status === 'DRAFT' && can('REVIEWER_TECHNICAL') ? move(c, 'reject', 'Recusar') : null,
+      c.status === 'APPROVED' && can('PUBLISHER') ? move(c, 'activate', 'Aplicar') : null,
+      c.status === 'ACTIVE' && can('PUBLISHER') ? move(c, 'rollback', 'Desfazer') : null)), 'Nenhuma mudança proposta.');
+  const form = $('regulatory-form');
+  form.hidden = !can('AUTHOR');
+  if (!form.dataset.ready) {
+    form.dataset.ready = '1';
+    $('regulatory-allergens').append(...d.allergens.map(a => el('label', {className: 'check'}, el('input', {type: 'checkbox', name: 'allergens', value: a}), ' ' + a)));
+    form.onsubmit = guard(async () => {
+      const f = new FormData(form);
+      await api('POST', '/regulatory', {title: f.get('title'), analysis: f.get('analysis'), notice: f.get('notice'), allergens: f.getAll('allergens')});
+      form.reset();
+      await load();
+      say('Proposta registrada.');
+    });
+  }
+}
+
 async function load() {
   data = await api('GET', '');
   const names = data.me.roles.map(r => ROLES.find(([k]) => k === r)[1]);
@@ -223,13 +258,23 @@ async function load() {
     el('div', {className: 'shop-main'}, el('strong', {textContent: g.scope}), el('small', {textContent: g.note})),
     g.closed ? badge('Resolvida', true) : can(...ROLES.map(r => r[0])) ? button('Dar por resolvida', async () => { await api('DELETE', `/gaps/${g.id}`); await load(); }, {ariaLabel: `Dar por resolvida: ${g.scope}`}) : null), 'Nenhuma lacuna registrada. Isso não é cobertura completa.');
   list('stats', data.stats, s => el('li', {textContent: `${s.slug}: ${{OPENED: 'aberturas', FOLLOWED: 'ações abertas', READ: 'leituras', DISMISSED: 'dispensas', SNOOZED: 'adiamentos'}[s.event]} ${s.n}`}), 'Sem registros.');
+  $('monitor-failing').hidden = !data.monitor.failing;
+  list('monitor', data.monitor.items, m => el('li', {className: 'shop'},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: m.title}), el('small', {textContent: [`versão ${m.version}`, when(m.observedAt), m.note].filter(Boolean).join(' · ')}),
+      el('a', {href: m.url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Abrir fonte oficial', ariaLabel: `Abrir fonte oficial: ${m.title}`})),
+    m.status === 'NEW' && can(...ROLES.map(r => r[0])) ? el('div', {}, ...[['REVIEWED', 'Analisado'], ['DISMISSED', 'Sem relevância']].map(([status, label]) =>
+      button(label, async () => { await api('PUT', `/monitor/${m.id}`, {status, note: ''}); await load(); }, {ariaLabel: `${label}: ${m.title}`})))
+      : badge({NEW: 'Novo', REVIEWED: 'Analisado', DISMISSED: 'Sem relevância'}[m.status], true)), 'Nada observado. O monitor está desligado até haver autorização.');
+  await regulatory();
   list('people', data.people, p => {
-    const boxes = ROLES.map(([k, label]) => el('label', {className: 'check'}, el('input', {type: 'checkbox', value: k, checked: p.roles.includes(k), disabled: data.me.profile !== 'ADMIN' || p.profile === 'VIEWER'}), ' ' + label));
+    // Nobody grants a part to themselves.
+    const grants = data.me.profile === 'ADMIN' && p.id !== data.me.id;
+    const boxes = ROLES.map(([k, label]) => el('label', {className: 'check'}, el('input', {type: 'checkbox', value: k, checked: p.roles.includes(k), disabled: !grants || p.profile === 'VIEWER'}), ' ' + label));
     const form = el('form', {className: 'sub-form', onsubmit: guard(async () => {
       await api('PUT', `/people/${p.id}/roles`, {roles: [...form.querySelectorAll('input:checked')].map(i => i.value)});
       await load();
       say('Funções atualizadas.');
-    })}, ...boxes, data.me.profile === 'ADMIN' && p.profile !== 'VIEWER' ? el('button', {textContent: 'Salvar funções', ariaLabel: `Salvar funções de ${p.email}`}) : null);
+    })}, ...boxes, grants && p.profile !== 'VIEWER' ? el('button', {textContent: 'Salvar funções', ariaLabel: `Salvar funções de ${p.email}`}) : null);
     return el('li', {className: 'shop'}, el('div', {className: 'shop-main'}, el('strong', {textContent: p.email}), el('small', {textContent: p.profile})), form);
   }, 'Ninguém.');
 }

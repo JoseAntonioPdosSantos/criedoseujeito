@@ -85,6 +85,11 @@ func (s *server) getContract(w http.ResponseWriter, r *http.Request, p identity.
 			FROM subscription WHERE tenant_id = $1::uuid`, p.TenantID, today).
 			Scan(&out.State, &out.PaidUntil)
 	})
+	if err == nil {
+		err = db.PlatformTx(r.Context(), s.Pool, func(tx pgx.Tx) error {
+			return contracts.WithFounder(r.Context(), tx, out.Contract, out.Offers, today)
+		})
+	}
 	if err != nil {
 		s.contractProblem(w, r, err)
 		return

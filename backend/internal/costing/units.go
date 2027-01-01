@@ -17,6 +17,8 @@ const (
 	Mass   Kind = "mass"
 	Volume Kind = "volume"
 	Unit   Kind = "unit"
+	Time   Kind = "time"   // labour and machine hours
+	Length Kind = "length" // material sold by the metre
 )
 
 // Canonical is the unit the cost is kept in: g, ml or un.
@@ -26,6 +28,10 @@ func (k Kind) Canonical() string {
 		return "g"
 	case Volume:
 		return "ml"
+	case Time:
+		return "min"
+	case Length:
+		return "cm"
 	}
 	return "un"
 }
@@ -38,6 +44,8 @@ var units = map[string]struct {
 	"kg": {Mass, 1000}, "g": {Mass, 1},
 	"L": {Volume, 1000}, "ml": {Volume, 1},
 	"un": {Unit, 1},
+	"h":  {Time, 60}, "min": {Time, 1},
+	"m": {Length, 100}, "cm": {Length, 1},
 }
 
 // Units is the purchase units that are valid for a kind, in the order to show them.
@@ -49,6 +57,10 @@ func Units(k Kind) []string {
 		return []string{"L", "ml"}
 	case Unit:
 		return []string{"un"}
+	case Time:
+		return []string{"h", "min"}
+	case Length:
+		return []string{"m", "cm"}
 	}
 	return nil
 }

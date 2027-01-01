@@ -1,5 +1,5 @@
 // The shop says what is ready today and the customer reserves it by their link.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp} from './cadastro-helper.mjs';
 

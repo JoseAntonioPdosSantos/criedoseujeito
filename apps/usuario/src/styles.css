@@ -536,3 +536,5 @@ button.primary:disabled{box-shadow:none}
 
 /* For whom the order is being chosen (decision 0058): made only while the function is on. */
 #choosing{margin:8px 16px 0}
+.have-account { margin: 0 0 12px; }
+.have-account a { display: inline-block; padding: 10px 0; font-weight: 600; color: inherit; text-decoration: underline; }

@@ -5,12 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/account"
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/phonecode"
@@ -24,9 +24,9 @@ func needCode(w http.ResponseWriter, r *http.Request) {
 	comum.Problem(w, r, http.StatusForbidden, "CODE_REQUIRED", "Confirme com o código enviado ao seu WhatsApp. Confira os números ou peça outro.")
 }
 
-// proof gathers what the request brings to show it comes from the owner of the account.
-func (s *server) proof(r *http.Request, a account.Account, current, code, shop string) account.Proof {
-	return account.Proof{Current: current, Code: func() (bool, error) {
+// shopCode checks the code a shop sent to the phone of the account, which making the account asks for.
+func (s *server) shopCode(r *http.Request, a account.Account, code, shop string) func() (bool, error) {
+	return func() (bool, error) {
 		if code == "" {
 			return false, nil
 		}
@@ -44,58 +44,18 @@ func (s *server) proof(r *http.Request, a account.Account, current, code, shop s
 			return err
 		})
 		return result == phonecode.OK, err
-	}}
+	}
 }
 
-// accountConfirm takes the code sent by the shop whose link opened the session, and lets it see the other shops.
-// The shop comes from the session, never from the request.
-func (s *server) accountConfirm(w http.ResponseWriter, r *http.Request) {
-	a, token, ok := s.accountOf(w, r)
-	if !ok {
-		return
-	}
-	var in struct{ Code string }
-	if !comum.Decode(w, r, &in) {
-		return
-	}
-	if a.AllShops {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-	if !s.ByLogin.Allow("account-confirm|" + a.ID) {
-		w.Header().Set("Retry-After", "900")
-		comum.Problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
-		return
-	}
-	code := strings.TrimSpace(in.Code)
-	if a.OpenedBy == "" || code == "" {
-		needCode(w, r)
-		return
-	}
-	var result phonecode.Result
-	err := db.WithTenant(r.Context(), s.Pool, a.OpenedBy, func(tx pgx.Tx) (err error) {
-		result, err = phonecode.Check(r.Context(), tx, codePurpose(a.OpenedBy), a.Phone, code)
-		return err
-	})
-	if err != nil {
-		s.Fail(w, r, err)
-		return
-	}
-	if result != phonecode.OK {
-		needCode(w, r)
-		return
-	}
-	if err := s.Accounts.Confirm(r.Context(), token); err != nil {
-		s.Fail(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// accountCode sends a code to the phone of the account, from the WhatsApp of one of its shops.
+// accountCode sends a code to the phone of the account, from the WhatsApp of the shop whose link opened the
+// session. It serves only to make the account (decision 0063).
 func (s *server) accountCode(w http.ResponseWriter, r *http.Request) {
 	a, _, ok := s.accountOf(w, r)
-	if !ok {
+	if !ok || !s.On(w, r, containment.Space) {
+		return
+	}
+	if a.LoggedIn() || a.HasPassword {
+		needLogin(w, r)
 		return
 	}
 	// Before the code, this is only the shop whose link opened the session: without it there is no code, and

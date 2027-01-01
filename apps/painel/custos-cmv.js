@@ -31,14 +31,27 @@ async function startNew() {
   let from = `${today.slice(0, 8)}01`;
   if (last) { const d = new Date(`${last.to}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); from = d.toISOString().slice(0, 10); }
   $('cl-from').value = from; $('cl-to').value = today;
-  $('cl-open').value = last ? Dinheiro.format(last.closingCents) : '';
+  $('cl-open').value = ''; $('cl-reason').value = ''; $('cl-reason-box').hidden = true;
+  carry(from);
   $('cl-buy').value = ''; $('cl-end').value = ''; $('cl-note').value = '';
   $('cl-title').textContent = 'Novo fechamento'; $('cl-save').textContent = 'Salvar fechamento'; $('cl-cancel').hidden = true;
   $('cl-result').replaceChildren();
   preview();
 }
+// The stock counted at the end of the period before is offered as the opening of the next: confirm or change it.
+async function carry(from) {
+  $('cl-carry').textContent = '';
+  try {
+    const s = await api('GET', `/costs/closings/carry?from=${from}`);
+    if (C.editing || $('cl-from').value !== from || s.openingCents === null || $('cl-open').value) return;
+    $('cl-open').value = Dinheiro.format(s.openingCents);
+    $('cl-carry').textContent = `Estoque inicial trazido do fechamento de ${s.fromPeriod}. Confirme ou corrija: é o que você contou, não um estoque calculado.`;
+    preview();
+  } catch { /* sem sugestão: digita-se o valor */ }
+}
 function edit(c) {
   C.editing = c;
+  $('cl-reason').value = ''; $('cl-reason-box').hidden = false; $('cl-carry').textContent = '';
   $('cl-from').value = c.from; $('cl-to').value = c.to;
   $('cl-open').value = Dinheiro.format(c.openingCents); $('cl-buy').value = Dinheiro.format(c.purchasesCents); $('cl-end').value = Dinheiro.format(c.closingCents);
   $('cl-note').value = c.note;
@@ -48,7 +61,7 @@ function edit(c) {
   $('cl-from').focus();
 }
 const body = () => ({from: $('cl-from').value, to: $('cl-to').value, openingCents: money('cl-open'), purchasesCents: money('cl-buy'),
-  closingCents: money('cl-end'), note: $('cl-note').value, revision: C.editing ? C.editing.revision : 0});
+  closingCents: money('cl-end'), note: $('cl-note').value, reason: $('cl-reason').value, revision: C.editing ? C.editing.revision : 0});
 
 function schedule() { clearTimeout(C.timer); C.timer = setTimeout(preview, 300); }
 async function preview() {
@@ -85,6 +98,17 @@ function resultCards(v) {
   return cards;
 }
 
+function historyOf(c) {
+  const box = el('details', {}, el('summary', {textContent: 'Versões anteriores'}), el('ul', {className: 'uses'}));
+  box.addEventListener('toggle', async () => {
+    if (!box.open) return;
+    try {
+      const {versions} = await api('GET', `/costs/closings/${c.id}/history`);
+      box.lastChild.replaceChildren(...versions.map(v => el('li', {textContent: `Versão ${v.revision}, ${when(v.changedAt)}: estoque ${cbrl(v.values.openingCents)} + compras ${cbrl(v.values.purchasesCents)} − final ${cbrl(v.values.closingCents)}${v.reason ? ` (${v.reason})` : ''}`})));
+    } catch (e) { say(e.message, true); }
+  });
+  return box;
+}
 function drawList() {
   const box = $('cl-list');
   if (!C.list.length) { box.replaceChildren(el('p', {className: 'hint', textContent: 'Nenhum fechamento salvo ainda.'})); return; }
@@ -95,11 +119,11 @@ function drawList() {
       el('p', {}, el('strong', {textContent: `CMV real ${r.realBps === null ? '—' : cpct(r.realBps)}`}), ` · custo real ${cbrl(r.realCostCents)}`),
       el('p', {textContent: r.theoreticalBps === null ? 'CMV teórico desconhecido' : `CMV teórico ${cpct(r.theoreticalBps)}`
         + (r.comparable ? ` · diferença ${cbrl(r.diffCents)} (${cpp(r.diffBps)})` : ' · sem comparação (pedidos sem custo completo)')}),
-      c.note ? el('p', {className: 'hint', textContent: c.note}) : null, btn);
+      c.note ? el('p', {className: 'hint', textContent: c.note}) : null, btn, c.revision > 1 ? historyOf(c) : null);
   })));
 }
 
-for (const id of ['cl-from', 'cl-to', 'cl-note']) $(id).oninput = schedule;
+for (const id of ['cl-from', 'cl-to', 'cl-note', 'cl-reason']) $(id).oninput = schedule;
 for (const id of ['cl-open', 'cl-buy', 'cl-end']) Dinheiro.attach($(id), schedule);
 $('cl-cancel').onclick = () => { startNew(); say(''); };
 $('cl-form').onsubmit = async e => {

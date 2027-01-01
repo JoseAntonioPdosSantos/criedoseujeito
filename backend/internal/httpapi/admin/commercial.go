@@ -149,12 +149,11 @@ func (s *server) adminCommercialSettings(w http.ResponseWriter, r *http.Request,
 	if !comum.Decode(w, r, &in) {
 		return
 	}
-	s.commercial(w, r, a, "COMMERCIAL_SETTINGS", func(tx pgx.Tx) (any, error) {
+	s.commercial(w, r, a, "", func(tx pgx.Tx) (any, error) {
 		if err := in.Check(); err != nil {
 			return nil, err
 		}
-		_, err := tx.Exec(r.Context(), `UPDATE platform_default SET value = $1, version = version + 1, updated_at = now() WHERE key = 'commercial'`, in)
-		return nil, err
+		return nil, configChange(r, tx, a.UserID, "COMMERCIAL_SETTINGS", "commercial", in)
 	})
 }
 
@@ -166,35 +165,38 @@ func planID(r *http.Request, tx pgx.Tx, code string) (id string, err error) {
 }
 
 func (s *server) adminPublishPlan(w http.ResponseWriter, r *http.Request, a identity.Admin) {
-	s.commercial(w, r, a, "PLAN_PUBLISHED", func(tx pgx.Tx) (any, error) {
-		id, err := planID(r, tx, r.PathValue("code"))
-		if err != nil {
-			return nil, err
-		}
-		// A paid plan goes on sale only with a price.
-		var priced bool
-		if err := tx.QueryRow(r.Context(), `SELECT v.price_cents = 0 OR EXISTS (SELECT 1 FROM plan_offer o WHERE o.plan_id = v.plan_id AND o.off_sale_at IS NULL)
+	s.commercial(w, r, a, "", func(tx pgx.Tx) (any, error) {
+		return nil, planChange(r, tx, a.UserID, "PLAN_PUBLISHED", r.PathValue("code"), func() error {
+			id, err := planID(r, tx, r.PathValue("code"))
+			if err != nil {
+				return err
+			}
+			// A paid plan goes on sale only with a price.
+			var priced bool
+			if err := tx.QueryRow(r.Context(), `SELECT v.price_cents = 0 OR EXISTS (SELECT 1 FROM plan_offer o WHERE o.plan_id = v.plan_id AND o.off_sale_at IS NULL)
 			FROM plan_version v WHERE v.plan_id = $1::uuid ORDER BY v.version DESC LIMIT 1`, id).Scan(&priced); err != nil {
-			return nil, err
-		}
-		if !priced {
-			return nil, &contracts.Refusal{Code: "NO_OFFER", Message: "Cadastre o preço antes de publicar."}
-		}
-		_, err = tx.Exec(r.Context(), `UPDATE plan SET draft = false, active = true, archived_at = NULL WHERE id = $1::uuid`, id)
-		return nil, err
+				return err
+			}
+			if !priced {
+				return &contracts.Refusal{Code: "NO_OFFER", Message: "Cadastre o preço antes de publicar."}
+			}
+			_, err = tx.Exec(r.Context(), `UPDATE plan SET draft = false, active = true, archived_at = NULL WHERE id = $1::uuid`, id)
+			return err
+		})
 	})
 }
 
 func (s *server) adminArchivePlan(w http.ResponseWriter, r *http.Request, a identity.Admin) {
-	s.commercial(w, r, a, "PLAN_ARCHIVED", func(tx pgx.Tx) (any, error) {
-		code := r.PathValue("code")
-		id, err := planID(r, tx, code)
-		if err != nil {
-			return nil, err
-		}
-		var used int
-		var chosen bool
-		if err := tx.QueryRow(r.Context(), `SELECT
+	s.commercial(w, r, a, "", func(tx pgx.Tx) (any, error) {
+		return nil, planChange(r, tx, a.UserID, "PLAN_ARCHIVED", r.PathValue("code"), func() error {
+			code := r.PathValue("code")
+			id, err := planID(r, tx, code)
+			if err != nil {
+				return err
+			}
+			var used int
+			var chosen bool
+			if err := tx.QueryRow(r.Context(), `SELECT
 			(SELECT count(*) FROM contract_term t JOIN plan_version v ON v.id = t.plan_version_id JOIN contract c ON c.id = t.contract_id
 			  WHERE v.plan_id = $1::uuid AND t.closed_on IS NULL AND c.status <> 'ENDED')
 			+ (SELECT count(*) FROM contract_change x JOIN plan_version v ON v.id = x.plan_version_id
@@ -203,16 +205,17 @@ func (s *server) adminArchivePlan(w http.ResponseWriter, r *http.Request, a iden
 			  WHERE v.plan_id = $1::uuid AND t.erased_at IS NULL),
 			(SELECT value->>'defaultPlan' = $2 OR (SELECT value->>'freePlan' FROM platform_default WHERE key = 'commercial') = $2
 			  FROM platform_default WHERE key = 'shop')`, id, code).Scan(&used, &chosen); err != nil {
-			return nil, err
-		}
-		switch {
-		case chosen:
-			return nil, &contracts.Refusal{Code: "PLAN_IS_DEFAULT", Message: "Este é o plano das lojas novas ou o plano gratuito de retorno. Escolha outro antes."}
-		case used > 0:
-			return nil, &contracts.Refusal{Code: "PLAN_IN_USE", Message: "Há contratos ou mudanças programadas neste plano. Retire-o de venda; os contratos continuam."}
-		}
-		_, err = tx.Exec(r.Context(), `UPDATE plan SET archived_at = now(), active = false WHERE id = $1::uuid`, id)
-		return nil, err
+				return err
+			}
+			switch {
+			case chosen:
+				return &contracts.Refusal{Code: "PLAN_IS_DEFAULT", Message: "Este é o plano das lojas novas ou o plano gratuito de retorno. Escolha outro antes."}
+			case used > 0:
+				return &contracts.Refusal{Code: "PLAN_IN_USE", Message: "Há contratos ou mudanças programadas neste plano. Retire-o de venda; os contratos continuam."}
+			}
+			_, err = tx.Exec(r.Context(), `UPDATE plan SET archived_at = now(), active = false WHERE id = $1::uuid`, id)
+			return err
+		})
 	})
 }
 
@@ -224,7 +227,7 @@ func (s *server) adminSubstitute(w http.ResponseWriter, r *http.Request, a ident
 	if !comum.Decode(w, r, &in) {
 		return
 	}
-	s.commercial(w, r, a, "PLAN_SUBSTITUTE", func(tx pgx.Tx) (any, error) {
+	s.commercial(w, r, a, "", func(tx pgx.Tx) (any, error) {
 		id, err := planID(r, tx, r.PathValue("code"))
 		if err != nil {
 			return nil, err
@@ -250,8 +253,10 @@ func (s *server) adminSubstitute(w http.ResponseWriter, r *http.Request, a ident
 			}
 			target = other
 		}
-		_, err = tx.Exec(r.Context(), `UPDATE plan SET substitute_id = $2::uuid WHERE id = $1::uuid`, id, target)
-		return nil, err
+		return nil, planChange(r, tx, a.UserID, "PLAN_SUBSTITUTE", r.PathValue("code"), func() error {
+			_, err := tx.Exec(r.Context(), `UPDATE plan SET substitute_id = $2::uuid WHERE id = $1::uuid`, id, target)
+			return err
+		})
 	})
 }
 
@@ -286,22 +291,28 @@ func (s *server) adminAddOffer(w http.ResponseWriter, r *http.Request, a identit
 		s.FieldProblem(w, r, "offer", "Informe a periodicidade, um preço maior que zero e uma data de hoje em diante.")
 		return
 	}
-	s.commercial(w, r, a, "OFFER_PUBLISHED", func(tx pgx.Tx) (any, error) {
+	s.commercial(w, r, a, "", func(tx pgx.Tx) (any, error) {
 		id, err := planID(r, tx, r.PathValue("code"))
 		if err != nil {
 			return nil, err
 		}
-		return nil, plans.PutOffer(r.Context(), tx, id, in.Cycle, in.PriceCents, from)
+		return nil, planChange(r, tx, a.UserID, "OFFER_PUBLISHED", r.PathValue("code"), func() error {
+			return plans.PutOffer(r.Context(), tx, id, in.Cycle, in.PriceCents, from)
+		})
 	})
 }
 
 func (s *server) adminOfferOffSale(w http.ResponseWriter, r *http.Request, a identity.Admin) {
-	s.commercial(w, r, a, "OFFER_OFF_SALE", func(tx pgx.Tx) (any, error) {
-		tag, err := tx.Exec(r.Context(), `UPDATE plan_offer SET off_sale_at = now() WHERE id = $1::uuid AND off_sale_at IS NULL`, r.PathValue("id"))
-		if err == nil && tag.RowsAffected() == 0 {
-			err = pgx.ErrNoRows
+	s.commercial(w, r, a, "", func(tx pgx.Tx) (any, error) {
+		var code string
+		if err := tx.QueryRow(r.Context(), `SELECT p.code FROM plan_offer o JOIN plan p ON p.id = o.plan_id WHERE o.id = $1::uuid AND o.off_sale_at IS NULL`,
+			r.PathValue("id")).Scan(&code); err != nil {
+			return nil, err
 		}
-		return nil, err
+		return nil, planChange(r, tx, a.UserID, "OFFER_OFF_SALE", code, func() error {
+			_, err := tx.Exec(r.Context(), `UPDATE plan_offer SET off_sale_at = now() WHERE id = $1::uuid`, r.PathValue("id"))
+			return err
+		})
 	})
 }
 

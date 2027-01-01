@@ -1,5 +1,5 @@
 // The shop's public page, in the way of an online shop, at an address with the shop's name.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {readFileSync} from 'node:fs';
 

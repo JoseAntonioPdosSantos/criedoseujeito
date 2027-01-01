@@ -11,6 +11,7 @@ import (
 
 	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/photos"
@@ -46,6 +47,7 @@ func (s *server) accountLogin(w http.ResponseWriter, r *http.Request) {
 	before := comum.AccountToken(r)
 	token, a, err := s.Accounts.Login(r.Context(), in.Email, in.Password)
 	if errors.Is(err, account.ErrCredentials) {
+		s.Record(r, "", "login.password", false)
 		comum.Problem(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "E-mail ou senha incorretos")
 		return
 	}
@@ -54,6 +56,20 @@ func (s *server) accountLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ByLogin.Reset(key)
+	s.Record(r, a.ID, "login.password", true)
+	// The shop this browser already had open, of this same person: until the e-mail is confirmed, the session is
+	// shown only what is of it.
+	if c, err := s.Links.Session(r.Context(), comum.CustomerToken(r)); err == nil && c.AccountID == a.ID {
+		if err := s.Accounts.Narrow(r.Context(), token, c.TenantID); err != nil {
+			s.Fail(w, r, err)
+			return
+		}
+		a.OpenedBy = c.TenantID
+	}
+	// An account from before, or whose link was lost, confirms now.
+	if !a.EmailVerified {
+		s.sendConfirmation(r, a.ID, true)
+	}
 	// The session this browser had ends: a new one is started, never carried over.
 	if err := s.Accounts.Logout(r.Context(), before); err != nil {
 		s.Fail(w, r, err)
@@ -102,22 +118,50 @@ func (s *server) accountLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// meShop is the shop a session of a link came from, to go back to.
+type meShop struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+type meOut struct {
+	account.Account
+	// Space: what is of every shop is not switched off.
+	Space bool `json:"space"`
+	Gifts bool `json:"gifts,omitempty"`
+	// Direct: the platform can be written to, to prove a new number.
+	Direct bool `json:"direct,omitempty"`
+	// Fresh: an empty account just made by a link, whose person may already have one under another number.
+	Fresh bool    `json:"fresh,omitempty"`
+	Shop  *meShop `json:"shop,omitempty"`
+}
+
 func (s *server) accountMe(w http.ResponseWriter, r *http.Request) {
-	if a, _, ok := s.accountOf(w, r); ok {
-		fresh, err := s.freshAccount(r.Context(), a)
+	a, _, ok := s.accountOf(w, r)
+	if !ok {
+		return
+	}
+	fresh, err := s.freshAccount(r.Context(), a)
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	out := meOut{Account: a, Space: containment.On(r.Context(), s.Pool, containment.Space), Fresh: fresh}
+	if a.LoggedIn() {
+		out.Gifts, out.Direct = s.choosingOn(r), s.PlatformNumber(r.Context()) != ""
+	} else {
+		// A link or code of a shop is told only what the sign-in page needs: nothing saved in the account.
+		out.Account = account.Account{PhoneHint: a.PhoneHint, HasPassword: a.HasPassword, Via: a.Via, Since: a.Since}
+		shops, err := s.Accounts.Shops(r.Context(), a)
 		if err != nil {
 			s.Fail(w, r, err)
 			return
 		}
-		comum.WriteJSON(w, http.StatusOK, struct {
-			account.Account
-			Gifts bool `json:"gifts,omitempty"`
-			// Direct: the platform can be written to, to prove the phone.
-			Direct bool `json:"direct,omitempty"`
-			// Fresh: an empty account just made by a link, whose person may already have one under another number.
-			Fresh bool `json:"fresh,omitempty"`
-		}{a, s.choosingOn(r), s.PlatformNumber(r.Context()) != "", fresh})
+		if len(shops) > 0 {
+			out.Shop = &meShop{shops[0].Slug, shops[0].Name}
+		}
 	}
+	comum.WriteJSON(w, http.StatusOK, out)
 }
 
 // freshAccount is judged only by what this session may see, so it says nothing of other shops.
@@ -138,7 +182,7 @@ func (s *server) freshAccount(ctx context.Context, a account.Account) (bool, err
 }
 
 func (s *server) accountProfile(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.accountOf(w, r)
+	a, _, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}
@@ -156,6 +200,8 @@ func (s *server) accountProfile(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// accountCredentials makes the account, for who holds a session of a shop while it has no password, or changes
+// the e-mail and password, for who is logged in and types the current one.
 func (s *server) accountCredentials(w http.ResponseWriter, r *http.Request) {
 	a, token, ok := s.accountOf(w, r)
 	if !ok {
@@ -165,7 +211,12 @@ func (s *server) accountCredentials(w http.ResponseWriter, r *http.Request) {
 	if !comum.Decode(w, r, &in) {
 		return
 	}
-	// A wrong current password is guessed at like a login: it is limited.
+	// A link or code never changes the e-mail or password of an account that has them.
+	if !a.LoggedIn() && a.HasPassword {
+		needLogin(w, r)
+		return
+	}
+	// A wrong current password or code is guessed at like a login: it is limited.
 	if !s.ByLogin.Allow("account-change|" + a.ID) {
 		w.Header().Set("Retry-After", "900")
 		comum.Problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
@@ -175,10 +226,18 @@ func (s *server) accountCredentials(w http.ResponseWriter, r *http.Request) {
 		comum.Problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", identity.ErrWeakPassword.Error())
 		return
 	}
-	err := s.Accounts.SetCredentials(r.Context(), a, token, in.Email, in.Password, s.proof(r, a, in.CurrentPassword, in.Code, in.CodeShop))
+	var created string
+	var err error
+	if a.LoggedIn() {
+		err = s.Accounts.SetCredentials(r.Context(), a, token, in.Email, in.Password, in.CurrentPassword)
+	} else {
+		created, err = s.Accounts.Create(r.Context(), a, in.Email, in.Password, s.shopCode(r, a, in.Code, in.CodeShop))
+	}
 	switch {
 	case errors.Is(err, account.ErrNeedCode):
 		needCode(w, r)
+	case errors.Is(err, account.ErrNeedLogin):
+		needLogin(w, r)
 	case errors.Is(err, account.ErrBadEmail):
 		comum.Problem(w, r, http.StatusUnprocessableEntity, "VALIDATION_ERROR", "Confira o e-mail")
 	case errors.Is(err, account.ErrNeedCurrent):
@@ -189,12 +248,18 @@ func (s *server) accountCredentials(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 	default:
 		s.ByLogin.Reset("account-change|" + a.ID)
+		s.Record(r, a.ID, "credentials.set", true)
+		if created != "" {
+			comum.SetAccountCookie(w, created, int(account.PasswordSessionTTL/time.Second))
+		}
+		// Sent only when the address is new: an address already confirmed is not asked again.
+		s.sendConfirmation(r, a.ID, false)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 func (s *server) accountPhoto(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.accountOf(w, r)
+	a, _, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}
@@ -222,7 +287,7 @@ func (s *server) accountPhoto(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) accountPhotoShow(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.accountOf(w, r)
+	a, _, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}
@@ -243,7 +308,7 @@ func (s *server) accountPhotoShow(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) accountPhotoRemove(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.accountOf(w, r)
+	a, _, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}
@@ -255,7 +320,7 @@ func (s *server) accountPhotoRemove(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) accountShops(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.accountOf(w, r)
+	a, _, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}
@@ -270,15 +335,20 @@ func (s *server) accountShops(w http.ResponseWriter, r *http.Request) {
 // accountOpenShop enters a shop where the person has a link. Which shop it is
 // comes from the account's own list; the address only picks one of them.
 func (s *server) accountOpenShop(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.accountOf(w, r)
+	a, _, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}
 	tenantID, linkID, err := s.Accounts.ShopLink(r.Context(), a.ID, r.PathValue("slug"))
-	// Before the code, only the shop whose link opened the session, with one answer for every other address: it
-	// does not say whether the person has anything there.
+	// Until the e-mail is confirmed, only the shop this browser came from, with one answer for every other
+	// address: it does not say whether the person has anything there.
 	if (err == nil || errors.Is(err, account.ErrNoShop)) && !a.AllShops && (err != nil || !a.Sees(tenantID)) {
-		needCode(w, r)
+		// A confirmed session misses a shop only while seeing every shop is switched off, which On answers.
+		if !a.EmailVerified {
+			needConfirmedEmail(w, r)
+		} else {
+			s.On(w, r, containment.Space)
+		}
 		return
 	}
 	if errors.Is(err, account.ErrNoShop) {
@@ -306,11 +376,11 @@ func (s *server) accountOpenShop(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) accountDelete(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.accountOf(w, r)
+	a, _, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}
-	var in struct{ CurrentPassword, Code, CodeShop string }
+	var in struct{ CurrentPassword string }
 	if !comum.Decode(w, r, &in) {
 		return
 	}
@@ -325,8 +395,8 @@ func (s *server) accountDelete(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	if err := s.Accounts.Delete(r.Context(), a, s.proof(r, a, in.CurrentPassword, in.Code, in.CodeShop)); errors.Is(err, account.ErrNeedCode) {
-		needCode(w, r)
+	if err := s.Accounts.Delete(r.Context(), a, in.CurrentPassword); errors.Is(err, account.ErrUnconfirmed) {
+		needConfirmedEmail(w, r)
 		return
 	} else if errors.Is(err, account.ErrNeedCurrent) {
 		comum.Problem(w, r, http.StatusForbidden, "CURRENT_PASSWORD", "A senha atual não confere")
@@ -335,6 +405,7 @@ func (s *server) accountDelete(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	s.Record(r, a.ID, "account.delete", true)
 	if c, err := s.Links.Session(r.Context(), comum.CustomerToken(r)); err == nil &&
 		slices.ContainsFunc(bonds, func(b account.Bond) bool { return b.LinkID == c.LinkID }) {
 		clearShopCookie(w)

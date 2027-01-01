@@ -1,5 +1,5 @@
 // A shop that prices its traditional cake by flavour and size, on a phone.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {openMenu} from './menu-helper.mjs';
 import {signUp} from './cadastro-helper.mjs';

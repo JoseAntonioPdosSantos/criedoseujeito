@@ -38,10 +38,38 @@ x-env: &env
   MC_FEATURE_HEALTH: "${MC_FEATURE_HEALTH:-}"
   # The shop's guide and its curation (decision 0059): off. It waits for legal and technical curators.
   MC_FEATURE_GUIDE: "${MC_FEATURE_GUIDE:-}"
+  MC_FEATURE_GUIDE_MONITOR: "${MC_FEATURE_GUIDE_MONITOR:-}"
+  # Access by assistants through the MCP protocol (decision 0066): off until switched on.
+  MC_FEATURE_MCP: "${MC_FEATURE_MCP:-}"
+  # Changes approved by a person and alerts, search between shops and public tools (decision 0067): off.
+  MC_FEATURE_MCP_WRITE: "${MC_FEATURE_MCP_WRITE:-}"
+  MC_FEATURE_MCP_ALERTS: "${MC_FEATURE_MCP_ALERTS:-}"
+  MC_FEATURE_DISCOVER: "${MC_FEATURE_DISCOVER:-}"
+  MC_FEATURE_COMMERCE: "${MC_FEATURE_COMMERCE:-}"
+  # The person's space, the kitchen's review, campaigns, quotes and party plans (decisions 0068 to 0072): off.
+  MC_FEATURE_PERSONAL: "${MC_FEATURE_PERSONAL:-}"
+  MC_FEATURE_PROTECT: "${MC_FEATURE_PROTECT:-}"
+  MC_FEATURE_GROWTH: "${MC_FEATURE_GROWTH:-}"
+  MC_FEATURE_RFQ: "${MC_FEATURE_RFQ:-}"
+  MC_FEATURE_EVENTS: "${MC_FEATURE_EVENTS:-}"
+  # Suppliers and joint purchases (decision 0073): off.
+  MC_FEATURE_SUPPLY: "${MC_FEATURE_SUPPLY:-}"
+  MC_FEATURE_SUPPLY_GROUP: "${MC_FEATURE_SUPPLY_GROUP:-}"
+  # Market intelligence (decision 0074) and the platform for integrations (0075): off.
+  MC_FEATURE_INTELLIGENCE: "${MC_FEATURE_INTELLIGENCE:-}"
+  MC_FEATURE_CONNECT: "${MC_FEATURE_CONNECT:-}"
+  # Webhooks leave only to these test destinations (host:port); the sandbox banner of the developers' pages.
+  MC_WEBHOOK_TEST_HOSTS: "${MC_WEBHOOK_TEST_HOSTS:-}"
+  MC_CONNECT_SANDBOX: "${MC_CONNECT_SANDBOX:-}"
+  # Containment of the customer's global identity (decision 0061): on unless set to off.
+  MC_FEATURE_SPACE: "${MC_FEATURE_SPACE:-}"
+  MC_FEATURE_PLATFORM_PROOF: "${MC_FEATURE_PLATFORM_PROOF:-}"
+  MC_FEATURE_NUMBER_CHANGE: "${MC_FEATURE_NUMBER_CHANGE:-}"
   MC_UPLOAD_DIR: /data/uploads
   MC_RUN_DIR: /run/mc
   MC_WORKER_SOCKET: /run/mc/worker.sock
-  # E-mail: signup and password of the shops, and the codes by which customers confirm a contact.
+  # E-mail: signup and password of the shops, the codes by which customers confirm a contact, and the customer's
+  # account (confirming the address and "Esqueci a senha", decision 0063), which does not work without it.
   MC_SMTP_URL: "${MC_SMTP_URL:-}"
   MC_MAIL_FROM: "${MC_MAIL_FROM:-}"
   # Trust and safety (docs/trust-safety/provider-setup.md). All optional.
@@ -85,6 +113,10 @@ services:
     environment:
       <<: *env
       MC_CHAT_DATABASE_URL: "postgres://mc_chat:${MC_PG_CHAT_PASSWORD:?}@db:5432/${MC_DB:-criedoseujeito}?sslmode=disable"
+      # Campaigns are only simulated (decision 0070): the folder must be inside a mounted one, e.g. under /run/mc.
+      # Empty: nothing leaves the queue. The monitor reads fixtures only (gate G5); empty: it does not run.
+      MC_CAMPAIGN_DIR: "${MC_CAMPAIGN_DIR:-}"
+      MC_GUIDE_MONITOR_FIXTURES: "${MC_GUIDE_MONITOR_FIXTURES:-}"
     volumes: [*run, *uploads]
 
   usuario:

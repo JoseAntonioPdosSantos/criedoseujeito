@@ -1,9 +1,9 @@
 // The shop's guide and its curation (decision 0059). Off by default: the first test shows that with the suite's own
 // programs nothing of it appears. The others run a second set of the same programs with it on. What is published
 // here is synthetic, marked [TESTE], in a database that is dropped at the end.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
-import {execFileSync, spawn} from 'node:child_process';
+import {execFileSync, spawn, spawnSync} from 'node:child_process';
 import {mkdirSync, openSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {openMenu, closeMenu} from './menu-helper.mjs';
@@ -96,9 +96,29 @@ test.describe('with the guide on', () => {
       await row.getByRole('button', {name: `Salvar funções de ${who}@exemplo.test`}).click();
       await expect(page.locator('#message')).toHaveText('Funções atualizadas.');
     }
+    // Nobody grants a part to themselves: the administrator's own row has no way to, and the server refuses it.
+    const own = page.locator('#people li').filter({hasText: 'chefe@exemplo.test'});
+    await expect(own.getByRole('button')).toHaveCount(0);
+    await expect(own.getByRole('checkbox').first()).toBeDisabled();
+    const mine = await page.evaluate(async () => {
+      const home = await (await fetch('/api/v1/admin/guide')).json();
+      return (await fetch(`/api/v1/admin/guide/people/${home.me.id}/roles`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: '{"roles":["PUBLISHER"]}'})).status;
+    });
+    expect(mine).toBe(409);
+
+    // The monitor is off unless asked for, and reads only what it is given; what it queues publishes nothing.
+    const monitor = on => spawnSync(resolve('.server/bin/ferramentas'), ['guide-monitor', '-fixtures', resolve('fixtures/monitor')],
+      {env: {...process.env, MC_FEATURE_GUIDE_MONITOR: on}, encoding: 'utf8'});
+    expect(monitor('').status).not.toBe(0);
+    expect(monitor('on').stdout).toContain('1 novo(s)');
+    expect(monitor('on').stdout).toContain('0 novo(s)');
+    await page.reload();
+    await expect(page.locator('#monitor')).toContainText('[TESTE] Documento observado');
     await checked(page, 'curadoria');
 
     await adminAs(page, 'autora');
+    await page.getByRole('button', {name: 'Analisado: [TESTE] Documento observado'}).click();
+    await expect(page.locator('#monitor')).toContainText('Analisado');
     await page.getByText('Cadastrar fonte').first().click();
     const source = page.locator('#source-form');
     await source.getByLabel('Órgão').fill('[TESTE] Órgão');

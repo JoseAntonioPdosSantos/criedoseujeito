@@ -7,8 +7,10 @@ import (
 	"context"
 	"criedoseujeito/api/internal/contracts"
 	"criedoseujeito/api/internal/mailer"
+	"criedoseujeito/api/internal/personal"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -18,14 +20,22 @@ import (
 
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/chat"
+	"criedoseujeito/api/internal/connect"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/feature"
+	"criedoseujeito/api/internal/growth"
+	"criedoseujeito/api/internal/intelligence"
 	"criedoseujeito/api/internal/phoneproof"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/process"
+	"criedoseujeito/api/internal/protect"
 	"criedoseujeito/api/internal/registry"
+	"criedoseujeito/api/internal/regmonitor"
 	"criedoseujeito/api/internal/retention"
+	"criedoseujeito/api/internal/rfq"
 	"criedoseujeito/api/internal/safety"
 	"criedoseujeito/api/internal/shoplife"
+	"criedoseujeito/api/internal/supply"
 	"criedoseujeito/api/internal/whatsapp/rpc"
 	"criedoseujeito/api/internal/whatsapp/sessions"
 )
@@ -62,6 +72,20 @@ func onlyOne(ctx context.Context, pool *pgxpool.Pool) (release func(), err error
 		_, _ = c.Exec(context.Background(), `SELECT pg_advisory_unlock_all()`)
 		_ = c.Close(context.Background())
 	}, nil
+}
+
+// every runs a task now and then at each interval, until ctx ends. A failure is logged and the next round tries again.
+func every(ctx context.Context, interval time.Duration, log *slog.Logger, what string, task func() error) {
+	for {
+		if err := task(); err != nil && ctx.Err() == nil {
+			log.Error(what, "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
+	}
 }
 
 func run(ctx context.Context) error {
@@ -134,6 +158,33 @@ func run(ctx context.Context) error {
 		return err
 	}
 	go contracts.Run(ctx, pool, mail, log, time.Hour)
+	// What the kitchen was told is erased when no longer owed (decision 0069).
+	go every(ctx, 6*time.Hour, log, "protection sweep", func() error {
+		_, err := protect.Sweep(ctx, pool, time.Now())
+		return err
+	})
+	go regmonitor.Daily(ctx, pool, os.Getenv("MC_GUIDE_MONITOR_FIXTURES"), log)
+	go growth.Run(ctx, pool, os.Getenv("MC_CAMPAIGN_DIR"), publicURL, log)
+	// Contacts of old quote requests are erased (decision 0071).
+	go every(ctx, 6*time.Hour, log, "quote sweep", func() error { return rfq.Sweep(ctx, pool, time.Now()) })
+	// Joint purchases whose time came are settled (decision 0073).
+	go every(ctx, time.Minute, log, "joint purchases", func() error { return supply.Close(ctx, pool, time.Now()) })
+	// Closed months of demand are compiled once (decision 0074).
+	go every(ctx, time.Hour, log, "demand", func() error {
+		if !feature.On(ctx, pool, feature.Intelligence) {
+			return nil
+		}
+		return intelligence.Compile(ctx, pool, time.Now())
+	})
+	// Signed notices waiting to be sent, only to released addresses (decision 0075).
+	go every(ctx, 10*time.Second, log, "webhooks", func() error {
+		if !feature.On(ctx, pool, feature.Connect) {
+			return nil
+		}
+		return connect.Deliver(ctx, pool, links.Vault, time.Now())
+	})
+	// Reminders of dates, to who asked for them (decision 0068). Off unless turned on.
+	go personal.Run(ctx, pool, mail, publicURL, log)
 
 	socket := process.WorkerSocket()
 	listener, err := process.Listen(socket)

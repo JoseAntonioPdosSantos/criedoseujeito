@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import {readFileSync, rmSync} from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 

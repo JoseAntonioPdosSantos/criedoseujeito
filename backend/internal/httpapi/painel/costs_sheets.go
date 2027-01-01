@@ -245,7 +245,14 @@ func (s *server) targets(w http.ResponseWriter, r *http.Request, p identity.Prin
 		for _, sh := range sheets {
 			byKey[*sh.Target] = sh
 		}
+		declared, err := costing.Declarations(r.Context(), tx)
+		if err != nil {
+			return err
+		}
 		book := costing.NewBook(sheets)
+		for _, d := range declared {
+			book.Declare(d)
+		}
 		rules, err := costing.Consumptions(r.Context(), tx)
 		if err != nil {
 			return err

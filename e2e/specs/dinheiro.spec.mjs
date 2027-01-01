@@ -1,5 +1,5 @@
 // Typing a price the way people do it here: with a comma, over what was there.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 
 test('a price is typed with a comma and replaces the old value', async ({page}) => {
   await page.goto('/painel');

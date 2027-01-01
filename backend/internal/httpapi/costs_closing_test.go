@@ -82,9 +82,10 @@ func TestClosingComparesRealAndTheoreticalCMV(t *testing.T) {
 	}
 	// The first order is confirmed with no sheets (cost unknown); the second after the sheets exist (R$ 44,00).
 	decide(ids[0], "confirm")
+	e.declare(a, "tarte", "", "included")
 	e.sheet("POST", "", `{"kind":"target","target":{"productId":"tarte"},"outputQty":"1","outputUnit":"un","manualCostCents":1500}`, a, http.StatusCreated)
 	for _, s := range [][3]any{{"tam", "p", 0}, {"tam", "g", 400}, {"vela", "v", 100}} {
-		e.sheet("POST", "", fmt.Sprintf(`{"kind":"target","target":{"productId":"tarte","attrId":"%s","optionId":"%s"},"outputQty":"1","outputUnit":"un","manualCostCents":%d}`, s[0], s[1], s[2]), a, http.StatusCreated)
+		e.sheet("POST", "", fmt.Sprintf(`{"kind":"target","target":{"productId":"tarte","attrId":"%s","optionId":"%s"},"outputQty":"1","outputUnit":"un","manualCostCents":%d,"note":"sem custo nesta opção"}`, s[0], s[1], s[2]), a, http.StatusCreated)
 	}
 	decide(ids[1], "confirm")
 	// A closing covers days already lived: the orders' day is moved to the past, as the test cannot wait for it.
@@ -97,7 +98,7 @@ func TestClosingComparesRealAndTheoreticalCMV(t *testing.T) {
 	}
 	from, to := time.Now().AddDate(0, 0, -10).Format("2006-01-02"), time.Now().Format("2006-01-02")
 	body := func(opening, purchases, closing int64, rev int) string {
-		return fmt.Sprintf(`{"from":"%s","to":"%s","openingCents":%d,"purchasesCents":%d,"closingCents":%d,"note":"semana","revision":%d}`, from, to, opening, purchases, closing, rev)
+		return fmt.Sprintf(`{"from":"%s","to":"%s","openingCents":%d,"purchasesCents":%d,"closingCents":%d,"note":"semana","reason":"contagem refeita","revision":%d}`, from, to, opening, purchases, closing, rev)
 	}
 
 	// Validation is told in words, and nothing is saved by a preview.

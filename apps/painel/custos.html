@@ -41,10 +41,18 @@
     </div>
     <form id="filters" class="cost-filters" role="search" aria-label="Filtros da lista de insumos">
       <label class="grow">Buscar insumo<input id="q" type="search" placeholder="Nome do insumo" autocomplete="off" maxlength="80"></label>
-      <label>Tipo<select id="kind"><option value="">Todos</option><option value="mass">Peso</option><option value="volume">Volume</option><option value="unit">Unidade</option></select></label>
+      <label>Tipo<select id="kind"><option value="">Todos</option><option value="mass">Peso</option><option value="volume">Volume</option><option value="unit">Unidade</option><option value="time">Tempo</option><option value="length">Comprimento</option></select></label>
       <label>Situação<select id="status"><option value="active">Ativos</option><option value="inactive">Inativos</option><option value="all">Todos</option></select></label>
     </form>
+    <div id="reviews-area" aria-live="polite"></div>
     <div id="list-area" aria-live="polite"></div>
+    <details class="cost-more">
+      <summary>Importar ou exportar custos (planilha CSV)</summary>
+      <p class="hint">Colunas: <code>id;nome;tipo;unidade;quantidade;preco;rendimento;vigencia;origem;categoria;comportamento</code>. Deixe o id vazio para cadastrar; informe o id (vem na exportação) para mudar um insumo existente. Nada é gravado antes da prévia.</p>
+      <p><a class="cost-link" href="/api/v1/shop/costs/export/ingredients" download>Exportar insumos</a></p>
+      <label>Arquivo CSV<input id="imp-file" type="file" accept=".csv,text/csv"></label>
+      <div id="imp-result" aria-live="polite"></div>
+    </details>
     <nav id="pager" class="cost-pager" aria-label="Páginas de insumos" hidden>
       <button type="button" id="prev">Anterior</button>
       <span id="range"></span>
@@ -64,7 +72,11 @@
         <option value="30" selected>Últimos 30 dias</option>
         <option value="90">Últimos 90 dias</option>
         <option value="month">Este mês</option>
+        <option value="custom">Escolher datas</option>
       </select></label>
+      <label class="ov-custom" hidden>De<input id="ov-from" type="date"></label>
+      <label class="ov-custom" hidden>Até<input id="ov-to" type="date"></label>
+      <a class="cost-link" id="ov-export" href="#" download>Exportar CSV</a>
       <p class="hint" id="ov-range"></p>
     </div>
     <div id="ov-result" aria-live="polite"></div>
@@ -98,12 +110,35 @@
           <label>Rateio de custos fixos por venda<input id="pol-fixed" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
           <label>Meta de CMV (%)<input id="pol-cmv" inputmode="decimal" autocomplete="off" placeholder="Ex.: 30"></label>
           <label>Meta de margem (%)<input id="pol-margin" inputmode="decimal" autocomplete="off" placeholder="Ex.: 20"></label>
+          <label>Meta de contribuição (%)<input id="pol-contrib" inputmode="decimal" autocomplete="off" placeholder="Ex.: 30"></label>
         </div>
-        <p class="hint">Taxas e perdas: o que sai de cada venda (cartão, comissão, quebra). Rateio: a parte dos custos fixos que cabe a uma venda. Os valores acima valem só para esta simulação até você salvar.</p>
+        <p class="hint">Taxas e perdas: o que sai de cada venda (cartão, comissão). A perda no preparo entra no rendimento do insumo ou na correção da ficha, não aqui também. Rateio: a parte dos custos fixos que cabe a uma venda. Os valores acima valem só para esta simulação até você salvar.</p>
         <button type="button" id="pol-save">Salvar como política da loja</button>
+      </fieldset>
+      <fieldset class="sim-policy"><legend>E se</legend>
+        <div class="sim-grid">
+          <label>Despesas fixas do período<input id="sim-expenses" autocomplete="off" inputmode="decimal" placeholder="Ex.: 1.500,00"></label>
+          <label>Custos mudam em (%)<input id="sim-change" autocomplete="off" inputmode="decimal" placeholder="Ex.: 10"></label>
+        </div>
+        <p class="hint">Hipóteses só para esta tela: nada é salvo e nenhum preço muda.</p>
       </fieldset>
     </form>
     <div id="sim-result" aria-live="polite"></div>
+    <details class="cost-more" id="fp">
+      <summary>Despesas fixas do mês e rateio</summary>
+      <p class="hint">Liste o que você gasta por mês mesmo sem vender (aluguel, internet, mensalidades) e o volume esperado. É uma referência para o preço, não um contas a pagar.</p>
+      <form id="fp-form" novalidate>
+        <div class="sim-grid four">
+          <label>Início<input id="fp-from" type="date"></label>
+          <label>Fim<input id="fp-to" type="date"></label>
+          <label>O volume conta<select id="fp-driver"><option value="units">Unidades</option><option value="orders">Pedidos</option><option value="hours">Horas</option></select></label>
+          <label>Volume previsto<input id="fp-volume" inputmode="numeric" autocomplete="off" placeholder="Ex.: 100"></label>
+        </div>
+        <label>Despesas, uma por linha (nome; valor)<textarea id="fp-items" rows="4" placeholder="Aluguel; 900,00&#10;Internet; 100,00"></textarea></label>
+        <button type="submit" class="primary">Salvar plano</button>
+      </form>
+      <div id="fp-result" aria-live="polite"></div>
+    </details>
   </section>
   <section id="panel-cmv" role="tabpanel" aria-labelledby="tab-cmv" class="cost-panel" hidden>
     <div class="cost-intro">
@@ -124,6 +159,8 @@
         <label>Estoque no fim (R$)<input id="cl-end" placeholder="0,00"></label>
         <label class="span3">Observação (opcional)<input id="cl-note" maxlength="300" autocomplete="off"></label>
       </div>
+      <label id="cl-reason-box" hidden>Por que está revisando este fechamento<input id="cl-reason" maxlength="200" autocomplete="off"></label>
+      <p class="hint" id="cl-carry"></p>
       <p class="hint">O período só pode terminar hoje ou antes, e não pode se sobrepor a outro fechamento. Use o valor de compra do que está na prateleira, contado por você.</p>
       <div class="cl-actions">
         <button type="submit" id="cl-save" class="primary">Salvar fechamento</button>
@@ -132,6 +169,7 @@
     </form>
     <div id="cl-result" aria-live="polite"></div>
     <h3 class="cl-h">Fechamentos salvos</h3>
+    <p><a class="cost-link" href="/api/v1/shop/costs/export/closings" download>Exportar fechamentos</a></p>
     <div id="cl-list"></div>
   </section>
 </main>
@@ -149,7 +187,7 @@
       <p id="sheet-note" class="message error" role="alert" hidden></p>
       <label>Nome<input id="f-name" maxlength="80" autocomplete="off" required placeholder="Ex.: Farinha de trigo"></label>
       <div class="two">
-        <label>O que mede<select id="f-kind"><option value="mass">Peso</option><option value="volume">Volume</option><option value="unit">Unidade</option></select></label>
+        <label>O que mede<select id="f-kind"><option value="mass">Peso</option><option value="volume">Volume</option><option value="unit">Unidade</option><option value="time">Tempo</option><option value="length">Comprimento</option></select></label>
         <label>Unidade de compra<select id="f-unit"></select></label>
       </div>
       <div class="two">
@@ -159,6 +197,11 @@
       <label>Rendimento (%)<input id="f-yield" inputmode="decimal" autocomplete="off" value="100" aria-describedby="yield-hint"></label>
       <p id="yield-hint" class="hint">Quanto do que você compra é aproveitado. Se perde 20% na limpeza, use 80.</p>
       <div id="preview" class="cost-preview" aria-live="polite"></div>
+      <div class="two">
+        <label>Categoria<select id="f-category"><option value="material">Ingrediente ou material</option><option value="packaging">Embalagem</option><option value="labor">Mão de obra</option><option value="energy">Energia</option><option value="service">Serviço</option><option value="other">Outro</option></select></label>
+        <label>Esse custo<select id="f-behaviour"><option value="variable">Varia com o que é produzido</option><option value="fixed">É fixo (não varia com a venda)</option></select></label>
+      </div>
+      <div id="f-impact"></div>
       <div class="two">
         <label>Origem do custo (opcional)<input id="f-source" maxlength="80" autocomplete="off" placeholder="Ex.: Atacadão, nota 123"></label>
         <label>Custo válido desde<input id="f-from" type="date"></label>
@@ -190,7 +233,11 @@
       <label id="fname-label">Nome da receita<input id="fs-name" maxlength="80" autocomplete="off" placeholder="Ex.: Massa básica"></label>
       <div class="two">
         <label>Rende<input id="fs-qty" inputmode="decimal" autocomplete="off" value="1"></label>
-        <label>Unidade<select id="fs-unit"><option value="kg">kg (quilo)</option><option value="g">g (grama)</option><option value="L">L (litro)</option><option value="ml">ml (mililitro)</option><option value="un">un (unidade)</option></select></label>
+        <label>Unidade<select id="fs-unit"><option value="kg">kg (quilo)</option><option value="g">g (grama)</option><option value="L">L (litro)</option><option value="ml">ml (mililitro)</option><option value="un">un (unidade)</option><option value="h">h (hora)</option><option value="min">min (minuto)</option><option value="m">m (metro)</option><option value="cm">cm (centímetro)</option></select></label>
+      </div>
+      <div id="fs-incidence-box" class="two">
+        <label>Esta ficha se repete<select id="fs-incidence"><option value="">Não informado (vale para produto sem tamanho e sem lote)</option><option value="unit">A cada unidade</option><option value="order">Uma vez por pedido</option><option value="lot">A cada lote</option><option value="kg">A cada kg do produto</option></select></label>
+        <label id="fs-per-box" hidden>Unidades por lote<input id="fs-per" inputmode="numeric" autocomplete="off" placeholder="Ex.: 50"></label>
       </div>
       <fieldset class="mode"><legend>Como calcular o custo</legend>
         <label class="radio"><input type="radio" name="fs-mode" value="lines" checked> Pela composição</label>
@@ -205,6 +252,7 @@
         <label>Custo total da ficha<input id="fs-manual" autocomplete="off" placeholder="0,00"></label>
         <p class="hint">Use quando você já sabe o custo e não quer detalhar os insumos. Não soma com a composição.</p>
       </div>
+      <label>Observação (obrigatória quando o custo informado é zero)<input id="fs-note" maxlength="300" autocomplete="off"></label>
       <div id="fs-preview" class="cost-preview" aria-live="polite"></div>
       <section id="fs-history-box" class="cost-history" hidden>
         <h3>Histórico</h3>
@@ -214,6 +262,7 @@
     <footer class="sheet-foot">
       <button type="submit" id="fs-save" class="primary">Salvar ficha</button>
       <button type="button" id="fs-cancel">Cancelar</button>
+      <button type="button" id="fs-copy" hidden>Duplicar</button>
       <button type="button" id="fs-toggle" hidden>Inativar</button>
     </footer>
   </form>

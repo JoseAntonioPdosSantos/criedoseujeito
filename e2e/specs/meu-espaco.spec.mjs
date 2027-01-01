@@ -1,11 +1,8 @@
 // The person's own space (decision 0057): the sections, the orders of every shop, the @, the sessions, ordering
 // again, and a cart that is never handed to another person on the same device.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
-import {execFileSync} from 'node:child_process';
-
-const sql = command => execFileSync('docker', ['compose', '--env-file', '../.env', '-f', '../infra/compose.yml', 'exec', '-T', 'db', 'psql',
-  '-U', 'postgres', '-d', 'mc_e2e', '-v', 'ON_ERROR_STOP=1', '-c', command]);
+import {createAccount, sql} from './account-helper.mjs';
 
 // A link in each shop for a phone, made verified and tied to an account, as the shop's bot would.
 async function person(page, phone, name, shops) {
@@ -71,25 +68,20 @@ test('orders of two shops, the @, the sessions and ordering again, on a phone an
   await page.getByRole('button', {name: 'Enviar pedido'}).click();
   await expect(page.getByRole('heading', {name: 'Pedido enviado com sucesso!'})).toBeVisible();
   const protocol = await page.locator('.protocol').textContent();
-  await page.goto(two); // another shop's link: until the code, the account now shows that shop only
+  await page.goto(two); // another shop's link
+  await expect(page.locator('#shop')).toHaveText('Doceria 2');
 
   await page.setViewportSize({width: 320, height: 700});
   await page.goto('/conta');
   const nav = page.getByRole('navigation', {name: 'Meu Espaço'});
   const section = name => nav.getByRole('link', {name}).click();
-  await expect(page.locator('#recent-empty')).toBeVisible();
-  await expect(page.locator('#recent .order-row')).toHaveCount(0);
+  // By the link alone there is no space: no order, no section.
+  await expect(page.getByRole('heading', {name: 'Você entrou pelo link da loja'})).toBeVisible();
+  await expect(nav).toBeHidden();
   await expect(page.locator('body')).not.toContainText(protocol);
-  await checked(page, 'before the code 320');
-  // There is no WhatsApp here: the sending is stood in for, and a known code is written where the server keeps them.
-  sql(`INSERT INTO phone_code (tenant_id, phone, code_hash, expires_at)
-    SELECT id, '+5581900008888', sha256(convert_to(id || '|account|+5581900008888|123456', 'UTF8')), now() + interval '5 minutes'
-    FROM tenant WHERE slug = 'conta2'`);
-  await page.route('**/api/v1/account/code', route => route.fulfill({json: {shop: 'conta2', name: 'Doceria 2'}}));
-  await page.getByRole('button', {name: 'Enviar código de confirmação'}).click();
-  await page.getByLabel('Código de confirmação').fill('123456');
-  await page.getByRole('button', {name: 'Confirmar'}).click();
-  await expect(page.locator('#confirm-box')).toBeHidden();
+  await checked(page, 'by the link 320');
+  await createAccount(page, {shop: 'conta2', phone: '+5581900008888', email: 'nina-espaco@exemplo.test'});
+  await page.goto('/conta');
   await expect(page.locator('#recent .order-row')).toHaveCount(1);
   await expect(page.locator('#recent')).toContainText('Doceria 1');
   await expect(page.locator('#recent')).toContainText('Valor estimado');
@@ -103,12 +95,11 @@ test('orders of two shops, the @, the sessions and ordering again, on a phone an
   await page.getByRole('combobox', {name: 'Loja'}).selectOption({label: 'Todas as lojas'});
   await checked(page, 'orders 320');
 
-  // The detail, by the keyboard. Entered by the link, what was written stays hidden.
+  // The detail, by the keyboard. Signed in, what was written is there.
   await page.getByRole('link', {name: new RegExp(`Doceria 1.*${protocol}`)}).press('Enter');
   await expect(page.getByRole('heading', {name: `Pedido ${protocol}`})).toBeVisible();
   await expect(page.locator('#order')).toContainText('Pagamento não registrado na plataforma');
-  await expect(page.locator('#order')).toContainText('só aparecem para quem entra com e-mail e senha');
-  await expect(page.locator('#order')).not.toContainText('Viva a Nina');
+  await expect(page.locator('#order')).toContainText('Viva a Nina');
   await expect(page.locator('#order')).not.toContainText(/pago/i);
   await checked(page, 'detail 320');
 
@@ -174,6 +165,8 @@ test('orders of two shops, the @, the sessions and ordering again, on a phone an
 
 test('a session that ended goes back to the sign-in without saying anything about the account', async ({page}) => {
   await person(page, '(81) 90000-5555', 'Lia', [1]).then(([link]) => page.goto(link));
+  await expect(page.locator('#account-link')).toBeVisible();
+  await createAccount(page, {shop: 'conta1', phone: '+5581900005555', email: 'lia@exemplo.test'});
   await page.goto('/conta');
   await expect(page.getByRole('navigation', {name: 'Meu Espaço'})).toBeVisible();
   await page.context().clearCookies();

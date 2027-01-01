@@ -29,25 +29,38 @@ type Limits struct {
 	MaxUsers         *int      `json:"maxUsers,omitempty"`
 	MaxWhatsApp      *int      `json:"maxWhatsApp,omitempty"`
 	Features         *Features `json:"features,omitempty"`
+	// MaxReportDays is the longest period one cost report covers (decision 0065). Every past day stays reachable.
+	MaxReportDays *int `json:"maxReportDays,omitempty"`
 }
 
 // Features is what a plan includes beyond the counts. What every plan has is not listed.
 type Features struct {
-	Branding    string `json:"branding"` // BASIC or FULL
-	Reports     string `json:"reports"`  // BASIC, FULL or ADVANCED
-	Support     string `json:"support"`  // AUTO, STANDARD or PRIORITY
+	Branding    string `json:"branding,omitempty"` // BASIC or FULL
+	Reports     string `json:"reports,omitempty"`  // BASIC, FULL or ADVANCED
+	Support     string `json:"support,omitempty"`  // AUTO, STANDARD or PRIORITY
 	CostControl bool   `json:"costControl"`
 	Sheets      bool   `json:"sheets"`
 	Supplies    bool   `json:"supplies"`
 	Permissions bool   `json:"permissions"`
 	Export      bool   `json:"export"`
 	Automations bool   `json:"automations"`
+	// Simulation is price simulation and targets (decision 0065). A version that does not say it keeps it, as
+	// versions from before had it together with cost control.
+	Simulation *bool `json:"simulation,omitempty"`
+	// Integrations is the access by assistants (decision 0066). As any function a version does not name, it is
+	// not restricted by it.
+	Integrations *bool `json:"integrations,omitempty"`
+	// Growth is opportunities and campaigns (decision 0070); not named does not restrict.
+	Growth *bool `json:"growth,omitempty"`
+	// Intelligence is the reports of aggregated demand (decision 0074); not named does not restrict.
+	Intelligence *bool `json:"intelligence,omitempty"`
 }
 
 func (f *Features) valid() bool {
-	return f == nil || slices.Contains([]string{"BASIC", "FULL"}, f.Branding) &&
-		slices.Contains([]string{"BASIC", "FULL", "ADVANCED"}, f.Reports) &&
-		slices.Contains([]string{"AUTO", "STANDARD", "PRIORITY"}, f.Support)
+	// The levels name things that do not exist yet: a version may leave them unsaid.
+	return f == nil || slices.Contains([]string{"", "BASIC", "FULL"}, f.Branding) &&
+		slices.Contains([]string{"", "BASIC", "FULL", "ADVANCED"}, f.Reports) &&
+		slices.Contains([]string{"", "AUTO", "STANDARD", "PRIORITY"}, f.Support)
 }
 
 const maxLimit = 100_000
@@ -81,6 +94,8 @@ func (s *Spec) Check() (starts time.Time, ends *time.Time, err error) {
 		return starts, nil, &Problem{"priceCents", "Valor inválido."}
 	case s.Limits.MaxProducts < 0 || s.Limits.MaxProducts > maxLimit || s.Limits.MaxProductPhotos < 0 || s.Limits.MaxProductPhotos > maxLimit:
 		return starts, nil, &Problem{"limits", fmt.Sprintf("Os limites vão de 0 a %d.", maxLimit)}
+	case s.Limits.MaxReportDays != nil && (*s.Limits.MaxReportDays < 1 || *s.Limits.MaxReportDays > 366):
+		return starts, nil, &Problem{"limits", "O período do relatório vai de 1 a 366 dias; vazio é sem limite."}
 	case slices.ContainsFunc([]*int{s.Limits.MaxCategories, s.Limits.MaxMonthlyOrders, s.Limits.MaxUsers, s.Limits.MaxWhatsApp},
 		func(n *int) bool { return n != nil && (*n < 0 || *n > maxLimit) }):
 		return starts, nil, &Problem{"limits", fmt.Sprintf("Os limites vão de 0 a %d.", maxLimit)}
@@ -418,8 +433,11 @@ type Plan struct {
 	Draft    bool   `json:"draft"`
 	Archived bool   `json:"archived"`
 	// State is PREPARING, SCHEDULED, SELLING, OFF_SALE or ARCHIVED.
-	State      string `json:"state"`
-	Substitute string `json:"substitute,omitempty"`
+	State string `json:"state"`
+	// Position orders the plans a shop compares; Recommended marks the one suggested, at most one.
+	Position    int    `json:"position"`
+	Recommended bool   `json:"recommended"`
+	Substitute  string `json:"substitute,omitempty"`
 	// Open says a new shop may adopt it today: active, started and not ended.
 	Open     bool      `json:"open"`
 	Latest   Version   `json:"latest"`
@@ -433,11 +451,11 @@ func List(ctx context.Context, q interface {
 }) ([]Plan, error) {
 	today := clock.Today()
 	rows, err := q.Query(ctx, `
-		SELECT p.code, p.active, p.draft, p.archived_at IS NOT NULL, coalesce((SELECT code FROM plan x WHERE x.id = p.substitute_id), ''), v.version, v.name, v.description, v.price_cents, v.limits,
+		SELECT p.code, p.active, p.draft, p.archived_at IS NOT NULL, coalesce((SELECT code FROM plan x WHERE x.id = p.substitute_id), ''), p.position, p.recommended, v.version, v.name, v.description, v.price_cents, v.limits,
 		       to_char(v.starts_on, 'YYYY-MM-DD'), to_char(v.ends_on, 'YYYY-MM-DD'),
 		       (SELECT count(*) FROM subscription s WHERE s.plan_version_id = v.id)
 		FROM plan p JOIN plan_version v ON v.plan_id = p.id
-		ORDER BY p.code, v.version DESC`)
+		ORDER BY p.position, p.code, v.version DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -447,16 +465,18 @@ func List(ctx context.Context, q interface {
 		var code string
 		var active, draft, archived bool
 		var substitute string
+		var position int
+		var recommended bool
 		var v Version
 		var raw []byte
-		if err := rows.Scan(&code, &active, &draft, &archived, &substitute, &v.Version, &v.Name, &v.Description, &v.PriceCents, &raw, &v.StartsOn, &v.EndsOn, &v.Customers); err != nil {
+		if err := rows.Scan(&code, &active, &draft, &archived, &substitute, &position, &recommended, &v.Version, &v.Name, &v.Description, &v.PriceCents, &raw, &v.StartsOn, &v.EndsOn, &v.Customers); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(raw, &v.Limits); err != nil {
 			return nil, err
 		}
 		if n := len(out); n == 0 || out[n-1].Code != code {
-			p := Plan{Code: code, Active: active, Draft: draft, Archived: archived, Substitute: substitute,
+			p := Plan{Code: code, Active: active, Draft: draft, Archived: archived, Substitute: substitute, Position: position, Recommended: recommended,
 				Open: OpenOn(active && !draft && !archived, v, today), Latest: v, State: "OFF_SALE"}
 			switch {
 			case archived:
@@ -507,4 +527,22 @@ func Of(ctx context.Context, q interface {
 		return c, err
 	}
 	return c, json.Unmarshal(raw, &c.Limits)
+}
+
+// SetPresentation places a plan among the others and says whether it is the recommended one; there is at most one.
+// It changes no version: it is how the plans are shown, never what anyone contracted.
+func SetPresentation(ctx context.Context, tx Executor, code string, position int, recommended bool) error {
+	if position < 0 || position > 1000 {
+		return &Problem{"position", "A ordem vai de 0 a 1000."}
+	}
+	if recommended {
+		if _, err := tx.Exec(ctx, `UPDATE plan SET recommended = false WHERE recommended AND code <> $1`, code); err != nil {
+			return err
+		}
+	}
+	tag, err := tx.Exec(ctx, `UPDATE plan SET position = $2, recommended = $3 WHERE code = $1`, code, position, recommended)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = ErrUnknown
+	}
+	return err
 }

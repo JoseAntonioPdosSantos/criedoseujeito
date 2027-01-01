@@ -105,9 +105,10 @@ func TestConfirmingAnOrderKeepsItsCost(t *testing.T) {
 		t.Errorf("no sheets: state %s cost %v", state, cost)
 	}
 
+	e.declare(a, "tarte", "", "included")
 	// Sheets appear, and the second order is confirmed with them: per tart 15,00 + 4,00 + 3 x 1,00 = 22,00, twice.
 	mk := func(attr, option string, cents int) {
-		body := fmt.Sprintf(`{"kind":"target","target":{"productId":"tarte","attrId":"%s","optionId":"%s"},"outputQty":"1","outputUnit":"un","manualCostCents":%d}`, attr, option, cents)
+		body := fmt.Sprintf(`{"kind":"target","target":{"productId":"tarte","attrId":"%s","optionId":"%s"},"outputQty":"1","outputUnit":"un","manualCostCents":%d,"note":"sem custo nesta opção"}`, attr, option, cents)
 		e.sheet("POST", "", body, a, http.StatusCreated)
 	}
 	e.sheet("POST", "", `{"kind":"target","target":{"productId":"tarte"},"outputQty":"1","outputUnit":"un","manualCostCents":1500}`, a, http.StatusCreated)

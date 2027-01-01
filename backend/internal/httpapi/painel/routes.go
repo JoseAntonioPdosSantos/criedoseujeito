@@ -47,19 +47,19 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byImport:       identity.NewLimiter(120, 15*time.Minute),
 		byImportPhoto:  identity.NewLimiter(60, 15*time.Minute),
 		byImportFail:   identity.NewLimiter(30, 15*time.Minute),
-		bySignup:       identity.NewLimiter(signupsPerIP(), time.Hour),
-		bySignupAll:    identity.NewLimiter(300, time.Hour),
-		byConfirm:      identity.NewLimiter(10*signupsPerIP(), time.Hour),
-		byRecoverIP:    identity.NewLimiter(20, time.Hour),
-		byRecoverEmail: identity.NewLimiter(3, 15*time.Minute),
-		byReset:        identity.NewLimiter(20, 15*time.Minute),
-		byResetCheck:   identity.NewLimiter(60, 15*time.Minute),
+		bySignup:       identity.NewDurable(base.Pool, "signup-ip", signupsPerIP(), time.Hour),
+		bySignupAll:    identity.NewDurable(base.Pool, "signup-all", 300, time.Hour),
+		byConfirm:      identity.NewDurable(base.Pool, "signup-confirm", 10*signupsPerIP(), time.Hour),
+		byRecoverIP:    identity.NewDurable(base.Pool, "recover-ip", 20, time.Hour),
+		byRecoverEmail: identity.NewDurable(base.Pool, "recover-email", 3, 15*time.Minute),
+		byReset:        identity.NewDurable(base.Pool, "reset", 20, 15*time.Minute),
+		byResetCheck:   identity.NewDurable(base.Pool, "reset-check", 60, 15*time.Minute),
 		byCompany:      identity.NewLimiter(20*signupsPerIP(), time.Hour),
-		byCode:         identity.NewLimiter(5, time.Hour),
+		byCode:         identity.NewDurable(base.Pool, "shop-phone-code", 5, time.Hour),
 		byRefresh:      identity.NewLimiter(5, time.Hour),
 		byNewShop:      identity.NewLimiter(signupsPerIP(), time.Hour),
 		bySlug:         identity.NewLimiter(600, time.Hour),
-		byInvite:       identity.NewLimiter(30, time.Hour),
+		byInvite:       identity.NewDurable(base.Pool, "team-invite", 30, time.Hour),
 
 		byGuideFeedback: identity.NewLimiter(20, time.Hour),
 	}
@@ -98,6 +98,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("GET /api/v1/shop/me", s.staff(s.me))
 	mux.Handle("PUT /api/v1/shop/me/timezone", s.staff(s.staffTimezone))
 	mux.Handle("GET /api/v1/shop/plan", s.staff(s.shopPlan))
+	mux.Handle("GET /api/v1/shop/pilot-report", s.staff(s.pilotReport, owner))
 	mux.Handle("GET /api/v1/shop/test-link", s.staff(s.getTestLink, owner))
 	mux.Handle("POST /api/v1/shop/test-link", s.staff(s.createTestLink, owner))
 	mux.Handle("DELETE /api/v1/shop/test-link", s.staff(s.deleteTestLink, owner))
@@ -134,17 +135,31 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/shop/costs/ingredients/{id}/reactivate", s.staff(s.included(supplies, s.setIngredientActive(true)), owner))
 	mux.Handle("GET /api/v1/shop/costs/refs", s.staff(s.included(anyCost, s.costRefs), owner))
 	mux.Handle("PUT /api/v1/shop/costs/consumption", s.staff(s.included(sheets, s.saveConsumption), owner))
+	mux.Handle("GET /api/v1/shop/costs/products", s.staff(s.included(sheets, s.listDeclarations), owner))
+	mux.Handle("PUT /api/v1/shop/costs/products", s.staff(s.included(sheets, s.saveDeclaration), owner))
+	mux.Handle("GET /api/v1/shop/costs/orders/{id}/adjustments", s.staff(s.included(costControl, s.orderCostHistory), owner))
+	mux.Handle("POST /api/v1/shop/costs/orders/{id}/adjustments", s.staff(s.included(costControl, s.adjustOrderCost), owner))
+	mux.Handle("POST /api/v1/shop/costs/ingredients/{id}/impact", s.staff(s.included(supplies, s.ingredientImpact), owner))
+	mux.Handle("POST /api/v1/shop/costs/import/preview", s.staff(s.included(supplies, s.importPreview), owner))
+	mux.Handle("POST /api/v1/shop/costs/import", s.staff(s.included(supplies, s.importApply), owner))
+	mux.Handle("GET /api/v1/shop/costs/reviews", s.staff(s.included(sheets, s.listReviews), owner))
+	mux.Handle("POST /api/v1/shop/costs/reviews/done", s.staff(s.included(sheets, s.finishReview), owner))
+	mux.Handle("GET /api/v1/shop/costs/fixed-plans", s.staff(s.included(costControl, s.listFixedPlans), owner))
+	mux.Handle("POST /api/v1/shop/costs/fixed-plans", s.staff(s.included(costControl, s.saveFixedPlan), owner))
+	mux.Handle("GET /api/v1/shop/costs/closings/carry", s.staff(s.included(costControl, s.carryClosing), owner))
+	mux.Handle("GET /api/v1/shop/costs/closings/{id}/history", s.staff(s.included(costControl, s.closingHistory), owner))
+	mux.Handle("GET /api/v1/shop/costs/export/{what}", s.staff(s.included(costControl, s.exportCosts), owner))
 	mux.Handle("PUT /api/v1/shop/costs/reference", s.staff(s.included(costControl, s.saveReference), owner))
 	mux.Handle("POST /api/v1/shop/costs/evaluate", s.staff(s.included(costControl, s.evaluate), owner))
 	mux.Handle("GET /api/v1/shop/costs/policy", s.staff(s.included(costControl, s.getPolicy), owner))
 	mux.Handle("PUT /api/v1/shop/costs/policy", s.staff(s.included(costControl, s.savePolicy), owner))
-	mux.Handle("POST /api/v1/shop/costs/simulate", s.staff(s.included(costControl, s.simulate), owner))
+	mux.Handle("POST /api/v1/shop/costs/simulate", s.staff(s.included(simulation, s.simulate), owner))
 	mux.Handle("GET /api/v1/shop/costs/overview", s.staff(s.included(costControl, s.costOverview), owner))
 	mux.Handle("GET /api/v1/shop/costs/closings", s.staff(s.included(costControl, s.listClosings), owner))
 	mux.Handle("POST /api/v1/shop/costs/closings", s.staff(s.included(costControl, s.saveClosing), owner))
 	mux.Handle("POST /api/v1/shop/costs/closings/preview", s.staff(s.included(costControl, s.previewClosing), owner))
 	mux.Handle("PUT /api/v1/shop/costs/closings/{id}", s.staff(s.included(costControl, s.saveClosing), owner))
-	mux.Handle("GET /api/v1/shop/costs/targets", s.staff(s.included(costControl, s.targets), owner))
+	mux.Handle("GET /api/v1/shop/costs/targets", s.staff(s.included(simulation, s.targets), owner))
 	mux.Handle("GET /api/v1/shop/costs/sheets", s.staff(s.included(sheets, s.listSheets), owner))
 	mux.Handle("POST /api/v1/shop/costs/sheets", s.staff(s.included(sheets, s.createSheet), owner))
 	mux.Handle("GET /api/v1/shop/costs/sheets/{id}", s.staff(s.included(sheets, s.getSheet), owner))
@@ -181,6 +196,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("PUT /api/v1/shop/ready/items/{id}", s.staff(s.saveReadyItem, owner))
 	mux.Handle("GET /api/v1/shop/orders", s.staff(s.listOrders, owner, desk))
 	mux.Handle("POST /api/v1/shop/orders/{id}/decision", s.staff(s.decideOrder, owner, desk))
+	mux.Handle("POST /api/v1/shop/orders/{id}/gift-check", s.staff(s.checkGift, owner, desk))
 	mux.Handle("GET /api/v1/shop/orders/{id}/photos/{photo}", s.staff(s.orderPhoto, owner, desk))
 	mux.Handle("PUT /api/v1/shop/products/{id}/photo", s.staff(s.putProductPhoto, owner))
 	mux.Handle("DELETE /api/v1/shop/products/{id}/photo", s.staff(s.deleteProductPhoto, owner))
@@ -239,4 +255,13 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/shop/guide/topics/{slug}/feedback", s.guided(s.staff(s.guideFeedback, owner, desk)))
 	mux.HandleFunc("GET /api/v1/public/branding", s.publicBranding)
 	mux.HandleFunc("GET /api/v1/public/branding/assets/{id}", s.publicBrandAsset)
+	s.registerMCP(mux)
+	s.registerDiscover(mux)
+	s.registerProtect(mux)
+	s.registerGrowth(mux)
+	s.registerQuotes(mux)
+	s.registerSupply(mux)
+	s.registerMarket(mux)
+	s.registerConnect(mux)
+	mux.Handle("GET /api/v1/shop/sections", s.staff(s.sections))
 }

@@ -73,17 +73,37 @@ function card(o) {
   if (o.status === 'CONFIRMADO') box.append(delivery(o));
   if (o.status !== 'ENVIADO' && o.status !== 'CONFIRMADO') return box;
 
+  // The production reviews what the customer authorised, on a page of its own (decision 0069): nothing of it here.
+  if (o.kitchen) {
+    box.append(el('p', {}, el('strong', {textContent: o.kitchen === 'CLEARED' ? 'Revisado na cozinha protegida. ' : 'Aguarda revisão na cozinha protegida. '}),
+      el('a', {href: window.Contexto.url('/painel/cozinha'), textContent: 'Abrir a cozinha protegida'})));
+  }
   // A present is judged again by the server when confirmed; the shop says it looked at how it is made.
   const gift = el('input', {type: 'checkbox'});
   if (o.gift && o.status === 'ENVIADO') {
     box.append(el('p', {textContent: 'Este pedido é um presente. Antes de aceitar, confira os ingredientes, o preparo e o contato cruzado.'}),
       el('label', {}, gift, 'Conferi a composição e o preparo deste presente'));
   }
+  if (o.giftReview) {
+    box.append(el('div', {className: 'gift-alert', role: 'alert'},
+      el('strong', {textContent: 'Presente retido: reconfira antes de produzir ou entregar.'}),
+      el('p', {textContent: 'Algo usado na conferência mudou depois dela. Confira os ingredientes, o preparo e o contato cruzado. Não substitua nada por conta própria: se não der para manter como foi escolhido, cancele e fale com o cliente.'}),
+      el('label', {}, gift, 'Reconferi a composição e o preparo deste presente'),
+      el('button', {type: 'button', textContent: 'Registrar nova conferência', onclick: guard(async () => {
+        await api('POST', `/orders/${o.id}/gift-check`, {giftChecked: gift.checked});
+        await loadOrders();
+        say('Conferência registrada.');
+      })})));
+  }
   const note = el('input', {maxLength: 300});
   const agreed = el('input', {type: 'checkbox'});
+  // O valor fechado com o cliente: é ele que entra na receita e na margem.
+  let agreedCents = null, agreedDelivery = null;
   box.append(el('label', {}, 'Recado para o cliente (opcional)', note));
   if (o.partial && o.status === 'ENVIADO') {
-    box.append(el('label', {}, agreed, 'Já combinei com o cliente o valor dos itens a calcular'));
+    box.append(el('label', {}, 'Valor combinado dos produtos, sem a entrega (R$)', Dinheiro.input(null, c => { agreedCents = c; }, {name: 'agreedCents'})),
+      el('label', {}, 'Valor combinado da entrega (R$, só se mudou)', Dinheiro.input(null, c => { agreedDelivery = c; }, {name: 'agreedDeliveryCents'})),
+      el('label', {}, agreed, 'Já combinei com o cliente o valor dos itens a calcular'));
   }
   const decide = (action, label, primary) => el('button', {type: 'button', textContent: label, className: primary ? 'primary' : '',
     onclick: guard(async e => {
@@ -95,7 +115,7 @@ function card(o) {
       }
       button.disabled = true;
       try {
-        const out = await api('POST', `/orders/${o.id}/decision`, {action, note: note.value, agreed: agreed.checked, giftChecked: gift.checked});
+        const out = await api('POST', `/orders/${o.id}/decision`, {action, note: note.value, agreed: agreed.checked, giftChecked: gift.checked, agreedCents, agreedDeliveryCents: agreedDelivery});
         await loadOrders();
         say(out.notified ? 'Feito. O cliente foi avisado no WhatsApp.' : 'Feito. O aviso não saiu pelo WhatsApp: ');
         if (!out.notified) {
@@ -121,7 +141,7 @@ function delivery(o) {
     el('p', {textContent: d.answer
       ? `Cliente respondeu que ${ANSWERS[d.answer]} (${d.evidence === 'LINK' ? 'pelo link do pedido, sem confirmação de contato' : 'com contato confirmado'}).`
       : 'O cliente ainda não respondeu.'}));
-  if (!d.declaredAt) box.append(el('button', {type: 'button', textContent: 'Marcar como entregue', onclick: guard(async e => {
+  if (!d.declaredAt && !o.giftReview) box.append(el('button', {type: 'button', textContent: 'Marcar como entregue', onclick: guard(async e => {
     e.target.disabled = true;
     await api('POST', `/orders/${o.id}/delivered`);
     await loadOrders();

@@ -33,10 +33,106 @@
       <p id="login-message" class="message" role="alert"></p>
       <button id="login-submit" class="primary wide">Entrar</button>
     </form>
+    <p class="again"><button id="forgot-open" type="button" class="link">Esqueci a senha</button></p>
     <div class="notice">
-      <strong>Ainda não tem e-mail e senha?</strong>
-      <span>Abra o link que a loja enviou para o seu WhatsApp: ele já entra direto na sua conta, e lá você cadastra e-mail e senha. Se perdeu o link, é só chamar a loja no WhatsApp e pedir outro.</span>
+      <strong>Ainda não tem conta?</strong>
+      <span>Abra o link que a loja enviou para o seu WhatsApp, ou peça pela página dela, e crie o seu e-mail e senha. Sem conta você continua pedindo normalmente.</span>
     </div>
+  </section>
+
+  <section id="forgot" hidden aria-labelledby="h-forgot">
+    <header>
+      <h1 id="h-forgot" tabindex="-1">Esqueci a senha</h1>
+      <p class="sub">Enviamos um link para o e-mail da sua conta. É o único jeito de criar uma senha nova sem a atual.</p>
+    </header>
+    <form id="forgot-form" novalidate>
+      <label>E-mail da conta
+        <input id="forgot-email" type="email" autocomplete="username" inputmode="email" maxlength="254" required>
+      </label>
+      <p id="forgot-message" class="message" role="status"></p>
+      <button id="forgot-submit" class="primary wide">Enviar o link</button>
+    </form>
+    <p class="again"><button id="forgot-back" type="button" class="link">Voltar para entrar</button></p>
+  </section>
+
+  <section id="reset" hidden aria-labelledby="h-reset">
+    <header>
+      <h1 id="h-reset" tabindex="-1">Criar uma nova senha</h1>
+      <p class="sub">Ao salvar, todas as sessões abertas da conta são encerradas.</p>
+    </header>
+    <form id="reset-form" novalidate>
+      <label>Nova senha
+        <input id="reset-password" type="password" autocomplete="new-password" minlength="6" maxlength="200" required data-strength>
+        <small class="hint">Misture letras, números e um caractere especial. Evite sequências.</small>
+      </label>
+      <p id="reset-message" class="message" role="alert"></p>
+      <button id="reset-submit" class="primary wide">Salvar a nova senha</button>
+    </form>
+    <p class="again"><button id="reset-again" type="button" class="link">Pedir outro link</button></p>
+  </section>
+
+  <section id="verify" hidden aria-labelledby="h-verify">
+    <h1 id="h-verify" tabindex="-1">Confirmar o seu e-mail</h1>
+    <p>Confirme só se foi você quem criou ou alterou a conta com este e-mail. Se não foi, feche esta página.</p>
+    <button id="verify-submit" type="button" class="primary wide">Confirmar meu e-mail</button>
+    <p id="verify-message" class="message" role="status"></p>
+    <p class="again"><a id="verify-go" href="/conta" hidden>Ir para a minha conta</a></p>
+  </section>
+
+  <section id="visitor" hidden aria-labelledby="h-visitor">
+    <header>
+      <h1 id="h-visitor" tabindex="-1">Você entrou pelo link da loja</h1>
+      <p class="sub">O link e o código da loja servem só para os pedidos dela. Para ver o histórico, outras lojas e os seus dados, entre com e-mail e senha.</p>
+    </header>
+    <p><a id="visitor-shop" class="button" href="/conta" hidden>Voltar à loja</a></p>
+    <div id="fresh-box" class="confirm-box" hidden>
+      <p><strong>Você já tinha conta com outro número?</strong> Entre nela e troque o número: o seu histórico vem junto.</p>
+      <button id="have-account" type="button" class="button">Já tenho conta</button>
+    </div>
+
+    <form id="create-form" novalidate hidden>
+      <h2>Criar minha conta</h2>
+      <label>E-mail
+        <input id="create-email" type="email" autocomplete="username" inputmode="email" maxlength="254" required>
+      </label>
+      <label>Senha
+        <input id="create-password" type="password" autocomplete="new-password" minlength="6" maxlength="200" required data-strength>
+        <small class="hint">Misture letras, números e um caractere especial. Evite sequências.</small>
+      </label>
+      <p class="hint">Para sua segurança, confirme com um código enviado pela loja ao seu WhatsApp.</p>
+      <button id="code-send" type="button" class="button">Enviar código</button>
+      <label>Código recebido
+        <input id="create-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+      </label>
+      <p id="code-message" class="message" role="status"></p>
+      <p id="create-message" class="message" role="alert"></p>
+      <button id="create-submit" class="primary wide">Criar conta</button>
+    </form>
+
+    <div id="visitor-has" class="confirm-box" hidden>
+      <p><strong>Este número já tem conta.</strong> Entre com o seu e-mail e a sua senha.</p>
+      <button id="visitor-login" type="button" class="button">Entrar com e-mail e senha</button>
+      <button id="visitor-forgot" type="button" class="link">Esqueci a senha</button>
+    </div>
+    <p><a href="/privacidade">Política de Privacidade</a></p>
+    <p class="again"><button id="visitor-logout" type="button" class="link">Sair</button></p>
+  </section>
+
+  <section id="welcome" hidden aria-labelledby="h-welcome">
+    <h1 id="h-welcome" tabindex="-1">Quer escolher o seu @?</h1>
+    <p>Conta criada. Enviamos um link ao seu e-mail para confirmar o endereço.</p>
+    <p class="hint">O @ é o seu identificador. É opcional e não serve para entrar. <strong>É escolhido uma única vez: depois não pode ser mudado nem removido.</strong></p>
+    <div id="suggestions" class="suggestions" role="group" aria-label="Sugestões livres" hidden></div>
+    <form id="welcome-form" novalidate>
+      <label>Seu @
+        <input id="welcome-handle" maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-describedby="welcome-rules">
+        <small id="welcome-rules" class="hint">De 3 a 20: letras sem acento, números, ponto ou sublinhado.</small>
+      </label>
+      <label class="check"><input id="welcome-sure" type="checkbox"> Entendo que não poderei mudar nem remover o meu @</label>
+      <p id="welcome-message" class="message" role="alert"></p>
+      <button id="welcome-save" class="primary wide">Criar meu @</button>
+    </form>
+    <p class="again"><button id="welcome-later" type="button" class="link">Agora não</button></p>
   </section>
 
   <div id="home" class="space" hidden>
@@ -59,32 +155,16 @@
       </ul>
     </nav>
     <p id="space-message" class="message" role="alert"></p>
+    <p id="space-off" class="hint" role="status" hidden>Ver tudo de todas as lojas não está disponível agora. Os seus pedidos continuam normalmente em cada loja.</p>
 
-    <div id="confirm-box" class="confirm-box" hidden>
-      <p>Você entrou pelo link de uma loja, que pode ter sido repassado: aqui só aparece o que é dela. Para ver as outras lojas e escolher o seu @, confirme que o WhatsApp é seu.</p>
-      <div id="confirm-direct" hidden>
-        <p>Você envia um código para a Crie do Seu Jeito pelo seu WhatsApp e responde SIM.</p>
-        <button id="confirm-write" type="button" class="primary">Confirmar pelo WhatsApp</button>
-        <div id="confirm-proof"></div>
-        <button id="confirm-other" type="button" class="link">Receber um código da loja</button>
-      </div>
-      <div id="confirm-shop">
-        <button id="confirm-send" type="button" class="button">Enviar código de confirmação</button>
-        <form id="confirm-form" novalidate>
-          <label>Código de confirmação
-            <input id="confirm-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
-          </label>
-          <button class="button">Confirmar</button>
-        </form>
-      </div>
-      <p id="confirm-message" class="message" role="status"></p>
+    <div id="unverified" class="confirm-box" hidden>
+      <p><strong>Confirme o seu e-mail.</strong> Enviamos um link para <span id="unverified-email"></span>. Até confirmar, você continua pedindo, mas não vê pedidos de outras lojas, não exclui a conta e não troca de número.</p>
+      <button id="resend" type="button" class="button">Reenviar o link</button>
+      <a id="unverified-shop" class="button" href="/conta" hidden>Voltar à loja</a>
+      <p id="resend-message" class="message" role="status"></p>
     </div>
 
     <section id="view-visao" data-view aria-labelledby="h-visao">
-      <div id="fresh-box" class="confirm-box" hidden>
-        <p><strong>Você já tinha conta com outro número?</strong> Entre nela e troque o número: o seu histórico vem junto.</p>
-        <button id="have-account" type="button" class="button">Já tenho conta</button>
-      </div>
       <h2 id="h-visao" tabindex="-1">Pedidos recentes</h2>
       <ul id="recent" class="orders-list"></ul>
       <p id="recent-empty" class="hint" hidden>Você ainda não tem pedidos aqui.</p>
@@ -153,35 +233,26 @@
 
     <section id="view-seguranca" data-view aria-labelledby="h-seguranca" hidden>
       <h2 id="h-seguranca" tabindex="-1">Segurança</h2>
-      <h3>Entrar sem o link</h3>
+      <h3>E-mail e senha</h3>
       <p id="creds-intro" class="hint"></p>
       <form id="creds-form" novalidate>
         <label>E-mail
           <input id="creds-email" type="email" autocomplete="username" inputmode="email" maxlength="254" required>
         </label>
-        <label id="current-label">Senha atual
-          <input id="creds-current" type="password" autocomplete="current-password" maxlength="200">
+        <label>Senha atual
+          <input id="creds-current" type="password" autocomplete="current-password" maxlength="200" required>
         </label>
-        <div id="code-box" hidden>
-          <p class="hint">Para sua segurança, confirme com um código enviado ao seu WhatsApp.</p>
-          <button id="code-send" type="button" class="button">Enviar código</button>
-          <label>Código recebido
-            <input id="creds-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
-          </label>
-          <p id="code-message" class="message" role="status"></p>
-        </div>
         <label>Nova senha
           <input id="creds-password" type="password" autocomplete="new-password" minlength="6" maxlength="200" required data-strength>
           <small class="hint">Misture letras, números e um caractere especial. Evite sequências.</small>
         </label>
         <p id="creds-message" class="message" role="alert"></p>
-        <button id="creds-submit" class="primary">Salvar e-mail e senha</button>
+        <button id="creds-submit" class="primary">Trocar e-mail e senha</button>
       </form>
 
       <h3>Trocar meu número</h3>
       <p class="hint">O seu @, pedidos, consentimentos e permissões continuam. As lojas onde você já pediu passam a ver o número novo, os links antigos deixam de funcionar e as outras sessões são encerradas.</p>
       <p id="number-state" class="hint" role="status"></p>
-      <button id="number-login" type="button" class="button" hidden>Entrar com e-mail e senha</button>
       <div id="number-whatsapp" hidden>
         <button id="number-write" type="button" class="button">Confirmar o número novo pelo WhatsApp</button>
         <div id="number-proof"></div>
@@ -214,31 +285,38 @@
       <ul id="sessions" class="sessions"></ul>
       <button id="end-others" type="button" class="button">Encerrar as outras sessões</button>
       <p id="sessions-message" class="message" role="status"></p>
-      <p class="hint">Quem tiver o link que a loja enviou ainda consegue entrar. Se ele foi parar com outra pessoa, peça à loja para revogar o link e enviar outro.</p>
+      <p class="hint">Quem tiver o link que a loja enviou só consegue pedir nela e ver os pedidos em andamento dela. Se ele foi parar com outra pessoa, peça à loja para revogar o link e enviar outro.</p>
 
       <p class="again"><button id="logout" type="button" class="link">Sair da conta</button></p>
     </section>
 
     <section id="view-privacidade" data-view aria-labelledby="h-privacidade" hidden>
       <h2 id="h-privacidade" tabindex="-1">Privacidade e seus direitos</h2>
-      <p>A conta guarda o seu WhatsApp e, se você informar, nome, @, e-mail, senha, foto e fuso horário. Os pedidos ficam com cada loja, pelo prazo dela: aqui eles só são mostrados a você.</p>
+      <p>A conta guarda o seu WhatsApp, e-mail e senha e, se você informar, nome, @, foto e fuso horário. Os pedidos ficam com cada loja, pelo prazo dela: aqui eles só são mostrados a você.</p>
       <p>Para apagar os dados dos pedidos, peça à própria loja. Para conferir ou corrigir o que a conta guarda, use a aba <a href="#perfil">Perfil</a>.</p>
       <p><a href="/privacidade">Política de Privacidade</a></p>
+
+      <div id="rights">
+        <h3>Autorizações dadas</h3>
+        <ul id="rights-consents" class="sessions"></ul>
+        <h3>Baixar uma cópia dos meus dados</h3>
+        <form id="export-form">
+          <p class="hint">Gera um arquivo com os dados da conta, as autorizações, o que você declarou e os seus pedidos. Guarde em lugar seguro: ele tem informações pessoais.</p>
+          <label>Confirme com a sua senha
+            <input id="export-password" type="password" autocomplete="current-password" required maxlength="200">
+          </label>
+          <button class="button">Baixar meus dados</button>
+        </form>
+      </div>
+      <p id="rights-message" class="message" role="status"></p>
 
       <details class="danger-zone">
         <summary>Excluir minha conta</summary>
         <p>Apaga a sua conta, a foto e o acesso por e-mail e senha. Os pedidos continuam com cada loja, que os guarda pelo prazo dela. O link do WhatsApp segue abrindo a loja. O seu @ não passa para outra pessoa: para isso fica guardado, sem prazo, apenas um código calculado a partir dele.</p>
+        <p id="delete-locked" class="hint" hidden>Confirme o seu e-mail para poder excluir a conta.</p>
         <label id="delete-label">Senha atual
           <input id="delete-current" type="password" autocomplete="current-password" maxlength="200">
         </label>
-        <div id="delete-code-box" hidden>
-          <p class="hint">Para sua segurança, confirme com um código enviado ao seu WhatsApp.</p>
-          <button id="delete-code-send" type="button" class="button">Enviar código para excluir</button>
-          <label>Código para excluir
-            <input id="delete-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
-          </label>
-          <p id="delete-code-message" class="message" role="status"></p>
-        </div>
         <p id="delete-message" class="message" role="alert"></p>
         <button id="delete" type="button" class="danger">Excluir minha conta</button>
       </details>
@@ -251,6 +329,7 @@
 <script src="/assets/prova.js"></script>
 <script src="/assets/presentes.js"></script>
 <script src="/assets/numero.js"></script>
+<script src="/assets/pessoal.js"></script>
 <script src="/assets/conta.js"></script>
 </body>
 </html>

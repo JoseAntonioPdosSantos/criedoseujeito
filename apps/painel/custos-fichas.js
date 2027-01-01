@@ -5,7 +5,8 @@ const F = {refs: {ingredients: [], recipes: []}, targets: null, recipes: [], edi
 const fsheet = $('fsheet');
 const STATE = {complete: 'Completa', partial: 'Parcial', unavailable: 'Sem custo'};
 const CHARGE_UNIT = {per_kg: ['1', 'kg'], per_unit: ['1', 'un'], by_size: ['1', 'un']};
-const UNIT_NAME = {kg: 'kg', g: 'g', L: 'L', ml: 'ml', un: 'un'};
+const UNIT_NAME = {kg: 'kg', g: 'g', L: 'L', ml: 'ml', un: 'un', h: 'h', min: 'min', m: 'm', cm: 'cm'};
+const STAGE = {'': 'Não informado', prep: 'No preparo', cut: 'No corte', process: 'No processo', finish: 'No acabamento'};
 const kindOfUnit = u => Object.keys(UNITS).find(k => UNITS[k].includes(u));
 
 function chip(state) {
@@ -19,7 +20,8 @@ async function loadFichas() {
   const area = $('fichas-area');
   if (!F.loaded) area.replaceChildren(el('p', {className: 'hint', textContent: 'Carregando fichas…'}));
   try {
-    const [targets, recipes, refs] = await Promise.all([api('GET', '/costs/targets'), api('GET', '/costs/sheets?limit=100'), api('GET', '/costs/refs')]);
+    const [targets, recipes, refs, declared] = await Promise.all([api('GET', '/costs/targets'), api('GET', '/costs/sheets?limit=100'), api('GET', '/costs/refs'), api('GET', '/costs/products')]);
+    F.declared = declared.products || {};
     F.targets = targets; F.recipes = recipes.items; F.refs = refs; F.loaded = true;
     drawFichas();
   } catch {
@@ -62,6 +64,24 @@ function referenceBlock(p) {
     ev ? el('p', {className: 'f-ref-cost'}, chip(ev.state), ' ', ev.unitMicro === null ? 'Custo indisponível' : el('strong', {textContent: `${ev.state === 'complete' ? '' : 'Conhecido até agora: '}${money(ev.unitMicro)}`}), ev.unitMicro === null ? null : ' por produto') : null,
     reasons.length ? el('ul', {className: 'f-reasons'}, ...reasons.map(t => el('li', {textContent: t}))) : null);
 }
+// What only the shop can say: a product with no base cost, and what happens with its packaging.
+function declarationBlock(p) {
+  const d = F.declared[p.id] || {base: '', packaging: '', revision: 0};
+  const pick = (label, value, options) => {
+    const s = el('select', {}, ...options.map(([v, t]) => el('option', {value: v, textContent: t})));
+    s.value = value;
+    s.setAttribute('aria-label', `${label} de ${p.name}`);
+    return [s, el('label', {}, el('span', {textContent: label}), s)];
+  };
+  const [base, baseBox] = pick('Custo da base', d.base, [['', 'Tem ficha própria'], ['not_applicable', 'Este produto não tem base']]);
+  const [pack, packBox] = pick('Embalagem', d.packaging, [['', 'Não informado'], ['required', 'Usa embalagem (entra nas fichas)'], ['included', 'Já está dentro de uma ficha'], ['not_applicable', 'Não usa embalagem']]);
+  base.onchange = pack.onchange = async () => {
+    try { await api('PUT', '/costs/products', {productId: p.id, base: base.value, packaging: pack.value, revision: d.revision}); say('Salvo.'); }
+    catch (e) { say(e.message, true); }
+    await loadFichas();
+  };
+  return el('div', {className: 'f-declare'}, baseBox, packBox);
+}
 function productBlock(p) {
   const c = p.counts, pending = p.pendings.length;
   const items = [];
@@ -91,6 +111,7 @@ function productBlock(p) {
   const d = el('details', {className: 'f-product'}, el('summary', {},
     el('strong', {textContent: p.name}),
     el('span', {className: 'f-count' + (pending ? ' warn' : ''), textContent: c.total === 0 && !pending ? 'Sem opções' : pending ? `${pending} ${pending === 1 ? 'pendência' : 'pendências'} de custo` : 'Custo completo'})),
+    declarationBlock(p),
     referenceBlock(p),
     p.pendings.length ? el('details', {className: 'f-pend'}, el('summary', {textContent: `${p.pendings.length} ${p.pendings.length === 1 ? 'pendência de custo' : 'pendências de custo'}`}),
       el('ul', {className: 'f-reasons'}, ...p.pendings.map(i => el('li', {textContent: i.message})))) : null,
@@ -195,9 +216,17 @@ function itemSelect(l, i) {
   };
   return s;
 }
+// Where the extra of a correction is lost, when the supply already has a loss of its own: so that it is not counted twice.
+function lossStage(l, i) {
+  const s = el('select', {id: `fl-stage-${i}`}, ...Object.entries(STAGE).map(([v, t]) => el('option', {value: v, textContent: t})));
+  s.value = l.lossStage || '';
+  s.setAttribute('aria-label', `Etapa da perda da linha ${i + 1}`);
+  s.onchange = () => { l.lossStage = s.value; };
+  return el('label', {className: 'fl-f'}, el('span', {textContent: 'Etapa da perda'}), s);
+}
 function drawLines() {
   $('fs-lines').replaceChildren(...F.lines.map((l, i) => {
-    const r = refOf(l), units = r ? UNITS[r.kind] : ['g', 'kg', 'ml', 'L', 'un'];
+    const r = refOf(l), units = r ? UNITS[r.kind] : ['g', 'kg', 'ml', 'L', 'un', 'min', 'h', 'cm', 'm'];
     const qtyIn = el('input', {id: `fl-qty-${i}`, inputmode: 'decimal', autocomplete: 'off', value: l.qty, placeholder: 'Qtd'});
     qtyIn.setAttribute('aria-label', `Quantidade da linha ${i + 1}`);
     qtyIn.oninput = () => { l.qty = qtyIn.value; fpreview(); };
@@ -217,11 +246,12 @@ function drawLines() {
       el('label', {className: 'fl-f'}, el('span', {textContent: 'Unidade'}), un),
       el('label', {className: 'fl-f'}, el('span', {textContent: 'Correção %'}), cor),
       el('div', {className: 'fl-f'}, el('span', {textContent: 'Custo'}), el('strong', {id: `fl-cost-${i}`, textContent: money(lineMicro(l))})),
-      rm);
+      l.ref === 'ingredient' ? lossStage(l, i) : null, rm);
   }));
 }
 function addLine() { if (F.lines.length >= 50) return; F.lines.push({ref: 'ingredient', refId: '', qty: '', unit: 'g', correction: '100'}); drawLines(); document.getElementById(`fl-ref-${F.lines.length - 1}`).focus(); }
 $('fs-add').onclick = addLine;
+$('fs-incidence').onchange = () => { $('fs-per-box').hidden = $('fs-incidence').value !== 'lot'; };
 for (const id of ['fs-qty', 'fs-manual']) $(id).oninput = fpreview;
 $('fs-unit').onchange = fpreview;
 for (const r of document.querySelectorAll('input[name=fs-mode]')) r.onchange = () => setMode(mode());
@@ -243,6 +273,11 @@ async function openFicha(ctx, from) {
   $('fsheet-where').textContent = recipe ? '' : `Quanto custa produzir isto para uma venda. O rendimento diz de quanto é a ficha: por exemplo, 1 kg de massa.`;
   $('fs-qty').value = sheet ? qty(sheet.outputQty) : '1';
   $('fs-unit').value = sheet?.outputUnit || ctx.unit || 'kg';
+  $('fs-incidence').value = sheet?.incidence || '';
+  $('fs-per').value = sheet?.perUnits || '';
+  $('fs-per-box').hidden = $('fs-incidence').value !== 'lot';
+  $('fs-incidence-box').hidden = recipe;
+  $('fs-note').value = sheet?.note || '';
   F.lines = (sheet?.lines || []).map(l => ({...l, qty: qty(l.qty), correction: qty(l.correction), name: refOf(l)?.name || ''}));
   $('fs-manual').value = sheet?.manualCostCents != null ? Dinheiro.format(sheet.manualCostCents) : '';
   const locked = !!sheet && !sheet.active;
@@ -250,6 +285,7 @@ async function openFicha(ctx, from) {
   $('fs-add').disabled = locked;
   $('fs-save').hidden = locked;
   $('fs-toggle').hidden = !sheet;
+  $('fs-copy').hidden = !(sheet && recipe);
   $('fs-toggle').textContent = sheet && !sheet.active ? 'Reativar' : 'Inativar';
   setMode(sheet?.manualCostCents != null ? 'manual' : 'lines');
   if (!sheet && !F.lines.length) F.lines.push({ref: 'ingredient', refId: '', qty: '', unit: 'g', correction: '100'});
@@ -274,7 +310,9 @@ function fbody() {
   if (mode() === 'manual') {
     const cents = Dinheiro.parse($('fs-manual').value);
     b.manualCostCents = cents === null || Number.isNaN(cents) ? -1 : cents;
-  } else b.lines = F.lines.map(l => ({ref: l.ref, refId: l.refId, qty: l.qty, unit: l.unit, correction: l.correction}));
+  } else b.lines = F.lines.map(l => ({ref: l.ref, refId: l.refId, qty: l.qty, unit: l.unit, correction: l.correction, lossStage: l.lossStage || ''}));
+  if (!recipe) { b.incidence = $('fs-incidence').value; b.perUnits = b.incidence === 'lot' ? Number($('fs-per').value || 0) : null; }
+  b.note = $('fs-note').value;
   return b;
 }
 $('fform').onsubmit = async e => {
@@ -291,6 +329,16 @@ $('fform').onsubmit = async e => {
       $('fsheet-note').append(' ', again);
     }
   } finally { $('fs-save').disabled = false; }
+};
+// A copy starts as an unsaved draft: nothing exists until it is saved.
+$('fs-copy').onclick = () => {
+  F.editing = {ctx: {recipe: true, label: 'Nova receita'}, sheet: null};
+  $('fsheet-title').textContent = 'Cópia da receita (ainda não salva)';
+  $('fs-name').value = `${$('fs-name').value} (cópia)`.slice(0, 80);
+  $('fs-copy').hidden = $('fs-toggle').hidden = $('fs-history-box').hidden = true;
+  for (const n of fsheet.querySelectorAll('input,select')) n.disabled = false;
+  $('fs-add').disabled = false; $('fs-save').hidden = false;
+  fnote(''); $('fs-name').focus();
 };
 $('fs-toggle').onclick = async () => {
   const {sheet} = F.editing, on = !sheet.active;

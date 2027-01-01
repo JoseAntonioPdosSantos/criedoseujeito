@@ -73,7 +73,13 @@ body.entry main:has(>.space:not([hidden])){max-width:960px}
 .space .checks input,.space label.check input{width:20px;height:20px;flex:none;margin:0}
 #gift-body input[readonly]{width:100%}
 
-/* A session by link sees one shop until the code (decision 0057). */
+/* Suggestions of @ (decision 0063). */
+.suggestions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.suggestions .button{min-height:44px;margin:0;max-width:100%;overflow-wrap:anywhere}
+.suggestions .button[aria-pressed=true]{border-color:var(--action);box-shadow:0 0 0 2px var(--action)}
+#create-form h2{margin-bottom:4px}
+
+/* Boxes that ask something of the person. */
 .confirm-box{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);padding:4px 14px 10px;margin:8px 0}
 .confirm-box .button{min-height:44px}
 @media (min-width:860px){.space>.confirm-box{grid-column:1/-1}}

@@ -128,3 +128,21 @@ func TestPreferenceOnlyOrders(t *testing.T) {
 		t.Errorf("order: %v", got)
 	}
 }
+
+// E-V2-10: cross contact declared as possible, a code nobody knows and a note nobody can read all take the option out.
+func TestWhatCannotBeToldApartIsNeverOffered(t *testing.T) {
+	r := Restriction{Allergens: []string{"amendoim"}}
+	for name, o := range map[string]product.Option{
+		"cross contact":   opt("x", true, nil, []string{"amendoim"}),
+		"unknown code":    opt("x", true, []string{"codigo-novo"}, nil),
+		"never reviewed":  opt("x", false, nil, nil),
+		"declared inside": opt("x", true, []string{"amendoim"}, nil),
+	} {
+		if clean(o, r) {
+			t.Errorf("%s was offered", name)
+		}
+	}
+	if !clean(opt("x", true, []string{"soja"}, nil), r) {
+		t.Error("another allergen took it out")
+	}
+}

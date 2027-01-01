@@ -4,17 +4,14 @@
 // conta.js, which is loaded after it and calls setup.
 window.Numero = (() => {
   const note = (text, error) => say('number-message', text, error);
-  const hide = () => { for (const id of ['number-login', 'number-whatsapp', 'number-code', 'number-form']) $(id).hidden = true; Prova.stop(); };
+  const hide = () => { for (const id of ['number-whatsapp', 'number-code', 'number-form']) $(id).hidden = true; Prova.stop(); };
 
   async function show() {
     hide();
     note('');
     $('number-state').textContent = '';
-    if (me.via !== 'PASSWORD') {
-      $('number-state').textContent = me.hasPassword
-        ? 'Para trocar o número, entre com o seu e-mail e a sua senha.'
-        : 'Para trocar o número, cadastre acima um e-mail e uma senha e entre com eles.';
-      $('number-login').hidden = !me.hasPassword;
+    if (!me.emailVerified) {
+      $('number-state').textContent = 'Para trocar o número, confirme primeiro o seu e-mail.';
       return;
     }
     let now;

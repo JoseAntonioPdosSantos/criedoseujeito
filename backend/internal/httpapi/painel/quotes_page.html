@@ -1,0 +1,55 @@
+{{define "page"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pedidos de orçamento · Crie do Seu Jeito</title>
+<link rel="stylesheet" href="/painel/cozinha.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Pedidos de orçamento</h1>
+<p class="nota">Quem pede não é identificado. O nome e o telefone só aparecem se a pessoa aceitar a sua proposta. Proposta aceita não é encomenda registrada nem pagamento: combine e confirme.</p>
+{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
+{{if .Saved}}<p role="status"><strong>Feito.</strong></p>{{end}}
+<form method="post" action="{{.Action}}">
+<p>Situação: <span class="estado">{{if .In}}Participando{{else}}Fora{{end}}</span></p>
+<div class="acoes">{{if .In}}<button type="submit" name="action" value="leave" class="secundario">Parar de participar</button>{{else}}<button type="submit" name="action" value="join">Participar</button>{{end}}</div>
+</form>
+{{if .NotListed}}<p class="nota">Para receber pedidos, a loja precisa estar participando e listada na <a href="/painel/descoberta">busca entre lojas</a>.</p>{{end}}
+<ul class="lista">
+{{range .Opportunities}}
+<li>
+<h2>{{.Category}} · {{date .Day}}</h2>
+<p>{{.Description}}</p>
+<p class="nota">{{.City}}/{{.UF}} · quantidade {{.Quantity}} · {{if .Delivery}}com entrega{{else}}retirada{{end}}{{with .BudgetCents}} · até {{reais .}}{{end}}</p>
+{{if .Offer}}
+<p>Sua proposta: <strong>{{reais .Offer.PriceCents}}</strong>{{with .Offer.DeliveryCents}} + entrega {{reais .}}{{end}} · <span class="estado">{{index $.States .Offer.Status}}</span></p>
+{{if .Offer.ContactPhone}}<p>Contato: {{.Offer.ContactName}} · {{.Offer.ContactPhone}}</p>{{end}}
+<form method="post" action="{{$.Action}}">
+<input type="hidden" name="request" value="{{.ID}}">
+<div class="acoes">
+{{if eq .Offer.Status "SENT"}}<button type="submit" name="action" value="withdraw" class="secundario">Retirar proposta</button>{{end}}
+{{if eq .Offer.Status "ACCEPTED"}}<button type="submit" name="action" value="confirm">Confirmar que vou atender</button><button type="submit" name="action" value="decline" class="secundario">Não vou atender</button>{{end}}
+</div>
+</form>
+{{else if eq .Status "OPEN"}}
+<form method="post" action="{{$.Action}}">
+<input type="hidden" name="request" value="{{.ID}}">
+<label for="price-{{.ID}}">Valor (R$)</label>
+<input id="price-{{.ID}}" name="price" inputmode="decimal" required>
+<label for="fee-{{.ID}}">Entrega (R$, opcional)</label>
+<input id="fee-{{.ID}}" name="fee" inputmode="decimal">
+<label for="text-{{.ID}}">O que está incluído</label>
+<textarea id="text-{{.ID}}" name="description" maxlength="500" required></textarea>
+<div class="acoes"><button type="submit" name="action" value="propose">Enviar proposta</button></div>
+</form>
+{{end}}
+</li>
+{{else}}<li>Nenhum pedido para a sua loja agora.</li>{{end}}
+</ul>
+<p class="nota"><a href="/painel">Voltar ao painel</a></p>
+</main>
+</body>
+</html>{{end}}

@@ -1,5 +1,5 @@
 // A dona corrige o nome e o endereço da loja (decisão 0044).
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp, publishShop} from './cadastro-helper.mjs';
 

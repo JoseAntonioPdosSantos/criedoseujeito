@@ -54,9 +54,27 @@ sh infra/compose.sh <pasta> ps          # e logs, restart, stop...
 sh infra/compose.sh <pasta> run --rm migrate create-admin -email a@b.c
 ```
 
+Fica **uma cópia do banco por instância**, em `backup/`: a feita pela última publicação, com o estado de antes dela.
+As anteriores (`<banco>-AAAAMMDD-HHMMSS.dump`) são apagadas só depois de a nova ser gravada e lida de volta e de a
+publicação ficar pronta; se um passo falhar, nada é apagado. A cópia **não é criptografada** e não inclui as fotos.
+
 `make run` continua rodando os programas direto na máquina, para desenvolver, com o banco que o `.env` indicar: por
 padrão `mc_dev`, separado do banco de qualquer instância.
 `make down` apaga o contêiner do banco, inclusive o de uma instância publicada.
+
+## Funções desligadas
+
+Várias funções vêm desligadas e só ligam com a variável `MC_FEATURE_*` igual a `on`. A lista completa, com a decisão de
+cada uma e as pastas que algumas usam, está em [.env.example](.env.example); em serviço, as mesmas variáveis passam por
+`infra/compose.app.yml`. Para desligar na hora, sem reiniciar, as que aceitam: `ferramentas switch <nome> off`. Nenhuma
+deve ser ligada para pessoas reais antes das revisões que a sua decisão pede.
+
+## E-mail
+
+A conta do cliente (e-mail e senha, decisão 0063) depende de e-mail: confirmar o endereço e "Esqueci a senha". Defina
+`MC_SMTP_URL` e `MC_MAIL_FROM` no `.env`; em desenvolvimento e teste, `MC_MAIL_DIR=<pasta>` grava cada mensagem num
+arquivo e nada é enviado. Os links usam `MC_PUBLIC_URL`. Sem e-mail configurado, a conta é criada mas não se confirma,
+e "Esqueci a senha" responde que não foi possível.
 
 ## Catálogo e preços
 
@@ -105,6 +123,12 @@ reiniciar: `ferramentas switch gifts off` (ou `health`); `ferramentas switch gif
 
 **Guia da Loja** (decisão 0059) vem desligado: `MC_FEATURE_GUIDE=on` o liga, e não deve ser ligado para lojas reais antes
 de haver revisores jurídico e técnico do conteúdo. Para desligar na hora: `ferramentas switch guide off`.
+
+**Contenção da identidade do cliente** (decisão 0061): o que é de todas as lojas, a confirmação por mensagem à
+plataforma e a troca de número vêm **ligados**. Para desligar, use `MC_FEATURE_SPACE=off`,
+`MC_FEATURE_PLATFORM_PROOF=off` ou `MC_FEATURE_NUMBER_CHANGE=off` (qualquer valor diferente de vazio ou `on` também
+desliga); na hora e em todas as instâncias: `ferramentas switch space|platform-proof|number-change off`, e `env` devolve
+ao que a variável diz. Os pedidos nas lojas e a exclusão da conta continuam.
 
 ## Vendo como o cliente
 
