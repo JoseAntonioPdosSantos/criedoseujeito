@@ -128,6 +128,7 @@ loja GET /encontre/cotacao.js
 loja GET /encontre/cotacao/{ref}
 loja GET /encontre/estilo.css
 loja GET /encontre/sair/{token}
+loja GET /encontre/vitrine.js
 loja POST /api/v1/public/shops/{slug}/code
 loja POST /api/v1/public/shops/{slug}/complaints
 loja POST /api/v1/public/shops/{slug}/complaints/status

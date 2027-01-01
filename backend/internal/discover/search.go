@@ -30,13 +30,18 @@ const (
 	PageSize    = 20
 	MaxPageSize = 50
 	// candidates is how many shops of a city one search reads. Beyond it the daily order decides who is read.
-	candidates  = 200
+	candidates = 200
+	// maxOffset bounds a page asked for: far beyond the products of the shops one search reads.
+	maxOffset   = candidates * 100
 	perShop     = 3
 	priorRating = 4.0
 	priorWeight = 5.0
 )
 
-// Query is what is searched. The city is required.
+// ProductCriteria completes Criteria where the results are listed product by product.
+const ProductCriteria = "Nos produtos, as lojas entram nessa mesma ordem, um produto de cada por vez, na ordem do cardápio de cada uma."
+
+// Query is what is searched. The city is required, unless Anywhere.
 type Query struct {
 	City, State, District string
 	// Date is YYYY-MM-DD; only shops with room for a product that matches remain.
@@ -46,6 +51,11 @@ type Query struct {
 	AnyWord     bool
 	Category    string
 	BudgetCents *int64
+	// OnRequest keeps only products priced with each customer; Customizable, only those with choices to make.
+	OnRequest, Customizable bool
+	// Anywhere lets the city be left blank, to search the shops of every city. The public page asks for it; the API
+	// and the assistants' tools keep asking for the city.
+	Anywhere bool
 	// Modality is "retirada", "entrega" or empty.
 	Modality string
 	// Avoid are allergen keys: products declaring any of them on any option leave the results.
@@ -66,6 +76,32 @@ type Result struct {
 	near  int
 	score float64
 	tie   [32]byte
+	// offered are the products that fit apart from the category: what the category choices are made of.
+	offered []Product
+}
+
+// Offer is one product of a shop in the search.
+type Offer struct {
+	Shop     Shop    `json:"loja"`
+	Product  Product `json:"produto"`
+	Delivery *Zone   `json:"entrega_no_bairro,omitempty"`
+}
+
+// Category is a heading with something on offer for the rest of the search; the photo is of one of its products.
+type Category struct {
+	Name      string
+	PhotoSlug string
+	PhotoID   string
+}
+
+// Window is what the public page shows of one search: the same shops in the same order, seen as products or as shops.
+type Window struct {
+	Offers     []Offer
+	Shops      []Result
+	Categories []Category
+	Total      int
+	Next       string
+	Partial    bool
 }
 
 // Page is a page of results.
@@ -82,7 +118,7 @@ func (q Query) check() (Query, time.Time, int, error) {
 	q.City, q.State = CityKey(q.City), strings.ToUpper(strings.TrimSpace(q.State))
 	q.District, q.Text, q.Category = Fold(q.District), Fold(q.Text), Fold(q.Category)
 	switch {
-	case q.City == "":
+	case q.City == "" && !q.Anywhere:
 		return q, day, 0, &FieldError{"cidade", "Informe a cidade."}
 	case len(q.State) != 0 && len(q.State) != 2:
 		return q, day, 0, &FieldError{"uf", "O estado tem duas letras."}
@@ -107,7 +143,7 @@ func (q Query) check() (Query, time.Time, int, error) {
 	offset := 0
 	if q.Cursor != "" {
 		n, err := strconv.Atoi(q.Cursor)
-		if err != nil || n < 0 || n > candidates {
+		if err != nil || n < 0 || n > maxOffset {
 			return q, day, 0, &FieldError{"cursor", "Página inválida."}
 		}
 		offset = n
@@ -116,6 +152,10 @@ func (q Query) check() (Query, time.Time, int, error) {
 		q.Limit = PageSize
 	}
 	q.Limit = min(q.Limit, MaxPageSize)
+	// A district's name says nothing without its city.
+	if q.City == "" {
+		q.District = ""
+	}
 	return q, day, offset, nil
 }
 
@@ -133,6 +173,8 @@ func (q Query) Matches(l Loaded) []Product {
 			q.AnyWord && len(words) > 0 && !slices.ContainsFunc(words, has),
 			// An unknown price is not within any budget.
 			q.BudgetCents != nil && (p.floor == nil || *p.floor > *q.BudgetCents),
+			q.OnRequest && !p.OnRequest,
+			q.Customizable && !p.Customizable,
 			len(q.Avoid) > 0 && (p.Unreviewed > 0 || slices.ContainsFunc(q.Avoid, func(a string) bool {
 				return slices.Contains(p.Contains, a) || slices.Contains(p.MayContain, a)
 			})):
@@ -156,23 +198,95 @@ func Search(ctx context.Context, pool *pgxpool.Pool, in Query, now time.Time) (P
 	if err != nil {
 		return page, err
 	}
-	today := scheduling.Day(now, scheduling.Zone).Format(scheduling.DateLayout)
-	rows, err := pool.Query(ctx, `SELECT public_id FROM discovery_listing WHERE listed AND city_key = $1 AND ($2 = '' OR state = $2)
-		ORDER BY md5(public_id || $3) LIMIT $4`, q.City, q.State, today, candidates+1)
+	all, _, partial, err := ranked(ctx, pool, q, day, now)
 	if err != nil {
 		return page, err
+	}
+	page.Total, page.Partial = len(all), partial
+	var results []Result
+	results, page.Next = cut(all, offset, q.Limit)
+	for _, r := range results {
+		r.Products = r.Products[:min(len(r.Products), perShop)]
+		page.Results = append(page.Results, r)
+	}
+	return page, nil
+}
+
+// Browse is the public page's view of the one search: its shops as they are ranked, or their products, taken one
+// of each shop in turn in that same order. Limit and Cursor count what is asked for.
+func Browse(ctx context.Context, pool *pgxpool.Pool, in Query, products bool, now time.Time) (w Window, err error) {
+	q, day, offset, err := in.check()
+	if err != nil {
+		return w, err
+	}
+	all, categories, partial, err := ranked(ctx, pool, q, day, now)
+	if err != nil {
+		return w, err
+	}
+	w.Categories, w.Partial = categories, partial
+	if !products {
+		w.Total = len(all)
+		w.Shops, w.Next = cut(all, offset, q.Limit)
+		return w, nil
+	}
+	offers := []Offer{}
+	for turn, more := 0, true; more; turn++ {
+		more = false
+		for _, r := range all {
+			if turn < len(r.Products) {
+				offers, more = append(offers, Offer{r.Shop, r.Products[turn], r.Delivery}), true
+			}
+		}
+	}
+	w.Total = len(offers)
+	w.Offers, w.Next = cut(offers, offset, q.Limit)
+	return w, nil
+}
+
+// cut is one page of a list, with the cursor of the next one.
+func cut[T any](all []T, offset, limit int) (page []T, next string) {
+	if offset >= len(all) {
+		return nil, ""
+	}
+	end := min(offset+limit, len(all))
+	if end < len(all) {
+		next = strconv.Itoa(end)
+	}
+	return all[offset:end], next
+}
+
+// ranked is the one ordering: every shop that fits, best first, each with all its products that fit.
+func ranked(ctx context.Context, pool *pgxpool.Pool, q Query, day, now time.Time) (all []Result, categories []Category, partial bool, err error) {
+	today := scheduling.Day(now, scheduling.Zone).Format(scheduling.DateLayout)
+	rows, err := pool.Query(ctx, `SELECT public_id FROM discovery_listing WHERE listed AND ($1 = '' OR city_key = $1) AND ($2 = '' OR state = $2)
+		ORDER BY md5(public_id || $3) LIMIT $4`, q.City, q.State, today, candidates+1)
+	if err != nil {
+		return nil, nil, false, err
 	}
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return page, err
+		return nil, nil, false, err
 	}
 	if len(ids) > candidates {
-		ids, page.Partial = ids[:candidates], true
+		ids, partial = ids[:candidates], true
 	}
-	all := []Result{}
+	headings := map[string]int{}
 	for _, id := range ids {
 		err := Open(ctx, pool, id, func(tx pgx.Tx, _ string, l Loaded) error {
 			r, ok, err := q.result(ctx, tx, l, day, now)
+			for _, p := range r.offered {
+				if p.Category == "" {
+					continue
+				}
+				i, known := headings[Fold(p.Category)]
+				if !known {
+					i, headings[Fold(p.Category)] = len(categories), len(categories)
+					categories = append(categories, Category{Name: p.Category})
+				}
+				if categories[i].PhotoID == "" && p.HasPhoto {
+					categories[i].PhotoSlug, categories[i].PhotoID = l.Shop.Slug, p.ID
+				}
+			}
 			if ok {
 				r.tie = sha256.Sum256([]byte(id + today))
 				all = append(all, r)
@@ -180,22 +294,15 @@ func Search(ctx context.Context, pool *pgxpool.Pool, in Query, now time.Time) (P
 			return err
 		})
 		if err != nil && !errors.Is(err, ErrNotListed) {
-			return page, err
+			return nil, nil, false, err
 		}
 	}
 	slices.SortFunc(all, func(a, b Result) int {
 		return cmp.Or(cmp.Compare(b.near, a.near), cmp.Compare(bucket(a.DistanceKm), bucket(b.DistanceKm)),
 			cmp.Compare(b.score, a.score), slices.Compare(a.tie[:], b.tie[:]))
 	})
-	page.Total = len(all)
-	if offset < len(all) {
-		end := min(offset+q.Limit, len(all))
-		page.Results = all[offset:end]
-		if end < len(all) {
-			page.Next = strconv.Itoa(end)
-		}
-	}
-	return page, nil
+	slices.SortFunc(categories, func(a, b Category) int { return strings.Compare(Fold(a.Name), Fold(b.Name)) })
+	return all, categories, partial, nil
 }
 
 // bucket groups distances by 5 km, so a few streets do not outweigh what customers said; unknown comes last.
@@ -209,7 +316,7 @@ func bucket(km *float64) int {
 // result says whether a shop fits, and how it ranks.
 func (q Query) result(ctx context.Context, tx pgx.Tx, l Loaded, day, now time.Time) (r Result, ok bool, err error) {
 	// The index may be behind the registration: the registration is what counts.
-	if CityKey(l.Shop.City) != q.City || q.State != "" && l.Shop.State != q.State {
+	if q.City != "" && CityKey(l.Shop.City) != q.City || q.State != "" && l.Shop.State != q.State {
 		return r, false, nil
 	}
 	r.Shop = l.Shop
@@ -242,7 +349,9 @@ func (q Query) result(ctx context.Context, tx pgx.Tx, l Loaded, day, now time.Ti
 			return r, false, nil
 		}
 	}
-	products := q.Matches(l)
+	anyCategory := q
+	anyCategory.Category = ""
+	products := anyCategory.Matches(l)
 	if q.Date != "" && len(products) > 0 {
 		agenda := l.Agenda
 		first, last := agenda.Range(1, now)
@@ -257,10 +366,14 @@ func (q Query) result(ctx context.Context, tx pgx.Tx, l Loaded, day, now time.Ti
 			return !agenda.Fits(day, used, agenda.Need(scheduling.Load{p.ID: 1}), p.LeadDays, now)
 		})
 	}
+	r.offered = products
+	if q.Category != "" {
+		products = slices.DeleteFunc(slices.Clone(products), func(p Product) bool { return Fold(p.Category) != q.Category })
+	}
 	if len(products) == 0 {
 		return r, false, nil
 	}
-	r.Products = products[:min(len(products), perShop)]
+	r.Products = products
 	rating := l.Shop.Rating
 	r.score = math.Round((float64(rating.Count)*rating.Average+priorWeight*priorRating)/(float64(rating.Count)+priorWeight)*10) / 10
 	return r, true, nil

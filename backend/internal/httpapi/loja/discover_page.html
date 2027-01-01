@@ -1,59 +1,157 @@
+{{define "price"}}{{if .OnRequest}}Preço sob consulta{{else if .FromCents}}<small>A partir de</small> {{reais .FromCents}}{{else if .PerKgCents}}{{reais .PerKgCents}} <small>por kg</small>{{else}}Preço conforme as escolhas{{end}}{{end}}
+{{define "rating"}}{{if .Rating.Count}}<span aria-hidden="true">★</span> Nota {{rating .Rating.Average}} em {{count .Rating.Count "avaliação de pedido" "avaliações de pedidos"}}{{else}}Loja nova · sem avaliações de pedidos{{end}}{{end}}
+{{define "how"}}{{if .Pickup}}Retirada{{end}}{{if and .Pickup .Delivery}} e {{end}}{{if .Delivery}}{{if .Pickup}}entrega{{else}}Entrega{{end}}{{end}}{{end}}
 {{define "page"}}<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Encontre confeitarias · Crie do Seu Jeito</title>
-<meta name="description" content="Bolos e doces por encomenda perto de você, em confeitarias que recebem pedidos.">
+<meta name="theme-color" content="#29132F">
+<title>Encontre criações · Crie do Seu Jeito</title>
+<meta name="description" content="Criações por encomenda de lojas independentes. Descubra produtos e lojas e personalize na loja escolhida.">
+<link rel="stylesheet" href="/assets/loja/marca.css">
 <link rel="stylesheet" href="/encontre/estilo.css">
+<link rel="icon" href="/assets/loja/brand/favicon.svg" type="image/svg+xml">
+<script src="/encontre/vitrine.js" defer></script>
 </head>
-<body>
-<main>
-<p class="marca">Crie do Seu Jeito</p>
-<h1>Encontre uma confeitaria</h1>
-{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
-<form method="get" action="/encontre">
-<div class="campos">
-<p><label for="cidade">Cidade</label><input id="cidade" name="cidade" required maxlength="80" value="{{.Q.cidade}}" autocomplete="address-level2"></p>
-<p class="curto"><label for="uf">UF</label><input id="uf" name="uf" maxlength="2" value="{{.Q.uf}}" autocomplete="address-level1"></p>
-<p><label for="bairro">Bairro</label><input id="bairro" name="bairro" maxlength="80" value="{{.Q.bairro}}"></p>
-<p><label for="data">Para o dia</label><input id="data" name="data" type="date" value="{{.Q.data}}"></p>
-<p><label for="texto">O que procura</label><input id="texto" name="texto" maxlength="80" value="{{.Q.texto}}" placeholder="Bolo de chocolate"></p>
-<p><label for="orcamento">Até quanto (R$)</label><input id="orcamento" name="orcamento" inputmode="decimal" value="{{.Q.orcamento}}"></p>
-<p><label for="modalidade">Como receber</label><select id="modalidade" name="modalidade">
+<body class="vitrine">
+<a class="pular" href="#resultados">Ir para os resultados</a>
+<header class="topo">
+<div class="cabe topo-linha">
+<a class="logo" href="/encontre"><img src="/assets/loja/brand/logo.svg" alt="Crie do Seu Jeito, início da busca" width="1796" height="764"></a>
+<form id="busca" class="busca" role="search" method="get" action="/encontre">
+<label class="sr" for="texto">O que você procura</label>
+<input id="texto" name="texto" type="search" maxlength="80" value="{{.Q.texto}}" placeholder="Busque produtos ou lojas" autocomplete="off">
+{{if .Stores}}<input type="hidden" name="ver" value="lojas">{{end}}
+{{with .Q.categoria}}<input type="hidden" name="categoria" value="{{.}}">{{end}}
+<button type="submit" class="btn">Buscar</button>
+</form>
+<div class="acoes">
+<details class="onde">
+<summary><span class="icone" aria-hidden="true">⌖</span><span><small>Atendimento em</small> <strong>{{if .Q.cidade}}{{.Q.cidade}}{{with .Q.uf}}/{{.}}{{end}}{{else}}Todas as cidades{{end}}</strong></span></summary>
+<div class="onde-painel">
+<p><label for="cidade">Cidade</label><input form="busca" id="cidade" name="cidade" maxlength="80" value="{{.Q.cidade}}" autocomplete="address-level2"></p>
+<p><label for="uf">UF</label><input form="busca" id="uf" name="uf" maxlength="2" value="{{.Q.uf}}" autocomplete="address-level1"></p>
+<p><label for="bairro">Bairro</label><input form="busca" id="bairro" name="bairro" maxlength="80" value="{{.Q.bairro}}"></p>
+<p class="nota">Informe a região que quiser. A sua localização não é lida.</p>
+<button form="busca" type="submit" class="btn">Ver nesta região</button>
+</div>
+</details>
+{{if .Personal}}<a class="acao" href="/conta#favoritos"><span class="icone" aria-hidden="true">♡</span><span><small>Salvos</small> <strong>Favoritos</strong></span></a>{{end}}
+<a class="acao" href="/conta"><span class="icone" aria-hidden="true">◉</span><span><small>Meu espaço</small> <strong>Minha conta</strong></span></a>
+</div>
+</div>
+{{if .Categories}}<nav class="cabe categorias-nav" aria-label="Categorias">
+<a href="{{.AllURL}}"{{if .AllCurrent}} aria-current="true"{{end}}>Todas</a>
+{{range .Categories}}<a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}
+<a class="fim" href="{{.StoresURL}}">Explorar lojas</a>
+</nav>{{end}}
+</header>
+<main class="cabe">
+{{if .Landing}}
+<section class="capa{{if not .Hero}} sem-fotos{{end}}" aria-labelledby="capa-titulo">
+<div class="capa-texto">
+<p class="chamada">Descubra · personalize · celebre</p>
+<h1 id="capa-titulo">Algo que só existe <em>do seu jeito.</em></h1>
+<p>Encontre criações de lojas independentes, escolha os detalhes e faça o pedido direto com quem produz.</p>
+<p class="capa-acoes"><a class="btn claro" href="{{.ProductsURL}}">Explorar criações</a><a class="btn contorno" href="{{.StoresURL}}">Encontrar lojas</a></p>
+</div>
+{{with .Hero}}<div class="capa-fotos" data-n="{{len .}}">{{range .}}<img src="/api/v1/public/shops/{{.Shop.Slug}}/products/{{.Product.ID}}/photo" alt="{{.Product.Name}}, de {{.Shop.Name}}" width="480" height="360">{{end}}</div>{{end}}
+</section>
+{{if .Categories}}<section aria-labelledby="cat-titulo">
+<h2 id="cat-titulo">Explore por categoria</h2>
+<ul class="categorias">
+{{range .Categories}}<li><a href="{{.URL}}">{{if .Photo}}<img src="{{.Photo}}" alt="" loading="lazy" width="120" height="90">{{else}}<span class="sem-foto" aria-hidden="true">✦</span>{{end}}<span>{{.Name}}</span></a></li>{{end}}
+</ul>
+</section>{{end}}
+{{end}}
+<div id="resultados" class="resultados" tabindex="-1">
+<div class="filtros-caixa">
+<button type="button" class="btn contorno filtros-abrir" aria-expanded="false" aria-controls="filtros" hidden>Filtros</button>
+<aside id="filtros" class="filtros" aria-labelledby="filtros-titulo">
+<div class="filtros-topo"><h2 id="filtros-titulo">Refinar busca</h2><a href="/encontre{{if .Stores}}?ver=lojas{{end}}">Limpar</a></div>
+<p><label for="modalidade">Como receber</label><select form="busca" id="modalidade" name="modalidade">
 <option value="">Tanto faz</option>
 <option value="retirada"{{if eq .Q.modalidade "retirada"}} selected{{end}}>Retirar</option>
 <option value="entrega"{{if eq .Q.modalidade "entrega"}} selected{{end}}>Receber em casa</option>
 </select></p>
-</div>
-<details>
+<p><label for="data">Para o dia</label><input form="busca" id="data" name="data" type="date" value="{{.Q.data}}"></p>
+<p><label for="orcamento">Até quanto (R$)</label><input form="busca" id="orcamento" name="orcamento" inputmode="decimal" value="{{.Q.orcamento}}" aria-describedby="nota-valor"></p>
+<p id="nota-valor" class="nota">Com um valor, saem os produtos que custam mais que ele e os sem preço publicado.</p>
+<p class="marca-unica"><label><input form="busca" type="checkbox" name="sob_consulta" value="1"{{if .Q.sob_consulta}} checked{{end}}> Só preço sob consulta</label></p>
+<p class="marca-unica"><label><input form="busca" type="checkbox" name="personalizavel" value="1"{{if .Q.personalizavel}} checked{{end}}> Só personalizáveis</label></p>
+<details{{if .Avoiding}} open{{end}}>
 <summary>Evitar alergênicos</summary>
-<div class="marcas">{{range .Avoid}}<label><input type="checkbox" name="evitar" value="{{.Key}}"{{if .Checked}} checked{{end}}> {{.Key}}</label>{{end}}</div>
-<p class="nota">Tira da lista o que declara o alergênico. Não garante ausência: pode haver contato cruzado no preparo. Em caso de alergia, fale com a confeitaria antes de pedir.</p>
+<div class="marcas">{{range .Avoid}}<label><input form="busca" type="checkbox" name="evitar" value="{{.Key}}"{{if .Checked}} checked{{end}}> {{.Key}}</label>{{end}}</div>
+<p class="nota">Tira da lista o que declara o alergênico. Não garante ausência: pode haver contato cruzado no preparo. Em caso de alergia, fale com a loja antes de pedir.</p>
 </details>
-<p class="nota">Com um valor, saem os produtos que custam mais que ele e os sem preço publicado; o total depende do tamanho e das escolhas.</p>
-<button type="submit">Buscar</button>
-</form>
-{{if .Searched}}
-<h2 role="status">{{if eq .Page.Total 0}}Nenhuma confeitaria encontrada{{else if eq .Page.Total 1}}1 confeitaria{{else}}{{.Page.Total}} confeitarias{{end}}</h2>
-{{if eq .Page.Total 0}}<p>Tente outro dia, outro bairro ou menos filtros.</p>{{end}}
-<ul class="lojas">
-{{range .Page.Results}}<li>
-{{$slug := .Shop.Slug}}
-{{with .Shop.PhotoProductID}}<img src="/api/v1/public/shops/{{$slug}}/products/{{.}}/photo" alt="" loading="lazy" width="320" height="240">{{end}}
-<h3><a href="/{{.Shop.Slug}}">{{.Shop.Name}}</a>{{if .Shop.New}} <span class="selo">loja nova</span>{{end}}</h3>
-<p class="nota">{{with .Shop.District}}{{.}} · {{end}}{{.Shop.City}}/{{.Shop.State}}{{with .Shop.Address}} · {{.}}{{end}}</p>
-{{if .Shop.Rating.Count}}<p class="nota">Nota {{rating .Shop.Rating.Average}} em {{.Shop.Rating.Count}} avaliação(ões) de pedidos</p>{{end}}
-<p class="nota">{{if .Shop.Pickup}}Retirada{{end}}{{if and .Shop.Pickup .Shop.Delivery}} e {{end}}{{if .Shop.Delivery}}entrega{{end}}{{with .Delivery}}: {{.Name}}, {{if .FeeCents}}frete {{reais .FeeCents}} à parte{{else}}frete a combinar{{end}}{{end}}</p>
-<ul>{{range .Products}}<li><strong>{{.Name}}</strong>: {{if .OnRequest}}preço sob consulta{{else if .FromCents}}a partir de {{reais .FromCents}}{{else if .PerKgCents}}{{reais .PerKgCents}} por kg{{else}}preço conforme as escolhas{{end}}{{if .Contains}}<br><span class="nota">Há opções com {{join .Contains}}</span>{{end}}</li>{{end}}</ul>
-</li>{{end}}
-</ul>
-{{with .Next}}<p><a class="botao" href="{{.}}">Ver mais</a></p>{{end}}
-<p class="nota">O valor final, o frete e a data são confirmados pela confeitaria. Nada é reservado nem cobrado aqui.</p>
+<button form="busca" type="submit" class="btn">Aplicar filtros</button>
+</aside>
+</div>
+<section class="lista" aria-labelledby="lista-titulo">
+{{if .Landing}}<h2 id="lista-titulo">{{.Heading}}</h2>{{else}}<h1 id="lista-titulo">{{.Heading}}</h1>{{end}}
+{{if .Problem}}<p class="erro" role="alert">{{.Problem}} <a href="{{.Retry}}">Tentar de novo</a></p>{{else}}
+<p class="nota" role="status">{{if .Stores}}{{count .Window.Total "loja" "lojas"}}{{else}}{{count .Window.Total "produto" "produtos"}}{{end}}{{if .Q.cidade}} em {{.Q.cidade}}{{else}} em todas as cidades{{end}}{{if .Window.Partial}} · há mais lojas do que uma busca lê: informe a cidade ou tente outro dia{{end}}</p>
+<nav class="abas" aria-label="Ver resultados como">
+<a href="{{.ProductsURL}}"{{if not .Stores}} aria-current="page"{{end}}>Produtos</a>
+<a href="{{.StoresURL}}"{{if .Stores}} aria-current="page"{{end}}>Lojas</a>
+</nav>
+{{if eq .Window.Total 0}}
+<div class="vazio"><h2>{{if .Stores}}Nenhuma loja encontrada{{else}}Nenhum produto encontrado{{end}}</h2>
+<p>Tente outro dia, outra região ou menos filtros.</p>
+<p><a class="btn contorno" href="/encontre{{if .Stores}}?ver=lojas{{end}}">Limpar busca e filtros</a></p></div>
 {{end}}
-<h2>Como ordenamos</h2>
+{{$personal := .Personal}}
+{{with .Window.Offers}}<ul class="cartoes">
+{{range .}}<li class="cartao">
+<div class="foto">{{if .Product.HasPhoto}}<img src="/api/v1/public/shops/{{.Shop.Slug}}/products/{{.Product.ID}}/photo" alt="{{.Product.Name}}" loading="lazy" width="400" height="300">{{else}}<span class="sem-foto">Sem foto</span>{{end}}</div>
+{{if $personal}}<button type="button" class="fav" hidden aria-pressed="false" data-loja="{{.Shop.ID}}" data-slug="{{.Shop.Slug}}" data-produto="{{.Product.ID}}" aria-label="Favorito: {{.Product.Name}}, de {{.Shop.Name}}"><span aria-hidden="true">♡</span></button>{{end}}
+<div class="corpo">
+<p class="selo">{{if .Product.Customizable}}Personalizável{{else}}Produto pronto{{end}}</p>
+<h3>{{.Product.Name}}</h3>
+<p><a class="loja-nome" href="/{{.Shop.Slug}}">{{.Shop.Name}}<span aria-hidden="true"> ↗</span></a></p>
+<p class="nota">{{template "rating" .Shop}}</p>
+<p class="preco">{{template "price" .Product}}</p>
+<p class="prazo">Peça com {{count .Product.LeadDays "dia" "dias"}} de antecedência</p>
+<details class="mais"><summary>Detalhes<span class="sr"> de {{.Product.Name}}</span></summary>
+{{with .Product.Summary}}<p>{{.}}</p>{{end}}
+<p>{{with .Shop.District}}{{.}} · {{end}}{{.Shop.City}}/{{.Shop.State}}</p>
+<p>{{template "how" .Shop}}{{with .Delivery}}: {{.Name}}, {{if .FeeCents}}frete {{reais .FeeCents}} à parte{{else}}frete a combinar{{end}}{{end}}</p>
+{{with .Product.Contains}}<p>Há opções com {{join .}}.</p>{{end}}
+{{with .Product.MayContain}}<p>Há opções que podem conter {{join .}}.</p>{{end}}
+<p>A loja confirma preço, frete e data.</p>
+</details>
+<a class="btn contorno cta" href="/{{.Shop.Slug}}?produto={{.Product.ID}}" aria-label="{{if .Product.Customizable}}Personalizar{{else}}Ver na loja{{end}}: {{.Product.Name}}, de {{.Shop.Name}}">{{if .Product.Customizable}}Personalizar{{else}}Ver na loja{{end}}</a>
+</div>
+</li>{{end}}
+</ul>{{end}}
+{{with .Window.Shops}}<ul class="cartoes lojas-cartoes">
+{{range .}}<li class="cartao">
+<div class="foto">{{if .Shop.PhotoProductID}}<img src="/api/v1/public/shops/{{.Shop.Slug}}/products/{{.Shop.PhotoProductID}}/photo" alt="" loading="lazy" width="400" height="300">{{else}}<span class="sem-foto">Sem foto</span>{{end}}</div>
+{{if $personal}}<button type="button" class="fav" hidden aria-pressed="false" data-loja="{{.Shop.ID}}" data-slug="{{.Shop.Slug}}" data-produto="" aria-label="Favorito: loja {{.Shop.Name}}"><span aria-hidden="true">♡</span></button>{{end}}
+<div class="corpo">
+<h3><a href="/{{.Shop.Slug}}">{{.Shop.Name}}</a></h3>
+{{with .Shop.Categories}}<p class="selo">{{join .}}</p>{{end}}
+<p class="nota">{{template "rating" .Shop}}</p>
+<p class="nota">{{with .Shop.District}}{{.}} · {{end}}{{.Shop.City}}/{{.Shop.State}}{{with .Shop.Address}} · {{.}}{{end}}</p>
+<p class="nota">{{template "how" .Shop}}{{with .Delivery}}: {{.Name}}, {{if .FeeCents}}frete {{reais .FeeCents}} à parte{{else}}frete a combinar{{end}}{{end}}</p>
+<ul class="amostra">{{range .Products}}<li><strong>{{.Name}}</strong>: {{template "price" .}}</li>{{end}}</ul>
+<a class="btn contorno cta" href="/{{.Shop.Slug}}" aria-label="Ver vitrine de {{.Shop.Name}}">Ver vitrine</a>
+</div>
+</li>{{end}}
+</ul>{{end}}
+<p class="paginas">{{if .First}}<a class="btn contorno" href="{{.FirstURL}}">Voltar ao começo</a>{{end}}{{with .Next}}<a class="btn contorno" href="{{.}}">Ver mais</a>{{end}}</p>
+<p class="nota">O valor final, o frete e a data são confirmados pela loja. Nada é reservado nem cobrado aqui.</p>
+{{end}}
+<details class="ordem"><summary>Como ordenamos</summary>
 <p class="nota">{{.Criteria}}</p>
+<p class="nota">{{.ProductCriteria}}</p>
+</details>
+</section>
+</div>
 </main>
+<footer class="rodape"><div class="cabe"><p>Crie do Seu Jeito · descubra, crie e encomende.</p><p>Quem produz, vende e entrega é cada loja.</p></div></footer>
+<div id="aviso" class="aviso" role="status" aria-live="polite"></div>
 </body>
 </html>{{end}}
 {{define "quote"}}<!doctype html>

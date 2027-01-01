@@ -48,7 +48,11 @@ const quoteScript = `// Leaves the quoted products in the shop's own configurato
   var go = document.getElementById('continuar');
   if (!go) return;
   go.addEventListener('click', function () {
-    try { sessionStorage.setItem('extras.v2:' + go.dataset.slug, go.dataset.cart); } catch (e) {}
+    try {
+      sessionStorage.setItem('extras.v2:' + go.dataset.slug, go.dataset.cart);
+      // For who identifies themselves in another tab: the cart holds ids and quantities only.
+      localStorage.setItem('mc_cotacao:' + go.dataset.slug, JSON.stringify({value: go.dataset.cart, at: Date.now()}));
+    } catch (e) {}
   });
 })();
 `
