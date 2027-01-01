@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -82,13 +83,17 @@ func tokenHash(token string) []byte {
 	return sum[:]
 }
 
+var decoy = sync.OnceValues(identity.Decoy)
+
 // SignIn opens a session. The caller limits the attempts.
 func SignIn(ctx context.Context, pool *pgxpool.Pool, email, password string) (string, error) {
 	var id, hash string
 	err := pool.QueryRow(ctx, `SELECT id::text, password_hash FROM supplier_account WHERE email = lower($1) AND status = 'APPROVED'`,
 		strings.TrimSpace(email)).Scan(&id, &hash)
+	found := err == nil
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrCredentials
+		// An address with no account takes the same time as a wrong password.
+		hash, err = decoy()
 	}
 	if err != nil {
 		return "", err
@@ -97,7 +102,7 @@ func SignIn(ctx context.Context, pool *pgxpool.Pool, email, password string) (st
 	if err != nil {
 		return "", err
 	}
-	if !ok {
+	if !found || !ok {
 		return "", ErrCredentials
 	}
 	raw := make([]byte, 32)

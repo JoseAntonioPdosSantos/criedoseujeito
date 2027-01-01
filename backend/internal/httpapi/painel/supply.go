@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -285,7 +286,7 @@ func (s *server) portalAction(w http.ResponseWriter, r *http.Request) {
 	f := r.PostForm
 	if f.Get("action") == "login" {
 		ip := comum.ClientIP(r)
-		key := "supplier|" + ip + "|" + f.Get("email")
+		key := "supplier|" + ip + "|" + strings.ToLower(strings.TrimSpace(f.Get("email")))
 		if !s.ByIP.Allow(ip) || !s.ByLogin.Allow(key) {
 			s.showPortal(w, r, supply.Supplier{}, http.StatusTooManyRequests, tooMany)
 			return
