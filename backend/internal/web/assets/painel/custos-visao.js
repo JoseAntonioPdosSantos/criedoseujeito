@@ -28,6 +28,7 @@ async function loadGeral() {
     drawGeral(ov);
   } catch (e) {
     if (no !== V.no) return;
+    if (e.code === 'PLAN_REPORT_WINDOW') return void area.replaceChildren(el('p', {className: 'message error', role: 'alert', textContent: e.message}));
     area.replaceChildren(el('p', {className: 'message error', role: 'alert', textContent: 'Não foi possível carregar a visão geral. '},
       el('button', {type: 'button', textContent: 'Tentar de novo', onclick: loadGeral})));
   } finally { if (no === V.no) area.removeAttribute('aria-busy'); }

@@ -41,6 +41,13 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("PUT /api/v1/admin/plans/{code}", s.admin(s.adminEditPlan))
 	mux.Handle("POST /api/v1/admin/plans/{code}/active", s.admin(s.adminPlanActive))
 	mux.Handle("POST /api/v1/admin/plans/{code}/default", s.admin(s.adminPlanDefault))
+	// The rest of the plans' configuration, its history and the account per shop (decision 0065).
+	mux.Handle("PUT /api/v1/admin/plans/{code}/presentation", s.role(safety.Admin, s.adminPlanPresentation))
+	mux.Handle("GET /api/v1/admin/plans/history", s.admin(s.adminPlanHistory))
+	mux.Handle("GET /api/v1/admin/plan-extras", s.admin(s.adminPlanExtras))
+	mux.Handle("PUT /api/v1/admin/plan-extras", s.role(safety.Admin, s.adminSavePlanExtras))
+	mux.Handle("GET /api/v1/admin/unit-economics", s.role(safety.Admin, s.adminUnitEconomics))
+	mux.Handle("PUT /api/v1/admin/unit-economics", s.role(safety.Admin, s.adminSaveUnitEconomics))
 	mux.Handle("GET /api/v1/admin/theme-templates", s.admin(s.adminThemes))
 	mux.Handle("POST /api/v1/admin/theme-templates", s.admin(s.adminCreateTheme))
 	mux.Handle("POST /api/v1/admin/theme-templates/validate", s.admin(s.adminValidateTheme))

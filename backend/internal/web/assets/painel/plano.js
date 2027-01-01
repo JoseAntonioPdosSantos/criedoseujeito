@@ -54,15 +54,42 @@
   }
   $('confirm-cancel').onclick = () => $('confirm').close();
 
+  // The high ceilings that stand for unlimited (decision 0050).
+  const UNLIMITED = {maxProducts: 1000, maxCategories: 100, maxMonthlyOrders: 5000};
+  const unlimited = (l, key) => l[key] === undefined || (UNLIMITED[key] !== undefined && l[key] >= UNLIMITED[key]);
+  const amount = (l, key) => unlimited(l, key) ? 'sem limite' : String(l[key]);
+  // What exists and is applied by the server (decision 0065); a feature a version does not say, it does not restrict.
+  const FEATURES = [['costControl', 'Custo e margem por produto'], ['sheets', 'Fichas técnicas'], ['supplies', 'Insumos'], ['simulation', 'Simulação de preço e metas']];
+  const includes = (l, key) => l.features?.[key] !== false && (key !== 'simulation' || l.features?.costControl !== false);
+
+  // What happens at the ceiling of orders, said the same way everywhere.
+  const ceiling = l => unlimited(l, 'maxMonthlyOrders') ? 'Encomendas sem limite.'
+    : `Até ${l.maxMonthlyOrders} encomendas por mês. Passou disso, elas continuam entrando e você recebe um aviso.`;
+  function highlights(l) {
+    return [ceiling(l),
+      `${unlimited(l, 'maxProducts') ? 'Produtos sem limite' : `Até ${l.maxProducts} produtos ativos, ${l.maxProductPhotos} com foto`}.`,
+      l.maxUsers === undefined ? null : `${l.maxUsers === 1 ? '1 usuário' : `Até ${l.maxUsers} usuários`}.`,
+      l.maxWhatsApp === undefined ? null : `${l.maxWhatsApp === 1 ? '1 conexão' : `Até ${l.maxWhatsApp} conexões`} de WhatsApp.`,
+      ...FEATURES.filter(([key]) => includes(l, key)).map(([, label]) => `${label}.`),
+      includes(l, 'costControl') && l.maxReportDays !== undefined ? `Relatório de custos em períodos de até ${l.maxReportDays} dias por vez; o histórico continua todo guardado.` : null,
+    ].filter(Boolean);
+  }
+  // Today against the new plan, only where it changes.
+  function difference(limits) {
+    const lines = [['Encomendas por mês', 'maxMonthlyOrders'], ['Produtos ativos', 'maxProducts'], ['Usuários', 'maxUsers'], ['Conexões de WhatsApp', 'maxWhatsApp'], ['Dias por relatório de custos', 'maxReportDays']]
+      .filter(([, key]) => amount(current, key) !== amount(limits, key)).map(([label, key]) => `${label}: hoje ${amount(current, key)}, depois ${amount(limits, key)}.`);
+    for (const [key, label] of FEATURES) {
+      if (includes(current, key) !== includes(limits, key)) lines.push(`${label}: ${includes(limits, key) ? 'passa a incluir' : 'deixa de incluir (o que você cadastrou fica guardado)'}.`);
+    }
+    return lines;
+  }
+
   // What is in use today and will not fit the new plan.
   function impact(limits) {
     const over = [['produtos ativos', 'maxProducts', 'products'], ['produtos com foto', 'maxProductPhotos', 'productPhotos'],
       ['usuários', 'maxUsers', 'users'], ['conexões de WhatsApp', 'maxWhatsApp', 'whatsApp']]
       .filter(([, max, key]) => limits[max] !== undefined && used[key] > limits[max]).map(([label, max, key]) => `${label}: você usa ${used[key]} e o novo plano permite ${limits[max]}`);
-    const lost = [['costControl', 'controle de CMV'], ['sheets', 'fichas técnicas'], ['supplies', 'gestão de insumos']]
-      .filter(([k]) => current.features?.[k] !== false && limits.features?.[k] === false).map(([, label]) => label);
-    return [over.length ? `Acima do limite do novo plano: ${over.join('; ')}.` : 'O que você usa hoje cabe no novo plano.',
-      lost.length ? `Deixam de estar disponíveis (os dados ficam guardados): ${lost.join(', ')}.` : null].filter(Boolean);
+    return [over.length ? `Acima do limite do novo plano: ${over.join('; ')}.` : 'O que você usa hoje cabe no novo plano.'];
   }
 
   // Keeping the plan the shop started with is accepting its conditions; who already did only goes on.
@@ -104,10 +131,12 @@
       if (q.todo?.length) return void adjust(q);
       const lines = q.kind === 'UPGRADE'
         ? [`Plano ${q.planName}: ${price(q.priceCents, q.cycle)}.`, `Crédito do que já foi pago e não usado: ${money(q.creditCents)}.`,
-          `A pagar agora: ${money(q.dueCents)}.`, data.pixKey ? 'Depois de confirmar, pague por Pix e envie o comprovante: o plano é liberado na hora.' : 'O plano muda quando o pagamento for confirmado. Até lá, vale o atual.', `Próxima renovação: ${date(q.nextOn)}.`]
+          `A pagar agora: ${money(q.dueCents)}.`, data.pixKey ? 'Depois de confirmar, pague por Pix e envie o comprovante: o plano é liberado na hora.' : 'O plano muda quando o pagamento for confirmado. Até lá, vale o atual.', `Próxima renovação: ${date(q.nextOn)}.`, ...difference(q.limits)]
         : [q.kind === 'CANCEL' ? `A assinatura paga termina em ${date(q.effectiveOn)} e a loja continua no plano ${q.planName}.` : `Plano ${q.planName}: ${price(q.priceCents, q.cycle)}, a partir de ${date(q.effectiveOn)}.`,
-          'Até essa data você continua com tudo o que tem hoje.', ...impact(q.limits),
+          'Até essa data você continua com tudo o que tem hoje.', ...difference(q.limits), ...impact(q.limits),
           'Nenhum produto, pedido ou configuração é apagado. O que passar do limite do novo plano não poderá ser ampliado.'];
+      if (q.founder) lines.splice(1, 0, `Preço de fundadora: ${price(q.founder.priceCents, q.cycle)} por ${q.founder.months} meses. Depois, ${price(q.founder.listCents, q.cycle)}.`,
+        'Se você cancelar ou trocar de plano antes, perde o preço de fundadora.');
       confirm(q.kind === 'CANCEL' ? 'Cancelar a assinatura paga' : 'Mudar de plano', lines, async by => {
         await api('POST', '/contract/request', {planCode: q.kind === 'CANCEL' && !planCode ? '' : planCode, cycle, ...by});
         return 'Pedido registrado.';
@@ -149,15 +178,13 @@
     $('compare').hidden = plans.length < 2;
     if (plans.length < 2) return;
     const of = (code, cycle) => data.offers.find(o => o.planCode === code && o.cycle === cycle);
-    const many = (v, unlimited) => v === undefined || v >= unlimited ? 'Sem limite' : String(v);
-    const has = (l, key) => l.features?.[key] === false ? 'Não' : 'Sim';
+    const count = key => p => unlimited(p.limits, key) ? 'Sem limite' : String(p.limits[key]);
     const rows = [
       ['Por mês', p => { const o = of(p.planCode, 'MONTHLY') || of(p.planCode, 'NONE'); return o ? (o.priceCents ? money(o.priceCents) : 'Grátis') : '—'; }],
       ['Por ano', p => { const o = of(p.planCode, 'ANNUAL'); return o ? money(o.priceCents) : '—'; }],
-      ['Produtos ativos', p => many(p.limits.maxProducts, 1000)], ['Produtos com foto', p => many(p.limits.maxProductPhotos, 1000)],
-      ['Categorias', p => many(p.limits.maxCategories, 100)], ['Encomendas por mês', p => many(p.limits.maxMonthlyOrders, 5000)],
-      ['Usuários', p => many(p.limits.maxUsers, 1e9)], ['Conexões de WhatsApp', p => many(p.limits.maxWhatsApp, 1e9)],
-      ['Controle de CMV', p => has(p.limits, 'costControl')], ['Fichas técnicas', p => has(p.limits, 'sheets')], ['Gestão de insumos', p => has(p.limits, 'supplies')],
+      ['Produtos ativos', count('maxProducts')], ['Produtos com foto', count('maxProductPhotos')], ['Encomendas por mês', count('maxMonthlyOrders')],
+      ['Usuários', count('maxUsers')], ['Conexões de WhatsApp', count('maxWhatsApp')],
+      ...FEATURES.map(([key, label]) => [label, p => includes(p.limits, key) ? 'Sim' : 'Não']),
     ];
     const cell = (tag, textContent, props) => el(tag, {textContent, ...props});
     $('compare-table').replaceChildren(
@@ -219,7 +246,9 @@
         el('p', {}, el('strong', {textContent: price(o.priceCents, o.cycle)})),
         o.description ? el('p', {textContent: o.description}) : null,
         saving > 0 ? el('p', {className: 'hint', textContent: `Economia de ${saving}% em relação a 12 meses (${money(monthly.priceCents * 12)}).`}) : null,
-        el('p', {textContent: o.limits.maxProducts >= 1000 ? 'Produtos ativos sem limite.' : `Até ${o.limits.maxProducts} produtos ativos, ${o.limits.maxProductPhotos} com foto.`}));
+        o.founder ? el('p', {className: 'plan-founder', textContent: `Preço de fundadora: ${price(o.founder.priceCents, o.cycle)} por ${o.founder.months} meses${o.founder.until ? `, para quem contratar até ${date(o.founder.until)}` : ''}.`}) : null,
+        el('ul', {className: 'plan-includes'}, ...highlights(o.limits).map(textContent => el('li', {textContent}))));
+      if (o.recommended) li.prepend(el('p', {className: 'plan-recommended', textContent: 'Recomendado'}));
       if (current) li.setAttribute('aria-current', 'true');
       const free = o.cycle === 'NONE';
       if (choosing && current) {
@@ -227,6 +256,7 @@
         return li;
       }
       li.append(current ? el('p', {textContent: 'Seu plano atual'}) : free && !paid ? null : el('button', {type: 'button', disabled: !free && !data.paidContracting,
+        className: o.recommended && data.paidContracting ? 'primary' : '',
         textContent: free ? 'Cancelar assinatura paga' : `Escolher ${o.planName} ${o.cycle === 'ANNUAL' ? 'anual' : 'mensal'}`,
         onclick: () => choose(free ? '' : o.planCode, free ? '' : o.cycle)}));
       return li;
@@ -246,22 +276,20 @@
     const res = await fetch('/api/v1/shop/plan').catch(() => null);
     if (res?.status === 401) return void (location.href = '/painel');
     if (!res?.ok) return void say('Não foi possível carregar o seu plano. Tente de novo.', true);
-    const {plan, usage} = await res.json(), limits = plan.limits;
+    const {plan, usage, ordersResetOn} = await res.json(), limits = plan.limits;
     [used, current] = [usage, limits];
     $('plan-name').textContent = plan.name;
     $('plan-price').textContent = plan.priceCents ? `${money(plan.priceCents)} por mês` : 'Grátis';
-    // The high ceilings that stand for unlimited.
-    const UNLIMITED = {maxProducts: 1000, maxCategories: 100, maxMonthlyOrders: 5000};
     $('usage').replaceChildren(...[['Produtos ativos', 'maxProducts', 'products'], ['Produtos com foto', 'maxProductPhotos', 'productPhotos'],
       ['Encomendas neste mês', 'maxMonthlyOrders', 'monthlyOrders'], ['Usuários', 'maxUsers', 'users'], ['Conexões de WhatsApp', 'maxWhatsApp', 'whatsApp']]
-      .filter(([, , key]) => usage[key] !== undefined).map(([label, max, key]) => {
-        const limit = limits[max], unlimited = limit === undefined || (UNLIMITED[max] && limit >= UNLIMITED[max]);
-        return item(label, unlimited ? `${usage[key]}, sem limite` : `${usage[key]} de ${limit}`);
-      }));
-    const f = limits.features;
-    $('features-title').hidden = !f;
-    $('features').replaceChildren(...(f ? [['Controle de CMV', f.costControl], ['Fichas técnicas', f.sheets], ['Gestão de insumos', f.supplies]] : [])
-      .map(([label, has]) => item(label, has ? 'Incluído' : 'Não incluído')));
+      .filter(([, , key]) => usage[key] !== undefined).map(([label, max, key]) =>
+        item(label, unlimited(limits, max) ? `${usage[key]}, sem limite` : `${usage[key]} de ${limits[max]}`)));
+    const reached = !unlimited(limits, 'maxMonthlyOrders') && usage.monthlyOrders >= limits.maxMonthlyOrders;
+    $('ceiling').textContent = unlimited(limits, 'maxMonthlyOrders') ? '' : reached
+      ? `Você usou ${usage.monthlyOrders} de ${limits.maxMonthlyOrders} encomendas deste mês. A contagem renova em ${date(ordersResetOn)}. As próximas continuam entrando e nada é escondido; para um plano com mais espaço, compare abaixo.`
+      : `${ceiling(limits)} A contagem renova em ${date(ordersResetOn)}.`;
+    $('ceiling').classList.toggle('plan-reached', reached);
+    $('features').replaceChildren(...FEATURES.map(([key, label]) => item(label, includes(limits, key) ? 'Incluído' : 'Não incluído')));
     $('plan').hidden = choosing;
     say('');
     try {

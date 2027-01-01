@@ -2,6 +2,7 @@ package painel
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/ordering"
+	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/scheduling"
 )
 
@@ -73,7 +75,18 @@ func (s *server) costOverview(w http.ResponseWriter, r *http.Request, p identity
 		s.costFail(w, r, err)
 		return
 	}
-	from, to := today.AddDate(0, 0, -29), today
+	cur, err := plans.Of(r.Context(), s.Pool, p.TenantID)
+	if err != nil {
+		s.costFail(w, r, err)
+		return
+	}
+	// A plan may bound how long a period one report covers (decision 0065): every past day stays reachable.
+	window := cur.Limits.MaxReportDays
+	back := 29
+	if window != nil {
+		back = min(back, *window-1)
+	}
+	from, to := today.AddDate(0, 0, -back), today
 	parse := func(field string, def time.Time) (time.Time, error) {
 		v := r.URL.Query().Get(field)
 		if v == "" {
@@ -85,7 +98,6 @@ func (s *server) costOverview(w http.ResponseWriter, r *http.Request, p identity
 		}
 		return d, nil
 	}
-	var err error
 	if from, err = parse("from", from); err == nil {
 		to, err = parse("to", to)
 	}
@@ -94,6 +106,11 @@ func (s *server) costOverview(w http.ResponseWriter, r *http.Request, p identity
 	}
 	if err != nil {
 		s.costFail(w, r, err)
+		return
+	}
+	if window != nil && int(to.Sub(from).Hours()/24)+1 > *window {
+		comum.Problem(w, r, http.StatusForbidden, "PLAN_REPORT_WINDOW",
+			fmt.Sprintf("O seu plano mostra períodos de até %d dias por vez. Escolha um período menor: o histórico continua todo guardado e disponível.", *window))
 		return
 	}
 	var out costconfig.Overview

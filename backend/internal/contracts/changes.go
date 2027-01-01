@@ -21,6 +21,10 @@ type Offer struct {
 	PriceCents  int          `json:"priceCents"`
 	Limits      plans.Limits `json:"limits"`
 	VersionID   string       `json:"-"`
+	// Recommended marks the plan the platform suggests.
+	Recommended bool `json:"recommended,omitempty"`
+	// Founder is the price this shop may still take as a founder; only for who may.
+	Founder *Founder `json:"founder,omitempty"`
 }
 
 const onSale = `NOT p.draft AND p.archived_at IS NULL AND p.active AND v.starts_on <= $1::date AND (v.ends_on IS NULL OR v.ends_on >= $1::date)`
@@ -30,17 +34,17 @@ const latestVersion = `v.version = (SELECT max(version) FROM plan_version WHERE 
 // Offers is what a shop can contract today: the free plan once, and each paid plan per cycle with the price in force.
 func Offers(ctx context.Context, tx pgx.Tx, today string) ([]Offer, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT coalesce(o.id::text, ''), p.code, v.name, coalesce(o.cycle, 'NONE'), coalesce(o.price_cents, 0), v.limits, v.id::text, v.description
+		SELECT coalesce(o.id::text, ''), p.code, v.name, coalesce(o.cycle, 'NONE'), coalesce(o.price_cents, 0), v.limits, v.id::text, v.description, p.recommended
 		FROM plan p JOIN plan_version v ON v.plan_id = p.id AND `+latestVersion+`
 		LEFT JOIN LATERAL (SELECT DISTINCT ON (cycle) id, cycle, price_cents FROM plan_offer
 		  WHERE plan_id = p.id AND off_sale_at IS NULL AND starts_on <= $1::date ORDER BY cycle, starts_on DESC) o ON v.price_cents > 0
 		WHERE `+onSale+` AND (v.price_cents = 0 OR o.id IS NOT NULL)
-		ORDER BY v.price_cents, p.code, o.cycle DESC`, today)
+		ORDER BY p.position, v.price_cents, p.code, o.cycle DESC`, today)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (o Offer, err error) {
-		err = row.Scan(&o.ID, &o.PlanCode, &o.PlanName, &o.Cycle, &o.PriceCents, &o.Limits, &o.VersionID, &o.Description)
+		err = row.Scan(&o.ID, &o.PlanCode, &o.PlanName, &o.Cycle, &o.PriceCents, &o.Limits, &o.VersionID, &o.Description, &o.Recommended)
 		return o, err
 	})
 }
@@ -96,10 +100,12 @@ type Change struct {
 	versionID       *string
 	offerID         *string
 	accepted        bool
+	// founderMonths and founderList are what a founder's request accepted: how long the price holds and what comes after.
+	founderMonths, founderList *int
 }
 
 const changeColumns = `c.id::text, c.origin, c.kind, v.name, c.cycle, c.price_cents, to_char(c.effective_on, 'YYYY-MM-DD'), c.status,
-	c.needs_acceptance, c.note, c.result, c.plan_version_id::text, c.offer_id::text, c.accepted_at IS NOT NULL`
+	c.needs_acceptance, c.note, c.result, c.plan_version_id::text, c.offer_id::text, c.accepted_at IS NOT NULL, c.founder_months, c.founder_list_cents`
 
 const open = `c.status IN ('SCHEDULED', 'AWAITING_ACCEPTANCE', 'AWAITING_PAYMENT')`
 
@@ -116,7 +122,7 @@ func Changes(ctx context.Context, tx pgx.Tx, contractID string, onlyOpen bool) (
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (x Change, err error) {
 		err = row.Scan(&x.ID, &x.Origin, &x.Kind, &x.PlanName, &x.Cycle, &x.PriceCents, &x.EffectiveOn, &x.Status,
-			&x.NeedsAcceptance, &x.Note, &x.Result, &x.versionID, &x.offerID, &x.accepted)
+			&x.NeedsAcceptance, &x.Note, &x.Result, &x.versionID, &x.offerID, &x.accepted, &x.founderMonths, &x.founderList)
 		return x, err
 	})
 }
@@ -381,8 +387,10 @@ type Quote struct {
 	NextOn      *string      `json:"nextOn,omitempty"`
 	Limits      plans.Limits `json:"limits"`
 	// Todo is what the shop has to give up before this smaller plan can be asked for (decision 0055).
-	Todo  []string `json:"todo,omitempty"`
-	offer Offer
+	Todo []string `json:"todo,omitempty"`
+	// Founder says the price is a founder's and what comes after it; it is part of what is accepted.
+	Founder *Founder `json:"founder,omitempty"`
+	offer   Offer
 }
 
 // Price tells what a request costs and when it takes effect. Going up is at once, with the unused part of what was
@@ -419,6 +427,12 @@ func Price(ctx context.Context, tx pgx.Tx, c Contract, in Request, today string)
 			return q, refuse("PAID_OFF", "A contratação pelo painel ainda não está liberada. Fale com a plataforma.")
 		}
 		q.Kind, q.EffectiveOn = "UPGRADE", today
+		// The founder's price stands in for the list price, for who may still take it.
+		if f, err := founderFor(ctx, tx, c, o, today); err != nil {
+			return q, err
+		} else if f != nil {
+			q.Founder, q.PriceCents, o.PriceCents = f, f.PriceCents, f.PriceCents
+		}
 		// Only time already paid for is worth a credit: not a trial, not what is owed.
 		var state, paidUntil string
 		if err := tx.QueryRow(ctx, `SELECT state, to_char(period_end, 'YYYY-MM-DD') FROM subscription WHERE tenant_id = $1::uuid`, c.TenantID).
@@ -463,6 +477,10 @@ func Price(ctx context.Context, tx pgx.Tx, c Contract, in Request, today string)
 // Ask records the owner's request, already accepted. It takes the place of an earlier one and of what the platform
 // programmed: who contracts is heard first.
 func Ask(ctx context.Context, tx pgx.Tx, c *Contract, in Request, by Signature, today string) (Quote, error) {
+	// Two shops asking for the last founder's seat wait their turn.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('founder_seat'))`); err != nil {
+		return Quote{}, err
+	}
 	q, err := Price(ctx, tx, *c, in, today)
 	if err != nil {
 		return q, err
@@ -475,6 +493,10 @@ func Ask(ctx context.Context, tx pgx.Tx, c *Contract, in Request, by Signature, 
 		return q, err
 	}
 	for _, x := range list {
+		// The end of a founder's price stays until another plan takes effect: a request given up must not erase it.
+		if x.founderEnd() {
+			continue
+		}
 		if err := decide(ctx, tx, x.ID, "CANCELLED", "Substituído por um pedido de quem contrata."); err != nil {
 			return q, err
 		}
@@ -488,10 +510,14 @@ func Ask(ctx context.Context, tx pgx.Tx, c *Contract, in Request, by Signature, 
 		offer = &q.offer.ID
 	}
 	var id string
+	var founderMonths, founderList *int
+	if q.Founder != nil {
+		founderMonths, founderList = &q.Founder.Months, &q.Founder.ListCents
+	}
 	if err := tx.QueryRow(ctx, `INSERT INTO contract_change (contract_id, tenant_id, origin, kind, plan_version_id, offer_id, cycle, price_cents,
-			effective_on, status, accepted_at, created_by)
-		VALUES ($1::uuid, $2::uuid, 'OWNER', $3, $4::uuid, $5::uuid, $6, $7, $8::date, $9, now(), $10::uuid) RETURNING id::text`,
-		c.ID, c.TenantID, q.Kind, q.offer.VersionID, offer, q.Cycle, q.PriceCents, q.EffectiveOn, status, by.UserID).Scan(&id); err != nil {
+			effective_on, status, accepted_at, created_by, founder_months, founder_list_cents)
+		VALUES ($1::uuid, $2::uuid, 'OWNER', $3, $4::uuid, $5::uuid, $6, $7, $8::date, $9, now(), $10::uuid, $11, $12) RETURNING id::text`,
+		c.ID, c.TenantID, q.Kind, q.offer.VersionID, offer, q.Cycle, q.PriceCents, q.EffectiveOn, status, by.UserID, founderMonths, founderList).Scan(&id); err != nil {
 		return q, err
 	}
 	if err := sign(ctx, tx, *c, id, by, q); err != nil {

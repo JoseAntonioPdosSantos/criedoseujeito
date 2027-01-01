@@ -207,6 +207,14 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 		writeSimulated(w, customer.ShopName, order)
 		return
 	}
+	if errors.Is(err, ordering.ErrFull) && !customer.Preview {
+		// The order's transaction was undone; the count of refusals is kept apart and never changes the answer.
+		if keep := s.Links.Within(r.Context(), token, func(tx pgx.Tx, c attendance.Customer) error {
+			return ordering.RecordRefusal(r.Context(), tx, c.LinkID, r.Header.Get("Idempotency-Key"), in.Day)
+		}); keep != nil {
+			s.Log.Error("refusal not recorded", "error", keep)
+		}
+	}
 	if err != nil {
 		s.choiceError(w, r, who, err, s.OrderError)
 		return

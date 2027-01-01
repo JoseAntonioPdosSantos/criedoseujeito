@@ -91,7 +91,7 @@ pick(TABS.find(t => '#' + t.id.replace('tab-', '') === location.hash && t.getAtt
 (async () => {
   const {plan} = await api('GET', '/plan'), f = plan.limits.features;
   if (!f) return;
-  const has = {'tab-geral': f.costControl, 'tab-fichas': f.sheets, 'tab-insumos': f.supplies, 'tab-preco': f.costControl, 'tab-cmv': f.costControl};
+  const has = {'tab-geral': f.costControl, 'tab-fichas': f.sheets, 'tab-insumos': f.supplies, 'tab-preco': f.costControl && f.simulation !== false, 'tab-cmv': f.costControl};
   const out = TABS.filter(t => has[t.id] === false);
   if (!out.length) return;
   for (const t of out) t.setAttribute('aria-disabled', 'true');

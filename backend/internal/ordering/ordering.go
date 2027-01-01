@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,10 +40,12 @@ var (
 	ErrCatalogChanged = errors.New("ordering: the catalogue changed")
 	ErrPriceChanged   = errors.New("ordering: the price is not the accepted one")
 	ErrUnavailable    = errors.New("ordering: day or time not available")
-	ErrKeyReused      = errors.New("ordering: key used for another order")
-	ErrNotFound       = errors.New("ordering: no such order")
-	ErrState          = errors.New("ordering: not possible in this state")
-	ErrAgreement      = errors.New("ordering: the value still has to be agreed")
+	// ErrFull is a day that has no room left; it is an ErrUnavailable.
+	ErrFull      = fmt.Errorf("%w: the day is full", ErrUnavailable)
+	ErrKeyReused = errors.New("ordering: key used for another order")
+	ErrNotFound  = errors.New("ordering: no such order")
+	ErrState     = errors.New("ordering: not possible in this state")
+	ErrAgreement = errors.New("ordering: the value still has to be agreed")
 )
 
 // TooManyError says the customer already has as many orders waiting as the
@@ -375,6 +378,12 @@ func submit(ctx context.Context, tx pgx.Tx, linkID, phone, key string, req Reque
 	}
 	load := loadOf(cart, quote)
 	if !agenda.Fits(day, used, agenda.Need(load), quote.LeadDays, now) {
+		// Refused for capacity alone: with no limit the same day would have taken it.
+		open := agenda
+		open.Limited = false
+		if open.Fits(day, used, nil, quote.LeadDays, now) {
+			return o, false, ErrFull
+		}
 		return o, false, ErrUnavailable
 	}
 	points := max(quote.Points, 1)
@@ -787,4 +796,13 @@ func customerZone(ctx context.Context, tx pgx.Tx, linkID, reported string) (stri
 		return reported, nil
 	}
 	return "", nil
+}
+
+// RecordRefusal keeps that a send was refused because its day was full (decision 0065): the day and a digest of the
+// send's key, once per send, and nothing about who asked.
+func RecordRefusal(ctx context.Context, tx pgx.Tx, linkID, key, day string) error {
+	ref := sha256.Sum256([]byte(linkID + "\x00" + key))
+	_, err := tx.Exec(ctx, `INSERT INTO capacity_refusal (tenant_id, ref, day)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2::date) ON CONFLICT DO NOTHING`, ref[:], day)
+	return err
 }

@@ -195,7 +195,7 @@ test('cadastrar um plano a partir de um modelo, escolher o das lojas novas e vol
   const form = page.locator('#plan-form');
   await form.getByLabel('Começar a partir de').selectOption('essential');
   await expect(form.getByLabel('Pedidos por mês')).toHaveValue('30');
-  await expect(form.getByLabel('Controle de CMV')).not.toBeChecked();
+  await expect(form.getByLabel('Custo e margem por produto')).not.toBeChecked();
   await form.getByLabel(/^Código/).fill(code);
   await form.getByLabel('Nome', {exact: true}).fill(code);
   expect(await sideways(page)).toBeLessThanOrEqual(0);

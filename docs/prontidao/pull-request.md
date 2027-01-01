@@ -89,3 +89,41 @@ off`.
 E-G1 parcial (R3 e riscos aceitos), E-G2 parcial (sem aparelhos e canal reais), E-G3 bloqueado (jurídico, sanitário,
 curadoria e visual), E-G4 depende da decisão do dono. Rastreio: `docs/prontidao/matriz-e-v2.csv` (20) e
 `docs/prontidao/ledger-97.csv` (97: 44 validados, 47 parciais, 3 bloqueados, 2 fora de escopo, 1 não validado).
+
+---
+
+# Planos configuráveis e prova de 30 dias (0065)
+
+## O que muda
+
+- Admin → Planos: limites, funções, ordem, destaque, histórico, oferta de fundadora (desligada), extras e conta por
+  loja. Saem os modelos de plano que estavam escritos na tela.
+- Três planos sugeridos cadastrados como **rascunho**. Nada publicado, nenhum plano existente tocado.
+- Painel: Meu plano com o que cada plano resolve e o que acontece no teto; plano sempre visível no menu; relatório de
+  30 dias da loja.
+- Servidor: janela do relatório de custos, simulação como função do plano, recusa por lotação contada.
+
+## Banco
+
+Migração 068, só acrescenta.
+
+## Antes de publicar um plano sugerido
+
+Revisar preço e limites no admin, publicar e, se for o caso, escolher o plano gratuito nas regras comerciais.
+
+## Limites conhecidos
+
+- O custo tem erro conhecido (produto por cento multiplicado de novo). O relatório da loja deixa esses casos sem número;
+  as telas de custos que já existiam continuam como estavam.
+- Extras registrados sem cobrança. Sem pagamento online.
+- Recusa por lotação só é contada a partir desta versão.
+
+## Resultados desta parte
+
+| Comando | Resultado |
+| --- | --- |
+| `make web` | saiu com 0 |
+| `set -a; . ./.env; set +a; make check` | saiu com 0, com `-race` |
+| `sh e2e/run.sh` (completa) | 248 passaram, 1 pulado, nenhuma falha (14,5 min) |
+
+Telas antes e depois em `docs/planos/`. Não testado: aparelho real, Safari e WebKit, leitor de tela e loja piloto.

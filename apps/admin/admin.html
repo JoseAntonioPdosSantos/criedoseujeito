@@ -127,38 +127,32 @@
       <p class="hint">Editar um plano cria uma <strong>versão nova</strong>: quem já está no plano continua na versão que assinou, e só quem entra depois recebe a nova. <strong>Fechar</strong> um plano, ou passar a data de fim, impede novos clientes; quem já está nele continua. Sem data de fim, o plano fica aberto enquanto estiver ativo. O <strong>plano das lojas novas</strong> não pode ser fechado nem ter data de fim: para isso, escolha outro antes.</p>
       <form id="plan-form" class="card fields" hidden>
         <h3 id="plan-title">Novo plano</h3>
-        <label id="plan-preset-line">Começar a partir de<select id="plan-preset"><option value="">Em branco</option><option value="essential">Essential (grátis)</option><option value="pro">Pro (R$ 14,90)</option><option value="business">Business (R$ 29,90)</option></select></label>
+        <label id="plan-preset-line">Começar a partir de<select id="plan-preset"><option value="">Em branco</option></select></label>
         <label>Código (letras minúsculas, números e hífens)<input name="code" maxlength="40" pattern="[a-z0-9]+(-[a-z0-9]+)*" required></label>
         <label>Nome<input name="name" maxlength="40" required></label>
         <label>Descrição<input name="description" maxlength="300"></label>
         <label>Valor mensal (R$)<input name="price" inputmode="decimal" required></label>
         <fieldset class="group-box"><legend>Limites</legend>
-          <p class="hint">O sistema aplica: produtos ativos, fotos, usuários, conexões de WhatsApp, pedidos por mês (só avisa) e CMV, fichas e insumos. Categorias, identidade visual, relatórios, suporte, permissões, exportação e automações ficam registrados, mas ainda não mudam nada.</p>
+          <p class="hint">O sistema aplica todos estes. Pedidos acima do limite do mês continuam entrando: a loja só é avisada. Vazio quer dizer sem limite.</p>
           <div class="limit-grid">
             <label>Produtos<input name="maxProducts" type="number" min="0" max="100000" required></label>
             <label>Produtos com foto<input name="maxProductPhotos" type="number" min="0" max="100000" required></label>
-            <label>Categorias<input name="maxCategories" type="number" min="0" max="100000" required></label>
-            <label>Pedidos por mês<input name="maxMonthlyOrders" type="number" min="0" max="100000" required></label>
-            <label>Usuários administrativos<input name="maxUsers" type="number" min="0" max="100000" required></label>
-            <label>Conexões de WhatsApp<input name="maxWhatsApp" type="number" min="0" max="10" required></label>
+            <label>Pedidos por mês<input name="maxMonthlyOrders" type="number" min="0" max="100000"></label>
+            <label>Usuários da loja<input name="maxUsers" type="number" min="0" max="100000"></label>
+            <label>Conexões de WhatsApp<input name="maxWhatsApp" type="number" min="0" max="10"></label>
+            <label>Dias por período no relatório de custos<input name="maxReportDays" type="number" min="1" max="366"></label>
           </div>
-          <p class="hint">“Ilimitados*” no Business usa um teto alto contra abuso: 1.000 produtos, 100 categorias e 5.000 pedidos por mês.</p>
+          <p class="hint">1.000 produtos ou 5.000 pedidos por mês aparecem como “sem limite” (teto contra abuso).</p>
         </fieldset>
-        <fieldset class="group-box"><legend>Recursos</legend>
+        <fieldset class="group-box"><legend>Funções incluídas</legend>
           <div class="limit-grid">
-            <label>Identidade visual<select name="branding"><option value="BASIC">Básica</option><option value="FULL">Completa</option></select></label>
-            <label>Relatórios gerenciais<select name="reports"><option value="BASIC">Básicos</option><option value="FULL">Completos</option><option value="ADVANCED">Avançados</option></select></label>
-            <label>Suporte<select name="support"><option value="AUTO">Automático</option><option value="STANDARD">Padrão</option><option value="PRIORITY">Prioritário</option></select></label>
-          </div>
-          <div class="limit-grid">
-            <label class="check"><input type="checkbox" name="costControl">Controle de CMV</label>
+            <label class="check"><input type="checkbox" name="costControl">Custo e margem por produto</label>
             <label class="check"><input type="checkbox" name="sheets">Fichas técnicas</label>
-            <label class="check"><input type="checkbox" name="supplies">Gestão de insumos</label>
-            <label class="check"><input type="checkbox" name="permissions">Gestão de permissões</label>
-            <label class="check"><input type="checkbox" name="export">Exportação de dados</label>
-            <label class="check"><input type="checkbox" name="automations">Automações avançadas</label>
+            <label class="check"><input type="checkbox" name="supplies">Insumos</label>
+            <label class="check"><input type="checkbox" name="simulation">Simulação de preço e metas</label>
           </div>
-          <p class="hint">Em todos os planos: loja online, personalização e editor de produtos, produtos pré-configurados, gestão de pedidos, link para WhatsApp e avaliações.</p>
+          <p class="hint">Em todos os planos: vitrine personalizada, montagem, agenda com capacidade e prazo mínimo, pedidos, link para WhatsApp, avaliações, segurança, privacidade e alergênicos.</p>
+          <p id="plan-planned" class="hint"></p>
         </fieldset>
         <label>Começa em<input name="startsOn" type="date" required></label>
         <label>Termina em (opcional)<input name="endsOn" type="date"></label>
@@ -166,6 +160,48 @@
         <button id="plan-cancel" type="button">Cancelar</button>
       </form>
       <div class="card"><h2>Planos da plataforma</h2><p class="hint">Limites, vigência, versões e valores.</p><div class="grid-table plan-table"><div class="list-head" aria-hidden="true"><span>Plano</span><span>Valor mensal</span><span>Limites</span><span>Vigência</span><span>Assinantes</span><span>Situação</span><span>Ações</span></div><ul id="plans" class="shops"></ul></div></div>
+
+      <form id="extras-form" class="card fields">
+        <h2>Fundadora, anual e extras</h2>
+        <p class="hint">Hipóteses. A oferta de fundadora começa desligada; o preço anual só existe quando publicado em “Preços”; os extras ficam registrados e <strong>ainda não são cobrados</strong> nem mostrados às lojas.</p>
+        <label>Anual sugerido: quantas mensalidades<input name="annualMonths" type="number" min="1" max="12" required></label>
+        <fieldset class="group-box"><legend>Preço de fundadora</legend>
+          <label class="check"><input type="checkbox" name="enabled">Oferta ligada</label>
+          <p class="hint">Só no mensal, só para quem nunca pagou. O preço vale pelos meses abaixo e depois volta ao preço de tabela mostrado e aceito na contratação. Quem cancela ou troca de plano perde o benefício; a vaga não volta.</p>
+          <div class="limit-grid">
+            <label>Vagas<input name="seats" type="number" min="0" max="100000" required></label>
+            <label>Meses com o preço<input name="months" type="number" min="1" max="60" required></label>
+            <label>Aceita até (opcional)<input name="until" type="date"></label>
+          </div>
+          <div id="founder-prices" class="limit-grid"></div>
+          <p id="founder-taken" class="hint"></p>
+        </fieldset>
+        <div class="limit-grid">
+          <label>Usuário adicional (R$ por mês)<input name="extraUser" inputmode="decimal" required></label>
+          <label>WhatsApp adicional (R$ por mês)<input name="extraWhatsApp" inputmode="decimal" required></label>
+          <label>Custo do provedor por WhatsApp (R$)<input name="provider" inputmode="decimal" required></label>
+        </div>
+        <button class="primary">Salvar</button>
+      </form>
+
+      <form id="economics-form" class="card fields">
+        <h2>O que sobra por loja</h2>
+        <p class="hint">Premissas declaradas por você; nada é estimado pelo sistema. Sem uma premissa, o resultado fica vazio.</p>
+        <div class="limit-grid">
+          <label>Imposto sobre a mensalidade (%)<input name="tax" inputmode="decimal"></label>
+          <label>Inadimplência (%)<input name="loss" inputmode="decimal"></label>
+          <label>Cancelamento por mês (%)<input name="churn" inputmode="decimal"></label>
+        </div>
+        <div id="economics-plans"></div>
+        <button class="primary">Salvar e calcular</button>
+        <div id="economics-result" aria-live="polite"></div>
+      </form>
+
+      <div class="card">
+        <h2>Histórico de mudanças</h2>
+        <p id="history-empty" class="hint" hidden>Nenhuma mudança registrada.</p>
+        <ul id="plan-history" class="stat-list"></ul>
+      </div>
     </section>
 
     <section id="contracts-box" data-view="contratos">
@@ -372,6 +408,7 @@
 <script src="/assets/shell.js"></script>
 <script src="/assets/wa-plataforma.js"></script>
 <script src="/assets/admin.js"></script>
+<script src="/assets/planos.js"></script>
 <script src="/assets/contratos.js"></script>
 <script src="/assets/admin-temas.js"></script>
 </body>

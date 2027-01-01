@@ -15,7 +15,7 @@ import (
 // The content of a shop, in the order the references allow. What is not here is kept: the shop's row without a name,
 // its addresses, what was charged and paid, the audit, the complaints and the trust records.
 var content = []string{
-	"payment_receipt", "test_link", "order_photo", "order_delivery", "order_cost_snapshot", "order_gift", "customer_order", "review",
+	"payment_receipt", "test_link", "capacity_refusal", "order_photo", "order_delivery", "order_cost_snapshot", "order_gift", "customer_order", "review",
 	"guide_feedback", "guide_progress", "guide_profile",
 	"account_shop", "customer_session", "phone_code", "customer_link",
 	"chat_flow_contact", "chat_contact", "chat_device", "chat_flow", "chat_menu",
