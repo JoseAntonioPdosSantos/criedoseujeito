@@ -33,6 +33,7 @@ var discoverPage = template.Must(template.New("").Funcs(template.FuncMap{
 		return ""
 	},
 	"isFree": func(v *bool) bool { return *v },
+	"date":   discover.Date,
 	"join":   func(v []string) string { return strings.Join(v, ", ") },
 	"rating": func(v float64) string {
 		return strings.Replace(strconv.FormatFloat(v, 'f', 1, 64), ".", ",", 1)

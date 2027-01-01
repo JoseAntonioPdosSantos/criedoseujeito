@@ -130,7 +130,7 @@ func decision(ctx context.Context, c *Call, protocol, action, note string, agree
 		return p, &Error{Code: CodeForbidden, Message: "Presentes são conferidos e confirmados no painel."}
 	}
 	p.depends = []any{o.ID, o.Status, o.TotalCents, o.Day, o.Window}
-	p.preview = Preview{Summary: "Pedido " + o.Protocol + " de " + o.Day + " " + o.Window, Changes: []Change{
+	p.preview = Preview{Summary: "Pedido " + o.Protocol + " de " + discover.Date(o.Day) + " " + o.Window, Changes: []Change{
 		{"situação", statusWords[o.Status], next}, {"valor", discover.Reais(o.TotalCents), discover.Reais(o.TotalCents)}},
 		Notes: []string{"Nenhuma mensagem é enviada ao cliente: avise pelo painel.", "Não há pagamento pelo sistema: nada é cobrado nem devolvido."}}
 	if note != "" {

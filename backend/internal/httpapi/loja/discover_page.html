@@ -81,7 +81,7 @@
 {{if .V.Request.Delivery}}<tr><td>Entrega{{with .V.Request.District}}: {{.}}{{end}}</td><td>{{if and .V.Request.District .V.Now.DeliveryCents}}{{reais .V.Now.DeliveryCents}}{{else}}a combinar{{end}}</td></tr>{{end}}
 <tr><td><strong>Total estimado</strong></td><td><strong>{{reais .V.Now.TotalCents}}</strong></td></tr>
 </table>
-<p>Data desejada: <strong>{{.V.Request.Day}}</strong>
+<p>Data desejada: <strong>{{date .V.Request.Day}}</strong>
 {{with .V.Now.DayAvailable}}{{if isFree .}} · há vaga agora{{else}} · <strong>sem vaga: escolha outra na loja</strong>{{end}}{{end}}</p>
 <p class="nota">Nada está reservado nem cobrado. A data é garantida só quando a loja confirmar o pedido; o pagamento é combinado direto com ela.</p>
 <p class="nota">{{.V.Now.Notice}}</p>

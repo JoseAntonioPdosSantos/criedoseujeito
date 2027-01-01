@@ -36,6 +36,8 @@ export MC_FEATURE_GIFTS= MC_FEATURE_HEALTH=
 # The shop's guide too: guia.spec turns it on in programs of its own.
 export MC_FEATURE_GUIDE=
 export MC_FEATURE_MCP=
+# The search between shops, buying through assistants and their changes: descoberta.spec turns them on in its own programs.
+export MC_FEATURE_DISCOVER= MC_FEATURE_COMMERCE= MC_FEATURE_MCP_WRITE= MC_FEATURE_MCP_ALERTS=
 
 (cd backend && go build -o "$work/bin/" ./cmd/...)
 "$work/bin/ferramentas" migrate
@@ -93,6 +95,9 @@ done
 # assistants: the spec connects one to this shop, in programs of its own
 "$work/bin/ferramentas" create-shop -slug assistente -name "Ateliê do Assistente" -email assistente@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug assistente -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+# the search between shops: the spec reviews the menu and opts in itself
+"$work/bin/ferramentas" create-shop -slug busca -name "Confeitaria da Busca" -email busca@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug busca -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/bin/ferramentas" create-admin -email chefe@exemplo.test >/dev/null
 # As in service: the worker, one program for each area and the proxy in front.
 node e2e/specs/cnpj-stub.mjs &
