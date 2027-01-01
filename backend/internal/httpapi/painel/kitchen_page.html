@@ -20,6 +20,8 @@
 <li>
 <h2>Pedido {{.Order.Protocol}}</h2>
 <p class="nota">{{date .Order.Day}} {{.Order.Window}} · {{if eq .Order.Status "CONFIRMADO"}}confirmado{{else}}aguardando resposta{{end}} · <span class="estado">{{index $.States .Protection.State}}</span></p>
+{{if .Protection.Reassess}}<p class="erro"><strong>Reavaliação necessária:</strong> algo em que a revisão anterior se apoiava mudou. Confira de novo antes de começar ou de continuar o preparo.</p>{{end}}
+{{with .Protection.ReviewedOn}}<p class="nota">Revisão registrada sobre: {{.}}. O cuidado continua valendo.</p>{{end}}
 {{if eq .Protection.State "WITHDRAWN"}}
 <p class="erro">A autorização não vale mais. Não há o que mostrar: recuse ou cancele pelo painel de pedidos e fale com quem pediu, sem citar motivo.</p>
 {{else}}
