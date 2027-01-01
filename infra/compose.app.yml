@@ -39,6 +39,8 @@ x-env: &env
   # The shop's guide and its curation (decision 0059): off. It waits for legal and technical curators.
   MC_FEATURE_GUIDE: "${MC_FEATURE_GUIDE:-}"
   MC_FEATURE_GUIDE_MONITOR: "${MC_FEATURE_GUIDE_MONITOR:-}"
+  # Access by assistants through the MCP protocol (decision 0066): off until switched on.
+  MC_FEATURE_MCP: "${MC_FEATURE_MCP:-}"
   # Containment of the customer's global identity (decision 0061): on unless set to off.
   MC_FEATURE_SPACE: "${MC_FEATURE_SPACE:-}"
   MC_FEATURE_PLATFORM_PROOF: "${MC_FEATURE_PLATFORM_PROOF:-}"

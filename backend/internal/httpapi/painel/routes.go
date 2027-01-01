@@ -241,4 +241,5 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/shop/guide/topics/{slug}/feedback", s.guided(s.staff(s.guideFeedback, owner, desk)))
 	mux.HandleFunc("GET /api/v1/public/branding", s.publicBranding)
 	mux.HandleFunc("GET /api/v1/public/branding/assets/{id}", s.publicBrandAsset)
+	s.registerMCP(mux)
 }

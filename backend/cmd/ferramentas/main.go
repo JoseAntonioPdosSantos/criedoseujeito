@@ -41,7 +41,7 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("use: ferramentas migrate | create-shop | create-admin | load-catalog | fold-presets | contracts | switch | guide-monitor | wa-retention")
+		return errors.New("use: ferramentas migrate | create-shop | create-admin | load-catalog | fold-presets | contracts | switch | guide-monitor | wa-retention | mcp-client | mcp-block")
 	}
 	switch args[0] {
 	case "migrate":
@@ -66,6 +66,10 @@ func run(ctx context.Context, args []string) error {
 		return guideMonitor(ctx, args[1:])
 	case "wa-retention":
 		return waRetention(ctx, args[1:])
+	case "mcp-client":
+		return mcpClient(ctx, args[1:])
+	case "mcp-block":
+		return mcpBlock(ctx, args[1:])
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }

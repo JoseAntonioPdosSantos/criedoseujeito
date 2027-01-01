@@ -60,3 +60,25 @@ func WithTenant(ctx context.Context, pool *pgxpool.Pool, tenantID string, fn fun
 		return fn(tx)
 	})
 }
+
+// ReadTenant runs fn in a read-only transaction of one tenant, with one view of the data for the whole of it: a
+// write by mistake is refused by the database.
+func ReadTenant(ctx context.Context, pool *pgxpool.Pool, tenantID string, fn func(pgx.Tx) error) error {
+	if tenantID == "" {
+		return errors.New("db: empty tenant")
+	}
+	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if err := SetTenant(ctx, tx, tenantID); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
+// SetTenant scopes the rest of a running transaction to one tenant, for what first has to find out which.
+func SetTenant(ctx context.Context, tx pgx.Tx, tenantID string) error {
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenantID); err != nil {
+		return fmt.Errorf("set the tenant: %w", err)
+	}
+	return nil
+}

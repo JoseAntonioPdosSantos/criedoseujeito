@@ -35,6 +35,7 @@ export MC_PASSWORD_PEPPER=segredo-so-dos-testes-0123456789abcdef
 export MC_FEATURE_GIFTS= MC_FEATURE_HEALTH=
 # The shop's guide too: guia.spec turns it on in programs of its own.
 export MC_FEATURE_GUIDE=
+export MC_FEATURE_MCP=
 
 (cd backend && go build -o "$work/bin/" ./cmd/...)
 "$work/bin/ferramentas" migrate
@@ -89,6 +90,9 @@ done
 "$work/bin/ferramentas" load-catalog -slug confianca -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/bin/ferramentas" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug mosaico -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+# assistants: the spec connects one to this shop, in programs of its own
+"$work/bin/ferramentas" create-shop -slug assistente -name "Ateliê do Assistente" -email assistente@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug assistente -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/bin/ferramentas" create-admin -email chefe@exemplo.test >/dev/null
 # As in service: the worker, one program for each area and the proxy in front.
 node e2e/specs/cnpj-stub.mjs &

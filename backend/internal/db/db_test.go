@@ -2,10 +2,12 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"criedoseujeito/api/internal/db"
@@ -124,7 +126,7 @@ func TestEveryTableIsClassified(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 
-	global := []string{"account_consent", "account_email_token", "account_handle", "account_handle_claimed", "account_identity", "account_restriction", "account_session", "account_shop", "account_taste", "account_tombstone", "admin_session", "app_user", "chat_device", "cnae_override", "commercial_group", "commercial_group_member", "company", "company_claim", "company_establishment", "company_member", "contact_challenge", "contract_batch", "contract_document", "customer_account", "customer_session", "franchise_link", "franchise_network", "gateway_event", "gift_block", "gift_grant", "gift_invite", "guide_draft", "guide_gap", "guide_monitor_item", "guide_monitor_run", "guide_review", "guide_role", "guide_source", "guide_stat", "guide_topic", "guide_version", "import_key", "invitation", "link_route", "membership", "org_policy", "password_reset", "payment", "phone_proof", "plan", "plan_offer", "plan_version", "platform_admin", "platform_audit_log", "platform_default", "platform_switch", "platform_wa_device", "product_segment", "product_template", "product_template_version", "rate_limit", "schema_migration", "security_event", "shop_creation", "shop_daily", "shop_deletion_policy", "shop_limit_grant", "shop_limit_request", "signup_pending", "staff_session", "subscription", "tenant", "tenant_old_slug", "theme_template", "theme_template_draft", "theme_template_revision", "trust_audit", "trust_case", "trust_event", "trust_snapshot"}
+	global := []string{"account_consent", "account_email_token", "account_handle", "account_handle_claimed", "account_identity", "account_restriction", "account_session", "account_shop", "account_taste", "account_tombstone", "admin_session", "app_user", "chat_device", "cnae_override", "commercial_group", "commercial_group_member", "company", "company_claim", "company_establishment", "company_member", "contact_challenge", "contract_batch", "contract_document", "customer_account", "customer_session", "franchise_link", "franchise_network", "gateway_event", "gift_block", "gift_grant", "gift_invite", "guide_draft", "guide_gap", "guide_monitor_item", "guide_monitor_run", "guide_review", "guide_role", "guide_source", "guide_stat", "guide_topic", "guide_version", "import_key", "invitation", "link_route", "mcp_block", "mcp_client", "mcp_token", "membership", "org_policy", "password_reset", "payment", "phone_proof", "plan", "plan_offer", "plan_version", "platform_admin", "platform_audit_log", "platform_default", "platform_switch", "platform_wa_device", "product_segment", "product_template", "product_template_version", "rate_limit", "schema_migration", "security_event", "shop_creation", "shop_daily", "shop_deletion_policy", "shop_limit_grant", "shop_limit_request", "signup_pending", "staff_session", "subscription", "tenant", "tenant_old_slug", "theme_template", "theme_template_draft", "theme_template_revision", "trust_audit", "trust_case", "trust_event", "trust_snapshot"}
 	rows, err := conn.Query(ctx, `
 		SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
@@ -235,5 +237,28 @@ func TestTheDatabaseHoldsNoRuleOfItsOwn(t *testing.T) {
 			t.Errorf("the database has a %s of its own: %s", what, name)
 		}
 		rows.Close()
+	}
+}
+
+// What only asks is not able to write, and sees its own shop alone (decision 0066).
+func TestReadTenantRefusesWrites(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	pool, err := db.Open(ctx, d.App)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	const shop = "11111111-1111-1111-1111-111111111111"
+	err = db.ReadTenant(ctx, pool, shop, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO schedule (tenant_id) VALUES ($1)`, shop)
+		return err
+	})
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "25006" {
+		t.Errorf("a write in a reading transaction: %v", err)
+	}
+	if err := db.ReadTenant(ctx, pool, "", func(pgx.Tx) error { return nil }); err == nil {
+		t.Error("no shop was named")
 	}
 }

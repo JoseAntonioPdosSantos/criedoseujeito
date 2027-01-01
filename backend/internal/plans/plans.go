@@ -47,6 +47,9 @@ type Features struct {
 	// Simulation is price simulation and targets (decision 0065). A version that does not say it keeps it, as
 	// versions from before had it together with cost control.
 	Simulation *bool `json:"simulation,omitempty"`
+	// Integrations is the access by assistants (decision 0066). As any function a version does not name, it is
+	// not restricted by it.
+	Integrations *bool `json:"integrations,omitempty"`
 }
 
 func (f *Features) valid() bool {

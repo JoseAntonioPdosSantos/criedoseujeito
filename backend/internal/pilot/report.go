@@ -122,9 +122,9 @@ func Read(ctx context.Context, tx pgx.Tx, tenantID string, from, to time.Time, m
 	return r, nil
 }
 
-// unreliable says why a product's recorded cost cannot be shown, or "". These are the known errors of the cost
+// Unreliable says why a product's recorded cost cannot be shown, or "". These are the known errors of the cost
 // engine, to be fixed on their own: pieces counted twice, and sizes that do not change what is spent.
-func unreliable(t product.Type, rules map[string]costing.Consumption) string {
+func Unreliable(t product.Type, rules map[string]costing.Consumption) string {
 	if t.Lot != nil || slices.ContainsFunc(t.Attributes, func(a product.Attribute) bool { return a.Interaction == product.Split }) {
 		return "vendido por quantidade dividida (como o cento): o custo tem um erro conhecido de cálculo"
 	}
@@ -181,7 +181,7 @@ func margin(ctx context.Context, tx pgx.Tx, r *Report, period string, args []any
 				if t, ok := types[l.ProductID]; !ok {
 					a.why = "não está mais no catálogo: o custo não pôde ser conferido"
 				} else {
-					a.why = unreliable(t, rules[l.ProductID])
+					a.why = Unreliable(t, rules[l.ProductID])
 				}
 				products[l.ProductID] = a
 			}

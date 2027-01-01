@@ -57,6 +57,8 @@ var reserved = map[string]bool{
 	"healthz": true, "readyz": true, "login": true, "entrar": true, "sair": true, "www": true,
 	"suporte": true, "ajuda": true, "planos": true, "preco": true, "precos": true, "termos": true,
 	"privacidade": true, "conta": true, "loja": true, "lojas": true, "vitrine": true, "criedoseujeito": true, "meucake": true, "static": true, "public": true, "status": true, "blog": true,
+	// The assistants' addresses (decision 0066).
+	"mcp": true, "oauth": true,
 }
 
 // Slugify turns a shop's name into an address: lower case, no accents, words

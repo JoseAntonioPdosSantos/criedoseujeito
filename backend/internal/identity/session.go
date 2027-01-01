@@ -69,7 +69,9 @@ func New(pool *pgxpool.Pool) (*Service, error) {
 	return &Service{pool: pool, decoy: decoy}, nil
 }
 
-// activeMember is the condition for a person to act on a shop.
+// ActiveMember is the condition for a person to act on a shop, over membership m, app_user u and tenant t.
+const ActiveMember = activeMember
+
 const activeMember = `m.status = 'ACTIVE' AND u.status = 'ACTIVE' AND t.status NOT IN ('REJEITADA', 'ENCERRADA', 'SUSPENSA')`
 
 // activeShops are the shops a person may act on, the oldest membership first.

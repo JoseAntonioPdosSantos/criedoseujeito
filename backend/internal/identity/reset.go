@@ -103,6 +103,15 @@ func (s *Service) FinishReset(ctx context.Context, token, password string) error
 		if _, err := tx.Exec(ctx, `DELETE FROM password_reset WHERE user_id = $1`, userID); err != nil {
 			return err
 		}
+		// Assistants connected with the old password are disconnected too (decision 0066).
+		if _, err := tx.Exec(ctx, `DELETE FROM mcp_token WHERE user_id = $1`, userID); err != nil {
+			return err
+		}
+		// The link went to the address, so using it confirms the address, as for a customer (decision 0063).
+		if _, err := tx.Exec(ctx, `INSERT INTO account_identity (user_id, email_verified_at) VALUES ($1, now())
+			ON CONFLICT (user_id) DO UPDATE SET email_verified_at = coalesce(account_identity.email_verified_at, now())`, userID); err != nil {
+			return err
+		}
 		// Whoever had the account may have invited themselves in: what is still open is taken back with it.
 		return db.AsPlatform(ctx, tx, func() error {
 			_, err := tx.Exec(ctx, `UPDATE invitation SET revoked_at = now() WHERE created_by = $1 AND accepted_at IS NULL AND revoked_at IS NULL`, userID)

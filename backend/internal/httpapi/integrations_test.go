@@ -25,9 +25,13 @@ func routes(t *testing.T) (out [][2]string) {
 	return out
 }
 
-// There is no server for agents, events, supply, quotes or economics.
+// There is no server for events, supply, quotes or economics. The one for assistants (decision 0066) is the
+// protocol endpoint and its authorization, and nothing else.
 func TestNoIntegrationIsExposed(t *testing.T) {
 	for _, r := range routes(t) {
+		if r[1] == "/mcp/business" || strings.HasPrefix(r[1], "/oauth/") || strings.HasPrefix(r[1], "/.well-known/oauth-") {
+			continue
+		}
 		for _, word := range []string{"/mcp", "/events", "/webhook", "/supply", "/rfq", "/economics", "/oauth"} {
 			if strings.Contains(r[1], word) {
 				t.Errorf("%s %s is exposed", r[0], r[1])

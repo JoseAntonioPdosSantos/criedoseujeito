@@ -135,6 +135,9 @@ painel DELETE /api/v1/shop/products/{id}/photo
 painel DELETE /api/v1/shop/team/{user}
 painel DELETE /api/v1/shop/test-link
 painel DELETE /api/v1/shop/whatsapp/connections/{id}
+painel GET /.well-known/oauth-authorization-server
+painel GET /.well-known/oauth-protected-resource
+painel GET /.well-known/oauth-protected-resource/mcp/business
 painel GET /api/v1/import/capabilities
 painel GET /api/v1/import/status
 painel GET /api/v1/public/branding
@@ -194,6 +197,9 @@ painel GET /api/v1/shop/test-link
 painel GET /api/v1/shop/theme
 painel GET /api/v1/shop/theme-templates
 painel GET /api/v1/shop/whatsapp
+painel GET /oauth/authorize
+painel GET /oauth/conexoes
+painel GET /oauth/estilo.css
 painel PATCH /api/v1/shop/whatsapp/connections/{id}
 painel POST /api/v1/import/brand/logo
 painel POST /api/v1/import/photos
@@ -266,6 +272,11 @@ painel POST /api/v1/shop/team/invitations
 painel POST /api/v1/shop/team/transfer
 painel POST /api/v1/shop/test-link
 painel POST /api/v1/shop/whatsapp/connections
+painel POST /mcp/business
+painel POST /oauth/authorize
+painel POST /oauth/conexoes
+painel POST /oauth/revoke
+painel POST /oauth/token
 painel PUT /api/v1/import/products
 painel PUT /api/v1/import/profile
 painel PUT /api/v1/import/theme

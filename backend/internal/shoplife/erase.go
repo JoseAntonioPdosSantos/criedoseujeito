@@ -23,7 +23,7 @@ var content = []string{
 	"cost_consumption_history", "cost_consumption", "cost_reference", "cost_policy_history", "cost_policy",
 	"cost_closing_history", "cost_closing", "ready_stock", "ready_day", "ready_item",
 	"import_item", "import_batch", "import_photo", "product_image", "brand_draft", "brand_revision", "brand_asset",
-	"catalog", "schedule", "store_profile", "shop_visitor", "company_claim", "membership",
+	"catalog", "schedule", "store_profile", "shop_visitor", "company_claim", "mcp_grant", "membership",
 }
 
 func erase(ctx context.Context, tx pgx.Tx, tenantID string, now time.Time) error {
