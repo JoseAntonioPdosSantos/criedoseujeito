@@ -201,7 +201,9 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 		}
 		order, created, err = ordering.Submit(r.Context(), tx, c.LinkID, c.Phone, r.Header.Get("Idempotency-Key"), in, time.Now())
 		if err == nil && created {
-			err = gift.Mark(r.Context(), tx, order.ID, choice)
+			if err = gift.Mark(r.Context(), tx, order.ID, choice); err == nil {
+				err = s.Protect.Attach(r.Context(), tx, order.ID, choice)
+			}
 		}
 		return err
 	})

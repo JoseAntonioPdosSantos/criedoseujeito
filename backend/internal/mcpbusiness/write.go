@@ -20,6 +20,7 @@ import (
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/ordering"
 	"criedoseujeito/api/internal/product"
+	"criedoseujeito/api/internal/protect"
 	"criedoseujeito/api/internal/reputation"
 	"criedoseujeito/api/internal/scheduling"
 )
@@ -147,6 +148,8 @@ func decision(ctx context.Context, c *Call, protocol, action, note string, agree
 			return nil, &Error{Code: CodeConflict, Message: "O pedido mudou enquanto isso. Prepare de novo."}
 		case errors.Is(err, ordering.ErrAgreement):
 			return nil, gone("valor_combinado", "Combine o valor com o cliente antes de confirmar.")
+		case errors.Is(err, protect.ErrHeld):
+			return nil, &Error{Code: CodeForbidden, Message: "Este pedido é respondido no painel."}
 		case errors.Is(err, gift.ErrStale), errors.Is(err, gift.ErrCheck):
 			return nil, &Error{Code: CodeForbidden, Message: "Presentes são conferidos e confirmados no painel."}
 		case errors.As(err, &field):

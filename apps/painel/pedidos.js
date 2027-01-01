@@ -73,6 +73,11 @@ function card(o) {
   if (o.status === 'CONFIRMADO') box.append(delivery(o));
   if (o.status !== 'ENVIADO' && o.status !== 'CONFIRMADO') return box;
 
+  // The production reviews what the customer authorised, on a page of its own (decision 0069): nothing of it here.
+  if (o.kitchen) {
+    box.append(el('p', {}, el('strong', {textContent: o.kitchen === 'CLEARED' ? 'Revisado na cozinha protegida. ' : 'Aguarda revisão na cozinha protegida. '}),
+      el('a', {href: window.Contexto.url('/painel/cozinha'), textContent: 'Abrir a cozinha protegida'})));
+  }
   // A present is judged again by the server when confirmed; the shop says it looked at how it is made.
   const gift = el('input', {type: 'checkbox'});
   if (o.gift && o.status === 'ENVIADO') {

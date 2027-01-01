@@ -243,4 +243,5 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("GET /api/v1/public/branding/assets/{id}", s.publicBrandAsset)
 	s.registerMCP(mux)
 	s.registerDiscover(mux)
+	s.registerProtect(mux)
 }

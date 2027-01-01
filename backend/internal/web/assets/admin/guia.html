@@ -61,6 +61,17 @@
       <p id="monitor-failing" class="message error" hidden>A última leitura falhou.</p>
       <ul id="monitor" class="shops"></ul></section>
 
+    <section class="card" aria-labelledby="regulatory-title"><h2 id="regulatory-title">Mudanças de orientação</h2>
+      <p class="hint">Autor propõe, o impacto é simulado, outro revisor aprova e o publicador aplica. Aplicada, só pede às lojas que revisem as declarações: nada delas muda sozinho.</p>
+      <ul id="regulatory" class="shops"></ul>
+      <form id="regulatory-form" class="sub-form" hidden>
+        <label>Título<input name="title" required maxlength="200"></label>
+        <label>Análise (origem, o que mudou, o que afeta)<textarea name="analysis" rows="4" required maxlength="4000"></textarea></label>
+        <label>Aviso às lojas<textarea name="notice" rows="2" required maxlength="500"></textarea></label>
+        <fieldset id="regulatory-allergens"><legend>Alergênicos afetados</legend></fieldset>
+        <button>Registrar proposta</button>
+      </form></section>
+
     <section class="card" aria-labelledby="gaps-title"><h2 id="gaps-title">Lacunas conhecidas</h2><ul id="gaps" class="shops"></ul>
       <form id="gap-form" class="sub-form"><label>Âmbito<input name="scope" required maxlength="120"></label><label>O que falta<input name="note" required maxlength="500"></label><button>Registrar</button></form>
     </section>

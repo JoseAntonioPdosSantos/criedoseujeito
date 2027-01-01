@@ -20,6 +20,7 @@ import (
 	"criedoseujeito/api/internal/mailer"
 	"criedoseujeito/api/internal/phoneproof"
 	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/protect"
 	"criedoseujeito/api/internal/registry"
 	"criedoseujeito/api/internal/safety"
 	"criedoseujeito/api/internal/verify"
@@ -61,6 +62,8 @@ type Server struct {
 	ShopDomain string
 	// Gift is the consumer's gifts, tastes and declared allergies, off unless switched on (decision 0058).
 	Gift *gift.Service
+	// Protect is the kitchen's side of a declared restriction (decision 0069).
+	Protect *protect.Service
 	// Proof is the proof of a phone by a message sent to the platform (decision 0060).
 	Proof *phoneproof.Service
 }
@@ -116,6 +119,7 @@ func NewServer(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *
 		ByIP:    identity.NewDurable(pool, "login-ip", loginsPerIP(), 15*time.Minute),
 		ByLogin: identity.NewDurable(pool, "login", 5, 15*time.Minute),
 		Gift:    gift.New(pool, links.Vault),
+		Protect: protect.New(links.Vault, gift.New(pool, links.Vault)),
 		Proof:   phoneproof.New(pool, links.Vault),
 	}
 	return s, s.trustFromEnv()

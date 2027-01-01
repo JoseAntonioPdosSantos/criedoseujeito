@@ -9,6 +9,7 @@ admin GET /api/v1/admin/contracts
 admin GET /api/v1/admin/defaults
 admin GET /api/v1/admin/defaults/{key}
 admin GET /api/v1/admin/guide
+admin GET /api/v1/admin/guide/regulatory
 admin GET /api/v1/admin/guide/topics/{id}
 admin GET /api/v1/admin/me
 admin GET /api/v1/admin/plan-extras
@@ -49,6 +50,9 @@ admin POST /api/v1/admin/groups
 admin POST /api/v1/admin/groups/{id}/benefits
 admin POST /api/v1/admin/groups/{id}/members
 admin POST /api/v1/admin/guide/gaps
+admin POST /api/v1/admin/guide/regulatory
+admin POST /api/v1/admin/guide/regulatory/{id}/impact
+admin POST /api/v1/admin/guide/regulatory/{id}/{move}
 admin POST /api/v1/admin/guide/sources
 admin POST /api/v1/admin/guide/topics
 admin POST /api/v1/admin/guide/topics/{id}/submit
@@ -208,6 +212,8 @@ painel GET /oauth/authorize
 painel GET /oauth/conexoes
 painel GET /oauth/estilo.css
 painel GET /oauth/hora.js
+painel GET /painel/cozinha
+painel GET /painel/cozinha.css
 painel GET /painel/descoberta
 painel GET /painel/descoberta.css
 painel PATCH /api/v1/shop/whatsapp/connections/{id}
@@ -289,6 +295,7 @@ painel POST /oauth/authorize
 painel POST /oauth/conexoes
 painel POST /oauth/revoke
 painel POST /oauth/token
+painel POST /painel/cozinha
 painel POST /painel/descoberta
 painel PUT /api/v1/import/products
 painel PUT /api/v1/import/profile

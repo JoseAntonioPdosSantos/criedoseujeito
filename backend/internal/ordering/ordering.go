@@ -143,6 +143,8 @@ type Order struct {
 	Gift bool `json:"gift,omitempty"`
 	// GiftReview: something a confirmed present was judged on changed; it is held until the shop looks again.
 	GiftReview bool `json:"giftReview,omitempty"`
+	// Kitchen is set only in the shop's panel, for an order the production has to review: PENDING or CLEARED.
+	Kitchen string `json:"kitchen,omitempty"`
 }
 
 // Availability lists the days that take the order being built. With nothing in

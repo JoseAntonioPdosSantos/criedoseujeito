@@ -1,6 +1,7 @@
 package painel
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
+	"criedoseujeito/api/internal/protect"
 	"criedoseujeito/api/internal/reputation"
 	"criedoseujeito/api/internal/safety"
 	"criedoseujeito/api/internal/shoplife"
@@ -31,8 +33,15 @@ func (s *server) declareDelivered(w http.ResponseWriter, r *http.Request, p iden
 		if held = review[id]; err != nil || held {
 			return err
 		}
+		if err := s.Protect.Gate(r.Context(), tx, id); err != nil {
+			return err
+		}
 		return reputation.Declare(r.Context(), tx, id, p.UserID)
 	})
+	if errors.Is(err, protect.ErrHeld) {
+		comum.Problem(w, r, http.StatusConflict, "KITCHEN_REVIEW", "Revise este pedido na cozinha protegida antes de entregar.")
+		return
+	}
 	if held {
 		comum.Problem(w, r, http.StatusConflict, "GIFT_REVIEW", "Reconfira a composição e o preparo deste presente antes de entregar.")
 		return

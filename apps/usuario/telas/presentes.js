@@ -131,6 +131,7 @@ window.Presentes = (() => {
       passwordNote(),
       consent('HEALTH_SELF', 'Usar minhas alergias nas minhas escolhas', 'Guardamos o que você declarar para retirar, quando você pedir, opções com esses alergênicos ou sem informação. Retirar a autorização apaga o que foi declarado.', 'health-message'),
       el('p', {className: 'notice', textContent: 'A seleção auxilia nas escolhas, mas não garante ausência de alergênicos nem de contato cruzado no preparo. Confirme sempre com a loja.'}),
+      state.protect && has('HEALTH_SELF') ? consent('HEALTH_KITCHEN', 'Avisar a cozinha nos meus pedidos', 'Nos pedidos feitos para mim com cuidado (e nos presentes, se você autorizou o uso em presentes), a produção da loja vê o mínimo necessário: os alergênicos declarados. Quem presenteia não vê. Não garante ausência de alergênicos.', 'health-message') : null,
       el('p', {className: 'hint', textContent: `Texto provisório (${state.notice}), sem revisão jurídica.`}),
       message('health-message'),
       declared ? el('form', {id: 'health-form', onsubmit: run('health-message', async () => {

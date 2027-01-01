@@ -23,7 +23,9 @@ import (
 	"criedoseujeito/api/internal/phoneproof"
 	"criedoseujeito/api/internal/photos"
 	"criedoseujeito/api/internal/process"
+	"criedoseujeito/api/internal/protect"
 	"criedoseujeito/api/internal/registry"
+	"criedoseujeito/api/internal/regmonitor"
 	"criedoseujeito/api/internal/retention"
 	"criedoseujeito/api/internal/safety"
 	"criedoseujeito/api/internal/shoplife"
@@ -135,6 +137,20 @@ func run(ctx context.Context) error {
 		return err
 	}
 	go contracts.Run(ctx, pool, mail, log, time.Hour)
+	// What the kitchen was told is erased when no longer owed (decision 0069).
+	go func() {
+		for {
+			if _, err := protect.Sweep(ctx, pool, time.Now()); err != nil && ctx.Err() == nil {
+				log.Error("protection sweep", "error", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(6 * time.Hour):
+			}
+		}
+	}()
+	go regmonitor.Daily(ctx, pool, os.Getenv("MC_GUIDE_MONITOR_FIXTURES"), log)
 	// Reminders of dates, to who asked for them (decision 0068). Off unless turned on.
 	go personal.Run(ctx, pool, mail, publicURL, log)
 

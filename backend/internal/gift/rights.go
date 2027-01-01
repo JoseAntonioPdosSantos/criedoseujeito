@@ -73,4 +73,4 @@ func (s *Service) Holdings(ctx context.Context, accountID string) (Holdings, err
 }
 
 // Purposes are the ones a consent can be for.
-var Purposes = []string{Receive, UseTastes, HealthSelf, HealthGift}
+var Purposes = []string{Receive, UseTastes, HealthSelf, HealthGift, HealthKitchen}

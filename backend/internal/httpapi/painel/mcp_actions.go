@@ -19,11 +19,25 @@ import (
 	"criedoseujeito/api/internal/mcpauth"
 	"criedoseujeito/api/internal/mcpbusiness"
 	"criedoseujeito/api/internal/ordering"
+	"criedoseujeito/api/internal/protect"
 )
 
 // decideOrderTx is the shop's answer to an order, in its transaction: a present is judged again before it is
 // accepted, and what a confirmed order cost is kept with it.
 func (s *server) decideOrderTx(ctx context.Context, tx pgx.Tx, id, userID string, d ordering.Decision, giftChecked bool) (ordering.Order, error) {
+	protected, err := protect.Is(ctx, tx, id)
+	if err != nil {
+		return ordering.Order{}, err
+	}
+	if protected {
+		// The customer may be somebody giving a present: a note could tell them why (decision 0069).
+		d.Note = ""
+		if d.Action == "confirm" {
+			if err := s.Protect.Gate(ctx, tx, id); err != nil {
+				return ordering.Order{}, err
+			}
+		}
+	}
 	if d.Action == "confirm" {
 		before, err := ordering.Get(ctx, tx, id, time.Now())
 		if err != nil {
@@ -42,6 +56,13 @@ func (s *server) decideOrderTx(ctx context.Context, tx pgx.Tx, id, userID string
 
 // answerOrder is that answer for a change from an assistant: a present is never taken as checked.
 func (s *server) answerOrder(ctx context.Context, tx pgx.Tx, id, userID string, d ordering.Decision) (ordering.Order, error) {
+	// A protected order is answered only in the panel.
+	if protected, err := protect.Is(ctx, tx, id); err != nil || protected {
+		if err == nil {
+			err = protect.ErrHeld
+		}
+		return ordering.Order{}, err
+	}
 	return s.decideOrderTx(ctx, tx, id, userID, d, false)
 }
 

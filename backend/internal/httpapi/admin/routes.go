@@ -103,6 +103,10 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/admin/guide/versions/{id}/{move}", s.guideOn(s.guideMove))
 	mux.Handle("PUT /api/v1/admin/guide/feedback/{id}", s.guideOn(s.guideTriage))
 	mux.Handle("PUT /api/v1/admin/guide/monitor/{id}", s.guideOn(s.guideMonitorReview))
+	mux.Handle("GET /api/v1/admin/guide/regulatory", s.guideOn(s.regulatoryList))
+	mux.Handle("POST /api/v1/admin/guide/regulatory", s.guideOn(s.regulatoryPropose))
+	mux.Handle("POST /api/v1/admin/guide/regulatory/{id}/impact", s.guideOn(s.regulatoryImpact))
+	mux.Handle("POST /api/v1/admin/guide/regulatory/{id}/{move}", s.guideOn(s.regulatoryMove))
 	mux.Handle("POST /api/v1/admin/guide/gaps", s.guideOn(s.guideAddGap))
 	mux.Handle("DELETE /api/v1/admin/guide/gaps/{id}", s.guideOn(s.guideCloseGap))
 	// The trust and safety center (decision 0042).

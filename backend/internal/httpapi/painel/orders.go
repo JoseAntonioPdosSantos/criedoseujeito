@@ -15,6 +15,7 @@ import (
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/ordering"
 	"criedoseujeito/api/internal/photos"
+	"criedoseujeito/api/internal/protect"
 	"criedoseujeito/api/internal/retention"
 	"criedoseujeito/api/internal/scheduling"
 )
@@ -93,6 +94,23 @@ func (s *server) listOrders(w http.ResponseWriter, r *http.Request, p identity.P
 		if out.Orders, err = ordering.Recent(r.Context(), tx, time.Now()); err != nil {
 			return err
 		}
+		// Which orders wait for the kitchen, with nothing of why (decision 0069).
+		protected, err := protect.Protected(r.Context(), tx)
+		if err != nil {
+			return err
+		}
+		for i := range out.Orders {
+			if protected[out.Orders[i].ID] {
+				status, err := s.Protect.Status(r.Context(), tx, out.Orders[i].ID)
+				if err != nil {
+					return err
+				}
+				out.Orders[i].Kitchen = "PENDING"
+				if status != nil && status.State == protect.Cleared {
+					out.Orders[i].Kitchen = "CLEARED"
+				}
+			}
+		}
 		// The kitchen's warning does not depend on the function being on: a present already accepted keeps it.
 		presents, err := gift.Presents(r.Context(), tx)
 		if err != nil || len(presents) == 0 {
@@ -136,6 +154,9 @@ func (s *server) decideOrder(w http.ResponseWriter, r *http.Request, p identity.
 		return err
 	})
 	switch {
+	case errors.Is(err, protect.ErrHeld):
+		comum.Problem(w, r, http.StatusConflict, "KITCHEN_REVIEW", "Antes de aceitar, quem produz precisa revisar este pedido na cozinha protegida.")
+		return
 	case errors.Is(err, gift.ErrStale):
 		comum.Problem(w, r, http.StatusConflict, "GIFT_STALE",
 			"Não é possível confirmar este presente como foi escolhido. Recuse o pedido e combine um novo com o cliente.")

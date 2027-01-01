@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/feature"
 	"criedoseujeito/api/internal/pricing"
 	"criedoseujeito/api/internal/verify"
 )
@@ -27,6 +28,8 @@ const (
 	UseTastes  = "GIFT_TASTES" // use tastes to order what is offered in a present
 	HealthSelf = "HEALTH_SELF" // keep declared allergies and use them in one's own choices
 	HealthGift = "HEALTH_GIFT" // also use them in presents
+	// HealthKitchen: show the production of an order the least it needs of what was declared (decision 0069).
+	HealthKitchen = "HEALTH_KITCHEN"
 )
 
 // NoticeVersion names the text shown when consent is asked. It is a draft: there was no legal review (gate G1),
@@ -60,6 +63,8 @@ var (
 type Features struct {
 	Gifts  bool `json:"gifts"`
 	Health bool `json:"health"`
+	// Protect: the kitchen may be told, with the person's own consent. It means nothing without Health.
+	Protect bool `json:"protect,omitempty"`
 }
 
 func (f Features) Any() bool { return f.Gifts || f.Health }
@@ -79,8 +84,9 @@ type Service struct {
 // New reads MC_FEATURE_GIFTS and MC_FEATURE_HEALTH, both off unless set to "on".
 func New(pool *pgxpool.Pool, vault *verify.Vault) *Service {
 	return &Service{pool: pool, vault: vault, env: Features{
-		Gifts:  os.Getenv("MC_FEATURE_GIFTS") == "on",
-		Health: os.Getenv("MC_FEATURE_HEALTH") == "on",
+		Gifts:   os.Getenv("MC_FEATURE_GIFTS") == "on",
+		Health:  os.Getenv("MC_FEATURE_HEALTH") == "on",
+		Protect: feature.Env(feature.Protect),
 	}}
 }
 
@@ -104,6 +110,7 @@ func (s *Service) Features(ctx context.Context, q Querier) (Features, error) {
 	}
 	f.Gifts = f.Gifts && !slices.Contains(off, "gifts")
 	f.Health = f.Health && !slices.Contains(off, "health")
+	f.Protect = f.Protect && f.Health && !slices.Contains(off, feature.Protect)
 	return f, nil
 }
 
@@ -143,7 +150,7 @@ func consents(ctx context.Context, q Querier, accountID string) (map[string]bool
 }
 
 // needs are the consents a purpose stands on.
-var needs = map[string][]string{Receive: nil, UseTastes: {Receive}, HealthSelf: nil, HealthGift: {Receive, HealthSelf}}
+var needs = map[string][]string{Receive: nil, UseTastes: {Receive}, HealthSelf: nil, HealthGift: {Receive, HealthSelf}, HealthKitchen: {HealthSelf}}
 
 // Allowed says whether a purpose belongs to a function that is on.
 func (f Features) Allowed(purpose string) bool {
@@ -154,6 +161,8 @@ func (f Features) Allowed(purpose string) bool {
 		return f.Health
 	case HealthGift:
 		return f.Gifts && f.Health
+	case HealthKitchen:
+		return f.Health && f.Protect
 	}
 	return false
 }
@@ -533,10 +542,14 @@ func (s *Service) Redeem(ctx context.Context, giverID, token string) error {
 type Choice struct {
 	// GrantID is the permission of a present; empty when the person chooses for themselves.
 	GrantID     string
+	owner       string
 	restriction Restriction
 	likes       []string
 	avoids      []string
 }
+
+// Owner is the account the choice is made for. It stays in the server.
+func (c *Choice) Owner() string { return c.owner }
 
 // Shape is what of the shop's menu can be offered in this choice. Catalogue, builder, price, dates and order all
 // go through it.
@@ -562,6 +575,7 @@ func (s *Service) Resolve(ctx context.Context, tx pgx.Tx, accountID, value strin
 	}
 	c := &Choice{}
 	owner := accountID
+	defer func() { c.owner = owner }()
 	if value == Self {
 		if !f.Health || !password {
 			return nil, ErrUnavailable
