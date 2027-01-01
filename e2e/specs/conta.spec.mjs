@@ -169,3 +169,30 @@ test('account from the link of a shop, confirmation, the @, a forgotten password
   await expect(stranger.getByRole('heading', {name: 'Entrar na minha conta'})).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+// The shop asked for in the address is only ever a shop of this site: "?loja=/other.example" would make the
+// "Voltar à loja" link "//other.example/a" after signing in.
+test('the shop named in the address cannot lead out of the site', async ({page}) => {
+  let signedIn = false;
+  await page.route('**/api/v1/account/**', route => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1/account', '');
+    // Signed out for the page that keeps the time zone, which would otherwise reload.
+    if (path === '/timezone') return route.fulfill({status: 401, json: {}});
+    if (path === '/login') { signedIn = true; return route.fulfill({json: {}}); }
+    if (path === '/me') return signedIn
+      ? route.fulfill({json: {via: 'PASSWORD', emailVerified: false, email: 'x@exemplo.test', name: 'Ana', phone: '•••• 0000', handle: '', space: true}})
+      : route.fulfill({status: 401, json: {code: 'UNAUTHENTICATED'}});
+    if (path.startsWith('/shops/')) return route.fulfill({status: 403, json: {code: 'EMAIL_UNCONFIRMED'}});
+    return route.fulfill({json: {shops: [], orders: [], next: '', sessions: []}});
+  });
+  for (const [asked, shown] of [['/other.example', null], ['conta1', '/conta1/a']]) {
+    signedIn = false;
+    await page.goto(`/conta?loja=${encodeURIComponent(asked)}&entrar=1`);
+    await page.locator('#login-email').fill('x@exemplo.test');
+    await page.locator('#login-password').fill('uma-senha-bem-longa-7');
+    await page.getByRole('button', {name: 'Entrar', exact: true}).click();
+    await expect(page.locator('#unverified')).toBeVisible();
+    if (shown) await expect(page.locator('#unverified-shop')).toHaveAttribute('href', shown);
+    else await expect(page.locator('#unverified-shop')).toBeHidden();
+  }
+});

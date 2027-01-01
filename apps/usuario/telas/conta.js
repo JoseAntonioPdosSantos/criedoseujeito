@@ -14,7 +14,9 @@ const el = (tag, props = {}, ...kids) => {
 const say = (id, text, error) => { const n = $(id); n.textContent = text; n.classList.toggle('error', !!error); n.classList.toggle('ok', !error && !!text); };
 
 // The shop the person came from, if any: after entering, they are taken to it.
-const wanted = new URLSearchParams(location.search).get('loja') || '';
+// Only the name of a shop, never a path: it becomes the address of the "Voltar à loja" link.
+const shopNamed = new URLSearchParams(location.search).get('loja') || '';
+const wanted = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(shopNamed) ? shopNamed : '';
 // "Já tenho conta", asked in a shop: the sign-in is shown even to who came by a link, and then the shop again.
 const signingIn = new URLSearchParams(location.search).get('entrar') === '1';
 // A link from an e-mail: its token comes after "#" and leaves the address at once.
