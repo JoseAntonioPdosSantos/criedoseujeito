@@ -54,5 +54,5 @@ confirmação com ele. **Nada desse desenho está implementado**; quando for dec
 
 ## Reversão
 
-A migração 064 só acrescenta; o programa anterior roda sobre ela. Voltar ao programa anterior devolve os limites à
+A migração 064 só acrescenta, para o programa anterior poder rodar sobre ela (não testado nesta rodada). Voltar ao programa anterior devolve os limites à
 memória, retira as chaves novas e a trilha. Voltar uma troca de número já feita exige atuação manual.
