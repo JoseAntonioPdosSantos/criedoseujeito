@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/feature"
-	"criedoseujeito/api/internal/growth"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/ordering"
 	"criedoseujeito/api/internal/plans"
@@ -256,11 +255,9 @@ func With(alerting, writing bool) []*Tool {
 	if feature.Env(feature.Growth) {
 		list = append(list, growthTools()...)
 		if writing {
-			t := prepare("growth_preparar_campanha", "Preparar campanha", "Prepara o rascunho de uma campanha para quem aceitou receber novidades. Nada é enviado: a aprovação é no painel.",
+			list = append(list, prepare("growth_preparar_campanha", "Preparar campanha", "Prepara o rascunho de uma campanha para quem aceitou receber novidades. Nada é enviado: a aprovação é no painel.",
 				[]string{"publico", "assunto", "mensagem"}, map[string]*jsonschema.Schema{"publico": text(10, "ALL, NEW, REPEAT ou AWAY"),
-					"assunto": text(80, "Assunto, sem endereço nem telefone"), "mensagem": text(600, "Texto, sem endereço, telefone ou saúde"), "dias": integer(1, 30, "Validade em dias")})
-			t.Included = growth.Included
-			list = append(list, t)
+					"assunto": text(80, "Assunto, sem endereço nem telefone"), "mensagem": text(600, "Texto, sem endereço, telefone ou saúde"), "dias": integer(1, 30, "Validade em dias")}))
 		}
 	}
 	if feature.Env(feature.RFQ) {

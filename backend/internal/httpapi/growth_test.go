@@ -133,6 +133,16 @@ func TestMCPCampaignIsOnlyADraft(t *testing.T) {
 	if got := e.approve(cookie, "a", id, "allow", password); got != 303 {
 		t.Fatalf("approve: %d", got)
 	}
+	// A plan that lost the campaigns after the approval does not let the change run.
+	plan := func(features string) {
+		e.exec(`UPDATE plan_version SET limits = jsonb_set(limits, '{features}', $2::jsonb) WHERE id IN
+			(SELECT plan_version_id FROM subscription WHERE tenant_id::text = $1)`, e.ids["a"], features)
+	}
+	plan(`{"growth": false}`)
+	if a := e.call(owner.Access, "business_executar_acao", map[string]any{"acao": id, "chave": "chave-campanha-1"}); a.code() != "PLAN_LIMIT" {
+		t.Errorf("run without the plan: %s", a.raw)
+	}
+	plan(`{}`)
 	if a := e.call(owner.Access, "business_executar_acao", map[string]any{"acao": id, "chave": "chave-campanha-1"}); a.Status != "ok" {
 		t.Fatalf("run: %s", a.raw)
 	}

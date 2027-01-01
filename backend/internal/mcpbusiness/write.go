@@ -17,8 +17,10 @@ import (
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/discover"
 	"criedoseujeito/api/internal/gift"
+	"criedoseujeito/api/internal/growth"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/ordering"
+	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/product"
 	"criedoseujeito/api/internal/protect"
 	"criedoseujeito/api/internal/reputation"
@@ -164,6 +166,10 @@ func decision(ctx context.Context, c *Call, protocol, action, note string, agree
 
 // arguments decodes those of a change.
 func arguments[T any](c *Call) (in T, err error) { return in, c.decode(&in) }
+
+// changeIncluded says what the plan must have for a change, for those that depend on it: checked when the change is
+// listed and again when it runs.
+var changeIncluded = map[string]func(plans.Features) bool{"growth_preparar_campanha": growth.Included}
 
 var changes = map[string]change{
 	"connect_preparar_revogacao":    {"integrations:write", revocationPlan},
@@ -430,7 +436,7 @@ var changes = map[string]change{
 func prepare(name, title, description string, required []string, props map[string]*jsonschema.Schema) *Tool {
 	ch := changes[name]
 	return &Tool{
-		Name: name, Title: title, Scope: ch.scope, Write: true,
+		Name: name, Title: title, Scope: ch.scope, Write: true, Included: changeIncluded[name],
 		Description: description + " Só prepara: devolve a prévia e o endereço onde a pessoa aprova. Nada muda antes de business_executar_acao.",
 		Schema:      object(required, props),
 		run: func(ctx context.Context, c *Call) (any, error) {
@@ -533,6 +539,10 @@ func execute(ctx context.Context, c *Call) (any, error) {
 	}
 	if off {
 		return nil, &Error{Code: CodeDisabled, Message: "Esta mudança está desligada no momento.", Retryable: true}
+	}
+	// The plan may have lost the resource since the approval.
+	if has := changeIncluded[tool]; has != nil && c.Limits.Features != nil && !has(*c.Limits.Features) {
+		return nil, &Error{Code: CodePlanLimit, Message: "O plano da loja não inclui este recurso."}
 	}
 	asked := *c
 	asked.args = args
