@@ -1,9 +1,10 @@
 // The proof of the phone by a message sent to the platform (decision 0060), on a phone 320px wide: the administrator
-// pairs the platform's number, a visitor enters a shop without typing a number, and a session opened by a link is
-// confirmed. The WhatsApp is simulated.
+// pairs the platform's number, a visitor enters a shop without typing a number, and who is signed in proves a new
+// number. The WhatsApp is simulated.
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import {ON, password, startSimulated, scan, writes, sql, shopCode} from './wasim-helper.mjs';
+import {ON, password, startSimulated, scan, writes, shopCode} from './wasim-helper.mjs';
+import {mailToken} from './account-helper.mjs';
 
 let stop = () => {};
 test.beforeAll(async () => { test.setTimeout(120_000); stop = await startSimulated(); });
@@ -18,7 +19,7 @@ async function checked(page, what) {
 }
 const message = async box => (await box.locator('.prova-message').textContent()).trim();
 
-test('the platform number is paired, a visitor enters by writing to it and a link session is confirmed', async ({browser}) => {
+test('the platform number is paired and a visitor enters by writing to it', async ({browser}) => {
   test.setTimeout(150_000);
   const problems = [];
   const open = async () => {
@@ -53,37 +54,10 @@ test('the platform number is paired, a visitor enters by writing to it and a lin
   await expect(visitor).toHaveURL(/\/conta1$/);
   expect(await writes('+5581900007777', 'SIM')).toContain('Pronto');
   await expect(visitor).toHaveURL(/\/conta1\/a/, {timeout: 15_000});
+  // The session is one of a link: no personal space comes with it.
   await visitor.goto('/conta');
-  await expect(visitor.getByRole('navigation', {name: 'Meu Espaço'})).toBeVisible();
-  await expect(visitor.locator('#confirm-box')).toBeHidden();
-
-  // A link session: a new one of the same person, which sees one shop until it writes.
-  const linked = await open();
-  await linked.goto('/painel');
-  const link = await linked.evaluate(async () => {
-    const call = async (path, body) => (await fetch('/api/v1/shop' + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json();
-    await call('/auth/login', {email: 'conta2@exemplo.test', password: 'senha-de-teste-e2e'});
-    const made = new URL((await call('/links', {phone: '(81) 90000-7777', name: 'Vera'})).url);
-    return made.pathname + made.hash;
-  });
-  sql(`UPDATE customer_link SET phone_verified = true, account_id = (SELECT id FROM customer_account WHERE phone = '+5581900007777') WHERE phone = '+5581900007777'`);
-  sql(`INSERT INTO account_shop (account_id, tenant_id, link_id) SELECT account_id, tenant_id, id FROM customer_link WHERE phone = '+5581900007777' ON CONFLICT DO NOTHING`);
-  await linked.context().clearCookies();
-  await linked.goto(link);
-  await expect(linked.getByRole('heading', {name: 'Tamanho e formato'})).toBeVisible();
-  await linked.goto('/conta');
-  await expect(linked.locator('#confirm-box')).toBeVisible();
-  await linked.getByRole('button', {name: 'Confirmar pelo WhatsApp'}).click();
-  const confirm = linked.locator('#confirm-proof');
-  await expect(confirm.locator('.prova-code')).toBeVisible();
-  // The link and the button beside it have one shape.
-  await expect(confirm.getByRole('link', {name: 'Abrir o WhatsApp e enviar'})).toHaveCSS('border-radius', '999px');
-  await checked(linked, 'confirm code 320');
-  // Somebody else's number releases nothing.
-  expect(await writes('+5581911110000', await message(confirm))).toContain('não vale');
-  await writes('+5581900007777', await message(confirm));
-  await writes('+5581900007777', 'sim');
-  await expect(linked.locator('#confirm-box')).toBeHidden({timeout: 15_000});
+  await expect(visitor.getByRole('heading', {name: 'Você entrou pelo link da loja'})).toBeVisible();
+  await expect(visitor.getByRole('navigation', {name: 'Meu Espaço'})).toBeHidden();
 
   // Without the platform's number the shop's code is offered again.
   await admin.getByRole('button', {name: 'Desconectar'}).click();
@@ -127,21 +101,25 @@ test('the number changes: "Já tenho conta", the proof of the new number and the
     await writes(number, 'SIM');
     await expect(page).toHaveURL(/\/conta1\/a/, {timeout: 15_000});
     await page.goto('/conta');
-    await expect(page.getByRole('navigation', {name: 'Meu Espaço'})).toBeVisible();
+    await expect(page.getByRole('heading', {name: 'Você entrou pelo link da loja'})).toBeVisible();
     return page;
   };
   // Numbers no other spec uses: the database is one for the whole run.
   const oldNumber = '+5581933330001', newNumber = '+5581933330002';
   const ana = await enter(oldNumber);
-  await ana.goto('/conta#seguranca');
-  await expect(ana.locator('#number-state')).toContainText('cadastre acima um e-mail');
-  await ana.locator('#creds-email').fill('troca@exemplo.test');
+  await ana.locator('#create-email').fill('troca@exemplo.test');
   await ana.locator('#code-send').click();
   await expect(ana.locator('#code-message')).toContainText('Código enviado');
-  await ana.locator('#creds-code').fill(await shopCode(oldNumber));
-  await ana.locator('#creds-password').fill('segredo-de-troca-7k');
-  await ana.locator('#creds-submit').click();
-  await expect(ana.locator('#creds-message')).toContainText('Pronto');
+  await ana.locator('#create-code').fill(await shopCode(oldNumber));
+  await ana.locator('#create-password').fill('segredo-de-troca-7k');
+  await ana.locator('#create-submit').click();
+  await ana.getByRole('button', {name: 'Agora não'}).click();
+  await ana.goto('/conta#seguranca');
+  await expect(ana.locator('#number-state')).toContainText('confirme primeiro o seu e-mail');
+  await ana.goto(`/conta#confirmar=${await mailToken('troca@exemplo.test', 'confirmar')}`);
+  await ana.getByRole('button', {name: 'Confirmar meu e-mail'}).click();
+  await expect(ana.locator('#verify-message')).toHaveText('E-mail confirmado.');
+  await ana.goto('/conta#seguranca');
 
   // The new number, by its link, made an empty account: it offers the way back.
   const fresh = await enter(newNumber);

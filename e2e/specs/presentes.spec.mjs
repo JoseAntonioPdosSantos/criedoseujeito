@@ -57,8 +57,8 @@ async function prepareShop(page) {
 async function person(page, phone, name, email, staff) {
   await api(page, '/links', {phone, name});
   const digits = '+55' + phone.replace(/\D/g, '');
-  sql(`INSERT INTO customer_account (id, phone, name, email, password_hash)
-    SELECT id, '${digits}', '${name}', '${email}', password_hash FROM app_user WHERE email = '${staff}'`);
+  sql(`INSERT INTO customer_account (id, phone, name, email, password_hash, email_verified_at)
+    SELECT id, '${digits}', '${name}', '${email}', password_hash, now() FROM app_user WHERE email = '${staff}'`);
   sql(`UPDATE customer_link SET phone_verified = true, account_id = (SELECT id FROM customer_account WHERE phone = '${digits}') WHERE phone = '${digits}'`);
   sql(`INSERT INTO account_shop (account_id, tenant_id, link_id) SELECT account_id, tenant_id, id FROM customer_link WHERE phone = '${digits}'`);
 }

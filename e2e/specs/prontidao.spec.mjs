@@ -61,8 +61,8 @@ test('"já tenho conta" keeps the cart of each shop and returns to the step; the
   const one = await link(request, 'prontidao1', '(81) 90000-7101', 'Nina');
   const two = await link(request, 'prontidao2', '(81) 90000-7101', 'Nina');
   // The account with a password; the hash is bound to the id, so it takes that of a shop's user.
-  sql(`INSERT INTO customer_account (id, phone, name, email, password_hash)
-    SELECT id, '+5581900007101', 'Nina', 'nina@exemplo.test', password_hash FROM app_user WHERE email = 'prontidao1@exemplo.test'`);
+  sql(`INSERT INTO customer_account (id, phone, name, email, password_hash, email_verified_at)
+    SELECT id, '+5581900007101', 'Nina', 'nina@exemplo.test', password_hash, now() FROM app_user WHERE email = 'prontidao1@exemplo.test'`);
   sql(`UPDATE customer_link SET phone_verified = true, account_id = (SELECT id FROM customer_account WHERE phone = '+5581900007101') WHERE phone = '+5581900007101'`);
   sql(`INSERT INTO account_shop (account_id, tenant_id, link_id) SELECT account_id, tenant_id, id FROM customer_link WHERE phone = '+5581900007101'`);
 
@@ -145,7 +145,7 @@ test('"já tenho conta" keeps the cart of each shop and returns to the step; the
   await page.goto(one);
   await expect(page.locator('#home-panel')).toBeVisible();
   await page.goto('/conta#privacidade');
-  await expect(page.locator('#rights-locked')).toBeVisible();
+  await expect(page.locator('#visitor')).toBeVisible();
   await expect(page.locator('#rights')).toBeHidden();
   expect((await page.request.get('/api/v1/account/privacy')).status()).toBe(409);
 });
