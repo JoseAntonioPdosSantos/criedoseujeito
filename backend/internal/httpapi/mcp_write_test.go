@@ -103,6 +103,11 @@ func TestMCPChangeNeedsApprovalAndRunsOnce(t *testing.T) {
 	if got := e.approve(cookie, "a", id, "allow", password); got != http.StatusSeeOther {
 		t.Fatalf("approve: %d", got)
 	}
+	e.exec(`INSERT INTO mcp_block (kind, value) VALUES ('TOOL', 'business_fechar_data')`)
+	if a := run(owner.Access, id, "chave-0001"); a.code() != "TEMPORARY_FAILURE" || blocked() {
+		t.Errorf("turned off after approval: %s", a.raw)
+	}
+	e.exec(`DELETE FROM mcp_block`)
 	if a := run(desk.Access, id, "chave-0001"); a.code() == "ok" {
 		t.Errorf("another consent executes: %s", a.raw)
 	}

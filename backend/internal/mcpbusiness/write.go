@@ -518,6 +518,14 @@ func execute(ctx context.Context, c *Call) (any, error) {
 	if !ok {
 		return nil, &Error{Code: CodeDisabled, Message: "Esta mudança não existe mais."}
 	}
+	// A change turned off by the platform is not made, even if approved before.
+	var off bool
+	if err := c.Tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM mcp_block WHERE kind = 'TOOL' AND value = $1)`, tool).Scan(&off); err != nil {
+		return nil, err
+	}
+	if off {
+		return nil, &Error{Code: CodeDisabled, Message: "Esta mudança está desligada no momento.", Retryable: true}
+	}
 	asked := *c
 	asked.args = args
 	p, err := ch.plan(ctx, &asked)
