@@ -458,9 +458,9 @@ test('precificação: sem custo completo não há margem; com custo, CMV, result
   await page.getByLabel('Meta de CMV (%)').fill('30');
   await page.getByLabel('Meta de margem (%)').fill('20');
   await page.getByLabel('Preço simulado').fill('80,00');
-  await expect(result.locator('.sim-stats')).toContainText('26,00%');          // CMV 20,80 / 80,00
-  await expect(result.locator('.sim-stats')).toContainText('R$ 55,20');        // 80 - 20,80 - 4,00
-  await expect(result.locator('.sim-stats')).toContainText('R$ 40,20');        // menos o rateio de 15,00
+  await expect(result.locator('.sim-stats').first()).toContainText('26,00%');          // CMV 20,80 / 80,00
+  await expect(result.locator('.sim-stats').first()).toContainText('R$ 55,20');        // 80 - 20,80 - 4,00
+  await expect(result.locator('.sim-stats').first()).toContainText('R$ 40,20');        // menos o rateio de 15,00
   await expect(result.locator('.sim-sugs')).toContainText('R$ 69,34');         // 20,80 / 0,30, para cima
   await expect(result.locator('.sim-sugs')).toContainText('R$ 47,74');         // (20,80 + 15) / 0,75, para cima
   await expect(result.locator('.sim-alerts')).toHaveCount(0);
@@ -472,7 +472,7 @@ test('precificação: sem custo completo não há margem; com custo, CMV, result
   expect(await serious(page)).toEqual([]);
   await result.getByRole('button', {name: 'Simular com este preço'}).first().click();
   await expect(page.getByLabel('Preço simulado')).toHaveValue('69,34');
-  await expect(result.locator('.sim-stats')).toContainText('30,00%');
+  await expect(result.locator('.sim-stats').first()).toContainText('30,00%');
 
   // Simular não grava nada; salvar grava e volta preenchido.
   const before = await (await page.request.get('/api/v1/shop/costs/policy')).json();
@@ -538,8 +538,8 @@ test('visão geral com pedidos: resultado, cobertura, alertas e produtos; celula
     await page.goto('/painel/custos');
     const r = page.locator('#ov-result');
     await expect(r).toContainText('R$ 240,00');                      // vendido com custo completo
-    await expect(r.locator('.sim-stats')).toContainText('26,00%');   // CMV
-    await expect(r.locator('.sim-stats')).toContainText('R$ 135,60'); // resultado
+    await expect(r.locator('.sim-stats').first()).toContainText('26,00%');   // CMV
+    await expect(r.locator('.sim-stats').first()).toContainText('R$ 135,60'); // resultado
     await expect(r).toContainText('2 de 4');
     await expect(r).toContainText('1 confirmado antes de o custo ser registrado');
     await expect(r).toContainText('custo desconhecido nunca vira zero');

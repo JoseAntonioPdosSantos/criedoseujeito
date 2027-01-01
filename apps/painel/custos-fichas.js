@@ -21,7 +21,7 @@ async function loadFichas() {
   if (!F.loaded) area.replaceChildren(el('p', {className: 'hint', textContent: 'Carregando fichas…'}));
   try {
     const [targets, recipes, refs, declared] = await Promise.all([api('GET', '/costs/targets'), api('GET', '/costs/sheets?limit=100'), api('GET', '/costs/refs'), api('GET', '/costs/products')]);
-    F.declared = Object.fromEntries((declared.products || []).map(d => [d.productId, d]));
+    F.declared = declared.products || {};
     F.targets = targets; F.recipes = recipes.items; F.refs = refs; F.loaded = true;
     drawFichas();
   } catch {
@@ -311,7 +311,7 @@ function fbody() {
     const cents = Dinheiro.parse($('fs-manual').value);
     b.manualCostCents = cents === null || Number.isNaN(cents) ? -1 : cents;
   } else b.lines = F.lines.map(l => ({ref: l.ref, refId: l.refId, qty: l.qty, unit: l.unit, correction: l.correction, lossStage: l.lossStage || ''}));
-  if (!recipe) { b.incidence = $('fs-incidence').value; b.perUnits = b.incidence === 'lot' ? Number($('fs-per').value || 0) : 0; }
+  if (!recipe) { b.incidence = $('fs-incidence').value; b.perUnits = b.incidence === 'lot' ? Number($('fs-per').value || 0) : null; }
   b.note = $('fs-note').value;
   return b;
 }
