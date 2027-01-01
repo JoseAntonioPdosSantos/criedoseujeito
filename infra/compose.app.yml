@@ -41,6 +41,17 @@ x-env: &env
   MC_FEATURE_GUIDE_MONITOR: "${MC_FEATURE_GUIDE_MONITOR:-}"
   # Access by assistants through the MCP protocol (decision 0066): off until switched on.
   MC_FEATURE_MCP: "${MC_FEATURE_MCP:-}"
+  # Changes approved by a person and alerts, search between shops and public tools (decision 0067): off.
+  MC_FEATURE_MCP_WRITE: "${MC_FEATURE_MCP_WRITE:-}"
+  MC_FEATURE_MCP_ALERTS: "${MC_FEATURE_MCP_ALERTS:-}"
+  MC_FEATURE_DISCOVER: "${MC_FEATURE_DISCOVER:-}"
+  MC_FEATURE_COMMERCE: "${MC_FEATURE_COMMERCE:-}"
+  # The person's space, the kitchen's review, campaigns, quotes and party plans (decisions 0068 to 0072): off.
+  MC_FEATURE_PERSONAL: "${MC_FEATURE_PERSONAL:-}"
+  MC_FEATURE_PROTECT: "${MC_FEATURE_PROTECT:-}"
+  MC_FEATURE_GROWTH: "${MC_FEATURE_GROWTH:-}"
+  MC_FEATURE_RFQ: "${MC_FEATURE_RFQ:-}"
+  MC_FEATURE_EVENTS: "${MC_FEATURE_EVENTS:-}"
   # Containment of the customer's global identity (decision 0061): on unless set to off.
   MC_FEATURE_SPACE: "${MC_FEATURE_SPACE:-}"
   MC_FEATURE_PLATFORM_PROOF: "${MC_FEATURE_PLATFORM_PROOF:-}"
@@ -93,6 +104,10 @@ services:
     environment:
       <<: *env
       MC_CHAT_DATABASE_URL: "postgres://mc_chat:${MC_PG_CHAT_PASSWORD:?}@db:5432/${MC_DB:-criedoseujeito}?sslmode=disable"
+      # Campaigns are only simulated (decision 0070): the folder must be inside a mounted one, e.g. under /run/mc.
+      # Empty: nothing leaves the queue. The monitor reads fixtures only (gate G5); empty: it does not run.
+      MC_CAMPAIGN_DIR: "${MC_CAMPAIGN_DIR:-}"
+      MC_GUIDE_MONITOR_FIXTURES: "${MC_GUIDE_MONITOR_FIXTURES:-}"
     volumes: [*run, *uploads]
 
   usuario:

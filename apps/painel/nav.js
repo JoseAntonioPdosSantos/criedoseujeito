@@ -26,6 +26,9 @@
     'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
     'menu': '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
     'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    'shield': '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    'megaphone': '<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+    'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
     'chart-no-axes-combined': '<path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/>',
   };
 
@@ -189,6 +192,24 @@
     }
   }
 
+  // Pages of functions that are off by default (decisions 0068 to 0072): the server says which open for this person,
+  // and only then the menu links to them. Nothing else of the menu moves.
+  const EXTRA = {
+    kitchen: {label: 'Cozinha protegida', href: '/painel/cozinha', icon: 'shield'},
+    campaigns: {label: 'Campanhas', href: '/painel/campanhas', icon: 'megaphone'},
+    quotes: {label: 'Orçamentos', href: '/painel/orcamentos', icon: 'file-text'},
+  };
+  async function extras() {
+    const res = await fetch('/api/v1/shop/sections').catch(() => null);
+    const names = res?.ok ? (await res.json()).sections : [];
+    panel.querySelector('.mn-extras')?.remove();
+    const items = names.map(n => EXTRA[n]).filter(Boolean).map(i => ({...i, href: window.Contexto?.url(i.href) || i.href}));
+    if (!items.length) return;
+    const box = groupBox({title: 'Mais funções', items}, MENU.length + 1);
+    box.classList.add('mn-extras');
+    panel.insertBefore(box, panel.querySelectorAll('.mn-group')[MENU.length - 1]);
+  }
+
   // The plan in force is always in sight, under the menu (decision 0065).
   function estado(plan, usage, limit) {
     panel.querySelector('.mn-plan')?.remove();
@@ -218,10 +239,11 @@
     panel.hidden = !logged; toggle.hidden = !logged; current_.hidden = !logged || !current_.dataset.loja;
     side.classList.toggle('com-seletor', !current_.hidden);
     if (!logged) set(false, false);
-    if (logged) void situacao(); else faixa(null);
+    if (logged) { void situacao(); void extras(); } else faixa(null);
   }};
 
   void situacao();
+  void extras();
 
   // The switcher of shops.
   const initials = name => { const w = name.split(/\s+/).filter(Boolean); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase(); };

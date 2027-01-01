@@ -10,6 +10,7 @@ import (
 	"criedoseujeito/api/internal/personal"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -67,6 +68,20 @@ func onlyOne(ctx context.Context, pool *pgxpool.Pool) (release func(), err error
 		_, _ = c.Exec(context.Background(), `SELECT pg_advisory_unlock_all()`)
 		_ = c.Close(context.Background())
 	}, nil
+}
+
+// every runs a task now and then at each interval, until ctx ends. A failure is logged and the next round tries again.
+func every(ctx context.Context, interval time.Duration, log *slog.Logger, what string, task func() error) {
+	for {
+		if err := task(); err != nil && ctx.Err() == nil {
+			log.Error(what, "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
+	}
 }
 
 func run(ctx context.Context) error {
@@ -140,33 +155,14 @@ func run(ctx context.Context) error {
 	}
 	go contracts.Run(ctx, pool, mail, log, time.Hour)
 	// What the kitchen was told is erased when no longer owed (decision 0069).
-	go func() {
-		for {
-			if _, err := protect.Sweep(ctx, pool, time.Now()); err != nil && ctx.Err() == nil {
-				log.Error("protection sweep", "error", err)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(6 * time.Hour):
-			}
-		}
-	}()
+	go every(ctx, 6*time.Hour, log, "protection sweep", func() error {
+		_, err := protect.Sweep(ctx, pool, time.Now())
+		return err
+	})
 	go regmonitor.Daily(ctx, pool, os.Getenv("MC_GUIDE_MONITOR_FIXTURES"), log)
 	go growth.Run(ctx, pool, os.Getenv("MC_CAMPAIGN_DIR"), publicURL, log)
 	// Contacts of old quote requests are erased (decision 0071).
-	go func() {
-		for {
-			if err := rfq.Sweep(ctx, pool, time.Now()); err != nil && ctx.Err() == nil {
-				log.Error("quote sweep", "error", err)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(6 * time.Hour):
-			}
-		}
-	}()
+	go every(ctx, 6*time.Hour, log, "quote sweep", func() error { return rfq.Sweep(ctx, pool, time.Now()) })
 	// Reminders of dates, to who asked for them (decision 0068). Off unless turned on.
 	go personal.Run(ctx, pool, mail, publicURL, log)
 

@@ -201,6 +201,7 @@ painel GET /api/v1/shop/ready
 painel GET /api/v1/shop/reputation
 painel GET /api/v1/shop/reputation/qr
 painel GET /api/v1/shop/schedule
+painel GET /api/v1/shop/sections
 painel GET /api/v1/shop/settings
 painel GET /api/v1/shop/storefront-edit
 painel GET /api/v1/shop/stores/new

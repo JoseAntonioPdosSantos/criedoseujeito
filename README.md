@@ -62,6 +62,13 @@ publicação ficar pronta; se um passo falhar, nada é apagado. A cópia **não 
 padrão `mc_dev`, separado do banco de qualquer instância.
 `make down` apaga o contêiner do banco, inclusive o de uma instância publicada.
 
+## Funções desligadas
+
+Várias funções vêm desligadas e só ligam com a variável `MC_FEATURE_*` igual a `on`. A lista completa, com a decisão de
+cada uma e as pastas que algumas usam, está em [.env.example](.env.example); em serviço, as mesmas variáveis passam por
+`infra/compose.app.yml`. Para desligar na hora, sem reiniciar, as que aceitam: `ferramentas switch <nome> off`. Nenhuma
+deve ser ligada para pessoas reais antes das revisões que a sua decisão pede.
+
 ## E-mail
 
 A conta do cliente (e-mail e senha, decisão 0063) depende de e-mail: confirmar o endereço e "Esqueci a senha". Defina
