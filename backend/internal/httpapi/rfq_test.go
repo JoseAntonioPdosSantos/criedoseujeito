@@ -113,7 +113,7 @@ func TestQuoteFromRequestToConfirmation(t *testing.T) {
 	raw, _ := json.Marshal(map[string]any{"name": "Aniversário", "city": "São Lourenço", "uf": "PE", "day": day,
 		"items": []map[string]string{{"category": category, "quoteId": made.ID}, {"category": "decoração"}}})
 	var saved struct{ ID string }
-	if err := json.Unmarshal([]byte(e.want("PUT", "/events", string(raw), p.account, 200)), &saved); err != nil {
+	if err := json.Unmarshal([]byte(e.want("PUT", "/parties", string(raw), p.account, 200)), &saved); err != nil {
 		t.Fatal(err)
 	}
 	show := func() (v struct {
@@ -123,7 +123,7 @@ func TestQuoteFromRequestToConfirmation(t *testing.T) {
 			Unknown                      int
 		}
 	}) {
-		if err := json.Unmarshal([]byte(e.want("GET", "/events/"+saved.ID, "", p.account, 200)), &v); err != nil {
+		if err := json.Unmarshal([]byte(e.want("GET", "/parties/"+saved.ID, "", p.account, 200)), &v); err != nil {
 			t.Fatal(err)
 		}
 		return v
@@ -137,7 +137,7 @@ func TestQuoteFromRequestToConfirmation(t *testing.T) {
 	}
 	// Another person reaches none of it.
 	stranger := e.person(bia, "bia@cliente.test")
-	e.want("GET", "/events/"+saved.ID, "", stranger.account, 404)
+	e.want("GET", "/parties/"+saved.ID, "", stranger.account, 404)
 	e.want("DELETE", "/quotes/"+made.ID, "", stranger.account, 404)
 	if err := rfq.Sweep(context.Background(), e.pool, time.Now().AddDate(0, 3, 0)); err != nil {
 		t.Fatal(err)

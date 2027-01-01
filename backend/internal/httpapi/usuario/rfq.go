@@ -26,10 +26,10 @@ func (s *server) quoteRoutes(mux comum.Mux) {
 	mux.HandleFunc("POST /api/v1/account/quotes/{id}/accept", quotes(s.quoteAccept))
 	mux.HandleFunc("DELETE /api/v1/account/quotes/{id}", quotes(s.quoteClose))
 	plans := func(h fullHandler) http.HandlerFunc { return s.flagged(feature.Events, h) }
-	mux.HandleFunc("GET /api/v1/account/events", plans(s.eventList))
-	mux.HandleFunc("PUT /api/v1/account/events", plans(s.eventSave))
-	mux.HandleFunc("GET /api/v1/account/events/{id}", plans(s.eventShow))
-	mux.HandleFunc("DELETE /api/v1/account/events/{id}", plans(s.eventRemove))
+	mux.HandleFunc("GET /api/v1/account/parties", plans(s.eventList))
+	mux.HandleFunc("PUT /api/v1/account/parties", plans(s.eventSave))
+	mux.HandleFunc("GET /api/v1/account/parties/{id}", plans(s.eventShow))
+	mux.HandleFunc("DELETE /api/v1/account/parties/{id}", plans(s.eventRemove))
 }
 
 func (s *server) quoteError(w http.ResponseWriter, r *http.Request, err error) {

@@ -336,10 +336,10 @@ painel PUT /api/v1/shop/team/{user}
 painel PUT /api/v1/shop/timezone
 painel PUT /api/v1/shop/whatsapp/connections/{id}/flow
 usuario DELETE /api/v1/account
-usuario DELETE /api/v1/account/events/{id}
 usuario DELETE /api/v1/account/gifts/blocks/{id}
 usuario DELETE /api/v1/account/gifts/grants/{id}
 usuario DELETE /api/v1/account/gifts/invites/{id}
+usuario DELETE /api/v1/account/parties/{id}
 usuario DELETE /api/v1/account/personal/favorites/{id}
 usuario DELETE /api/v1/account/personal/occasions/{id}
 usuario DELETE /api/v1/account/photo
@@ -347,8 +347,6 @@ usuario DELETE /api/v1/account/privacy/consents/{purpose}
 usuario DELETE /api/v1/account/quotes/{id}
 usuario DELETE /api/v1/account/sessions
 usuario DELETE /api/v1/public/photos/{id}
-usuario GET /api/v1/account/events
-usuario GET /api/v1/account/events/{id}
 usuario GET /api/v1/account/features
 usuario GET /api/v1/account/gifts
 usuario GET /api/v1/account/handle/suggestions
@@ -359,6 +357,8 @@ usuario GET /api/v1/account/number
 usuario GET /api/v1/account/orders
 usuario GET /api/v1/account/orders/{shop}/{protocol}
 usuario GET /api/v1/account/orders/{shop}/{protocol}/repeat
+usuario GET /api/v1/account/parties
+usuario GET /api/v1/account/parties/{id}
 usuario GET /api/v1/account/personal
 usuario GET /api/v1/account/photo
 usuario GET /api/v1/account/privacy
@@ -406,12 +406,12 @@ usuario POST /api/v1/public/price-preview
 usuario POST /api/v1/public/ready/orders
 usuario POST /api/v1/public/sessions
 usuario PUT /api/v1/account/credentials
-usuario PUT /api/v1/account/events
 usuario PUT /api/v1/account/gifts/consents
 usuario PUT /api/v1/account/gifts/tastes
 usuario PUT /api/v1/account/handle
 usuario PUT /api/v1/account/health
 usuario PUT /api/v1/account/marketing
+usuario PUT /api/v1/account/parties
 usuario PUT /api/v1/account/personal/consents
 usuario PUT /api/v1/account/personal/occasions
 usuario PUT /api/v1/account/personal/preferences

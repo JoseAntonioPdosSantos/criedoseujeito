@@ -191,12 +191,12 @@
   // Party plans (decision 0072): each item says only what its own order or quote proves.
   const STATE = {SEM_FORNECEDOR: 'Sem fornecedor', AGUARDANDO: 'Aguardando confirmação', CONFIRMADO: 'Confirmado pela loja', NAO_CONFIRMADO: 'Não confirmado'};
   async function paintParties(box, id) {
-    const {plans} = await call('GET', '/events');
+    const {plans} = await call('GET', '/parties');
     const plan = plans.find(p => p.id === id);
-    const view = plan ? await call('GET', `/events/${id}`) : null;
+    const view = plan ? await call('GET', `/parties/${id}`) : null;
     const quotes = (await call('GET', '/quotes').catch(() => ({quotes: []}))).quotes;
     const orders = (await call('GET', '/orders')).orders || [];
-    const save = (p, items) => call('PUT', '/events', {...p, items});
+    const save = (p, items) => call('PUT', '/parties', {...p, items});
     const links = [['', 'Sem ligação'],
       ...orders.map(o => [`o:${o.shop.slug}:${o.protocol}`, `Pedido ${o.protocol} (${o.shop.name})`]),
       ...quotes.map(q => [`q:${q.id}`, `Orçamento: ${q.category}, ${calendarDay(q.day)}`])];
@@ -225,7 +225,7 @@
         el('ul', {className: 'sessions'}, ...view.items.map(item)),
         el('p', {}, el('strong', {textContent: `Confirmado: ${brl(t.confirmedCents)}. Aguardando: ${brl(t.pendingCents)}.`}),
           ` Entrega informada à parte: ${brl(t.deliveryCents)}. Itens sem valor definido: ${t.unknown}.${plan.budgetCents ? ` Orçamento: ${brl(plan.budgetCents)}.` : ''}`),
-        button('Apagar este plano', guard('party-message', async () => { await call('DELETE', `/events/${id}`); location.hash = '#festas'; })));
+        button('Apagar este plano', guard('party-message', async () => { await call('DELETE', `/parties/${id}`); location.hash = '#festas'; })));
       return;
     }
     box.replaceChildren(note('Reúna o que a sua festa precisa e acompanhe cada item.'), message('party-message'),
@@ -233,7 +233,7 @@
         el('small', {textContent: p.items.map(i => i.category).join(', ')}))), 'Nenhum plano ainda.'),
       el('form', {onsubmit: guard('party-message', async () => {
         const items = $('p-items').value.split(',').map(s => s.trim()).filter(Boolean).map(category => ({category}));
-        const saved = await call('PUT', '/events', {name: $('p-name').value, city: $('p-city').value, uf: $('p-uf').value, day: $('p-day').value,
+        const saved = await call('PUT', '/parties', {name: $('p-name').value, city: $('p-city').value, uf: $('p-uf').value, day: $('p-day').value,
           budgetCents: cents($('p-budget').value), items});
         location.hash = `#festas/${saved.id}`;
       })}, el('h3', {textContent: 'Novo plano'}),
