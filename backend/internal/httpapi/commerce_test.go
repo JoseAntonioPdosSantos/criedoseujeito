@@ -110,6 +110,16 @@ func TestCommerceSearchSimulateAndQuote(t *testing.T) {
 	if simulated.code() != "ok" || sim["completo"] != true || sim["data_disponivel"] != true || sim["total_estimado_centavos"].(float64) <= 0 {
 		t.Fatalf("simulate: %s", simulated.raw)
 	}
+	for tool, args := range map[string]map[string]any{
+		"commerce_validar_configuracao":          request(nil),
+		"commerce_consultar_disponibilidade":     request(map[string]any{"data": day}),
+		"commerce_combinar_produtos_entre_lojas": {"pedidos": []any{request(nil), request(map[string]any{"data": day})}},
+		"commerce_buscar_por_orcamento":          {"cidade": "São Lourenço", "orcamento_centavos": 100000},
+	} {
+		if x := e.buy(tool, args); x.code() != "ok" || strings.Contains(x.raw, e.ids["a"]) {
+			t.Errorf("%s: %s", tool, x.raw)
+		}
+	}
 	options := e.buy("commerce_obter_opcoes_personalizacao", map[string]any{"loja": shop, "produto": item["produto"]})
 	products := e.buy("commerce_ver_produtos", map[string]any{"loja": shop})
 	compared := e.buy("commerce_comparar_produtos", map[string]any{"data": day, "produtos": []any{
