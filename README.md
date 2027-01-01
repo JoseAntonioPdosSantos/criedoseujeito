@@ -58,6 +58,13 @@ sh infra/compose.sh <pasta> run --rm migrate create-admin -email a@b.c
 padrão `mc_dev`, separado do banco de qualquer instância.
 `make down` apaga o contêiner do banco, inclusive o de uma instância publicada.
 
+## E-mail
+
+A conta do cliente (e-mail e senha, decisão 0063) depende de e-mail: confirmar o endereço e "Esqueci a senha". Defina
+`MC_SMTP_URL` e `MC_MAIL_FROM` no `.env`; em desenvolvimento e teste, `MC_MAIL_DIR=<pasta>` grava cada mensagem num
+arquivo e nada é enviado. Os links usam `MC_PUBLIC_URL`. Sem e-mail configurado, a conta é criada mas não se confirma,
+e "Esqueci a senha" responde que não foi possível.
+
 ## Catálogo e preços
 
 ```bash
