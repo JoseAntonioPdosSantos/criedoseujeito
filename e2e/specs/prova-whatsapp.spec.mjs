@@ -128,7 +128,8 @@ test('the number changes: "Já tenho conta", the proof of the new number and the
     await expect(page.getByRole('navigation', {name: 'Meu Espaço'})).toBeVisible();
     return page;
   };
-  const oldNumber = '+5581900008888', newNumber = '+5581900009999';
+  // Numbers no other spec uses: the database is one for the whole run.
+  const oldNumber = '+5581933330001', newNumber = '+5581933330002';
   const ana = await enter(oldNumber);
   await ana.goto('/conta#seguranca');
   await expect(ana.locator('#number-state')).toContainText('cadastre acima um e-mail');
@@ -153,7 +154,7 @@ test('the number changes: "Já tenho conta", the proof of the new number and the
   const box = fresh.locator('#number-proof');
   await expect(box.locator('.prova-code')).toBeVisible();
   await checked(fresh, 'new number code 320');
-  expect(await writes(newNumber, await message(box))).toContain('8888');
+  expect(await writes(newNumber, await message(box))).toContain('0001');
   await writes(newNumber, 'SIM');
   await expect(fresh.locator('#number-join')).toBeVisible({timeout: 15_000});
   await expect(fresh.locator('#number-join-list')).toContainText('Há outra conta neste número');
@@ -164,7 +165,7 @@ test('the number changes: "Já tenho conta", the proof of the new number and the
   await fresh.locator('#number-merge').check();
   await fresh.locator('#number-submit').click();
   await expect(fresh.locator('#number-message')).toContainText('Número trocado');
-  await expect(fresh.locator('#me-phone')).toContainText('9999');
+  await expect(fresh.locator('#me-phone')).toContainText('0002');
   await checked(fresh, 'number changed 320');
   // The other browser, with the old number's session, is out.
   await ana.reload();
