@@ -33,6 +33,10 @@ func (s *server) passwordSession(w http.ResponseWriter, r *http.Request) (accoun
 	return a, token, ok
 }
 
+// byShop says the proof was a code that a shop's WhatsApp sent: whoever holds that phone reads it, and anyone may
+// open a shop, so it does not show enough to take what another person has (decision 0060).
+func (s *server) byShop(p phoneproof.Proven) bool { return p.Typed && s.Phone == nil }
+
 // connectedShop is a shop of the account whose WhatsApp can send, when the platform has no channel of its own.
 func (s *server) connectedShop(ctx context.Context, a account.Account) (string, error) {
 	shops, err := s.Accounts.Shops(ctx, a)
@@ -90,7 +94,7 @@ func (s *server) accountNumber(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, account.ErrSameNumber):
 			out.Proven.Same = true
-		case errors.Is(err, account.ErrNumberBusy):
+		case errors.Is(err, account.ErrNumberBusy), err == nil && s.byShop(p) && join.Holds():
 			numberBusy(w, r)
 			return
 		case err != nil:
@@ -173,7 +177,7 @@ func (s *server) accountNumberCode(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, verify.ErrTooSoon):
 		comum.Problem(w, r, http.StatusTooManyRequests, "CODE_TOO_SOON", "Um código acabou de ser enviado. Aguarde um minuto.")
 	case err != nil:
-		s.Log.Warn("number code not sent", "requestId", comum.Info(r).ID, "error", strings.ReplaceAll(err.Error(), number, "…"))
+		s.Log.Warn("number code not sent", "requestId", comum.Info(r).ID, "error", strings.ReplaceAll(err.Error(), strings.TrimPrefix(number, "+"), "…"))
 		comum.Problem(w, r, http.StatusBadGateway, "CODE_NOT_SENT", "Não conseguimos enviar o código. Tente de novo.")
 	default:
 		w.WriteHeader(http.StatusNoContent)
@@ -248,12 +252,12 @@ func (s *server) accountNumberChange(w http.ResponseWriter, r *http.Request) {
 	}
 	s.ByLogin.Reset("account-change|" + a.ID)
 	platform := s.PlatformNumber(r.Context())
-	err = s.Accounts.MoveNumber(r.Context(), a, token, in.Merge, func(tx pgx.Tx) (string, error) {
+	err = s.Accounts.MoveNumber(r.Context(), a, token, in.Merge, func(tx pgx.Tx) (string, bool, error) {
 		p, err := s.Proof.Take(r.Context(), tx, phoneproof.Number, token, a.ID)
 		if err == nil && p.Phone == platform {
 			err = account.ErrNumberBusy
 		}
-		return p.Phone, err
+		return p.Phone, s.byShop(p), err
 	})
 	switch {
 	case errors.Is(err, phoneproof.ErrNone):

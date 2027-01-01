@@ -34,6 +34,10 @@ type Joined struct {
 	Orders  int      `json:"orders"`
 }
 
+// Holds says there is something somebody may miss: orders, a way in of its own or an @. An account a link has just
+// made has none of it.
+func (j Joined) Holds() bool { return j.Orders > 0 || j.Email || j.Handle != "" }
+
 // Needed says there is something to join, so the person is asked.
 func (j Joined) Needed() bool { return j.Account || j.Orders > 0 }
 
@@ -53,9 +57,11 @@ func (s *Service) NumberPlan(ctx context.Context, a Account, e164 string) (Joine
 
 // MoveNumber gives the account the number that prove returns, in the same transaction, so a proof is used only when
 // the change happens. token is the session that stays; merge is the person's yes to joining what the number has.
-func (s *Service) MoveNumber(ctx context.Context, a Account, token string, merge bool, prove func(pgx.Tx) (string, error)) error {
+// weak says the proof came by a channel that somebody else may read (see httpapi/usuario): with it nothing that
+// holds anything is joined, whatever the person says.
+func (s *Service) MoveNumber(ctx context.Context, a Account, token string, merge bool, prove func(pgx.Tx) (e164 string, weak bool, err error)) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		e164, err := prove(tx)
+		e164, weak, err := prove(tx)
 		if err != nil {
 			return err
 		}
@@ -68,6 +74,9 @@ func (s *Service) MoveNumber(ctx context.Context, a Account, token string, merge
 		}
 		// Seen while moving, so nothing that appeared since the person was asked is joined without a yes: the
 		// whole of it is undone.
+		if weak && m.joined.Holds() {
+			return ErrNumberBusy
+		}
 		if m.joined.Needed() && !merge {
 			return ErrNeedMerge
 		}

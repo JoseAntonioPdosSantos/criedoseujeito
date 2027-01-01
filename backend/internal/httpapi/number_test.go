@@ -295,3 +295,71 @@ func TestTheNumberByACodeSentToIt(t *testing.T) {
 		t.Errorf("the platform's number: %d %s", w.Code, w.Body)
 	}
 }
+
+// A code sent through a shop's WhatsApp is read by whoever holds that shop: with it, nothing that someone has at the
+// new number (orders, a way in, an @) is joined, even with a yes.
+func TestACodeSentByAShopJoinsNobodysData(t *testing.T) {
+	for name, holds := range map[string]func(e *env){
+		"orders": func(e *env) {
+			e.askLink("a", newAna)
+			e.orderIn("a", newAna, "CAS-CCCC", "ENVIADO", time.Hour, "Rua de outra pessoa, 9")
+		},
+		"a way in": func(e *env) { e.register("a", newAna, "outra@exemplo.test") },
+		"an @": func(e *env) {
+			other := e.register("a", newAna, "outra@exemplo.test")
+			if w := e.account("PUT", "/handle", `{"handle":"outra.pessoa","permanent":true}`, other); w.Code != 200 {
+				e.t.Fatalf("handle: %d %s", w.Code, w.Body)
+			}
+			e.exec(`UPDATE customer_account SET email = NULL, password_hash = NULL WHERE phone = $1`, newAna)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t)
+			e.publish(e.login("a@exemplo.test"), 1)
+			owner := e.register("a", ana, "ana@exemplo.test")
+			holds(e)
+			before := e.count(`SELECT count(*) FROM customer_account`)
+			e.wa.online = true
+			if w := e.do("POST", numberAt+"/code", `{"phone":"`+newAna+`"}`, owner); w.Code != 204 {
+				t.Fatalf("code: %d %s", w.Code, w.Body)
+			}
+			code := sentCode.FindStringSubmatch(e.wa.sent[len(e.wa.sent)-1])[1]
+			if w := e.do("POST", numberAt+"/verify", `{"phone":"`+newAna+`","code":"`+code+`"}`, owner); w.Code != 204 {
+				t.Fatalf("verify: %d %s", w.Code, w.Body)
+			}
+			// What the other has is not even described.
+			if w := e.do("GET", numberAt, "", owner); w.Code != 409 || !strings.Contains(w.Body.String(), "NUMBER_UNAVAILABLE") {
+				t.Errorf("plan: %d %s", w.Code, w.Body)
+			}
+			for _, body := range []string{rightPw, yesMerge} {
+				if w := e.do("POST", numberAt, body, owner); w.Code != 409 || !strings.Contains(w.Body.String(), "NUMBER_UNAVAILABLE") {
+					t.Errorf("change: %d %s", w.Code, w.Body)
+				}
+			}
+			if e.count(`SELECT count(*) FROM customer_account`) != before || e.count(`SELECT count(*) FROM customer_account WHERE phone = $1`, ana) != 1 ||
+				e.count(`SELECT count(*) FROM customer_link WHERE phone = $1`, newAna) != 1 {
+				t.Error("something changed")
+			}
+		})
+	}
+}
+
+// The empty account a link just made at the new number is still joined that way: there is nothing in it to take.
+func TestACodeSentByAShopStillTakesAnEmptyAccount(t *testing.T) {
+	e := setup(t)
+	e.publish(e.login("a@exemplo.test"), 1)
+	owner := e.register("a", ana, "ana@exemplo.test")
+	_, token := e.askLink("a", newAna)
+	e.enter(token)
+	e.wa.online = true
+	if w := e.do("POST", numberAt+"/code", `{"phone":"`+newAna+`"}`, owner); w.Code != 204 {
+		t.Fatalf("code: %d %s", w.Code, w.Body)
+	}
+	code := sentCode.FindStringSubmatch(e.wa.sent[len(e.wa.sent)-1])[1]
+	if w := e.do("POST", numberAt+"/verify", `{"phone":"`+newAna+`","code":"`+code+`"}`, owner); w.Code != 204 {
+		t.Fatalf("verify: %d %s", w.Code, w.Body)
+	}
+	if w := e.do("POST", numberAt, yesMerge, owner); w.Code != 204 {
+		t.Fatalf("change: %d %s", w.Code, w.Body)
+	}
+}

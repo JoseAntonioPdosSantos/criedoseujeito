@@ -46,6 +46,11 @@ Numa única transação (`account.MoveNumber`, que percorre todas as lojas, cada
   herda conta, vínculo, histórico nem conversa;
 - nada apagado (pela loja ou pela retenção, 0008) é reconstruído.
 
+**Código enviado por loja não junta dados.** Quem controla o aparelho da loja lê o código que ela envia. Por isso, com
+essa prova, nada que alguém possa perder no número novo (pedidos, e-mail e senha, @) é juntado, mesmo com confirmação
+(`409 NUMBER_UNAVAILABLE`). A conta vazia criada por um link ainda é juntada. A mensagem à plataforma e o canal de
+códigos dela continuam como abaixo. Ver `docs/ecossistema/revisao-de-seguranca.md` (A1).
+
 **Junção.** Se o número novo já tem outra conta ou pedidos, nada muda sem confirmação explícita
 (`409 MERGE_CONFIRMATION`), pedida numa tela que mostra o @ da outra conta, lojas e quantidade de pedidos, só depois de
 provado o número. Na junção: pedidos e fotos vão para um vínculo por loja (o outro fica como linha vazia, `merged_into`,
@@ -61,6 +66,7 @@ conta antiga e trocar o número.
 
 | Ameaça | Mitigação | Risco que fica |
 |---|---|---|
+| Quem controla uma loja lê o código dela e "prova" o número de outra pessoa | o código de loja não junta pedidos, login nem @ | pode ocupar um número que ainda não tem nada |
 | Link repassado leva a conta para outro número | exige senha, duas vezes | quem tem a senha pode trocar |
 | Golpe: "envie este código" para o atacante mudar o número **da conta dele** para o da vítima e juntar a conta dela | o aviso no WhatsApp diz de quem é a conta que vai receber o número, o final do número atual dela e que os dados deste número serão juntados; só com "SIM" | **alto**: o atacante passa a ter os pedidos e endereços da vítima se ela responder "SIM". É o pior caso do golpe do link |
 | Número novo reatribuído: junta a conta de quem teve o número antes | confirmação mostrando o que será juntado | quem tem o número hoje pode juntar dados do dono anterior; o dono anterior perde a conta |

@@ -134,6 +134,8 @@ func (s *Service) State(ctx context.Context, purpose, secret string) (string, er
 type Proven struct {
 	Phone    string
 	TenantID string
+	// Typed: proved by a code sent to the number and typed back (Proved), not by a message the person sent.
+	Typed bool
 }
 
 // Querier is a pool or a transaction.
@@ -146,13 +148,13 @@ const provenWhere = ` WHERE binding = $1 AND purpose = $2 AND coalesce(account_i
 
 // Peek reads the confirmed proof without using it up.
 func (s *Service) Peek(ctx context.Context, purpose, secret, accountID string) (Proven, error) {
-	return s.read(ctx, s.pool, `SELECT id::text, sender_sealed, coalesce(tenant_id::text, '') FROM phone_proof`+provenWhere,
+	return s.read(ctx, s.pool, `SELECT id::text, sender_sealed, coalesce(tenant_id::text, ''), code_mac IS NULL FROM phone_proof`+provenWhere,
 		purpose, secret, accountID)
 }
 
 // Take uses the proof up, in the transaction that does what it allows. Once.
 func (s *Service) Take(ctx context.Context, q Querier, purpose, secret, accountID string) (Proven, error) {
-	return s.read(ctx, q, `DELETE FROM phone_proof`+provenWhere+` RETURNING id::text, sender_sealed, coalesce(tenant_id::text, '')`,
+	return s.read(ctx, q, `DELETE FROM phone_proof`+provenWhere+` RETURNING id::text, sender_sealed, coalesce(tenant_id::text, ''), code_mac IS NULL`,
 		purpose, secret, accountID)
 }
 
@@ -160,7 +162,7 @@ func (s *Service) read(ctx context.Context, q Querier, sql, purpose, secret, acc
 	var p Proven
 	var id string
 	var sealed []byte
-	err := q.QueryRow(ctx, sql, binding(secret), purpose, accountID).Scan(&id, &sealed, &p.TenantID)
+	err := q.QueryRow(ctx, sql, binding(secret), purpose, accountID).Scan(&id, &sealed, &p.TenantID, &p.Typed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNone
 	}
