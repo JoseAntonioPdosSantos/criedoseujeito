@@ -28,8 +28,21 @@ func (s *server) accountHandle(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct{ Handle string }
+	var in struct {
+		Handle string
+		// Permanent is the person saying they know it cannot be changed or removed.
+		Permanent bool
+	}
 	if !comum.Decode(w, r, &in) {
+		return
+	}
+	// For good, so a link that may have been forwarded is not enough.
+	if !a.AllShops {
+		needCode(w, r)
+		return
+	}
+	if !in.Permanent {
+		comum.Problem(w, r, http.StatusUnprocessableEntity, "CONFIRMATION_REQUIRED", "Confirme que você sabe que o @ não poderá ser mudado nem removido.")
 		return
 	}
 	if !s.byHandle.Allow(a.ID) || !s.byHandleIP.Allow(comum.ClientIP(r)) {
@@ -44,8 +57,8 @@ func (s *server) accountHandle(w http.ResponseWriter, r *http.Request) {
 			"Use de 3 a 20 letras sem acento, números, ponto ou sublinhado, começando por uma letra.")
 	case errors.Is(err, account.ErrHandleUnavailable):
 		comum.Problem(w, r, http.StatusConflict, "HANDLE_UNAVAILABLE", "Este @ não está disponível. Escolha outro.")
-	case errors.Is(err, account.ErrHandleTooSoon):
-		comum.Problem(w, r, http.StatusConflict, "HANDLE_TOO_SOON", "O seu @ foi mudado há pouco. Só é possível mudar de novo depois de 30 dias.")
+	case errors.Is(err, account.ErrHandlePermanent):
+		comum.Problem(w, r, http.StatusConflict, "HANDLE_PERMANENT", "O seu @ é permanente e não pode ser mudado.")
 	case err != nil:
 		s.Fail(w, r, err)
 	default:
@@ -146,7 +159,7 @@ func (s *server) accountOrders(w http.ResponseWriter, r *http.Request) {
 	var all []found
 	now := time.Now()
 	for _, b := range bonds {
-		if only != "" && b.Slug != only {
+		if !a.Sees(b.TenantID) || only != "" && b.Slug != only {
 			continue
 		}
 		err := db.WithTenant(r.Context(), s.Pool, b.TenantID, func(tx pgx.Tx) error {
@@ -191,7 +204,7 @@ func (s *server) accountOrder(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
-	i := slices.IndexFunc(bonds, func(b account.Bond) bool { return b.Slug == r.PathValue("shop") })
+	i := slices.IndexFunc(bonds, func(b account.Bond) bool { return b.Slug == r.PathValue("shop") && a.Sees(b.TenantID) })
 	if i < 0 {
 		missing()
 		return

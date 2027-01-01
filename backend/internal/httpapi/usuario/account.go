@@ -232,7 +232,7 @@ func (s *server) accountShops(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	shops, err := s.Accounts.Shops(r.Context(), a.ID)
+	shops, err := s.Accounts.Shops(r.Context(), a)
 	if err != nil {
 		s.Fail(w, r, err)
 		return
@@ -248,6 +248,12 @@ func (s *server) accountOpenShop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenantID, linkID, err := s.Accounts.ShopLink(r.Context(), a.ID, r.PathValue("slug"))
+	// Before the code, only the shop whose link opened the session, with one answer for every other address: it
+	// does not say whether the person has anything there.
+	if (err == nil || errors.Is(err, account.ErrNoShop)) && !a.AllShops && (err != nil || !a.Sees(tenantID)) {
+		needCode(w, r)
+		return
+	}
 	if errors.Is(err, account.ErrNoShop) {
 		comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Você ainda não pediu nesta loja. Peça o link pelo WhatsApp dela.")
 		return

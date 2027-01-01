@@ -284,6 +284,7 @@ usuario GET /api/v1/public/orders
 usuario GET /api/v1/public/orders/{protocol}/feedback
 usuario GET /api/v1/public/ready
 usuario POST /api/v1/account/code
+usuario POST /api/v1/account/confirm
 usuario POST /api/v1/account/gifts/invites
 usuario POST /api/v1/account/gifts/later
 usuario POST /api/v1/account/gifts/redeem

@@ -30,10 +30,10 @@ body.entry main:has(>.space:not([hidden])){max-width:960px}
 @media (min-width:860px){
   .space{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:24px;align-items:start}
   .space .me,.space>.message{grid-column:1/-1}
-  .space-nav{grid-column:1;grid-row:3}
+  .space-nav{grid-column:1;grid-row:4}
   .space-nav ul{grid-template-columns:1fr}
   .space-nav a{justify-content:flex-start;text-align:left;padding:4px 12px}
-  .space [data-view]{grid-column:2;grid-row:3;margin-top:12px}
+  .space [data-view]{grid-column:2;grid-row:4;margin-top:12px}
 }
 .space h2:focus{outline:none}
 .space h3{margin:20px 0 4px;font-size:17px}
@@ -70,3 +70,8 @@ body.entry main:has(>.space:not([hidden])){max-width:960px}
 .space .checks label,.space label.check{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:44px}
 .space .checks input,.space label.check input{width:20px;height:20px;flex:none;margin:0}
 #gift-body input[readonly]{width:100%}
+
+/* A session by link sees one shop until the code (decision 0057). */
+.confirm-box{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);padding:4px 14px 10px;margin:8px 0}
+.confirm-box .button{min-height:44px}
+@media (min-width:860px){.space>.confirm-box{grid-column:1/-1}}

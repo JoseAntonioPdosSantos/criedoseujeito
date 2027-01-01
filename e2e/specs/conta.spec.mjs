@@ -24,9 +24,10 @@ test('the link opens the shop and the account; the address alone asks for e-mail
   await expect(page.getByRole('heading', {name: 'Dona Rita'})).toBeVisible();
   const section = name => page.getByRole('navigation', {name: 'Meu Espaço'}).getByRole('link', {name}).click();
   await section('Minhas lojas');
-  await expect(page.locator('.shop')).toHaveCount(2);
-  await expect(page.locator('.shop').first()).toContainText('Doceria 1');
-  await expect(page.locator('.shop').nth(1)).toContainText('Doceria 2');
+  // By the link, until a code, only the shop of that link.
+  await expect(page.locator('.shop')).toHaveCount(1);
+  await expect(page.locator('.shop')).toContainText('Doceria 1');
+  await expect(page.locator('#confirm-box')).toBeVisible();
   await section('Perfil');
   await page.setInputFiles('#photo-input', {name: 'eu.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64')});
   await expect(page.locator('#avatar img')).toBeVisible();
@@ -61,8 +62,10 @@ test('the link opens the shop and the account; the address alone asks for e-mail
   const results = await new AxeBuilder({page}).analyze();
   expect(results.violations.filter(v => ['serious', 'critical'].includes(v.impact)).map(v => v.id + ': ' + v.nodes.map(n => n.target.join(' ')).join(', '))).toEqual([]);
 
-  // From the account into the other shop.
+  // From the account into the other shop: the code just typed confirmed this session.
   await section('Minhas lojas');
+  await expect(page.locator('.shop')).toHaveCount(2);
+  await expect(page.locator('.shop').nth(1)).toContainText('Doceria 2');
   await page.getByRole('button', {name: 'Abrir loja Doceria 2'}).click();
   await expect(page).toHaveURL(/\/conta2\/a$/);
   await expect(page.locator('#shop')).toHaveText('Doceria 2');

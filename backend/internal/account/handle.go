@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -16,8 +15,6 @@ import (
 const (
 	handleMin = 3
 	handleMax = 20
-	// HandleWait is how long a handle stays before it can be changed again.
-	HandleWait = 30 * 24 * time.Hour
 )
 
 var (
@@ -25,7 +22,8 @@ var (
 	// ErrHandleUnavailable covers every reason a well formed handle cannot be had (in use, left by someone,
 	// reserved, a shop's address), so the answer says nothing about which.
 	ErrHandleUnavailable = errors.New("account: handle unavailable")
-	ErrHandleTooSoon     = errors.New("account: the handle was changed recently")
+	// ErrHandlePermanent: the account already has its @, which is for good.
+	ErrHandlePermanent = errors.New("account: the handle cannot be changed")
 )
 
 // reserved cannot be taken: they would read as the platform or as someone who speaks for it.
@@ -80,69 +78,45 @@ func reservedKey(key string) bool {
 		slices.ContainsFunc(reserved, func(r string) bool { return HandleKey(r) == key })
 }
 
-// lockHandles makes changes of handle one at a time: between leaving one and taking it there is no gap.
-func lockHandles(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('account-handle', 0))`)
-	return err
-}
-
-// retire keeps the handle of an account from ever going to someone else.
-func retire(ctx context.Context, tx pgx.Tx, accountID string) error {
-	var key *string
-	if err := tx.QueryRow(ctx, `SELECT handle_key FROM customer_account WHERE id = $1 FOR UPDATE`, accountID).Scan(&key); err != nil || key == nil {
-		return err
-	}
-	_, err := tx.Exec(ctx, `
-		INSERT INTO account_handle_retired (key_hash, account_id) VALUES ($1, $2)
-		ON CONFLICT (key_hash) DO UPDATE SET retired_at = now()`, hash(*key), accountID)
-	return err
-}
-
-// SetHandle chooses or changes the @ of the account.
+// SetHandle gives the account its @, once and for good: it is never changed or removed, and nobody else ever has
+// it, even after the account is gone. The database lets the application only add and read it.
 func (s *Service) SetHandle(ctx context.Context, id, typed string) (string, error) {
 	handle, err := ParseHandle(typed)
 	if err != nil {
 		return "", err
 	}
 	key := HandleKey(handle)
-	if reservedKey(key) {
-		return "", ErrHandleUnavailable
-	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockHandles(ctx, tx); err != nil {
+		// One at a time: between looking for a key and taking it there is no gap.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('account-handle', 0))`); err != nil {
 			return err
 		}
-		var current, currentKey *string
-		var changed *time.Time
-		if err := tx.QueryRow(ctx, `SELECT handle, handle_key, handle_changed_at FROM customer_account WHERE id = $1 FOR UPDATE`, id).
-			Scan(&current, &currentKey, &changed); err != nil {
-			return err
-		}
-		if current != nil && *current == handle {
+		var current string
+		err := tx.QueryRow(ctx, `SELECT handle FROM account_handle WHERE account_id = $1`, id).Scan(&current)
+		switch {
+		case err == nil && current == handle:
 			return nil
-		}
-		// Writing the same one with other dots or underlines is not a change of who the person is.
-		if currentKey != nil && *currentKey == key {
-			_, err := tx.Exec(ctx, `UPDATE customer_account SET handle = $2 WHERE id = $1`, id, handle)
+		case err == nil:
+			return ErrHandlePermanent
+		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
-		if changed != nil && time.Since(*changed) < HandleWait {
-			return ErrHandleTooSoon
+		if reservedKey(key) {
+			return ErrHandleUnavailable
 		}
 		var taken bool
 		if err := tx.QueryRow(ctx, `
-			SELECT EXISTS (SELECT 1 FROM customer_account WHERE handle_key = $1)
-			    OR EXISTS (SELECT 1 FROM account_handle_retired WHERE key_hash = $2 AND account_id IS DISTINCT FROM $3::uuid)
-			    OR EXISTS (SELECT 1 FROM tenant WHERE `+shopKey+` = $1)`, key, hash(key), id).Scan(&taken); err != nil {
+			SELECT EXISTS (SELECT 1 FROM account_handle_claimed WHERE key_hash = $2)
+			    OR EXISTS (SELECT 1 FROM tenant WHERE `+shopKey+` = $1)`, key, hash(key)).Scan(&taken); err != nil {
 			return err
 		}
 		if taken {
 			return ErrHandleUnavailable
 		}
-		if err := retire(ctx, tx, id); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO account_handle_claimed (key_hash) VALUES ($1)`, hash(key)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE customer_account SET handle = $2, handle_key = $3, handle_changed_at = now() WHERE id = $1`, id, handle, key)
+		_, err = tx.Exec(ctx, `INSERT INTO account_handle (account_id, handle) VALUES ($1, $2)`, id, handle)
 		return err
 	})
 	if err != nil {

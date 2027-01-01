@@ -254,7 +254,7 @@ type State struct {
 }
 
 // The other person by their @ or, without one, the first word of their name.
-const calledSQL = `coalesce('@' || nullif(a.handle, ''), nullif(split_part(a.name, ' ', 1), ''), 'Pessoa sem nome')`
+const calledSQL = `coalesce('@' || (SELECT h.handle FROM account_handle h WHERE h.account_id = a.id), nullif(split_part(a.name, ' ', 1), ''), 'Pessoa sem nome')`
 
 func permissions(ctx context.Context, q Querier, sql, accountID string) ([]Permission, error) {
 	rows, err := q.Query(ctx, sql, accountID)

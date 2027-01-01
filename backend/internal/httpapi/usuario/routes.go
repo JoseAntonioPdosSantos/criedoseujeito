@@ -70,6 +70,7 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("PUT /api/v1/account/timezone", s.accountTimezone)
 	mux.HandleFunc("PUT /api/v1/account/credentials", s.accountCredentials)
 	mux.HandleFunc("POST /api/v1/account/code", s.accountCode)
+	mux.HandleFunc("POST /api/v1/account/confirm", s.accountConfirm)
 	mux.HandleFunc("POST /api/v1/account/photo", s.accountPhoto)
 	mux.HandleFunc("GET /api/v1/account/photo", s.accountPhotoShow)
 	mux.HandleFunc("DELETE /api/v1/account/photo", s.accountPhotoRemove)

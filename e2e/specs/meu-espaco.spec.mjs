@@ -71,12 +71,25 @@ test('orders of two shops, the @, the sessions and ordering again, on a phone an
   await page.getByRole('button', {name: 'Enviar pedido'}).click();
   await expect(page.getByRole('heading', {name: 'Pedido enviado com sucesso!'})).toBeVisible();
   const protocol = await page.locator('.protocol').textContent();
-  await page.goto(two); // ties the second shop to this session too
+  await page.goto(two); // another shop's link: until the code, the account now shows that shop only
 
   await page.setViewportSize({width: 320, height: 700});
   await page.goto('/conta');
   const nav = page.getByRole('navigation', {name: 'Meu Espaço'});
   const section = name => nav.getByRole('link', {name}).click();
+  await expect(page.locator('#recent-empty')).toBeVisible();
+  await expect(page.locator('#recent .order-row')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(protocol);
+  await checked(page, 'before the code 320');
+  // There is no WhatsApp here: the sending is stood in for, and a known code is written where the server keeps them.
+  sql(`INSERT INTO phone_code (tenant_id, phone, code_hash, expires_at)
+    SELECT id, '+5581900008888', sha256(convert_to(id || '|account|+5581900008888|123456', 'UTF8')), now() + interval '5 minutes'
+    FROM tenant WHERE slug = 'conta2'`);
+  await page.route('**/api/v1/account/code', route => route.fulfill({json: {shop: 'conta2', name: 'Doceria 2'}}));
+  await page.getByRole('button', {name: 'Enviar código de confirmação'}).click();
+  await page.getByLabel('Código de confirmação').fill('123456');
+  await page.getByRole('button', {name: 'Confirmar'}).click();
+  await expect(page.locator('#confirm-box')).toBeHidden();
   await expect(page.locator('#recent .order-row')).toHaveCount(1);
   await expect(page.locator('#recent')).toContainText('Doceria 1');
   await expect(page.locator('#recent')).toContainText('Valor estimado');
@@ -108,13 +121,22 @@ test('orders of two shops, the @, the sessions and ordering again, on a phone an
   // The @: refused when not usable or reserved, kept when free, and Enter saves it.
   await section('Perfil');
   const handle = page.getByRole('textbox', {name: 'Seu @'});
+  const sure = page.getByRole('checkbox', {name: /não poderei mudar nem remover/});
+  await expect(sure).not.toBeChecked();
+  await handle.fill('@Nina.Doces');
+  await handle.press('Enter');
+  await expect(page.locator('#handle-message')).toHaveText('Marque que você entende que o @ é para sempre.');
+  await sure.check();
   await handle.fill('suporte');
   await handle.press('Enter');
   await expect(page.locator('#handle-message')).toHaveText('Este @ não está disponível. Escolha outro.');
   await handle.fill('@Nina.Doces');
   await handle.press('Enter');
-  await expect(page.locator('#handle-message')).toHaveText('@ salvo.');
+  await expect(page.locator('#handle-message')).toHaveText('@ criado.');
   await expect(page.locator('#me-phone')).toContainText('@nina.doces');
+  await expect(handle).not.toBeEditable();
+  await expect(page.getByRole('button', {name: 'Criar meu @'})).toBeHidden();
+  await checked(page, 'profile with handle 320');
 
   // Another device gets in; this one ends it.
   const other = await (await browser.newContext({viewport: {width: 390, height: 844}})).newPage();

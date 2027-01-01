@@ -28,7 +28,7 @@ U = `apps/usuario/src/main.ts`.
 | VIT-13 segurança e escopo | implementado e testado | S, B, `web.go` | T2, T3 | Rascunho e logo do rascunho só para a equipe da loja; modelo por lista fechada; prévia sem visita. SEO não muda (`noindex`). |
 | CONF-01 auditoria e reúso | implementado não validado | 0056 | - | Sem motor novo. Sem baseline visual do montador. |
 | CONF-02 entrada pela vitrine | implementado e testado | V, U | T1, T4 | Com sessão abre o montador; sem sessão pede o código (0022). Link pessoal inalterado. A vitrine não lista modelos prontos, então não envia `modelo`. |
-| CONF-02 montar como visitante, sem telefone | bloqueado | - | - | Não há caminho público seguro; exige decisão e desenho de segurança (0056). |
+| CONF-02 montar como visitante, sem telefone | fora de escopo | - | - | Encerrado por decisão do proprietário: o visitante só visualiza; para fazer pedido precisa ter conta. |
 | CONF-03 experiência animada | implementado e testado | U (sem mudança no montador) | T4 | Coberto pela suíte que já existia; T1 confere que o desenho abre. |
 | CONF-04 regras e preço no servidor | implementado e testado | sem mudança | T4, testes Go | |
 | CONF-05 carrinho | implementado não validado | sem mudança | T4 | O carrinho é por loja em `sessionStorage`, não por pessoa: revisar na fase D2. |
@@ -41,7 +41,7 @@ U = `apps/usuario/src/main.ts`.
 ## Pendências com o proprietário
 
 - G7: aprovar o visual dos quatro modelos.
-- Decidir se deve existir montagem de visitante, sem telefone.
+- Decidido: não há pedido de visitante. O visitante só visualiza; para fazer pedido precisa ter conta (CONF-02 encerrado).
 
 ## Execução
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -46,13 +47,60 @@ func (s *server) proof(r *http.Request, a account.Account, current, code, shop s
 	}}
 }
 
+// accountConfirm takes the code sent by the shop whose link opened the session, and lets it see the other shops.
+// The shop comes from the session, never from the request.
+func (s *server) accountConfirm(w http.ResponseWriter, r *http.Request) {
+	a, token, ok := s.accountOf(w, r)
+	if !ok {
+		return
+	}
+	var in struct{ Code string }
+	if !comum.Decode(w, r, &in) {
+		return
+	}
+	if a.AllShops {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if !s.ByLogin.Allow("account-confirm|" + a.ID) {
+		w.Header().Set("Retry-After", "900")
+		comum.Problem(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Muitas tentativas. Aguarde alguns minutos.")
+		return
+	}
+	code := strings.TrimSpace(in.Code)
+	if a.OpenedBy == "" || code == "" {
+		needCode(w, r)
+		return
+	}
+	var result phonecode.Result
+	err := db.WithTenant(r.Context(), s.Pool, a.OpenedBy, func(tx pgx.Tx) (err error) {
+		result, err = phonecode.Check(r.Context(), tx, codePurpose(a.OpenedBy), a.Phone, code)
+		return err
+	})
+	if err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	if result != phonecode.OK {
+		needCode(w, r)
+		return
+	}
+	if err := s.Accounts.Confirm(r.Context(), token); err != nil {
+		s.Fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // accountCode sends a code to the phone of the account, from the WhatsApp of one of its shops.
 func (s *server) accountCode(w http.ResponseWriter, r *http.Request) {
 	a, _, ok := s.accountOf(w, r)
 	if !ok {
 		return
 	}
-	shops, err := s.Accounts.Shops(r.Context(), a.ID)
+	// Before the code, this is only the shop whose link opened the session: without it there is no code, and
+	// nothing more is shown.
+	shops, err := s.Accounts.Shops(r.Context(), a)
 	if err != nil {
 		s.Fail(w, r, err)
 		return
@@ -86,7 +134,7 @@ func (s *server) accountCode(w http.ResponseWriter, r *http.Request) {
 			s.Fail(w, r, err)
 			return
 		}
-		text := "Seu código para mudar a sua conta é " + code + ". Vale por " + strconv.Itoa(phonecode.TTLMinutes) +
+		text := "Seu código de confirmação da sua conta é " + code + ". Vale por " + strconv.Itoa(phonecode.TTLMinutes) +
 			" minutos. Se não foi você, ignore e não passe o código a ninguém."
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()

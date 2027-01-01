@@ -255,7 +255,7 @@ func TestGiftActorsAndRoutes(t *testing.T) {
 		t.Errorf("used without the account: %d", code)
 	}
 	// Ana herself cannot use what she gave away, and knowing her @ opens nothing.
-	e.want("PUT", "/handle", `{"handle":"ana.doces"}`, anaP.account, 200)
+	e.want("PUT", "/handle", `{"handle":"ana.doces","permanent":true}`, anaP.account, 200)
 	for _, who := range []string{grant, "@ana.doces", "ana.doces", anaP.id} {
 		p := caioP
 		if who == grant {

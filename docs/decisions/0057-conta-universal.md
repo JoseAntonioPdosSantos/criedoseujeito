@@ -8,7 +8,8 @@ Nada disso cria outro provedor de login nem cadastro sem telefone verificado.
 
 ## Identificador @
 
-- Opcional, escolhido pela pessoa em Perfil. Não é credencial, não prova posse de nada e não há busca, diretório,
+- É o identificador permanente do cliente, como o telefone (decisão do proprietário). Continua opcional para quem não
+  escolheu. Escolhido em Perfil. Não é credencial, não prova posse de nada e não há busca, diretório,
   sugestão nem consulta de disponibilidade: o único jeito de saber se um @ está livre é tentar ficar com ele.
 - Forma: 3 a 20 caracteres, `a-z`, `0-9`, ponto e sublinhado; começa por letra, termina por letra ou número, sem dois
   separadores juntos. Só ASCII, conferido antes de passar para minúsculas (o símbolo Kelvin viraria um `k`).
@@ -16,11 +17,16 @@ Nada disso cria outro provedor de login nem cadastro sem telefone verificado.
   `rn` vira `m`, `vv` vira `w`. Custo aceito: alguns nomes diferentes passam a colidir.
 - Reservados: nomes que pareceriam a plataforma (admin, suporte, oficial, pix e outros), qualquer um que contenha
   "criedoseujeito" e o endereço de qualquer loja.
-- Troca: uma vez a cada 30 dias (mudar só pontos e sublinhados não conta). O antigo, ou o de uma conta excluída, nunca
-  vai para outra pessoa; quem o deixou pode tê-lo de volta. Fica só o SHA-256 da chave (`account_handle_retired`).
-- Em uso, deixado, reservado e endereço de loja dão a mesma resposta (`409 HANDLE_UNAVAILABLE`).
+- **Escolhido uma única vez:** nunca é alterado (nem os pontos) nem removido, e nunca vai para outra pessoa. A API exige
+  `permanent: true`, a tela avisa e pede a marcação antes de criar, e o banco garante: a aplicação só pode ler e inserir
+  em `account_handle` e `account_handle_claimed` (migração 060).
+- Criá-lo exige sessão com senha ou confirmada por código: sendo para sempre, um link repassado não basta.
+- **Exclusão de conta:** o texto é apagado com a conta; o SHA-256 da chave fica, sem prazo e sem ligação com a conta,
+  para impedir o reuso. **Para revisão jurídica:** base legal, prazo e compatibilidade com o direito de eliminação.
+- Em uso, já usado, reservado e endereço de loja dão a mesma resposta (`409 HANDLE_UNAVAILABLE`).
 - Limite: 10 tentativas por hora por conta e 30 por endereço IP.
-- Migração 057, aditiva.
+- Migrações 057 e 060 (a 059 está reservada). A 060 move o @ para tabelas próprias e remove as colunas criadas na 057,
+  que nunca foram publicadas.
 
 ## Pedidos de todas as lojas
 
@@ -36,6 +42,20 @@ Nada disso cria outro provedor de login nem cadastro sem telefone verificado.
 - "Pedir de novo" abre a loja e usa o montador que já existe (`/{loja}/a?repetir=PROTOCOLO`), com preço e opções de
   hoje. Vale para os 20 pedidos mais recentes de cada loja.
 
+## Sessão aberta por link: só a loja do link, até o código
+
+- A sessão aberta por link guarda a loja que a abriu (`account_session.opened_by`). Até confirmar o código, visão geral,
+  lista, filtro, detalhe, lojas e "abrir loja" (e com ele "pedir de novo") só alcançam essa loja. Das outras não saem
+  itens, valores, datas, contagens nem nomes; qualquer outro endereço em "abrir" recebe o mesmo `403 CODE_REQUIRED`.
+- O código é o mesmo mecanismo das mudanças de conta, enviado só pelo WhatsApp da loja que abriu a sessão
+  (`POST /api/v1/account/confirm`). Sem saber qual é a loja, ou sem envio, nada mais é mostrado.
+- Cadastrar senha com o código também confirma a sessão. Sessão por e-mail e senha não muda.
+- Abrir o link de outra loja sobre uma sessão não confirmada a substitui por uma sessão daquela loja.
+- A entrada pela vitrine com código **não** conta como confirmação: o código lá é apresentado como o de fazer pedido.
+  Aceitar esse código também é uma mudança pequena, se o proprietário preferir.
+- Sessões por link abertas antes da migração não têm a loja registrada: não mostram pedido até confirmar (não há como
+  enviar o código) e vencem em um dia; abrir o link de novo resolve.
+
 ## Sessões e troca de pessoa no mesmo aparelho
 
 - Segurança lista as sessões abertas (data e forma de entrada; nada do aparelho é coletado) e encerra as outras,
@@ -49,13 +69,14 @@ Nada disso cria outro provedor de login nem cadastro sem telefone verificado.
 
 | Rota | Resposta |
 |---|---|
-| `PUT /api/v1/account/handle` `{handle}` | `200 {handle}`; `422`; `409 HANDLE_UNAVAILABLE` ou `HANDLE_TOO_SOON`; `429` |
+| `PUT /api/v1/account/handle` `{handle, permanent}` | `200 {handle}`; `403 CODE_REQUIRED`; `422`; `409 HANDLE_UNAVAILABLE` ou `HANDLE_PERMANENT`; `429` |
+| `POST /api/v1/account/confirm` `{code}` | `204`; `403 CODE_REQUIRED`; `429` |
 | `GET /api/v1/account/orders?shop=&status=&cursor=` | `200 {orders, next}`; `422` |
 | `GET /api/v1/account/orders/{shop}/{protocol}` | `200`; `404` |
 | `GET /api/v1/account/sessions` | `200 {sessions}` |
 | `DELETE /api/v1/account/sessions` | `204` |
 
-Todas pedem a sessão da conta (`401`) e recusam outra origem (`403`). `GET /api/v1/account/me` passa a trazer `handle`;
+Todas pedem a sessão da conta (`401`) e recusam outra origem (`403`). `GET /api/v1/account/me` passa a trazer `handle` e `allShops`;
 `GET /api/v1/account/shops`, `available`; `GET /api/v1/public/me`, `cartKey`.
 
 ## O que ficou de fora
@@ -69,13 +90,13 @@ Todas pedem a sessão da conta (`401`) e recusam outra origem (`403`). `GET /api
 
 ## Riscos conhecidos
 
-- **Link encaminhado.** Desde 0020 quem tem o link entra na conta e abre as outras lojas dela. Agora vê também, num só
-  lugar, itens, valores e datas de todas. Ocultar endereço e observações em Meu Espaço não impede que a pessoa abra a
-  loja e os leia pela API da loja. Alternativa a decidir: pedir o código do WhatsApp antes de mostrar outras lojas.
+- **Link encaminhado.** Quem tem o link ainda entra na conta e vê o que é da loja daquele link (endereço e observações
+  inclusive, pela API da própria loja). As outras lojas pedem o código. Foto e nome continuam editáveis por ele.
 - **Número reatribuído** continua herdando a conta (0020).
 - O resumo de um @ curto pode ser descoberto por tentativa: é dado pseudônimo, não anônimo.
 - Os limites de tentativa ficam na memória do programa.
 
 ## Reverter
 
-Voltar o código. A migração 057 é aditiva e pode ficar.
+Voltar o código da fase inteira (antes da 057): as colunas e tabelas novas podem ficar. Não há volta parcial entre a
+057 e a 060.

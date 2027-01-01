@@ -64,6 +64,16 @@ type Account struct {
 	HasPhoto    bool      `json:"hasPhoto"`
 	Via         string    `json:"via"`
 	Since       time.Time `json:"since"`
+	// AllShops: the orders of every shop are shown. A session opened by a link, which can be forwarded, only
+	// after the code sent to the phone.
+	AllShops bool `json:"allShops"`
+	// OpenedBy is the shop whose link opened the session, empty when not known.
+	OpenedBy string `json:"-"`
+}
+
+// Sees says whether this session may be shown what the person has in a shop.
+func (a Account) Sees(tenantID string) bool {
+	return a.AllShops || tenantID != "" && tenantID == a.OpenedBy
 }
 
 // Shop is a shop where the person has a link.
@@ -129,8 +139,9 @@ func Detach(ctx context.Context, tx pgx.Tx, linkID string) error {
 	return err
 }
 
-// OpenSession starts a session of the account and returns its token.
-func (s *Service) OpenSession(ctx context.Context, accountID, via string) (string, error) {
+// OpenSession starts a session of the account and returns its token. openedBy is the shop whose link opened it,
+// empty for a password.
+func (s *Service) OpenSession(ctx context.Context, accountID, via, openedBy string) (string, error) {
 	ttl := LinkSessionTTL
 	if via == ViaPassword {
 		ttl = PasswordSessionTTL
@@ -140,8 +151,9 @@ func (s *Service) OpenSession(ctx context.Context, accountID, via string) (strin
 		return "", err
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO account_session (token_hash, account_id, via, expires_at) VALUES ($1, $2, $3, now() + $4::interval)`,
-		hash(token), accountID, via, ttl)
+		INSERT INTO account_session (token_hash, account_id, via, expires_at, opened_by)
+		VALUES ($1, $2, $3, now() + $4::interval, nullif($5, '')::uuid)`,
+		hash(token), accountID, via, ttl, openedBy)
 	return token, err
 }
 
@@ -185,7 +197,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (string, Ac
 			return "", a, err
 		}
 	}
-	token, err := s.OpenSession(ctx, a.ID, ViaPassword)
+	token, err := s.OpenSession(ctx, a.ID, ViaPassword, "")
 	if err != nil {
 		return "", a, err
 	}
@@ -198,6 +210,12 @@ func (s *Service) Login(ctx context.Context, email, password string) (string, Ac
 
 func (s *Service) Logout(ctx context.Context, token string) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM account_session WHERE token_hash = $1`, hash(token))
+	return err
+}
+
+// Confirm records that who holds this session typed the code sent to the phone of the account.
+func (s *Service) Confirm(ctx context.Context, token string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE account_session SET confirmed_at = now() WHERE token_hash = $1`, hash(token))
 	return err
 }
 
@@ -253,6 +271,12 @@ func (s *Service) SetCredentials(ctx context.Context, a Account, token, email, p
 	if err := s.prove(ctx, a, proof); err != nil {
 		return err
 	}
+	// A session from a link has just shown the code: it is confirmed.
+	if a.Via != ViaPassword {
+		if err := s.Confirm(ctx, token); err != nil {
+			return err
+		}
+	}
 	hashed, err := identity.HashPassword(a.ID, password)
 	if err != nil {
 		return err
@@ -288,27 +312,22 @@ func (s *Service) Delete(ctx context.Context, a Account, proof Proof) error {
 	if err := s.prove(ctx, a, proof); err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockHandles(ctx, tx); err != nil {
-			return err
-		}
-		if err := retire(ctx, tx, a.ID); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `DELETE FROM customer_account WHERE id = $1`, a.ID)
-		return err
-	})
+	_, err := s.pool.Exec(ctx, `DELETE FROM customer_account WHERE id = $1`, a.ID)
+	return err
 }
 
-// Shops lists the shops of the account with how much was ordered in each. A
+// Shops lists the shops the session may see, with how much was ordered in each. A
 // shop that left the air is listed only while there are orders to show.
-func (s *Service) Shops(ctx context.Context, id string) ([]Shop, error) {
-	bonds, err := s.Bonds(ctx, id)
+func (s *Service) Shops(ctx context.Context, a Account) ([]Shop, error) {
+	bonds, err := s.Bonds(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
 	out := []Shop{}
 	for _, b := range bonds {
+		if !a.Sees(b.TenantID) {
+			continue
+		}
 		shop := Shop{Slug: b.Slug, Name: b.Name, Available: b.Available}
 		err := db.WithTenant(ctx, s.pool, b.TenantID, func(tx pgx.Tx) error {
 			// The orders are the shop's: they are counted inside its own tenant.
@@ -337,13 +356,15 @@ func (s *Service) ShopLink(ctx context.Context, id, slug string) (tenantID, link
 	return tenantID, linkID, err
 }
 
-const accountSelect = `SELECT a.id::text, a.phone, a.name, coalesce(a.handle, ''), coalesce(a.email::text, ''), a.password_hash IS NOT NULL, a.avatar IS NOT NULL, s.via, a.created_at `
+const accountSelect = `SELECT a.id::text, a.phone, a.name, coalesce((SELECT h.handle FROM account_handle h WHERE h.account_id = a.id), ''),
+	coalesce(a.email::text, ''), a.password_hash IS NOT NULL, a.avatar IS NOT NULL, s.via, a.created_at,
+	s.via = 'PASSWORD' OR s.confirmed_at IS NOT NULL, coalesce(s.opened_by::text, '') `
 
 // row adapts a pgx row so Authenticate can fill an Account in one place.
 type accountRow struct{ pgx.Row }
 
 func (r accountRow) scan(a *Account) error {
-	if err := r.Row.Scan(&a.ID, &a.Phone, &a.Name, &a.Handle, &a.Email, &a.HasPassword, &a.HasPhoto, &a.Via, &a.Since); err != nil {
+	if err := r.Row.Scan(&a.ID, &a.Phone, &a.Name, &a.Handle, &a.Email, &a.HasPassword, &a.HasPhoto, &a.Via, &a.Since, &a.AllShops, &a.OpenedBy); err != nil {
 		return err
 	}
 	a.PhoneHint = hint(a.Phone)

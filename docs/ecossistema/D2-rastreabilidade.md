@@ -7,7 +7,7 @@ A = `backend/internal/httpapi/account_test.go` (já existia); E = `e2e/specs/meu
 C = `e2e/specs/conta.spec.mjs` (ajustado ao menu novo); R = `TestEveryRouteBelongsToItsArea` e
 `TestEveryTableIsClassified`.
 
-Arquivos: M = migração `057`; N = `internal/account/` (`handle.go`, `space.go`, `account.go`); S =
+Arquivos: M = migrações `057` e `060`; N = `internal/account/` (`handle.go`, `space.go`, `account.go`); S =
 `httpapi/usuario/space.go` e `account.go`; O = `internal/ordering/ordering.go`; T = `apps/usuario/telas/conta.*`;
 U = `apps/usuario/src/main.ts` e `extras.ts`. Decisão: 0057.
 
@@ -24,9 +24,9 @@ U = `apps/usuario/src/main.ts` e `extras.ts`. Decisão: 0057.
 | CONTA-08 métricas sem vigilância | fora de escopo | - | - | Nenhuma métrica nova foi criada. |
 | CONTA-09 gates e evidência | bloqueado | - | - | G1 e G2 abertos: texto de privacidade precisa de revisão jurídica. |
 | ID-01 modelo e fronteiras | implementado e testado | N, S | G, A, R | A sessão da conta, mesmo posta no cookie da gestão ou da administração, recebe 401. RLS inalterada. |
-| ID-02 identificador @ | implementado e testado | M, N, S | H, G, E | Regras, homógrafos, reservados, sem reuso, concorrência, limite. A política precisa de aprovação do proprietário. |
+| ID-02 identificador @ | implementado e testado | M, N, S, T | H, G, E | Permanente: escolhido uma vez, sem troca nem remoção, garantido no banco; pede sessão confirmada e confirmação explícita. Retenção do resumo após exclusão: revisão jurídica. |
 | ID-03 login, verificação e recuperação | implementado e testado | N, S | A, G, C | Reaproveitado. A sessão anterior do navegador é encerrada no novo login. @ não entra. |
-| ID-04 sessões e link | implementado e testado | N, S | G, A, E | Listar e encerrar outras, sair encerra a loja. Ver o risco do link encaminhado (0057). Sem expiração por inatividade além dos prazos que já existiam. |
+| ID-04 sessões e link | implementado e testado | N, S, T | G, A, E | Listar e encerrar outras, sair encerra a loja. Sessão por link vê só a loja do link até o código. Sem expiração por inatividade além dos prazos que já existiam. |
 | ID-05 convidado e vínculo | implementado não validado | sem mudança | A | Vínculo só por link enviado ao telefone. Não há fluxo novo para reivindicar pedido antigo de telefone diferente, nem contestação de vínculo. |
 | ID-06 histórico autorizado | implementado e testado | S, O, N | G | Outra pessoa, outra loja, inexistente, link revogado, loja suspensa, dados apagados. |
 | ID-07 migração e apagados | implementado e testado | M | G, testes de banco | Migração só acrescenta, sem preenchimento retroativo. Não ensaiada em cópia de dados reais (não há produção). |
@@ -34,9 +34,9 @@ U = `apps/usuario/src/main.ts` e `extras.ts`. Decisão: 0057.
 
 ## Pendências com o proprietário
 
-- Decidir sobre o link encaminhado: pedir código antes de mostrar pedidos de outras lojas?
-- Aprovar a política do @ (tamanho, troca a cada 30 dias, sem reuso, reservados).
-- Revisão jurídica da Política de Privacidade, incluindo o prazo do resumo dos @ deixados.
+- Decidido e implementado: sessão por link só vê outras lojas depois do código; o @ é permanente. Confirmar se o código
+  da entrada pela vitrine também deve valer (hoje não vale).
+- Revisão jurídica da Política de Privacidade, incluindo o resumo do @ mantido, sem prazo, depois da exclusão da conta.
 - G7: aprovar o visual de Meu Espaço.
 
 ## Execução
@@ -50,3 +50,9 @@ U = `apps/usuario/src/main.ts` e `extras.ts`. Decisão: 0057.
 - Em rodadas anteriores, `templates.spec` e `voltar-da-previa.spec` falhavam porque a suíte passava de 60 links abertos
   por IP em 15 minutos. O limite ganhou `MC_LINK_IP_LIMIT`, só para os testes; o padrão continua 60.
   `fluxos-atendimento.spec` falhou uma vez e passou na repetição (já registrado na D1).
+
+### Depois das decisões sobre o link e o @
+
+- `make check`: passou.
+- `sh e2e/run.sh` (suíte completa): 225 passaram, 2 falharam, 1 pulado. `fluxos-atendimento.spec:24` passou rodando
+  sozinho; `signup.spec:321` falha também sozinho e já falhava no commit `1eae814`.

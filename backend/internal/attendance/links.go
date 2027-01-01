@@ -213,9 +213,10 @@ type Customer struct {
 	ShopName       string `json:"shopName"`
 	InstagramURL   string `json:"instagramUrl"`
 	InstagramLabel string `json:"instagramLabel"`
-	// Used by the server only: which link this is and whose number.
-	LinkID string `json:"-"`
-	Phone  string `json:"-"`
+	// Used by the server only: which shop and link this is and whose number.
+	TenantID string `json:"-"`
+	LinkID   string `json:"-"`
+	Phone    string `json:"-"`
 	// Preview is the shop looking at its own page: draft menu, nothing sent.
 	Preview bool `json:"preview,omitempty"`
 	// AccountID is the customer's account, above the shops (see package account),
@@ -352,13 +353,13 @@ func lookup(ctx context.Context, tx pgx.Tx, linkID string, records bool) (Custom
 	var enabled bool
 	err := tx.QueryRow(ctx, `
 		SELECT l.id, l.phone, l.name, t.display_name, coalesce(p.instagram_username, ''), coalesce(p.instagram_enabled, false),
-		       coalesce(p.instagram_label, ''), l.preview, coalesce(l.account_id::text, ''), l.phone_verified
+		       coalesce(p.instagram_label, ''), l.preview, coalesce(l.account_id::text, ''), l.phone_verified, l.tenant_id::text
 		FROM customer_link l
 		JOIN tenant t ON t.id = l.tenant_id
 		LEFT JOIN store_profile p ON p.tenant_id = l.tenant_id
 		WHERE l.id = $1 AND l.revoked_at IS NULL AND l.expires_at > now()
 		  AND ($2 AND NOT l.preview OR t.status = 'ATIVA' AND (l.preview OR `+shoplife.Visible+`))`, linkID, records).
-		Scan(&c.LinkID, &c.Phone, &c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel, &c.Preview, &c.AccountID, &c.Verified)
+		Scan(&c.LinkID, &c.Phone, &c.Name, &c.ShopName, &instagram, &enabled, &c.InstagramLabel, &c.Preview, &c.AccountID, &c.Verified, &c.TenantID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, ErrUnavailable
 	}

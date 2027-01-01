@@ -78,6 +78,9 @@ async function refresh() {
   $('me-phone').textContent = `${me.handle ? `@${me.handle} · ` : ''}WhatsApp ${me.phone}`;
   $('name').value = me.name;
   $('handle').value = me.handle ? `@${me.handle}` : '';
+  // Chosen once: afterwards it is only shown.
+  $('handle').readOnly = !!me.handle;
+  $('handle-sure-label').hidden = $('handle-save').hidden = !!me.handle;
   const avatar = $('avatar');
   if (me.hasPhoto) avatar.replaceChildren(el('img', {src: `/api/v1/account/photo?t=${Date.now()}`, alt: '', width: 84, height: 84}));
   else avatar.textContent = (me.name || '?').trim().slice(0, 1).toUpperCase();
@@ -110,6 +113,9 @@ async function route(moved = true) {
     if (link.getAttribute('href') === `#${current}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
   say('space-message', '');
+  // A session by link sees one shop until the code: said where that makes a difference, whether or not there is
+  // anything elsewhere.
+  $('confirm-box').hidden = me.allShops || !['visao', 'pedidos', 'pedido', 'lojas', 'perfil'].includes(name);
   if (moved) $(`h-${name}`).focus({preventScroll: true});
   try {
     await VIEWS[name](...rest.map(decodeURIComponent));
@@ -242,12 +248,35 @@ $('end-others').onclick = async () => {
 
 $('handle-form').onsubmit = async event => {
   event.preventDefault();
+  if (me.handle) return;
   if (!$('handle').value.trim()) { say('handle-message', 'Escreva o @ que você quer.', true); return; }
+  if (!$('handle-sure').checked) { say('handle-message', 'Marque que você entende que o @ é para sempre.', true); return; }
   try {
-    await call('PUT', '/handle', {handle: $('handle').value});
+    await call('PUT', '/handle', {handle: $('handle').value, permanent: true});
     await refresh();
-    say('handle-message', '@ salvo.');
+    say('handle-message', '@ criado.');
   } catch (e) { fail('handle-message', e); }
+};
+
+$('confirm-send').onclick = async () => {
+  $('confirm-send').disabled = true;
+  try {
+    const sent = await call('POST', '/code');
+    say('confirm-message', `Código enviado pelo WhatsApp de ${sent.name}.`);
+    $('confirm-code').focus();
+  } catch (e) { fail('confirm-message', e); }
+  $('confirm-send').disabled = false;
+};
+$('confirm-form').onsubmit = async event => {
+  event.preventDefault();
+  if (!$('confirm-code').value.trim()) { say('confirm-message', 'Digite o código recebido.', true); return; }
+  try {
+    await call('POST', '/confirm', {code: $('confirm-code').value});
+    $('confirm-code').value = '';
+    say('confirm-message', '');
+    await refresh();
+    await route(false);
+  } catch (e) { fail('confirm-message', e); }
 };
 
 // repeat: the order to start again from, once inside the shop.
@@ -337,6 +366,7 @@ $('creds-form').onsubmit = async event => {
     await call('PUT', '/credentials', {email, password, currentPassword: $('creds-current').value, ...proof('creds-code')});
     $('creds-password').value = ''; $('creds-current').value = ''; $('creds-code').value = '';
     await refresh();
+    $('confirm-box').hidden = true;
     say('creds-message', 'Pronto: agora você entra com este e-mail e esta senha.');
   } catch (e) { say('creds-message', e.message, true); }
   $('creds-submit').disabled = false;

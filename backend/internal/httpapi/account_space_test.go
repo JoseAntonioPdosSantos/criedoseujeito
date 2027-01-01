@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +40,20 @@ func newSpace(t *testing.T) space {
 	_, tokenB := e.askLink("b", ana)
 	me, shopA := e.enter(tokenA)
 	_, shopB := e.enter(tokenB)
+	e.confirm(me)
 	return space{e, me, shopA, shopB}
+}
+
+// confirm types the code sent to the phone, as who holds it does, so a session by link sees every shop.
+func (e *env) confirm(c *http.Cookie) {
+	e.t.Helper()
+	var sent struct{ Code string }
+	if err := json.Unmarshal([]byte(e.withCode(c, `{"x":""}`)), &sent); err != nil {
+		e.t.Fatal(err)
+	}
+	if w := e.account("POST", "/confirm", `{"code":"`+sent.Code+`"}`, c); w.Code != 204 {
+		e.t.Fatalf("confirm: %d %s", w.Code, w.Body)
+	}
 }
 
 // orderIn writes an order straight into a shop, for the link of a phone.
@@ -219,10 +233,26 @@ func TestHandle(t *testing.T) {
 	s := newSpace(t)
 	_, biaToken := s.askLink("a", "+5581911112222")
 	bia, _ := s.enter(biaToken)
-	set := func(c *http.Cookie, handle string) (int, string) {
-		body, _ := json.Marshal(map[string]string{"handle": handle})
-		w := s.account("PUT", "/handle", string(body), c)
+	_, caioToken := s.askLink("a", "+5581922223333")
+	caio, _ := s.enter(caioToken)
+	send := func(c *http.Cookie, body string) (int, string) {
+		w := s.account("PUT", "/handle", body, c)
 		return w.Code, w.Body.String()
+	}
+	set := func(c *http.Cookie, handle string) (int, string) {
+		body, _ := json.Marshal(map[string]any{"handle": handle, "permanent": true})
+		return send(c, string(body))
+	}
+	// For good: a link alone, which can be forwarded, does not choose it.
+	if code, body := set(bia, "bia.doces"); code != http.StatusForbidden || !strings.Contains(body, "CODE_REQUIRED") {
+		t.Errorf("by a link alone: %d %s", code, body)
+	}
+	s.confirm(bia)
+	// Nor without saying it is known to be for good.
+	for _, body := range []string{`{"handle":"ana.silva"}`, `{"handle":"ana.silva","permanent":false}`} {
+		if code, got := send(s.me, body); code != http.StatusUnprocessableEntity || !strings.Contains(got, "CONFIRMATION_REQUIRED") {
+			t.Errorf("%s: %d %s", body, code, got)
+		}
 	}
 	if code, body := set(s.me, "@Ana.Silva"); code != 200 || !strings.Contains(body, `"ana.silva"`) {
 		t.Fatalf("set: %d %s", code, body)
@@ -230,8 +260,25 @@ func TestHandle(t *testing.T) {
 	if w := s.account("GET", "/me", "", s.me); !strings.Contains(w.Body.String(), `"handle":"ana.silva"`) {
 		t.Errorf("me: %s", w.Body)
 	}
-	if code, _ := set(s.me, "an"); code != http.StatusUnprocessableEntity {
+	if code, _ := set(bia, "an"); code != http.StatusUnprocessableEntity {
 		t.Errorf("too short: %d", code)
+	}
+	// It is never changed, not even its dots, nor removed; sending the same again does nothing.
+	for _, h := range []string{"outra", "anasilva", "ana_silva"} {
+		if code, body := set(s.me, h); code != http.StatusConflict || !strings.Contains(body, "HANDLE_PERMANENT") {
+			t.Errorf("changed to %s: %d %s", h, code, body)
+		}
+	}
+	if code, _ := set(s.me, "ana.silva"); code != 200 {
+		t.Errorf("the same again: %d", code)
+	}
+	if code, _ := set(s.me, ""); code != http.StatusUnprocessableEntity {
+		t.Errorf("removed: %d", code)
+	}
+	for _, method := range []string{"DELETE", "POST"} {
+		if w := s.account(method, "/handle", "", s.me); w.Code < 400 {
+			t.Errorf("%s /handle: %d", method, w.Code)
+		}
 	}
 	// In use, read alike, reserved and a shop's address: one same answer.
 	var answers []string
@@ -247,45 +294,142 @@ func TestHandle(t *testing.T) {
 	if answers[0] != answers[1] || answers[0] != answers[2] || answers[0] != answers[3] {
 		t.Errorf("the answers tell the reasons apart: %q", answers)
 	}
-	// It does not change again at once; dots and underlines are not a change.
-	if code, body := set(s.me, "outra"); code != http.StatusConflict || !strings.Contains(body, "HANDLE_TOO_SOON") {
-		t.Errorf("too soon: %d %s", code, body)
-	}
-	if code, _ := set(s.me, "anasilva"); code != 200 {
-		t.Errorf("same name without the dot: %d", code)
-	}
-	// Once left, it is never somebody else's; its owner may take it back.
-	s.exec(`UPDATE customer_account SET handle_changed_at = now() - interval '31 days'`)
-	if code, _ := set(s.me, "outra.ana"); code != 200 {
-		t.Fatalf("change after the wait: %d", code)
-	}
-	if code, _ := set(bia, "ana.silva"); code != http.StatusConflict {
-		t.Errorf("a left handle went to someone else: %d", code)
-	}
-	s.exec(`UPDATE customer_account SET handle_changed_at = now() - interval '31 days'`)
-	if code, body := set(s.me, "ana.silva"); code != 200 {
-		t.Errorf("take one's own back: %d %s", code, body)
-	}
 	// The @ is not a way in, and the deletion of the account does not free it.
 	if w := s.account("POST", "/login", `{"email":"ana.silva","password":"segredo-longo-7"}`, nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("login with the handle: %d", w.Code)
 	}
-	s.wa.online = true
 	if w := s.account("DELETE", "", s.withCode(s.me, `{"currentPassword":""}`), s.me); w.Code != 204 {
 		t.Fatalf("delete: %d %s", w.Code, w.Body)
 	}
-	for _, h := range []string{"ana.silva", "outra.ana"} {
-		if code, _ := set(bia, h); code != http.StatusConflict {
+	s.confirm(caio)
+	for _, h := range []string{"ana.silva", "anasilva"} {
+		if code, _ := set(caio, h); code != http.StatusConflict {
 			t.Errorf("%s was given after the deletion: %d", h, code)
 		}
+	}
+	// What stays of a deleted account is only the hash.
+	var names, hashes int
+	if err := s.admin.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM account_handle), (SELECT count(*) FROM account_handle_claimed)`).
+		Scan(&names, &hashes); err != nil || names != 0 || hashes != 1 {
+		t.Errorf("kept: %d names, %d hashes, %v", names, hashes, err)
 	}
 	// Tries are limited.
 	last := 0
 	for range 12 {
-		last, _ = set(bia, "suporte")
+		last, _ = set(caio, "suporte")
 	}
 	if last != http.StatusTooManyRequests {
 		t.Errorf("no limit: %d", last)
+	}
+}
+
+// The database itself lets the application only add and read an @.
+func TestTheApplicationCannotChangeAHandle(t *testing.T) {
+	s := newSpace(t)
+	if w := s.account("PUT", "/handle", `{"handle":"ana.silva","permanent":true}`, s.me); w.Code != 200 {
+		t.Fatalf("set: %d %s", w.Code, w.Body)
+	}
+	for _, q := range []string{
+		`UPDATE account_handle SET handle = 'outra'`, `DELETE FROM account_handle`,
+		`UPDATE account_handle_claimed SET key_hash = '\x00'`, `DELETE FROM account_handle_claimed`,
+	} {
+		if _, err := s.pool.Exec(context.Background(), q); err == nil || !strings.Contains(err.Error(), "permission denied") {
+			t.Errorf("%s: %v", q, err)
+		}
+	}
+}
+
+// A session opened by a link, which can be forwarded, sees the shop of that link only, until the code.
+func TestASessionByLinkSeesItsShopUntilTheCode(t *testing.T) {
+	s := newSpace(t)
+	s.orderIn("a", ana, "A-UM", "CONFIRMADO", time.Hour, "")
+	s.orderIn("b", ana, "B-UM", "CONFIRMADO", 2*time.Hour, "")
+	s.exec(`UPDATE account_session SET confirmed_at = NULL`)
+	onlyA := func(when string, c *http.Cookie) {
+		t.Helper()
+		if got := protocols(s.history(c, "").Orders); got != "A-UM" {
+			t.Errorf("%s: orders %q", when, got)
+		}
+		if page := s.history(c, "?shop=loja-b"); len(page.Orders) != 0 || page.Next != "" {
+			t.Errorf("%s: filtered by the other shop: %+v", when, page)
+		}
+		if w := s.account("GET", "/orders/loja-b/B-UM", "", c); w.Code != http.StatusNotFound {
+			t.Errorf("%s: detail of the other shop: %d %s", when, w.Code, w.Body)
+		}
+		if w := s.account("GET", "/shops", "", c); w.Code != 200 || strings.Contains(w.Body.String(), "loja-b") {
+			t.Errorf("%s: shops: %d %s", when, w.Code, w.Body)
+		}
+		// Not opened either, which is what ordering again does, and the answer is the same as for no tie at all.
+		other := s.account("POST", "/shops/loja-b/open", "", c)
+		nowhere := s.account("POST", "/shops/nenhuma/open", "", c)
+		if other.Code != http.StatusForbidden || nowhere.Code != http.StatusForbidden || cookieNamed(other.Result().Cookies(), customerCookie) != nil {
+			t.Errorf("%s: open: %d and %d", when, other.Code, nowhere.Code)
+		}
+	}
+	onlyA("before the code", s.me)
+	if w := s.account("GET", "/me", "", s.me); !strings.Contains(w.Body.String(), `"allShops":false`) {
+		t.Errorf("me: %s", w.Body)
+	}
+	if w := s.account("POST", "/shops/loja-a/open", "", s.me); w.Code != 200 {
+		t.Errorf("its own shop: %d %s", w.Code, w.Body)
+	}
+
+	// The code comes from the shop of the session and only it, or from none.
+	s.wa.online = false
+	s.exec(`DELETE FROM phone_code`)
+	if w := s.account("POST", "/code", "", s.me); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("no WhatsApp: %d %s", w.Code, w.Body)
+	}
+	s.wa.online = true
+	w := s.account("POST", "/code", "", s.me)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "loja-a") {
+		t.Fatalf("code: %d %s", w.Code, w.Body)
+	}
+	code := regexp.MustCompile(`é (\d{6})`).FindStringSubmatch(s.wa.sent[len(s.wa.sent)-1])[1]
+	wrong := "000000"
+	if wrong == code {
+		wrong = "111111"
+	}
+	for _, body := range []string{`{"code":""}`, `{"code":"` + wrong + `"}`} {
+		if w := s.account("POST", "/confirm", body, s.me); w.Code != http.StatusForbidden {
+			t.Errorf("confirm with %s: %d", body, w.Code)
+		}
+	}
+	onlyA("after wrong codes", s.me)
+	if w := s.account("POST", "/confirm", `{"code":"`+code+`"}`, s.me); w.Code != 204 {
+		t.Fatalf("confirm: %d %s", w.Code, w.Body)
+	}
+	if got := protocols(s.history(s.me, "").Orders); got != "A-UM B-UM" {
+		t.Errorf("after the code: %q", got)
+	}
+
+	// Not knowing which shop opened it shows nothing and sends nothing.
+	s.exec(`UPDATE account_session SET confirmed_at = NULL, opened_by = NULL`)
+	if got := s.history(s.me, "").Orders; len(got) != 0 {
+		t.Errorf("unknown origin: %+v", got)
+	}
+	s.exec(`DELETE FROM phone_code`)
+	if w := s.account("POST", "/code", "", s.me); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("code with unknown origin: %d", w.Code)
+	}
+
+	// Opening another shop's link on this browser does not add to what the unconfirmed session sees.
+	s.exec(`UPDATE account_session SET opened_by = $1`, s.ids["a"])
+	_, tokenB := s.askLink("b", ana)
+	r := httptest.NewRequest("POST", "/api/v1/public/sessions", strings.NewReader(`{"token":"`+tokenB+`"}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.AddCookie(s.me)
+	out := httptest.NewRecorder()
+	s.handler.ServeHTTP(out, r)
+	after := cookieNamed(out.Result().Cookies(), accountCookie)
+	if after == nil {
+		t.Fatalf("no new session: %d %s", out.Code, out.Body)
+	}
+	if got := protocols(s.history(after, "").Orders); got != "B-UM" {
+		t.Errorf("after the other link: %q", got)
+	}
+	if w := s.account("GET", "/me", "", s.me); w.Code != http.StatusUnauthorized {
+		t.Errorf("the replaced session stayed: %d", w.Code)
 	}
 }
 
@@ -293,9 +437,10 @@ func TestHandleOfTwoAtOnce(t *testing.T) {
 	s := newSpace(t)
 	_, biaToken := s.askLink("a", "+5581911112222")
 	bia, _ := s.enter(biaToken)
+	s.confirm(bia)
 	codes := make(chan int, 2)
 	for h, c := range map[string]*http.Cookie{"gemeas": s.me, "gerneas": bia} {
-		go func() { codes <- s.account("PUT", "/handle", `{"handle":"`+h+`"}`, c).Code }()
+		go func() { codes <- s.account("PUT", "/handle", `{"handle":"`+h+`","permanent":true}`, c).Code }()
 	}
 	if a, b := <-codes, <-codes; a+b != 200+409 {
 		t.Errorf("two at once: %d and %d", a, b)
@@ -400,7 +545,8 @@ func TestTheSpaceIsOnlyTheAccounts(t *testing.T) {
 	staff := s.login("a@exemplo.test")
 	named := func(name, value string) *http.Cookie { return &http.Cookie{Name: name, Value: value} }
 	routes := []struct{ method, path, body string }{
-		{"PUT", "/handle", `{"handle":"ninguem"}`},
+		{"PUT", "/handle", `{"handle":"ninguem","permanent":true}`},
+		{"POST", "/confirm", `{"code":"000000"}`},
 		{"GET", "/orders", ""},
 		{"GET", "/orders/loja-a/X", ""},
 		{"GET", "/sessions", ""},

@@ -50,7 +50,7 @@ Nenhuma rota nova.
 
 - **Montar sem confirmar o telefone.** Catálogo, preço, agenda e envio exigem sessão de cliente. Não existe caminho
   público seguro, e não se criou sessão nem link falso. Abrir um contexto de visitante muda segurança e limites de abuso
-  e precisa de decisão própria. Com o WhatsApp da loja desligado, o botão leva à conversa, como já era.
+  e precisa de decisão própria. Decidido depois pelo proprietário: o visitante só visualiza; para fazer pedido precisa ter conta. Com o WhatsApp da loja desligado, o botão leva à conversa, como já era.
 - Tela de detalhe do produto com galeria, alergênicos no cartão da vitrine e sacola no cabeçalho: não existiam; os
   alergênicos continuam no montador e na cotação, e a sacola no app do pedido.
 - Escolha de tipografia pela loja.

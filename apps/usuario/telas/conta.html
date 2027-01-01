@@ -59,6 +59,18 @@
     </nav>
     <p id="space-message" class="message" role="alert"></p>
 
+    <div id="confirm-box" class="confirm-box" hidden>
+      <p>Você entrou pelo link de uma loja, que pode ter sido repassado: aqui só aparece o que é dela. Para ver as outras lojas e escolher o seu @, confirme com o código enviado ao seu WhatsApp.</p>
+      <button id="confirm-send" type="button" class="button">Enviar código de confirmação</button>
+      <form id="confirm-form" novalidate>
+        <label>Código de confirmação
+          <input id="confirm-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        </label>
+        <button class="button">Confirmar</button>
+      </form>
+      <p id="confirm-message" class="message" role="status"></p>
+    </div>
+
     <section id="view-visao" data-view aria-labelledby="h-visao">
       <h2 id="h-visao" tabindex="-1">Pedidos recentes</h2>
       <ul id="recent" class="orders-list"></ul>
@@ -111,13 +123,14 @@
       </form>
 
       <h3>Seu @</h3>
-      <p class="hint">É um apelido para reconhecerem você. Não serve para entrar na conta, não aparece em busca e não mostra nada sobre você. Depois de escolhido, só muda a cada 30 dias, e o antigo não passa para outra pessoa.</p>
+      <p class="hint">É o seu identificador. Não serve para entrar na conta, não aparece em busca e não mostra nada sobre você. É opcional, mas <strong>é escolhido uma única vez: depois não pode ser mudado nem removido</strong>, e não passa para outra pessoa.</p>
       <form id="handle-form" novalidate>
         <label>Seu @
           <input id="handle" maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-describedby="handle-rules">
           <small id="handle-rules" class="hint">De 3 a 20: letras sem acento, números, ponto ou sublinhado.</small>
         </label>
-        <button class="button">Salvar @</button>
+        <label id="handle-sure-label" class="check"><input id="handle-sure" type="checkbox"> Entendo que não poderei mudar nem remover o meu @</label>
+        <button id="handle-save" class="button">Criar meu @</button>
         <span id="handle-message" class="message" role="status"></span>
       </form>
 
@@ -169,7 +182,7 @@
 
       <details class="danger-zone">
         <summary>Excluir minha conta</summary>
-        <p>Apaga a sua conta, a foto e o acesso por e-mail e senha. Os pedidos continuam com cada loja, que os guarda pelo prazo dela. O link do WhatsApp segue abrindo a loja. O seu @ não passa para outra pessoa.</p>
+        <p>Apaga a sua conta, a foto e o acesso por e-mail e senha. Os pedidos continuam com cada loja, que os guarda pelo prazo dela. O link do WhatsApp segue abrindo a loja. O seu @ não passa para outra pessoa: para isso fica guardado, sem prazo, apenas um código calculado a partir dele.</p>
         <label id="delete-label">Senha atual
           <input id="delete-current" type="password" autocomplete="current-password" maxlength="200">
         </label>

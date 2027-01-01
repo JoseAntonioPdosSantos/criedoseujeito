@@ -19,6 +19,6 @@ func (s *Server) StartCustomerSession(w http.ResponseWriter, r *http.Request, se
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	if customer.Verified && !customer.Preview {
-		s.startAccountSession(w, r, customer.AccountID)
+		s.startAccountSession(w, r, customer.AccountID, customer.TenantID)
 	}
 }

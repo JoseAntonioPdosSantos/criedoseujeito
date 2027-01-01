@@ -27,15 +27,23 @@ func AccountToken(r *http.Request) string {
 }
 
 // startAccountSession gives the browser the session of the account behind a
-// link the system sent. A person already inside the same account keeps theirs.
-func (s *Server) startAccountSession(w http.ResponseWriter, r *http.Request, accountID string) {
+// link the system sent by a shop. A person already inside the same account keeps theirs, unless it only shows
+// another shop: then it is replaced by one of the shop whose link was opened now.
+func (s *Server) startAccountSession(w http.ResponseWriter, r *http.Request, accountID, tenantID string) {
 	if accountID == "" {
 		return
 	}
-	if have, err := s.Accounts.Authenticate(r.Context(), AccountToken(r)); err == nil && have.ID == accountID {
-		return
+	before := AccountToken(r)
+	if have, err := s.Accounts.Authenticate(r.Context(), before); err == nil && have.ID == accountID {
+		if have.Sees(tenantID) {
+			return
+		}
+		if err := s.Accounts.Logout(r.Context(), before); err != nil {
+			s.Log.Error("end the account session", "error", err)
+			return
+		}
 	}
-	token, err := s.Accounts.OpenSession(r.Context(), accountID, account.ViaLink)
+	token, err := s.Accounts.OpenSession(r.Context(), accountID, account.ViaLink, tenantID)
 	if err != nil {
 		s.Log.Error("open the account session", "error", err)
 		return // the shop still opens; only the account page asks for the link again
