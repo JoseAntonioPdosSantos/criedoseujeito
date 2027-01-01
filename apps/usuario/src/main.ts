@@ -8,7 +8,7 @@ import {icon} from './icons';
 import {productsOf, typeOf, type ConfiguredLine} from './configured';
 import {$, el} from './dom';
 import {chooseFor} from './gift';
-import {again as restoreOrder, pastOrders} from './again';
+import {again as restoreOrder, pastOrders, setOnlyGoingOn} from './again';
 import {claimCart, lines, loadLines, setLines} from './extras';
 import {myOrders, type SentOrder} from './order';
 import {readyMade} from './ready';
@@ -112,6 +112,10 @@ async function open() {
     // Nor what was put together while choosing for someone else.
     claimCart(slug + (customer.preview ? '~previa' : ''), choosing ? `${customer.cartKey}|${choosing}` : customer.cartKey);
     setupSignIn(slug, !!customer.preview);
+    setOnlyGoingOn(!customer.full && !customer.preview);
+    // Signed in as someone else: that account stays as it is, and nothing of the two is mixed.
+    if (customer.otherAccount) $('message').before(el('p', {className: 'preview-note', role: 'status', textContent:
+      'Este link é de outro número. Você continua conectado na sua conta; aqui ficam só os pedidos em andamento deste link. Para usar a conta deste número, saia da sua e abra o link de novo.'}));
     if (customer.closed) { stop('LINK_UNAVAILABLE'); return; }
     if (customer.preview) {
       // The shop looking at its own page: what is picked here is kept apart.
