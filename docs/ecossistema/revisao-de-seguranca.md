@@ -11,6 +11,14 @@ Revisão independente do código (decisões 0056 a 0060, migrações 056 a 063).
   confirmação por código da loja como prova forte sem decidir o A3.
 - Presentes, alergias e Guia seguem desligados e devem continuar assim até os gates G1, G4 e G5.
 
+## Depois desta revisão (decisão 0061)
+
+O comportamento de acesso não mudou: **A2 e A3 continuam abertos**. O dono aceitou o A2 por ora; para o A3 há um
+desenho em confirmação com ele, ainda não implementado (0061). Foram
+tratados M4, B2, B3 e B6, e entraram as chaves `space`, `platform_proof` e `number_change`, ligadas por padrão, que
+permitem conter um incidente. Nenhuma delas fecha A2 ou A3 enquanto estiver ligada. O texto abaixo é o da revisão como
+foi feita.
+
 ## Achados
 
 ### Alto
