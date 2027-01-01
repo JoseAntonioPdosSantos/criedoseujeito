@@ -35,19 +35,19 @@ func Register(mux comum.Mux, base *comum.Server) {
 		byPrice: identity.NewLimiter(600, 15*time.Minute),
 		byOrder: identity.NewLimiter(20, 15*time.Minute),
 		byPhoto: identity.NewLimiter(12, 15*time.Minute),
-		byCode:  identity.NewLimiter(5, time.Hour),
+		byCode:  identity.NewDurable(base.Pool, "account-code", 5, time.Hour),
 
-		byHandle:   identity.NewLimiter(10, time.Hour),
-		byHandleIP: identity.NewLimiter(30, time.Hour),
+		byHandle:   identity.NewDurable(base.Pool, "handle", 10, time.Hour),
+		byHandleIP: identity.NewDurable(base.Pool, "handle-ip", 30, time.Hour),
 
 		byFeedback: identity.NewLimiter(30, 15*time.Minute),
 
-		byInvite:   identity.NewLimiter(10, time.Hour),
-		byRedeem:   identity.NewLimiter(10, time.Hour),
-		byRedeemIP: identity.NewLimiter(30, time.Hour),
+		byInvite:   identity.NewDurable(base.Pool, "invite", 10, time.Hour),
+		byRedeem:   identity.NewDurable(base.Pool, "redeem", 10, time.Hour),
+		byRedeemIP: identity.NewDurable(base.Pool, "redeem-ip", 30, time.Hour),
 
-		byProof:   identity.NewLimiter(10, time.Hour),
-		byProofIP: identity.NewLimiter(30, time.Hour),
+		byProof:   identity.NewDurable(base.Pool, "account-proof", 10, time.Hour),
+		byProofIP: identity.NewDurable(base.Pool, "account-proof-ip", 30, time.Hour),
 	}
 	s.giftRoutes(mux)
 	mux.HandleFunc("GET /api/v1/public/orders/{protocol}/feedback", s.orderFeedback)

@@ -112,9 +112,9 @@ func NewServer(pool *pgxpool.Pool, links *attendance.Links, wa WhatsApp, store *
 	}
 	s := &Server{Vault: links.Vault, Mail: mail, ConfirmEmail: confirm,
 		Pool: pool, Links: links, WhatsApp: wa, Store: store, Identity: ids, Accounts: accounts, Log: log,
-		ByLink:  identity.NewLimiter(linksPerIP(), 15*time.Minute),
-		ByIP:    identity.NewLimiter(loginsPerIP(), 15*time.Minute),
-		ByLogin: identity.NewLimiter(5, 15*time.Minute),
+		ByLink:  identity.NewDurable(pool, "link-ip", linksPerIP(), 15*time.Minute),
+		ByIP:    identity.NewDurable(pool, "login-ip", loginsPerIP(), 15*time.Minute),
+		ByLogin: identity.NewDurable(pool, "login", 5, 15*time.Minute),
 		Gift:    gift.New(pool, links.Vault),
 		Proof:   phoneproof.New(pool, links.Vault),
 	}

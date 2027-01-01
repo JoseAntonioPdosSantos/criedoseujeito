@@ -309,6 +309,9 @@ func Sweep(ctx context.Context, pool *pgxpool.Pool, store *photos.Store, log *sl
 		`DELETE FROM gift_grant WHERE revoked_at IS NOT NULL`,
 		// Proofs of a phone by message live for minutes (decision 0060).
 		`DELETE FROM phone_proof WHERE expires_at <= now()`,
+		// Limits past their window, and the trail of sensitive actions after 180 days (decision 0061).
+		`DELETE FROM rate_limit WHERE expires_at <= now()`,
+		`DELETE FROM security_event WHERE at < now() - interval '180 days'`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
 			log.Error("retention of gifts failed", "error", err)
