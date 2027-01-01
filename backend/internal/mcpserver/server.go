@@ -318,14 +318,25 @@ func (s *server) call(t *mcpbusiness.Tool) mcp.ToolHandler {
 	}
 }
 
-// masked keeps of the arguments what is a date, a number, a switch or a fixed word.
+// trail names the text arguments that may go to the trail: days, months, identifiers and fixed words.
+var trail = map[string]bool{"acao": true, "avaliacao": true, "conexao": true, "data": true, "decisao": true, "fim": true, "inicio": true,
+	"inscricao": true, "lote": true, "mes": true, "para_quando": true, "pedido": true, "publico": true, "uf": true, "unidade": true}
+
+// masked keeps of the arguments what is a number, a switch or one of the text fields of the trail. Every other text
+// stays out, also of a tool added later.
 func masked(args json.RawMessage) map[string]any {
 	var v map[string]any
 	_ = json.Unmarshal(args, &v)
-	delete(v, "cursor")
-	// Free text stays out of the trail.
-	for _, k := range []string{"resposta", "observacao", "motivo", "descricao", "nome", "categoria", "item", "produto", "chave"} {
-		delete(v, k)
+	for k, x := range v {
+		switch text := x.(type) {
+		case float64, bool:
+		case string:
+			if !trail[k] || len(text) > 40 {
+				delete(v, k)
+			}
+		default:
+			delete(v, k)
+		}
 	}
 	return v
 }
