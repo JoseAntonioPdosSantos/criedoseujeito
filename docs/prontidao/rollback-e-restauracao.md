@@ -68,8 +68,9 @@ novo com repetição idempotente, link novo, conta nova, apagar cliente sem pedi
 Faça da pasta do repositório. `D` é a pasta da instância.
 
 1. Feche a entrada: `sh infra/compose.sh D stop proxy`.
-2. **Antes de qualquer outra coisa**, tire a cópia da publicação de `D/backup/` (a publicação seguinte a apaga) e faça
-   outra do estado atual:
+2. **Antes de qualquer outra coisa**, tire as cópias de `D/backup/` (a próxima publicação que terminar bem apaga as
+   anteriores; depois de uma publicação que não termina, a cópia de antes dela é mantida até a seguinte que terminar) e
+   faça outra do estado atual:
    ```sh
    mkdir -p D/guardado && cp D/backup/*.dump D/guardado/
    (umask 077; sh infra/compose.sh D exec -T db pg_dump -U postgres -Fc <banco> > D/guardado/antes-da-volta.dump)
@@ -86,7 +87,8 @@ Faça da pasta do repositório. `D` é a pasta da instância.
    sh infra/compose.sh D up -d --no-build
    ```
    Se alguma `anterior` não for a versão desejada, construa a partir de um `git worktree` do commit desejado, com o mesmo
-   `.env`. Não rode `publicar.sh` para voltar: ele faz nova cópia e apaga a de antes.
+   `.env`. Não rode `publicar.sh` para voltar: ele faz nova cópia e, terminando bem, apaga as de
+   antes.
 5. Confira: `curl -sf http://127.0.0.1:<porta>/readyz`, entrada da dona, lista de pedidos.
 6. Ao publicar de novo a versão atual, anule o que a versão antiga marcou sem prova:
    ```sql

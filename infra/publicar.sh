@@ -6,7 +6,9 @@
 #
 # See compose.sh for what the folder has. The previous images stay tagged
 # "anterior". Only one copy of the database is kept in backup/, the one made by
-# this publication; the ones before are removed when it ends well.
+# this publication; the ones before are removed when it ends well. After a
+# publication that did not end well, the copy made before it is kept too, until
+# the next one that does.
 set -eu
 [ $# -eq 1 ] || { sed -n '2,9p' "$0"; exit 2; }
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -48,6 +50,12 @@ dump="$D/backup/$database-$(date +%Y%m%d-%H%M%S).dump"
 compose exec -T db pg_restore --list < "$dump" >/dev/null || { echo "backup ilegível: nada foi trocado" >&2; exit 1; }
 echo "backup: $dump"
 
+# From here on the database may change. Until a publication ends well, the copy from before the first attempt is the
+# one known to be good: its name is noted, and the next attempts do not remove it.
+unfinished="$D/backup/.incompleta-$database"
+[ -f "$unfinished" ] || echo "$dump" >"$unfinished"
+good=$(cat "$unfinished")
+
 compose up -d
 address=127.0.0.1:$(setting MC_PORT 8090)
 for _ in $(seq 150); do
@@ -56,8 +64,9 @@ for _ in $(seq 150); do
     # The pattern is the exact name given above, so that nothing else in the folder is touched.
     d='[0-9]'
     for old in "$D/backup/$database"-$d$d$d$d$d$d$d$d-$d$d$d$d$d$d.dump; do
-      [ "$old" = "$dump" ] || rm -f -- "$old"
+      [ "$old" = "$dump" ] || [ "$old" = "$good" ] || rm -f -- "$old"
     done
+    rm -f -- "$unfinished"
     echo "pronto em http://$address"; exit 0
   fi
   sleep 0.2
