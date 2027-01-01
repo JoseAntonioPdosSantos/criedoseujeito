@@ -80,3 +80,4 @@ body.studio main:fullscreen #panel{flex:1}
 .test-link button,.test-link select,.test-link input{min-height:44px}
 #test-url-box{display:block;margin-bottom:8px}
 #test-url{width:100%}
+.stage:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}

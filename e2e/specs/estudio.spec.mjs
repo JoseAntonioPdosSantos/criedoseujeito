@@ -77,6 +77,11 @@ test('the simulator fills the working area and shows each screen size', async ({
   await page.getByRole('button', {name: 'Aumentar o zoom'}).click();
   expect(await shown()).toBeGreaterThan(fitted);
   expect(await widthInside(page)).toBe(768);
+  // Zoomed in, the screen is scrolled: it has to be reachable from the keyboard.
+  const stage = page.locator('#pane-main .stage');
+  for (let i = 0; i < 6; i++) await page.getByRole('button', {name: 'Aumentar o zoom'}).click();
+  expect(await stage.evaluate(s => s.scrollWidth > s.clientWidth || s.scrollHeight > s.clientHeight)).toBe(true);
+  expect(await serious(page)).toEqual([]);
   await page.getByRole('button', {name: 'Ajustar à área'}).click();
   expect(await shown()).toBe(fitted);
 
@@ -96,8 +101,12 @@ test('the simulator fills the working area and shows each screen size', async ({
       await page.setViewportSize({width, height});
       const toggle = page.locator('#nav-toggle');
       if ((await toggle.getAttribute('aria-pressed')) !== String(closed)) await toggle.click();
-      await page.waitForTimeout(500);
       const label = `${width}x${height}${closed ? ' menu recolhido' : ''}`;
+      // The screen is laid out again after the room changes: wait for that, not for a length of time.
+      await expect.poll(() => page.evaluate(() => {
+        const box = document.getElementById('workspace').getBoundingClientRect(), device = document.querySelector('#pane-main .device').getBoundingClientRect();
+        return device.left >= box.left - 1 && device.right <= box.right + 1;
+      }), label).toBe(true);
       expect(await sideways(page.mainFrame()), label).toBeLessThanOrEqual(0);
       const box = await page.locator('#workspace').boundingBox();
       if (width >= 1024) expect(box.y + box.height, label).toBeLessThanOrEqual(height + 1);
