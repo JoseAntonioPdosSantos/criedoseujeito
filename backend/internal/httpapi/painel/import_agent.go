@@ -14,6 +14,7 @@ import (
 	"criedoseujeito/api/internal/branding"
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/discover"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/importer"
 	"criedoseujeito/api/internal/importkey"
@@ -221,6 +222,9 @@ func (s *server) importProfile(w http.ResponseWriter, r *http.Request, p importk
 			cur.InstagramEnabled = *in.InstagramEnabled
 		}
 		if err := tenant.Update(r.Context(), tx, cur); err != nil {
+			return err
+		}
+		if err := discover.Reindex(r.Context(), tx); err != nil {
 			return err
 		}
 		out, err = tenant.Get(r.Context(), tx)

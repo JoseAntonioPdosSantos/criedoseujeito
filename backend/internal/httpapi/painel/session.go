@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/discover"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/org"
@@ -130,6 +131,9 @@ func (s *server) putSettings(w http.ResponseWriter, r *http.Request, p identity.
 	}
 	err := db.WithTenant(r.Context(), s.Pool, p.TenantID, func(tx pgx.Tx) (err error) {
 		if err := tenant.Update(r.Context(), tx, in); err != nil {
+			return err
+		}
+		if err := discover.Reindex(r.Context(), tx); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(r.Context(), `

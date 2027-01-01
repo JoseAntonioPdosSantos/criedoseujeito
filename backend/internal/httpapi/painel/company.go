@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/db"
+	"criedoseujeito/api/internal/discover"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/safety"
@@ -40,6 +41,10 @@ func (s *server) putCompany(w http.ResponseWriter, r *http.Request, p identity.P
 			return err
 		}
 		if out, err = tenant.SaveCompany(r.Context(), tx, in); err != nil {
+			return err
+		}
+		// Where the search between shops looks for this shop follows the city (decision 0067).
+		if err := discover.Reindex(r.Context(), tx); err != nil {
 			return err
 		}
 		if before.ContactEmail != out.ContactEmail || before.ContactPhone != out.ContactPhone {

@@ -161,6 +161,7 @@ painel GET /api/v1/shop/costs/sheets
 painel GET /api/v1/shop/costs/sheets/{id}
 painel GET /api/v1/shop/costs/targets
 painel GET /api/v1/shop/deliveries
+painel GET /api/v1/shop/discovery
 painel GET /api/v1/shop/flows
 painel GET /api/v1/shop/flows/{id}
 painel GET /api/v1/shop/guide
@@ -201,6 +202,8 @@ painel GET /oauth/authorize
 painel GET /oauth/conexoes
 painel GET /oauth/estilo.css
 painel GET /oauth/hora.js
+painel GET /painel/descoberta
+painel GET /painel/descoberta.css
 painel PATCH /api/v1/shop/whatsapp/connections/{id}
 painel POST /api/v1/import/brand/logo
 painel POST /api/v1/import/photos
@@ -278,6 +281,7 @@ painel POST /oauth/authorize
 painel POST /oauth/conexoes
 painel POST /oauth/revoke
 painel POST /oauth/token
+painel POST /painel/descoberta
 painel PUT /api/v1/import/products
 painel PUT /api/v1/import/profile
 painel PUT /api/v1/import/theme
@@ -291,6 +295,7 @@ painel PUT /api/v1/shop/costs/ingredients/{id}
 painel PUT /api/v1/shop/costs/policy
 painel PUT /api/v1/shop/costs/reference
 painel PUT /api/v1/shop/costs/sheets/{id}
+painel PUT /api/v1/shop/discovery
 painel PUT /api/v1/shop/flows/{id}
 painel PUT /api/v1/shop/guide/profile
 painel PUT /api/v1/shop/identity

@@ -457,6 +457,7 @@ func TestOwnShopsAreNotAConflict(t *testing.T) {
 // is read, and the production role, which has no screens yet, gets only who they are and which shop it is.
 func TestEveryShopRouteChecksTheShopAndTheRole(t *testing.T) {
 	t.Setenv("MC_FEATURE_GUIDE", "on") // off, its routes do not exist (decision 0059)
+	t.Setenv("MC_FEATURE_DISCOVER", "on")
 	e := setup(t)
 	owner := e.login("a@exemplo.test")
 	e.newUser("producao@exemplo.test")

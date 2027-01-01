@@ -1,0 +1,50 @@
+{{define "page"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Busca entre lojas · Crie do Seu Jeito</title>
+<link rel="stylesheet" href="/painel/descoberta.css">
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+<h1>Busca entre lojas</h1>
+<p>{{.V.Shop.Name}}</p>
+{{with .Problem}}<p class="erro" role="alert">{{.}}</p>{{end}}
+{{if .Saved}}<p role="status"><strong>Salvo.</strong></p>{{end}}
+<p>Situação: <span class="estado">{{index .States .V.Status.State}}</span></p>
+{{if .V.Status.Missing}}<h2>O que falta</h2>
+<ul>{{range .V.Status.Missing}}<li>{{.Message}}</li>{{end}}</ul>{{end}}
+<p class="nota">Aparecer na busca é uma escolha separada de publicar a vitrine: a sua página continua no mesmo endereço, com ou sem adesão, e você pode sair quando quiser.</p>
+<form method="post" action="{{.Action}}">
+<fieldset>
+<legend>Como a loja atende</legend>
+<label class="opcao"><input type="checkbox" name="pickup" value="1"{{if .V.Profile.Pickup}} checked{{end}}> <span>Retirada</span></label>
+<label class="opcao"><input type="checkbox" name="delivery" value="1"{{if .V.Profile.Delivery}} checked{{end}}> <span>Entrega <small>as regiões e taxas são as do cardápio</small></span></label>
+</fieldset>
+<label for="radius">Raio de entrega em km (opcional)</label>
+<input id="radius" name="radiusKm" inputmode="numeric" value="{{.V.Profile.RadiusKm}}">
+<label for="lat">Latitude aproximada (opcional)</label>
+<input id="lat" name="latitude" inputmode="decimal" value="{{coordinate .V.Profile.Latitude}}" aria-describedby="position">
+<label for="lon">Longitude aproximada (opcional)</label>
+<input id="lon" name="longitude" inputmode="decimal" value="{{coordinate .V.Profile.Longitude}}" aria-describedby="position">
+<p class="nota" id="position">A posição é guardada com cerca de um quilômetro de precisão e nunca é mostrada.</p>
+<label for="ibge">Código IBGE da cidade (opcional)</label>
+<input id="ibge" name="ibgeCode" inputmode="numeric" value="{{.V.Profile.IBGECode}}">
+<div class="acoes">
+<button type="submit" name="action" value="join">{{if .V.Profile.OptedIn}}Salvar{{else}}Aderir à busca{{end}}</button>
+{{if .V.Profile.OptedIn}}<button type="submit" name="action" value="leave" class="secundario" formnovalidate>Sair da busca</button>{{end}}
+</div>
+</form>
+<h2>O que as pessoas veem</h2>
+<ul class="lista">
+<li><p><strong>{{.V.Shop.Name}}</strong>{{if .V.Shop.New}} <span class="estado">loja nova</span>{{end}}</p>
+<p class="nota">{{.V.Shop.City}}{{with .V.Shop.State}}/{{.}}{{end}}{{with .V.Shop.District}} · {{.}}{{end}}{{with .V.Shop.Address}} · {{.}}{{end}}</p>
+<p class="nota">{{len .V.Products}} produto(s) à venda.</p></li>
+</ul>
+<p class="nota">O endereço completo só aparece se você marcou que ele é público no cadastro da empresa.</p>
+<p class="nota"><a href="/painel">Voltar ao painel</a></p>
+</main>
+</body>
+</html>{{end}}
