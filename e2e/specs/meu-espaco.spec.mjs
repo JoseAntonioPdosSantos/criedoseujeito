@@ -1,6 +1,6 @@
 // The person's own space (decision 0057): the sections, the orders of every shop, the @, the sessions, ordering
 // again, and a cart that is never handed to another person on the same device.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {createAccount, sql} from './account-helper.mjs';
 

@@ -1,5 +1,5 @@
 // Enter in any field of a sign-in screen presses "Entrar", once.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 
 const screens = [
   {path: '/login', email: '#login-email', password: '#login-password'},

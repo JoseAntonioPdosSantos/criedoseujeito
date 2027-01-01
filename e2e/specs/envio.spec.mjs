@@ -1,6 +1,6 @@
 // The shop sends an order from its own preview: it sees what a customer would,
 // and nothing is kept.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 
 test('sending from the preview shows the confirmation and keeps nothing', async ({page, browser}) => {
   await page.goto('/painel');

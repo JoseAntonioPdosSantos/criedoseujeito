@@ -1,7 +1,7 @@
 // Trust, publication and reputation, end to end: who sells, what appears to the public, what the customer
 // confirms and says, and what the platform does about it.
 import {readFileSync} from 'node:fs';
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import {fillSignup} from './cadastro-helper.mjs';
 
 const PASSWORD = 'senha-de-teste-e2e';

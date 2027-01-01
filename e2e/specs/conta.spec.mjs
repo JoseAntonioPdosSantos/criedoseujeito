@@ -1,7 +1,7 @@
 // The customer's account (decision 0063), on a phone 320px wide: a link of the shop serves to order and to make the
 // account; the e-mail is confirmed by its link; the @ is offered; a forgotten password is set by a link sent to the
 // e-mail; and signed in, a link lowers nothing.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {readFileSync} from 'node:fs';
 import {knownCode, mailToken} from './account-helper.mjs';

@@ -1,6 +1,6 @@
 // The containment switches (decision 0061): with the space off the account says so in plain words, the server
 // refuses what is of every shop and the shop of the link goes on.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createAccount, sql} from './account-helper.mjs';

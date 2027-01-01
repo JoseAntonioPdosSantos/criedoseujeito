@@ -1,5 +1,5 @@
 // The guide takes the shop straight to each product it sells.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import {signUp} from './cadastro-helper.mjs';
 
 test('the second step opens each product on sale, never the list again', async ({page}) => {

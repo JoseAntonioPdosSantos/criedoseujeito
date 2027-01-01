@@ -1,6 +1,6 @@
 // Readiness round: the rights over one's own data (E-V2-08), "já tenho conta" inside a shop and the shop page in
 // its hardest states (E-V2-13).
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';

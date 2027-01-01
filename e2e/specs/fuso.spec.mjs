@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 
 // Cada pessoa vê os horários no próprio fuso (decisão 0039).
 test.use({timezoneId: 'America/Manaus'});

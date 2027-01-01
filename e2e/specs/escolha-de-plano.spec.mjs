@@ -1,5 +1,5 @@
 // Choosing the plan right after the signup, when the platform asks for it.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {fillSignup} from './cadastro-helper.mjs';
 

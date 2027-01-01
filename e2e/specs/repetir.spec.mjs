@@ -1,6 +1,6 @@
 // A customer who always orders the same thing finds the earlier order, orders it
 // again, changes what they want and sends it like any other.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 
 const radio = (page, name) => page.getByRole('radio', {name});
 const step = (page, name) => page.locator('#steps').getByRole('button', {name});

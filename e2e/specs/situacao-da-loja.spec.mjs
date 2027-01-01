@@ -1,5 +1,5 @@
 // Congelar, desativar e excluir a loja (decisão 0047).
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp} from './cadastro-helper.mjs';
 

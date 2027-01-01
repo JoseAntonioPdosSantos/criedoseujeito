@@ -1,6 +1,6 @@
 // The templates of the shop page (decision 0056): chosen in "Aparência e marca" with a draft and a preview,
 // four arrangements of the same page, the builder offered only where there is one.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const password = 'senha-de-teste-e2e';

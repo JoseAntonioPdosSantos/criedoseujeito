@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 // A chave de importação (decisão 0037): a administração emite, vê o estado e revoga; o segredo aparece uma vez.

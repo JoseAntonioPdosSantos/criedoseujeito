@@ -108,7 +108,12 @@ type env struct {
 // setup creates shops A and B, each with an owner, and an attendant in A.
 func setup(t *testing.T) *env {
 	t.Helper()
-	d := testdb.New(t)
+	return setupOn(t, testdb.New(t))
+}
+
+// setupOn is the same over a database the caller made, as one stopped at an earlier migration.
+func setupOn(t *testing.T, d testdb.DB) *env {
+	t.Helper()
 	ctx := context.Background()
 	pool, err := db.Open(ctx, d.App)
 	if err != nil {

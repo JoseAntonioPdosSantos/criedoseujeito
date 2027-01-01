@@ -1,6 +1,6 @@
 // Várias lojas de uma conta, equipe, rede de franquias e a administração disso (decisão 0043).
 import {mkdirSync, readFileSync} from 'node:fs';
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp} from './cadastro-helper.mjs';
 

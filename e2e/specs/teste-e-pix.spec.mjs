@@ -1,5 +1,5 @@
 // The test link of a private shop, the Pix receipt and what a smaller plan asks first (decision 0055).
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp} from './cadastro-helper.mjs';
 

@@ -1,6 +1,6 @@
 // A tick box answers only to itself and its words, not to the rest of its line.
 import {fillSignup} from './cadastro-helper.mjs';
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 
 test('clicking the empty end of the line does not tick the box', async ({page}) => {
   const stamp = Date.now().toString(36);

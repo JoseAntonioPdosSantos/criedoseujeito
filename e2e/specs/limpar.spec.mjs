@@ -1,5 +1,5 @@
 // A choice that was made can be taken back: a size, a date and its time.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import {readFileSync} from 'node:fs';
 
 // The seeded customer link: no login here, so the suite stays under the per-address limit.

@@ -1,6 +1,6 @@
 // "Ver como cliente" uses the whole working area of the panel, at every width,
 // and the customer's page answers to the width of the screen it is given.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
 const shots = process.env.SHOTS;

@@ -1,7 +1,7 @@
 // The whole way across the ecosystem: two shops of different brands and one customer of both. From the shop page to
 // the builder, the order, the shop accepting it, the customer's own space, and a shop that stops taking orders.
 // Everything is made up, in the database the suite drops at the end.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {createAccount} from './account-helper.mjs';
 import {execFileSync} from 'node:child_process';

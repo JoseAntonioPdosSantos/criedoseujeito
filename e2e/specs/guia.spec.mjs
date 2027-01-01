@@ -1,7 +1,7 @@
 // The shop's guide and its curation (decision 0059). Off by default: the first test shows that with the suite's own
 // programs nothing of it appears. The others run a second set of the same programs with it on. What is published
 // here is synthetic, marked [TESTE], in a database that is dropped at the end.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {execFileSync, spawn, spawnSync} from 'node:child_process';
 import {mkdirSync, openSync} from 'node:fs';

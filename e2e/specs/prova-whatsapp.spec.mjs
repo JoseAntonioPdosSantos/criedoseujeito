@@ -1,7 +1,7 @@
 // The proof of the phone by a message sent to the platform (decision 0060), on a phone 320px wide: the administrator
 // pairs the platform's number, a visitor enters a shop without typing a number, and who is signed in proves a new
 // number. The WhatsApp is simulated.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {ON, password, startSimulated, scan, writes, shopCode} from './wasim-helper.mjs';
 import {mailToken} from './account-helper.mjs';

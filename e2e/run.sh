@@ -8,8 +8,8 @@ work=$root/e2e/.server
 mkdir -p "$work"
 set -a; . ./.env; set +a
 # Playwright needs a current Node; the system one may be old.
-if [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -lt 18 ]; then
-  newest=$(ls -d "$HOME"/.nvm/versions/node/v2*/bin 2>/dev/null | sort -V | tail -1)
+if [ "$(node -p 'const m = +process.versions.node.split(".")[0]; m >= 18 && m % 2 === 0' 2>/dev/null)" != true ]; then
+  newest=$(ls -d "$HOME"/.nvm/versions/node/v2[024]*/bin 2>/dev/null | sort -V | tail -1) # long-term releases only
   [ -n "$newest" ] || { echo "instale o Node 20 ou mais novo"; exit 1; }
   PATH=$newest:$PATH
 fi
@@ -81,6 +81,9 @@ for s in prontidao1 prontidao2 lotada; do
   "$work/bin/ferramentas" create-shop -slug $s -name "Loja $s" -email $s@exemplo.test >/dev/null
   "$work/bin/ferramentas" load-catalog -slug $s -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 done
+# emulated phones and keyboard: a shop of its own
+"$work/bin/ferramentas" create-shop -slug aparelhos -name "Loja Aparelhos" -email aparelhos@exemplo.test >/dev/null
+"$work/bin/ferramentas" load-catalog -slug aparelhos -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/bin/ferramentas" create-shop -slug vazia -name "Loja vazia" -email vazia@exemplo.test >/dev/null
 "$work/bin/ferramentas" create-shop -slug confianca -name "Confeitaria Confiança" -email confianca@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug confianca -file "$root/docs/product/catalogo-ficticio.json" >/dev/null

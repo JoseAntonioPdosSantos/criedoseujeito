@@ -1,5 +1,5 @@
 // A shop sets its agenda on a phone: with no limit first, then one for each production.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {signUp} from './cadastro-helper.mjs';
 

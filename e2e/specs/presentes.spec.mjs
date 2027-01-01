@@ -1,6 +1,6 @@
 // Gifts and declared allergies (decision 0058). They are off by default: the first test shows that with the suite's
 // own programs nothing of them appears. The others run a second set of the same programs with them on.
-import {test, expect} from '@playwright/test';
+import {test, expect} from './base.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {execFileSync, spawn} from 'node:child_process';
 import {mkdirSync, openSync} from 'node:fs';
