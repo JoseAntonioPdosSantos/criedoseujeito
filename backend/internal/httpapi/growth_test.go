@@ -129,6 +129,9 @@ func TestMCPCampaignIsOnlyADraft(t *testing.T) {
 	if a := e.call(owner.Access, "growth_oportunidades", map[string]any{}); a.Status != "ok" {
 		t.Errorf("opportunities: %s", a.raw)
 	}
+	if a := e.call(owner.Access, "growth_resultados", map[string]any{}); a.Status != "ok" || !strings.Contains(a.raw, "simulador") {
+		t.Errorf("results: %s", a.raw)
+	}
 	id := e.prepared(owner.Access, "growth_preparar_campanha", map[string]any{"publico": "ALL", "assunto": "Novidade", "mensagem": "Temos bolos novos."})
 	if got := e.approve(cookie, "a", id, "allow", password); got != 303 {
 		t.Fatalf("approve: %d", got)

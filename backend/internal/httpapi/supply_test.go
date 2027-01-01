@@ -249,6 +249,26 @@ func TestMCPSupplies(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM supply_request`); n != 1 {
 		t.Errorf("requests: %d", n)
 	}
+	// Joining a joint purchase is prepared, approved and run the same way, and charges nothing.
+	e.supplier("forno@exemplo.test", "SE")
+	lot, err := supply.NewLot(t.Context(), e.pool, "forno@exemplo.test", supply.Lot{Item: "Açúcar", Kind: "mass", PackMilli: 5_000_000, PriceCents: 2000,
+		MinPacks: 10, ClosesAt: time.Now().Add(time.Hour), Pickup: "Retirada no centro", Terms: "Sem cobrança; intenção."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	join := e.prepared(out.Access, "supply_aderir_compra_coletiva", map[string]any{"lote": lot, "embalagens": 4})
+	if n := e.count(`SELECT count(*) FROM group_pledge`); n != 0 {
+		t.Fatalf("pledged before approval: %d", n)
+	}
+	if code := e.approve(a, "a", join, "allow", password); code >= http.StatusBadRequest {
+		t.Fatalf("approve pledge: %d", code)
+	}
+	if got := e.call(out.Access, "business_executar_acao", map[string]any{"acao": join, "chave": "chave-de-lote-mcp-1"}); got.Status != "ok" {
+		t.Fatalf("pledge: %s", got.raw)
+	}
+	if n := e.count(`SELECT count(*) FROM group_pledge WHERE packs = 4`); n != 1 {
+		t.Errorf("pledges: %d", n)
+	}
 	t.Setenv("MC_FEATURE_SUPPLY", "")
 	if w, _ := e.rpc(out.Access, "tools/list", map[string]any{}); w.Code != http.StatusForbidden {
 		t.Errorf("a connection of permissions that no longer exist: %d %s", w.Code, w.Body)
