@@ -1,0 +1,149 @@
+requisito_id,dono,tranche,requisito,status_tecnico,status_liberacao,arquivo_implementacao,test_id,resultado,evidencia,commit_sha,bloqueio,proxima_acao,responsavel
+REQ-00-01,00,F0,Visão de plataforma e oito domínios; expansão por segmentos; efeito de rede,NOT_STARTED,NOT_STARTED,,,,,,Mapa de domínios e verticais não escrito nesta tranche,Escrever com o dono antes de F2a,00
+REQ-00-02,00,F0,Baseline antes da tranche; existência vs proposta; conflitos e preservação,PASS,RELEASE_READY,docs/mcp/baseline.md,make check,Passou antes de qualquer mudança,docs/mcp/baseline.md,a8c4ce7,,Revisão independente e piloto antes de ligar,00
+REQ-00-03,00,F0,"Monetização de SaaS, copiloto, rede, RFQ, Personal, Events, Supply, Connect, Intelligence, patrocínio",NOT_STARTED,NOT_STARTED,,,,,,Fora desta tranche,Detalhar com o dono,00
+REQ-00-04,00,F0,Atribuição de origem e unit economics; cancelamento e disputa,NOT_STARTED,NOT_STARTED,,,,,,Fora desta tranche,Detalhar com o dono,00
+REQ-00-05,00,F0,"Roadmap F0–F8, dependências e piloto real",IN_PROGRESS,BLOCKED,docs/mcp/progress.csv,,,,,Piloto real não ocorreu,Registrar checkpoints a cada tranche,00
+REQ-00-06,00,F0,"Métricas de uso, latência, qualidade, conversão, GMV, custo, segurança, cobertura e retenção",NOT_STARTED,NOT_STARTED,,,,,,Fora desta tranche,Detalhar com o dono,00
+REQ-00-07,00,F0,"Coordenação, decisões, riscos, fontes, PR e revisão final",IN_PROGRESS,NOT_STARTED,docs/mcp/progress.csv,,,,,Coordenação segue até a revisão final,Atualizar o registro a cada tranche,00
+REQ-01-01,01,F1,"Núcleo Go, proxy, MCP adapter, RLS e projeção segregada",IN_PROGRESS,BLOCKED,backend/internal/mcpserver,backend/internal/httpapi/mcp_test.go,,,,"Núcleo, adaptador e RLS prontos; projeção pública segregada depende do Discover",Criar a projeção em F2a,01
+REQ-01-02,01,F1,"Negociação e contratos MCP; schema, envelope, erro, versionamento e limites",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpserver; backend/internal/mcpbusiness,TestMCPContractOfTheTools; TestMCPWithTheOfficialClient,Passou,backend/internal/httpapi/testdata/mcp_tools.json,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente,Revisão independente e piloto antes de ligar,01
+REQ-01-03,01,F1,"OAuth, PKCE, metadata, scopes, audience, refresh, revogação, grants, segurança",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpauth; backend/internal/httpapi/painel/mcp.go,TestMCPDiscoveryAndRefusals; TestMCPCredentialsExpireRotateAndAreRevoked; TestRedirectAddresses,Passou,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado; só clientes pré-registrados (sem CIMD/DCR); proteções de identidade do kit não exigidas por decisão do dono (0063),Decidir registro de clientes e revisão de segurança,01
+REQ-01-04,01,F1,Política interseção user/app/grant/tenant/membership/role/entitlement/status/finalidade/flags,IN_PROGRESS,BLOCKED,backend/internal/mcpauth,TestMCPPeopleEndConnections; TestMCPSwitchesPlanAndLimits; TestScopesByRole,,,,Política aplicada a cada chamada; finalidade não é modelada e franquia não tem teste próprio,Modelar finalidade e testar franquia,01
+REQ-01-05,01,F1,"Preparação/aprovação/execução com step-up, versionamento, idempotência e status",NOT_STARTED,BLOCKED,,,,,,Escrita depende do piloto de leitura,Preparar prepare/execute em F2b,01
+REQ-01-06,01,F1,"Outbox, envelopes de eventos, retries, DLQ, dedupe e observabilidade",NOT_STARTED,NOT_STARTED,,,,,,Sem consumidor de eventos enquanto não há escrita,Outbox em F2b,01
+REQ-01-07,01,F1,"Rate, auditoria mascarada, criptografia, redaction, segregação e kill switch",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpserver; backend/internal/db/migrations/069_mcp_core.sql; backend/cmd/ferramentas/mcp.go,TestMCPSwitchesPlanAndLimits; TestMCPToolsReadOnlyTheirShop,Passou,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado; sem alerta automático nem expurgo da trilha,Definir retenção da trilha,01
+REQ-01-08,01,F1,"Threat model: prompt injection, SSRF, IDOR, token passthrough, CSRF, XSS, uploads, replay, scraping",IN_PROGRESS,BLOCKED,docs/mcp/README.md,backend/internal/httpapi/mcp_test.go,,,,Ameaças e negativos descritos; sem varredura de segredos nem teste de carga ou fuzz,Executar na revisão final,01
+REQ-01-09,01,F1,Entitlements novos por versão contratual/admin; preservar contrato/planos,IN_PROGRESS,BLOCKED,backend/internal/plans/plans.go,TestMCPSwitchesPlanAndLimits,,,,"Função ""integrations"" respeitada quando a versão a nega; não é escolhida no Admin nem ofertada",Decisão do dono sobre oferta e planos,01
+REQ-01-10,01,F1,"UI autorização e aprovação segura/revogação, audit trail",IN_PROGRESS,BLOCKED,backend/internal/httpapi/painel/mcp.go,e2e/specs/assistentes.spec.mjs,,,,"Consentimento, revogação e trilha prontos; aprovação de ações não existe",Tela de aprovação em F2b,01
+REQ-01-11,01,F1,"Migrations aditivas, rollback, testes integração/concor­rência",IN_PROGRESS,BLOCKED,backend/internal/db/migrations/069_mcp_core.sql,TestEveryTableIsClassified; TestReadTenantRefusesWrites,,,,Migração aditiva testada; restauração em sandbox não ensaiada,Ensaiar restauração antes de publicar,01
+REQ-02-01,02,F1,"Oito leituras Business: produção, resumo, financeiro, margem, agenda, catálogo, reputação, clientes inativos",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpbusiness,TestMCPToolsReadOnlyTheirShop,Passou; margem e pedidos conferidos com o painel,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente,Revisão independente e piloto antes de ligar,02
+REQ-02-02,02,F1,"CMV fichas/snapshot, receita vs caixa, status e fuso",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpbusiness/money.go,TestMCPToolsReadOnlyTheirShop,"Passou; custo ausente fica nulo, recebido indisponível",backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente,Revisão independente e piloto antes de ligar,02
+REQ-02-03,02,F2b,"Writes data, pronta entrega, avaliações, preço, catálogo, estados, cancelamento, estorno",NOT_STARTED,BLOCKED,,,,,,Escrita depende do piloto de leitura e de PSP para estorno,Iniciar após o piloto,02
+REQ-02-04,02,F2b,"Alertas proativos: capacidade, margem, insumos, reclamações, pendências, recompra",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,02
+REQ-02-05,02,F1,"Piloto leitura e métricas, escrita desligada antes da aprovação",BLOCKED,BLOCKED,,,,,,Piloto real de leitura depende do dono e de lojas voluntárias,Convidar a primeira loja,02
+REQ-02-06,02,F2b,"UX copiloto, contexto e revisão antes/depois",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,02
+REQ-03-01,03,F2a,"Localização estruturada, áreas, raio/bairro, retirada, taxas, prazo e capacidade",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F2a,03
+REQ-03-02,03,F2a,"Opt-in independente, publicação, verificação, critérios catálogo/foto/preço, reputação e loja nova",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F2a,03
+REQ-03-03,03,F3,"Projeção pública, índice, TTL/eventos e revalidação",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F3,03
+REQ-03-04,03,F3,"Ranking único e transparente, diversidade, avaliação e proximidade",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F3,03
+REQ-03-05,03,F3,"Página pública sem login, filtros e cards, estado vazio, vitrine preservada",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F3,03
+REQ-03-06,03,F3,"Densidade regional, funil/buscas sem oferta, gate de publicação",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F3,03
+REQ-04-01,04,F4,"Busca por intenção/orçamento/comparação, opções e validação, preço e disponibilidade",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+REQ-04-02,04,F4,"Composições presente/multi-loja, frete, prazo e incerteza",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+REQ-04-03,04,F4,"Cotação opaca TTL, idempotência, URL oficial, sem PII/conta",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+REQ-04-04,04,F4,"Confirmação real com versionamento, preço, status e reserva atômica",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+REQ-04-05,04,F4,"Pagamento externo até PSP específico, split sem custódia e sem pagamento conversacional",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+REQ-04-06,04,F4,"Atribuição first-party, origens, dedupe, estorno/cancelamento e disputas",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+REQ-04-07,04,F4,"UX revisão/configurador real, sem login na busca, editor preservado",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+REQ-05-01,05,F5a,"Crie ID evolui conta global, identidade segura, troca de telefone, vínculo verificado",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+REQ-05-02,05,F5a,"Preferências, endereço, favoritos, lista, histórico e recompra",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+REQ-05-03,05,F5a,"Ocasiões recorrentes, orçamento, notificações autorizadas e worker",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+REQ-05-04,05,F5a,Convite privado de destinatário e integração Protect sem revelação,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+REQ-05-05,05,F5a,UX conta e controle de dados/consentimentos,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+REQ-06-01,06,F5b,Taxonomia versionada e revisão alergênicos por loja; não afirmar seguro,NOT_STARTED,BLOCKED,,,,,,Depende de revisão jurídica e de segurança alimentar,Aguardar o gate,06
+REQ-06-02,06,F5b,"Consentimento sensível, finalidade, segregação, cifragem, retenção e gate jurídico",NOT_STARTED,BLOCKED,,,,,,Depende de revisão jurídica e de segurança alimentar,Aguardar o gate,06
+REQ-06-03,06,F5b,Presente privado e alerta de cozinha mesmo sem alergênico declarado,NOT_STARTED,BLOCKED,,,,,,Depende de revisão jurídica e de segurança alimentar,Aguardar o gate,06
+REQ-06-04,06,F5b,"Revisão de ingredientes/processo/contato cruzado; revalidar alterações, bloquear incerteza",NOT_STARTED,BLOCKED,,,,,,Depende de revisão jurídica e de segurança alimentar,Aguardar o gate,06
+REQ-06-05,06,F5b,"Proteção contra inferência, logs/marketing/cache/analytics e comprador",NOT_STARTED,BLOCKED,,,,,,Depende de revisão jurídica e de segurança alimentar,Aguardar o gate,06
+REQ-06-06,06,F5b,"Robô diário Anvisa, checksum/diff/dedupe, alerta mudança/falha",NOT_STARTED,BLOCKED,,,,,,Depende de revisão jurídica e de segurança alimentar,Aguardar o gate,06
+REQ-06-07,06,F5b,"Análise interna, revisão humana, versionamento e rollback de orientação",NOT_STARTED,BLOCKED,,,,,,Depende de revisão jurídica e de segurança alimentar,Aguardar o gate,06
+REQ-06-08,06,F5b,"UX consentimento privado, cozinha prioritária e painel regulatório",NOT_STARTED,BLOCKED,,,,,,Depende de revisão jurídica e de segurança alimentar,Aguardar o gate,06
+REQ-07-01,07,F6a,"Oportunidades, sazonalidade, agenda, recompra, complementar, abandono, catálogo e reputação",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6a,07
+REQ-07-02,07,F6a,Segmentos autorizados e métricas de consentimento,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6a,07
+REQ-07-03,07,F6a,"Preparar campanha, aprovação exata, rechecagem, fila/dedupe/retries",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6a,07
+REQ-07-04,07,F6a,"WhatsApp por modalidade e plano, oficial homologada, não oficial sem disparo",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6a,07
+REQ-07-05,07,F6a,UX campanha/alerta e resultados/ROI hipotético,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6a,07
+REQ-08-01,08,F6b,"RFQ, estados, matching, moda­lidade, moderação, quota e retirada/expiração",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,08
+REQ-08-02,08,F6b,"Propostas privadas, CMV interno, aprovação preço/condições",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,08
+REQ-08-03,08,F6b,"Comparação e aceite vinculado à cotação, não reserva/pagamento",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,08
+REQ-08-04,08,F6b,Atribuição RFQ e modelo taxa sucesso condicionado,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,08
+REQ-08-05,08,F6b,UX consumidor/loja/admin e estados,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,08
+REQ-09-01,09,F7a,"Previsão bruta insumo a partir de fichas e demanda, custo/quantidade/unidade",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7a,09
+REQ-09-02,09,F7a,"Diretório fornecedores B2B, cotação privada e comparação frete/condições",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7a,09
+REQ-09-03,09,F7a,"Compras coletivas, adesão, mínimo, agregados e retirada",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7a,09
+REQ-09-04,09,F7a,"Pagamento B2B, logística, contratos e monetização condicionados",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7a,09
+REQ-09-05,09,F7a,"UX planejamento, fornecedor e admin",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7a,09
+REQ-10-01,10,F6b,"Plano de evento, tema/pessoas/orçamento, itens e cotação multi-loja",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,10
+REQ-10-02,10,F6b,"Guardar plano, coordenação e status independentes, opções de substituição",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,10
+REQ-10-03,10,F6b,"Saga/reservas e checkout unificado futuro, split/reembolso parcial",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,10
+REQ-10-04,10,F6b,UX orçamento/cronograma e links por loja,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,10
+REQ-11-01,11,F7b,"Contagens deduplicadas, demanda/preço público/escassez, tendências",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7b,11
+REQ-11-02,11,F7b,Agregação/supressão e risco de reidentificação,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7b,11
+REQ-11-03,11,F7b,"Sem saúde, PII, margens, receita ou estratégia individual",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7b,11
+REQ-11-04,11,F7b,"UX indicadores, amostra, metodologia e exportação autorizada",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7b,11
+REQ-12-01,12,F8,"Portal dev, registro apps, OAuth, scopes, quota, revogação e logs",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F8,12
+REQ-12-02,12,F8,"APIs/OpenAPI/JSON schemas, SDK Go/TS, quickstarts, MCP homologação",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F8,12
+REQ-12-03,12,F8,"Webhooks assinatura, replay/dedupe/retry/DLQ e SSRF",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F8,12
+REQ-12-04,12,F8,"Marketplace de extensões, review, retirada, suporte, cobrança futura",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F8,12
+REQ-12-05,12,F8,"UX portal dev/admin e painel, ambientes separados",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F8,12
+REQ-13-01,13,Final,Auditoria independente de todos requisitos e tools,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche Final,13
+REQ-13-02,13,Final,Regressão e testes unit/integração/race/fuzz/security/load/e2e,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche Final,13
+REQ-13-03,13,Final,"Browser responsivo, acessibilidade, estados, editores/telas existentes",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche Final,13
+REQ-13-04,13,Final,"A/B, grant, OAuth, RLS, replay, SSRF, dados sensíveis, prompts e logs",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche Final,13
+REQ-13-05,13,Final,"Migrations, rollback, CI, dependências, secrets, runbook e flags",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche Final,13
+REQ-13-06,13,Final,"Gates/risco, monetização, piloto e relatório final; PR/commits",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche Final,13
+TOOL-business_producao_da_semana,02,F1,"R: inicio,dias → produção por data, itens, status, sinais registrados",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpbusiness,TestMCPToolsReadOnlyTheirShop; TestMCPContractOfTheTools,Passou,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente,Revisão independente e piloto antes de ligar,02
+TOOL-business_resumo_do_dia,02,F1,"R: data → hoje/amanhã, pendências, valores registrados",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpbusiness,TestMCPToolsReadOnlyTheirShop; TestMCPContractOfTheTools,Passou,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente,Revisão independente e piloto antes de ligar,02
+TOOL-business_financeiro_do_mes,02,F1,"R: mes → receita confirmada, recebido registrado, pendente, ticket e origem",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpbusiness,TestMCPToolsReadOnlyTheirShop; TestMCPContractOfTheTools,Passou,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente,Revisão independente e piloto antes de ligar,02
+TOOL-business_margem_por_produto,02,F1,"R: inicio,fim,cursor → receita,custo,margem,cobertura",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpbusiness,TestMCPToolsReadOnlyTheirShop; TestMCPContractOfTheTools,Passou,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente; cálculo de custo em revisão,Revisão independente e piloto antes de ligar,02
+TOOL-business_agenda,02,F1,"R: inicio,fim → capacidade, vagas, bloqueios",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpbusiness,TestMCPToolsReadOnlyTheirShop; TestMCPContractOfTheTools,Passou,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente,Revisão independente e piloto antes de ligar,02
+TOOL-business_cardapio,02,F1,"R: publicado, cursor → produtos e versões",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpbusiness,TestMCPToolsReadOnlyTheirShop; TestMCPContractOfTheTools,Passou,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente,Revisão independente e piloto antes de ligar,02
+TOOL-business_avaliacoes,02,F1,"R: filtro,cursor → notas, tipos, pendentes",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpbusiness,TestMCPToolsReadOnlyTheirShop; TestMCPContractOfTheTools,Passou,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente,Revisão independente e piloto antes de ligar,02
+TOOL-business_clientes_que_sumiram,02,F1,"R: dias_inatividade, cursor → lista mínima e elegibilidade",PASS,TECHNICAL_PASS_FLAG_OFF,backend/internal/mcpbusiness,TestMCPToolsReadOnlyTheirShop; TestMCPContractOfTheTools,Passou,backend/internal/httpapi/mcp_test.go,a8c4ce7,Desligado (MC_FEATURE_MCP); sem piloto real nem revisão independente,Revisão independente e piloto antes de ligar,02
+TOOL-business_fechar_data,02,F2b,"P: data, capacidade, motivo, revision → impacto",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,02
+TOOL-business_atualizar_pronta_entrega,02,F2b,"P: item, quantidade, preço, revision → delta",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,02
+TOOL-business_responder_avaliacao,02,F2b,"P: review_id, texto, revision → texto exato",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,02
+TOOL-business_atualizar_preco,02,F2b,"P: produto, regras, revision → antes/depois",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,02
+TOOL-business_atualizar_cardapio,02,F2b,"P: alterações, revision → diff e pendências",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,02
+TOOL-business_avancar_pedido,02,F2b,"P: pedido, novo_estado, revision → efeito e aviso",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,02
+TOOL-business_cancelar_pedido,02,F2b,"P: pedido, motivo, revision → impacto",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,02
+TOOL-business_estorno,02,F2b,"P: pedido, montante, motivo → impacto",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,02
+TOOL-commerce_buscar_lojas,04,F4,"R: cidade,bairro,data,tipo,modalidade,orçamento → ofertas elegíveis",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_buscar_por_intencao,04,F4,"R: intenção estruturada, data, área → ranking",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_buscar_por_orcamento,04,F4,"R: máximo_centavos, filtros → opções",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_ver_loja,04,F4,R: public_shop_id → vitrine e reputação,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_ver_produtos,04,F4,"R: loja, categoria, cursor → catálogo público",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_comparar_produtos,04,F4,"R: ids (até 10), data → comparação",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_obter_opcoes_personalizacao,04,F4,"R: produto, versao → grupos e regras",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_validar_configuracao,04,F4,"S: produto, versão, seleções → validação e avisos",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_simular_pedido,04,F4,"S: seleções, data, área → preço/faixa e prazo",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_consultar_disponibilidade,04,F4,"R: produto,data,quantidade → disponibilidade",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_montar_presente,04,F4,"S: intenção, orçamento, itens → composição",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_combinar_produtos_entre_lojas,04,F4,"S: ids, config, data → cotações separadas",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_gerar_link_de_confirmacao,04,F4,"W: cotação idem/ref → URL oficial, expires_at",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-commerce_solicitar_orcamento,08,F6b,"P: descrição estruturada,prazo,orçamento,área → prévia RFQ",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,08
+TOOL-commerce_acompanhar_pedido,04,F4,R: order_ref → status mínimo,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F4,04
+TOOL-rfq_listar_oportunidades,08,F6b,"R: segmento,data,area,cursor → RFQs elegíveis",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,08
+TOOL-rfq_preparar_proposta,08,F6b,"P: rfq_ref,valor,versao,condições → preview",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,08
+TOOL-rfq_aceitar_proposta,08,F6b,"P: offer_ref,versao → cotação vinculada",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,08
+TOOL-personal_meu_perfil,05,F5a,"R: campos → preferências, sem saúde",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+TOOL-personal_listar_ocasioes,05,F5a,R: intervalo → ocasiões,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+TOOL-personal_preparar_ocasiao,05,F5a,"P: data, recorrência, orçamento, canal → preview",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+TOOL-personal_favoritos,05,F5a,R: cursor → lista,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+TOOL-personal_preparar_preferencia,05,F5a,"P: chave,valor,finalidade → preview",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+TOOL-personal_recomprar,05,F5a,S: order_ref → configuração atual e diferenças,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+TOOL-personal_preparar_lembrete,05,F5a,"P: ocasião, antecedência, canal → preview",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F5a,05
+TOOL-growth_oportunidades,07,F6a,"R: período → alertas de agenda, conversão, retenção",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6a,07
+TOOL-growth_segmentar,07,F6a,R: critérios → tamanho e elegibilidade agregada,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6a,07
+TOOL-growth_preparar_campanha,07,F6a,"P: segmento, texto, canal, janela, limite → impacto",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6a,07
+TOOL-growth_resultados,07,F6a,"R: campanha ou intervalo → entregas, opt-outs, conversão",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6a,07
+TOOL-supply_prever_insumos,09,F7a,R: período → demanda e cobertura,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7a,09
+TOOL-supply_buscar_fornecedores,09,F7a,"R: insumo, área, unidade → ofertas públicas B2B",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7a,09
+TOOL-supply_comparar_cotacoes,09,F7a,"R: offer_ids,quantidade → total com frete",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7a,09
+TOOL-supply_solicitar_cotacao,09,F7a,"P: insumo,quantidade,área → preview",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7a,09
+TOOL-supply_aderir_compra_coletiva,09,F7a,"P: lote,quantidade,termos → preview",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7a,09
+TOOL-events_planejar,10,F6b,"S: data, tema, pessoas, orçamento → itens e cotações",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,10
+TOOL-events_salvar_plano,10,F6b,"P: plano, revisão → preview",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,10
+TOOL-events_consultar_plano,10,F6b,R: plan_ref → estados independentes,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,10
+TOOL-events_preparar_confirmacoes,10,F6b,"P: plan_ref, selecionados → links por loja",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F6b,10
+TOOL-intelligence_demanda_regional,11,F7b,"R: cidade,categoria,janela → agregados",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7b,11
+TOOL-intelligence_buscas_sem_oferta,11,F7b,"R: região, período → lacunas",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7b,11
+TOOL-intelligence_tendencias,11,F7b,"R: períodos, segmento → séries agregadas",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F7b,11
+TOOL-connect_listar_integracoes,12,F8,R: cursor → apps autorizados e escopos próprios,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F8,12
+TOOL-connect_preparar_revogacao,12,F8,P: grant_id → impacto,NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F8,12
+TOOL-connect_status_webhooks,12,F8,"R: subscription_ref, período → estado agregado",NOT_STARTED,NOT_STARTED,,,,,,Tranche ainda não iniciada,Iniciar na tranche F8,12
+TOOL-prepare_action,01,F2b,P: ação tipada → proposal_id e preview,NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,01
+TOOL-execute_action,01,F2b,"W: approval_ref,idempotency_key → resultado",NOT_STARTED,BLOCKED,,,,,,Depende do piloto real de leitura,Implementar com flag desligada após F1,01
+TOOL-protect_validate_order,06,F5b,"S interna: pedido, autorização específica e versão → estado privado",NOT_STARTED,BLOCKED,,,,,,Depende de revisão jurídica e de segurança alimentar,Aguardar o gate,06
+TOOL-protect_record_production_review,06,F5b,"W interna: pedido, revisão, confirmação operador → estado",NOT_STARTED,BLOCKED,,,,,,Depende de revisão jurídica e de segurança alimentar,Aguardar o gate,06

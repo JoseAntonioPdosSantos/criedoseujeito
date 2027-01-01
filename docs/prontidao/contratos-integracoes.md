@@ -1,7 +1,7 @@
 # Contratos das integrações que ainda não existem (E-V2-19)
 
-Nenhum servidor MCP, fila de eventos, integração de suprimentos, cotação (RFQ) ou módulo econômico novo foi
-construído. Este é o contrato que qualquer um deles terá de cumprir; os testes citados valem hoje.
+Nenhuma fila de eventos, integração de suprimentos, cotação (RFQ) ou módulo econômico novo foi construído. O acesso
+MCP da loja existe somente para leitura e desligado (decisão 0066, `docs/mcp/`). Este é o contrato que qualquer um deles terá de cumprir; os testes citados valem hoje.
 
 ## Comum a todos
 
@@ -13,7 +13,8 @@ construído. Este é o contrato que qualquer um deles terá de cumprir; os teste
 
 | Integração | Estado | O que vale hoje |
 |---|---|---|
-| MCP da loja e do cliente | não existe | Só a chave de importação (decisão 0037), que abre as rotas `/api/v1/import`. |
+| MCP da loja | leitura, desligado | Decisão 0066; sem escrita. A chave de importação (0037) segue só nas rotas `/api/v1/import`. |
+| MCP do cliente final | não existe | Nada. |
 | Eventos para fora | não existe | Nenhuma rota de evento ou webhook. |
 | Suprimentos e fornecedores | não existe | O insumo tem só o campo de origem. Lote, fornecedor e contato cruzado não são modelados: quando forem, mudança neles tem de reter presente confirmado, como mudança de insumo retém hoje. |
 | Cotação (RFQ) e marketplace reverso | não existe | Nada. |
@@ -21,5 +22,5 @@ construído. Este é o contrato que qualquer um deles terá de cumprir; os teste
 
 ## Evidência
 
-`backend/internal/httpapi/integrations_test.go` (nenhuma rota exposta; a chave de máquina não alcança rota privada;
+`backend/internal/httpapi/integrations_test.go` (só as rotas da 0066; a chave de máquina não alcança rota privada;
 custos sem dado pessoal) e `backend/internal/httpapi/import_test.go` (escopo, validade e revogação da chave).
