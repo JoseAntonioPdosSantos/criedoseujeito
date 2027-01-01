@@ -131,3 +131,13 @@ das ferramentas) e varredura de segredos nos commits desta trilha.
 `make check` (com `-race`) passou. A suíte completa de navegador (`sh e2e/run.sh`) deu 254 aprovados e 1 pulado (o
 de capturas de tela). Numa execução completa anterior, `estudio.spec.mjs` (página do cliente em vários tamanhos)
 estourou o prazo de 150 s; passou sozinho em 18 s e na repetição completa. A causa não foi determinada.
+
+## Insumos e compras (decisão 0073, desligado)
+
+| Ferramenta | Escopo | Perfis |
+|---|---|---|
+| `supply_prever_insumos` | `supply:read` | dona, plano com fichas |
+| `supply_buscar_fornecedores` | `supply:read` | dona |
+| `supply_comparar_cotacoes` | `supply:read` | dona |
+| `supply_solicitar_cotacao` (prepara) | `supply:write` | dona |
+| `supply_aderir_compra_coletiva` (prepara) | `supply:write` | dona |

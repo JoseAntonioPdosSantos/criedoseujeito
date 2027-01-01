@@ -271,6 +271,9 @@ func With(alerting, writing bool) []*Tool {
 					"valor_centavos": integer(1, 100_000_000, "Valor"), "entrega_centavos": integer(0, 100_000_000, "Entrega"), "descricao": text(500, "O que inclui, sem contato nem saúde")}))
 		}
 	}
+	if feature.Env(feature.Supply) {
+		list = append(list, supplyTools(writing)...)
+	}
 	for _, t := range list {
 		r, err := t.Schema.Resolve(nil)
 		if err != nil {

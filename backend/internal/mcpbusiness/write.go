@@ -166,8 +166,10 @@ func decision(ctx context.Context, c *Call, protocol, action, note string, agree
 func arguments[T any](c *Call) (in T, err error) { return in, c.decode(&in) }
 
 var changes = map[string]change{
-	"rfq_preparar_proposta":    {"rfq:write", proposalPlan},
-	"growth_preparar_campanha": {"campaign:write", campaignPlan},
+	"supply_solicitar_cotacao":      {"supply:write", quotePlan},
+	"supply_aderir_compra_coletiva": {"supply:write", pledgePlan},
+	"rfq_preparar_proposta":         {"rfq:write", proposalPlan},
+	"growth_preparar_campanha":      {"campaign:write", campaignPlan},
 	"business_fechar_data": {"schedule:write", func(ctx context.Context, c *Call) (p plan, err error) {
 		in, err := arguments[struct {
 			Date string `json:"data"`

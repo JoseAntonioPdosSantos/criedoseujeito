@@ -73,6 +73,10 @@ func run(ctx context.Context, args []string) error {
 		return discoverAdmin(ctx, args[1:])
 	case "reserved-addresses":
 		return reservedAddresses(ctx)
+	case "supplier":
+		return supplierAdmin(ctx, args[1:])
+	case "group-lot":
+		return groupLot(ctx, args[1:])
 	case "rfq-hold":
 		return rfqHold(ctx, args[1:])
 	case "mcp-block":
@@ -325,12 +329,13 @@ var switches = map[string]string{
 	"gifts": "gifts", "health": "health", "guide": "guide", "guide-monitor": "guide_monitor",
 	"space": containment.Space, "platform-proof": containment.PlatformProof, "number-change": containment.NumberChange,
 	"personal": feature.Personal, "protect": feature.Protect, "growth": feature.Growth, "rfq": feature.RFQ, "events": feature.Events,
+	"supply": feature.Supply, "supply-group": feature.SupplyGroup, "intelligence": feature.Intelligence, "connect": feature.Connect,
 }
 
 // switchFeature turns a function off at once, or gives it back to the environment.
 func switchFeature(ctx context.Context, args []string) error {
 	if len(args) != 2 || switches[args[0]] == "" || (args[1] != "off" && args[1] != "env") {
-		return errors.New("use: ferramentas switch gifts|health|guide|guide-monitor|space|platform-proof|number-change|personal|protect|growth|rfq|events off|env")
+		return errors.New("use: ferramentas switch gifts|health|guide|guide-monitor|space|platform-proof|number-change|personal|protect|growth|rfq|events|supply|supply-group|intelligence|connect off|env")
 	}
 	url, err := process.Env("MC_DATABASE_URL")
 	if err != nil {

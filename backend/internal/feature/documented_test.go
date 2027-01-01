@@ -21,7 +21,7 @@ func TestEverySwitchIsInTheExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := map[string]bool{}
-	for _, n := range Names {
+	for _, n := range append(append([]string{}, Names...), Later...) {
 		names["MC_FEATURE_"+strings.ToUpper(n)] = true
 	}
 	read := regexp.MustCompile(`"(MC_FEATURE_[A-Z_]*[A-Z]|MC_CAMPAIGN_DIR|MC_GUIDE_MONITOR_FIXTURES|MC_WEBHOOK_TEST_HOSTS|MC_CONNECT_SANDBOX)"`)

@@ -198,6 +198,7 @@
     kitchen: {label: 'Cozinha protegida', href: '/painel/cozinha', icon: 'shield'},
     campaigns: {label: 'Campanhas', href: '/painel/campanhas', icon: 'megaphone'},
     quotes: {label: 'Orçamentos', href: '/painel/orcamentos', icon: 'file-text'},
+    supply: {label: 'Insumos e compras', href: '/painel/insumos', icon: 'package'},
   };
   async function extras() {
     const res = await fetch('/api/v1/shop/sections').catch(() => null);

@@ -51,6 +51,8 @@ var Scopes = []Scope{
 	{Name: "campaign:write", Label: "Mudar: guardar rascunho de campanha", OwnerOnly: true, Write: true, Feature: feature.Growth},
 	{Name: "rfq:read", Label: "Pedidos de orçamento que combinam com a loja, sem quem pede", OwnerOnly: true, Feature: feature.RFQ},
 	{Name: "rfq:write", Label: "Mudar: enviar propostas de orçamento", OwnerOnly: true, Write: true, Feature: feature.RFQ},
+	{Name: "supply:read", Label: "Necessidade de insumos, ofertas e cotações", OwnerOnly: true, Feature: feature.Supply},
+	{Name: "supply:write", Label: "Mudar: pedir cotação e entrar em compra coletiva", OwnerOnly: true, Write: true, Feature: feature.Supply},
 	{Name: "schedule:write", Label: "Mudar: fechar e reabrir datas", OwnerOnly: true, Write: true},
 	{Name: "ready:write", Label: "Mudar: quantidades de pronta entrega", Write: true},
 	{Name: "reviews:write", Label: "Mudar: responder avaliações", OwnerOnly: true, Write: true},

@@ -22,6 +22,17 @@ const (
 // Names lists them, in the order of the decisions.
 var Names = []string{Personal, Protect, Growth, RFQ, Events}
 
+// The functions of decisions 0073 to 0075, none of them a section of the person's account.
+const (
+	Supply       = "supply"
+	SupplyGroup  = "supply_group"
+	Intelligence = "intelligence"
+	Connect      = "connect"
+)
+
+// Later lists them.
+var Later = []string{Supply, SupplyGroup, Intelligence, Connect}
+
 // Env says what the environment asks for.
 func Env(name string) bool { return os.Getenv("MC_FEATURE_"+strings.ToUpper(name)) == "on" }
 

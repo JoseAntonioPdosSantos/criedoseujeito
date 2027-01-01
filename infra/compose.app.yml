@@ -52,6 +52,12 @@ x-env: &env
   MC_FEATURE_GROWTH: "${MC_FEATURE_GROWTH:-}"
   MC_FEATURE_RFQ: "${MC_FEATURE_RFQ:-}"
   MC_FEATURE_EVENTS: "${MC_FEATURE_EVENTS:-}"
+  # Suppliers and joint purchases (decision 0073): off.
+  MC_FEATURE_SUPPLY: "${MC_FEATURE_SUPPLY:-}"
+  MC_FEATURE_SUPPLY_GROUP: "${MC_FEATURE_SUPPLY_GROUP:-}"
+  # Market intelligence (decision 0074) and the platform for integrations (0075): off.
+  MC_FEATURE_INTELLIGENCE: "${MC_FEATURE_INTELLIGENCE:-}"
+  MC_FEATURE_CONNECT: "${MC_FEATURE_CONNECT:-}"
   # Containment of the customer's global identity (decision 0061): on unless set to off.
   MC_FEATURE_SPACE: "${MC_FEATURE_SPACE:-}"
   MC_FEATURE_PLATFORM_PROOF: "${MC_FEATURE_PLATFORM_PROOF:-}"

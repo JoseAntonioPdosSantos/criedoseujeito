@@ -28,7 +28,9 @@ func Area(path string) string {
 	case under(path, "/api/v1/admin"), under(path, "/admin"):
 		return "admin"
 	case under(path, "/api/v1/shop"), under(path, "/api/v1/import"), under(path, "/api/v1/public/signup"),
-		under(path, "/api/v1/public/branding"), under(path, "/api/v1/public/billing"), under(path, "/painel"), path == "/cadastro", path == "/login",
+		under(path, "/api/v1/public/branding"), under(path, "/api/v1/public/billing"), under(path, "/painel"), path == "/cadastro",
+		// The supplier's portal (decision 0073) and the developers' pages (decision 0075).
+		under(path, "/fornecedor"), under(path, "/desenvolvedores"), path == "/login",
 		// Assistants (decision 0066): the protocol, its authorization and their descriptions.
 		under(path, "/mcp"), under(path, "/oauth"), under(path, "/.well-known/oauth-protected-resource"), path == "/.well-known/oauth-authorization-server",
 		path == "/termos", path == "/privacidade":

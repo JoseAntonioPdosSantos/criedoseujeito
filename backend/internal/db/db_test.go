@@ -131,6 +131,8 @@ func TestEveryTableIsClassified(t *testing.T) {
 	// curation (0069): none belongs to one shop; what a shop proposes or decides about them is under the policy.
 	global = append(global, "account_favorite", "account_occasion", "account_preference", "event_plan", "occasion_reminder", "optin_token",
 		"regulatory_change", "rfq_offer_ref", "rfq_request")
+	// Of suppliers (decision 0073), which are not shops: what a shop asks or pledges is under the policy.
+	global = append(global, "group_lot", "supplier_account", "supplier_session", "supply_offer")
 	slices.Sort(global)
 	rows, err := conn.Query(ctx, `
 		SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace

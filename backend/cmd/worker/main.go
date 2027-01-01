@@ -32,6 +32,7 @@ import (
 	"criedoseujeito/api/internal/rfq"
 	"criedoseujeito/api/internal/safety"
 	"criedoseujeito/api/internal/shoplife"
+	"criedoseujeito/api/internal/supply"
 	"criedoseujeito/api/internal/whatsapp/rpc"
 	"criedoseujeito/api/internal/whatsapp/sessions"
 )
@@ -163,6 +164,8 @@ func run(ctx context.Context) error {
 	go growth.Run(ctx, pool, os.Getenv("MC_CAMPAIGN_DIR"), publicURL, log)
 	// Contacts of old quote requests are erased (decision 0071).
 	go every(ctx, 6*time.Hour, log, "quote sweep", func() error { return rfq.Sweep(ctx, pool, time.Now()) })
+	// Joint purchases whose time came are settled (decision 0073).
+	go every(ctx, time.Minute, log, "joint purchases", func() error { return supply.Close(ctx, pool, time.Now()) })
 	// Reminders of dates, to who asked for them (decision 0068). Off unless turned on.
 	go personal.Run(ctx, pool, mail, publicURL, log)
 
