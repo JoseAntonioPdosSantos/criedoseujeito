@@ -10,6 +10,8 @@ import (
 
 	"criedoseujeito/api/internal/attendance"
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/commerce"
+	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/ordering"
@@ -203,6 +205,16 @@ func (s *server) submitOrder(w http.ResponseWriter, r *http.Request) {
 		}
 		return err
 	})
+	// Where the order came from, kept apart: it never changes the answer.
+	if err == nil && created {
+		if c, noCookie := r.Cookie(comum.QuoteCookie); noCookie == nil && commerce.On() {
+			if keep := db.WithTenant(r.Context(), s.Pool, tenantID, func(tx pgx.Tx) error {
+				return commerce.Attribute(r.Context(), tx, c.Value, order.ID)
+			}); keep != nil {
+				s.Log.Error("quote not attributed", "error", keep)
+			}
+		}
+	}
 	if errors.Is(err, errSimulated) {
 		writeSimulated(w, customer.ShopName, order)
 		return

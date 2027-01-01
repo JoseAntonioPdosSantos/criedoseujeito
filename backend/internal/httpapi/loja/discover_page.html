@@ -56,3 +56,42 @@
 </main>
 </body>
 </html>{{end}}
+{{define "quote"}}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisar pedido · Crie do Seu Jeito</title>
+<link rel="stylesheet" href="/encontre/estilo.css">
+<script src="/encontre/cotacao.js" defer></script>
+</head>
+<body>
+<main>
+<p class="marca">Crie do Seu Jeito</p>
+{{if .Gone}}
+<h1>Este link não vale mais</h1>
+<p>Ele venceu, ou a loja não está disponível agora. Peça um novo ao assistente, ou abra a loja e monte o pedido por lá.</p>
+{{else}}
+<h1>Revise antes de pedir</h1>
+<p><strong>{{.V.Shop.Name}}</strong> · {{.V.Shop.City}}/{{.V.Shop.State}}</p>
+{{if .V.Changed}}<p class="erro" role="alert">Algo mudou desde que o link foi criado. Confira os valores abaixo: valem os de agora.</p>{{end}}
+{{if .V.Now.Complete}}
+<table>
+{{range .V.Now.Lines}}<tr><td><strong>{{.Name}}</strong>{{range .Details}}<br><span class="nota">{{.}}</span>{{end}}</td><td>{{reais .TotalCents}}{{if .Partial}}<br><span class="nota">mais valor a combinar</span>{{end}}</td></tr>{{end}}
+{{if .V.Request.Delivery}}<tr><td>Entrega{{with .V.Request.District}}: {{.}}{{end}}</td><td>{{if and .V.Request.District .V.Now.DeliveryCents}}{{reais .V.Now.DeliveryCents}}{{else}}a combinar{{end}}</td></tr>{{end}}
+<tr><td><strong>Total estimado</strong></td><td><strong>{{reais .V.Now.TotalCents}}</strong></td></tr>
+</table>
+<p>Data desejada: <strong>{{.V.Request.Day}}</strong>
+{{with .V.Now.DayAvailable}}{{if isFree .}} · há vaga agora{{else}} · <strong>sem vaga: escolha outra na loja</strong>{{end}}{{end}}</p>
+<p class="nota">Nada está reservado nem cobrado. A data é garantida só quando a loja confirmar o pedido; o pagamento é combinado direto com ela.</p>
+<p class="nota">{{.V.Now.Notice}}</p>
+<p><a class="botao" id="continuar" data-slug="{{.V.Shop.Slug}}" data-cart="{{.V.Cart}}" href="/{{.V.Shop.Slug}}">Continuar na loja</a></p>
+<p class="nota">Na loja você confirma seu contato, escolhe a data e o horário e envia o pedido.</p>
+{{else}}
+<p>As escolhas deste link não podem mais ser feitas como estavam.</p>
+<p><a class="botao" href="/{{.V.Shop.Slug}}">Montar de novo na loja</a></p>
+{{end}}
+{{end}}
+</main>
+</body>
+</html>{{end}}

@@ -118,6 +118,8 @@ loja GET /api/v1/public/shops/{slug}/products/{id}/photo
 loja GET /api/v1/public/shops/{slug}/proof
 loja GET /api/v1/public/shops/{slug}/reputation
 loja GET /encontre
+loja GET /encontre/cotacao.js
+loja GET /encontre/cotacao/{ref}
 loja GET /encontre/estilo.css
 loja POST /api/v1/public/shops/{slug}/code
 loja POST /api/v1/public/shops/{slug}/complaints
@@ -281,6 +283,7 @@ painel POST /api/v1/shop/team/transfer
 painel POST /api/v1/shop/test-link
 painel POST /api/v1/shop/whatsapp/connections
 painel POST /mcp/business
+painel POST /mcp/commerce
 painel POST /oauth/acoes/{id}
 painel POST /oauth/authorize
 painel POST /oauth/conexoes

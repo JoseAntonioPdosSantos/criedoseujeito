@@ -23,8 +23,17 @@ import (
 var discoverFiles embed.FS
 
 var discoverPage = template.Must(template.New("").Funcs(template.FuncMap{
-	"reais": func(v *int64) string { return discover.Reais(*v) },
-	"join":  func(v []string) string { return strings.Join(v, ", ") },
+	"reais": func(v any) string {
+		switch n := v.(type) {
+		case *int64:
+			return discover.Reais(*n)
+		case int64:
+			return discover.Reais(n)
+		}
+		return ""
+	},
+	"isFree": func(v *bool) bool { return *v },
+	"join":   func(v []string) string { return strings.Join(v, ", ") },
 	"rating": func(v float64) string {
 		return strings.Replace(strconv.FormatFloat(v, 'f', 1, 64), ".", ",", 1)
 	},

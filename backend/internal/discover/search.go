@@ -40,8 +40,10 @@ const (
 type Query struct {
 	City, State, District string
 	// Date is YYYY-MM-DD; only shops with room for a product that matches remain.
-	Date        string
-	Text        string
+	Date string
+	Text string
+	// AnyWord matches a product with any of the words; by default all are asked.
+	AnyWord     bool
 	Category    string
 	BudgetCents *int64
 	// Modality is "retirada", "entrega" or empty.
@@ -124,9 +126,11 @@ func (q Query) Matches(l Loaded) []Product {
 	out := []Product{}
 	for _, p := range l.Products {
 		text := shop + " " + Fold(p.Name+" "+p.Category+" "+p.Summary)
+		has := func(w string) bool { return strings.Contains(text, w) }
 		switch {
 		case q.Category != "" && Fold(p.Category) != q.Category,
-			slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }),
+			!q.AnyWord && slices.ContainsFunc(words, func(w string) bool { return !has(w) }),
+			q.AnyWord && len(words) > 0 && !slices.ContainsFunc(words, has),
 			// An unknown price is not within any budget.
 			q.BudgetCents != nil && (p.floor == nil || *p.floor > *q.BudgetCents),
 			len(q.Avoid) > 0 && (p.Unreviewed > 0 || slices.ContainsFunc(q.Avoid, func(a string) bool {

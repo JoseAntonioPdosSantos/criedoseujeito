@@ -33,8 +33,8 @@ func Area(path string) string {
 		under(path, "/mcp"), under(path, "/oauth"), under(path, "/.well-known/oauth-protected-resource"), path == "/.well-known/oauth-authorization-server",
 		path == "/termos", path == "/privacidade":
 		return "painel"
-	// The search between shops and the review of a quote (decision 0067).
-	case under(path, "/api/v1/public/shops"), under(path, "/api/v1/public/discover"), under(path, "/encontre"), under(path, "/cotacao"):
+	// The search between shops and, under it, the review of a quote (decision 0067).
+	case under(path, "/api/v1/public/shops"), under(path, "/api/v1/public/discover"), under(path, "/encontre"):
 		return "loja"
 	case under(path, "/api/v1/account"), under(path, "/api/v1/public"), path == "/conta":
 		return "usuario"

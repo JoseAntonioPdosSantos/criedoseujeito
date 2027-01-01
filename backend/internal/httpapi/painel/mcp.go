@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"criedoseujeito/api/internal/commerce"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/mcpauth"
@@ -83,6 +84,7 @@ var brasilia = func() *time.Location {
 
 const (
 	mcpPath      = "/mcp/business"
+	commercePath = "/mcp/commerce"
 	metadataPath = "/.well-known/oauth-protected-resource"
 )
 
@@ -133,6 +135,13 @@ func (s *server) registerMCP(mux comum.Mux) {
 			_, _ = w.Write(raw)
 		}
 	}
+	// Commerce has no person and no credential, and its own switch.
+	var public http.Handler = http.NotFoundHandler()
+	selling := commerce.On() && s.PublicURL != "" && s.Vault != nil
+	if selling {
+		public = mcpserver.NewPublic(mcpserver.Config{Pool: s.Pool, Vault: s.Vault, Log: s.Log, Origin: s.PublicURL, ClientIP: comum.ClientIP})
+	}
+	mux.Handle("POST "+commercePath, public)
 	acting := func(h http.HandlerFunc) http.HandlerFunc {
 		if !mcpauth.Writing() {
 			return http.NotFound
