@@ -307,8 +307,8 @@ func TestGiftActorsAndRoutes(t *testing.T) {
 	}
 	try("own", token, anaP)
 	try("unknown", "nada", caioP)
-	e.exec(`UPDATE gift_invite SET expires_at = now() - interval '1 second' WHERE id = $1`, inviteID)
-	try("expired", token, caioP)
+	e.want("DELETE", "/gifts/invites/"+inviteID, "", anaP.account, 204)
+	try("cancelled first", token, caioP)
 	revoked, second := e.invite(anaP)
 	e.want("DELETE", "/gifts/invites/"+revoked, "", anaP.account, 204)
 	try("revoked", second, caioP)
@@ -529,12 +529,12 @@ func TestPresentAcceptedWithTheCheck(t *testing.T) {
 	}
 	var tied, permissions int
 	if err := e.admin.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM order_gift WHERE grant_id IS NOT NULL), (SELECT count(*) FROM gift_grant)`).
-		Scan(&tied, &permissions); err != nil || tied != 0 || permissions != 0 {
+		Scan(&tied, &permissions); err != nil || tied != 0 || permissions != 1 { // the permission has no limit: it stays
 		t.Errorf("after retention: %d tied, %d permissions, %v", tied, permissions, err)
 	}
 }
 
-func TestPermissionsExpireAndTheSwitchIsImmediate(t *testing.T) {
+func TestPermissionsLastAndTheSwitchIsImmediate(t *testing.T) {
 	e := newGiftEnv(t, true, true)
 	anaP, biaP, grant := e.friends()
 	switchOff := func(feature string, off bool) {
@@ -563,12 +563,17 @@ func TestPermissionsExpireAndTheSwitchIsImmediate(t *testing.T) {
 	if code, _ := e.menuOf(biaP, grant); code != 200 {
 		t.Errorf("back on: %d", code)
 	}
-	e.exec(`UPDATE gift_grant SET expires_at = now() - interval '1 second'`)
+	// There is no time limit: a permission of long ago still holds, until one of the two ends it.
+	e.exec(`UPDATE gift_grant SET created_at = now() - interval '2 years'`)
+	if code, _ := e.menuOf(biaP, grant); code != 200 {
+		t.Errorf("an old permission: %d", code)
+	}
+	e.want("DELETE", "/gifts/grants/"+grant, "", biaP.account, 204)
 	if code, _ := e.menuOf(biaP, grant); code != 409 {
-		t.Errorf("expired permission: %d", code)
+		t.Errorf("cancelled by who presents: %d", code)
 	}
 	if s := e.state(biaP); len(s.Received) != 0 {
-		t.Errorf("expired is listed: %+v", s.Received)
+		t.Errorf("cancelled is listed: %+v", s.Received)
 	}
 }
 

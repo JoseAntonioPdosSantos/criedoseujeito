@@ -16,7 +16,7 @@ U = `apps/usuario/src/gift.ts` e `main.ts`.
 |---|---|---|---|---|
 | GIFT-01 perfil privado, gostos e alergias | implementado e testado | M, N, S, T | G, E | Gostos e alergias da lista do catálogo; "outra" reprova tudo; "não informou" distinto de "nenhuma". Restrição e intolerância separadas de alergia: bloqueado (G4). Gostos são uma lista fixa de sabores, não os atributos de cada catálogo. |
 | GIFT-02 convite opcional e consentimentos | implementado não validado | T, N | G, E | Cartão com "Configurar surpresas" e "Agora não", nada marcado, um consentimento por finalidade, prova versionada, revogação. Fica na Visão geral da conta, não numa etapa de cadastro. Texto é rascunho (G1); visual sem aprovação (G7). |
-| GIFT-03 autorizações de presente | implementado e testado | M, N, S, T | G, E | Só convite privado, com expiração e revogação. Acesso por @: bloqueado (G3), não existe. Sem "bloquear pessoa". Prazos são propostas. |
+| GIFT-03 autorizações de presente | implementado e testado | M, N, S, T | G, E | Só convite privado, de uso único, criado por quem vai receber; vale até cancelar, assim como a permissão (decisão do proprietário, migração 061; risco em 0058). Acesso por @: bloqueado (G3), não existe. Sem "bloquear pessoa". |
 | GIFT-04 presente sem divulgação | implementado não validado | N, S, U, P | G, E | Respostas neutras, sem lista, motivo ou contagem; loja só sabe que é presente. A inferência por comparação de cardápios continua possível e não foi medida (sem testes diferenciais de tempo, preço ou várias lojas). |
 | GIFT-05 evidência de ingredientes | bloqueado | N | F | Usa só `contains`, `mayContain` e `allergensReviewed`. Sem fonte, fornecedor, lote, validade, responsável ou contato cruzado da cozinha (G4). |
 | GIFT-06 motor conservador | implementado e testado | N | F, G | Fail-closed sobre o que o catálogo declara. Sem equivalência leite/lactose. A composição não descrita pelas opções não é avaliada. |
@@ -28,8 +28,10 @@ U = `apps/usuario/src/gift.ts` e `main.ts`.
 
 ## Pendências com o proprietário
 
-- G1, G3, G4 (0058). Aprovar prazos (convite 7 dias, permissão 90, até 5 abertos) e o aviso de que o nome de quem
-  convida aparece para quem aceita, e vice-versa.
+- G1, G3, G4 (0058). Aprovar o limite de 5 convites abertos e o aviso de que o nome de quem convida aparece para quem
+  aceita, e vice-versa.
+- Decidido: convite e permissão sem prazo, até cancelar (migração 061; teste em `db/gift_migration_test.go` e
+  `httpapi/gift_test.go`). Um convite não usado pode ser aceito muito depois por quem tiver o link.
 - Decidir como o titular retira dados de saúde com a função desligada.
 - Decidir o procedimento para pedido confirmado afetado depois.
 

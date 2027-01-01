@@ -82,7 +82,7 @@ window.Presentes = (() => {
       accept(),
       el('p', {textContent: 'Quem você convidar pode escolher um presente com opções ajustadas a você, sem ver o seu perfil nem o motivo de uma sugestão. Não há busca de pessoas: só o convite dá acesso.'}),
       passwordNote(),
-      consent('GIFT', 'Receber surpresas', 'Permite criar convites. Quem aceitar pode começar um pedido de presente para você.', 'gift-message'),
+      consent('GIFT', 'Receber surpresas', 'Permite criar convites. Quem aceitar pode começar um pedido de presente para você. Convites e autorizações não vencem: valem até você cancelar.', 'gift-message'),
       has('GIFT') ? consent('GIFT_TASTES', 'Usar meus gostos nas surpresas', 'Os sabores que você marcar aparecem primeiro, ou por último, para quem presenteia. A ordem das opções pode dar pistas do que você gosta.', 'gift-message') : null,
       has('GIFT') && state.health ? consent('HEALTH_GIFT', 'Usar minhas alergias em presentes', has('HEALTH_SELF')
         ? 'Opções com o que você declarou, ou sem informação, deixam de ser oferecidas a quem presenteia. A pessoa não vê suas alergias, mas pode deduzir algo comparando opções. Isso não garante ausência de alergênicos.'
@@ -102,15 +102,15 @@ window.Presentes = (() => {
       })}, el('h3', {textContent: 'Convidar alguém'}),
         el('label', {}, 'Para quem é o convite (só você vê)', el('input', {id: 'invite-label', maxLength: 40, autocomplete: 'off'})),
         el('button', {className: 'button', textContent: 'Criar convite', disabled: !state.password}),
-        link ? el('label', {}, 'Envie este endereço só a essa pessoa. Ele vale 7 dias, serve uma vez e não aparece de novo.',
+        link ? el('label', {}, 'Envie este endereço só a essa pessoa. Ele vale até você cancelar, serve uma vez e não aparece de novo.',
           el('input', {id: 'invite-link', readOnly: true, value: link, onfocus: e => e.target.select()})) : null) : null,
-      list('Convites em aberto', 'Nenhum convite em aberto.', state.invites.map(i => row(i.label || 'Convite', `Vale até ${date(i.expiresAt)}`, 'Cancelar', async () => {
+      list('Convites em aberto', 'Nenhum convite em aberto.', state.invites.map(i => row(i.label || 'Convite', 'Vale até você cancelar', 'Cancelar', async () => {
         await account('DELETE', `/gifts/invites/${i.id}`); fresh = ''; await reload();
       }))),
-      list('Quem pode presentear você', 'Ninguém.', state.given.map(g => row(g.name, `${g.label ? g.label + ' · ' : ''}até ${date(g.expiresAt)}`, 'Revogar', async () => {
+      list('Quem pode presentear você', 'Ninguém.', state.given.map(g => row(g.name, `${g.label ? g.label + ' · ' : ''}até você revogar`, 'Revogar', async () => {
         await account('DELETE', `/gifts/grants/${g.id}`); await reload();
       }))),
-      list('Para quem você pode presentear', 'Ninguém ainda.', state.received.map(g => row(g.name, `Até ${date(g.expiresAt)}`, 'Remover', async () => {
+      list('Para quem você pode presentear', 'Ninguém ainda.', state.received.map(g => row(g.name, 'Até um dos dois cancelar', 'Remover', async () => {
         await account('DELETE', `/gifts/grants/${g.id}`); await reload();
       }))),
       state.received.length ? el('p', {className: 'hint', textContent: 'Para presentear, abra uma loja em "Minhas lojas" e escolha "Para quem é?" no começo do pedido.'}) : null,

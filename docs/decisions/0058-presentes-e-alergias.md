@@ -19,9 +19,16 @@ nem segurança alimentar. O texto de consentimento na tela é rascunho (`rascunh
 ## Decisões
 
 - **Sem consulta por @** (G3): não há busca nem acesso por @. Só convite privado: 32 bytes aleatórios, guardado o
-  SHA-256, uso único, 7 dias, até 5 abertos. Aceito, vira permissão de 90 dias, revogável pelas duas pontas. O convite vai
-  no fragmento do endereço (`/conta#convite=`), que não chega ao servidor nem aos registros. **Os prazos e o limite são
-  propostas, a aprovar.**
+  SHA-256, uso único, até 5 abertos. Aceito, vira permissão, revogável pelas duas pontas. O convite vai no fragmento do
+  endereço (`/conta#convite=`), que não chega ao servidor nem aos registros.
+- **Quem faz o quê:** quem vai *receber* cria o convite (é ele autorizando alguém a presenteá-lo) e envia para quem
+  quiser; quem aceita ganha a permissão. Enviar o presente é outra coisa: é o pedido normal, feito por quem foi
+  autorizado.
+- **Sem prazo (decisão do proprietário, migração 061):** o convite e a permissão valem até serem cancelados. O convite é
+  cancelado por quem o criou; a permissão, por qualquer das duas pontas; retirar o consentimento encerra os dois. O risco
+  assumido: **um convite não usado pode ser aceito meses ou anos depois por quem tiver o link** (ainda uma única vez), e
+  uma permissão esquecida continua valendo. Mitigações que existem: a lista de convites em aberto e de autorizados, o
+  limite de 5 abertos e a revogação. Não há lembrete nem revisão periódica. A migração não reabre o que já tinha vencido.
 - Cada ponta vê da outra só o @ ou o primeiro nome. Quem aceita é avisado disso antes.
 - **Quatro consentimentos**, um por finalidade, nenhum marcado: `GIFT`, `GIFT_TASTES` (exige `GIFT`), `HEALTH_SELF`,
   `HEALTH_GIFT` (exige `GIFT` e `HEALTH_SELF`). Fica a prova (finalidade, versão do aviso, datas), sem conteúdo, até a
@@ -55,7 +62,8 @@ nem segurança alimentar. O texto de consentimento na tela é rascunho (`rascunh
 ## Bloqueado, sem política inventada
 
 - Texto jurídico, base legal, RIPD, menores e tutela, controlador/operador (G1).
-- Prazos definitivos do convite, da permissão e da prova de consentimento (G1/G3).
+- Prazo da prova de consentimento (G1). O convite e a permissão ficaram sem prazo por decisão do proprietário; G1/G3 ainda
+  precisam avaliar se isso é compatível com a finalidade e a minimização.
 - Acesso por @ (G3).
 - Evidência de ingredientes com fonte, fornecedor, lote, validade e responsável; contato cruzado da cozinha; restrições e
   intolerâncias separadas de alergia (G4).
@@ -73,7 +81,8 @@ Ativos: alergias (dado sensível), gostos, relação entre quem presenteia e que
 | Inferir a alergia comparando cardápios | não se aplica | nada diz o motivo; só quem foi convidado aceitando o convite; não há limite de consultas por permissão | **alto**: quem presenteia compara "para mim" e "para ela" e deduz. Avisado ao titular. G3 |
 | Inferir gostos pela ordem das opções | não se aplica | consentimento próprio e aviso | existe |
 | Enumerar pessoas por @, telefone ou convite | sem busca | sem busca; token de 256 bits; resposta única; 10 aceites/h por conta, 30 por IP | - |
-| Convite ou link encaminhado | link da loja já podia ser repassado | uso único, 7 dias, cancelável; o dono vê quem aceitou e revoga; link não lê saúde nem convida | quem recebe o convite primeiro o usa |
+| Convite ou link encaminhado | link da loja já podia ser repassado | uso único, cancelável, sem prazo; o dono vê quem aceitou e revoga; link não lê saúde nem convida | quem recebe o convite primeiro o usa, mesmo meses depois |
+| Permissão esquecida | não se aplica | lista em Surpresas; revogável pelas duas pontas | **sem prazo**: continua valendo até alguém cancelar |
 | IDOR em convite, permissão ou pedido | - | tudo filtrado pela conta da sessão; `order_gift` com RLS | tabelas da conta são globais, sem RLS: o isolamento é das consultas |
 | Outra loja ver presente | - | RLS | - |
 | Sessão da gestão ou administração acessar a conta | 401 | 401 | - |
@@ -101,7 +110,7 @@ Ativos: alergias (dado sensível), gostos, relação entre quem presenteia e que
 ## Antes de ligar (checklist)
 
 - [ ] G1, G3 e G4 aprovados por quem responde por eles; textos substituídos e `NoticeVersion` trocada.
-- [ ] Prazos aprovados.
+- [ ] Ausência de prazo do convite e da permissão avaliada por G1/G3 (decidida pelo proprietário).
 - [ ] Revisão de segurança independente, incluindo o risco de inferência.
 - [ ] Lojas do piloto com cardápio revisado opção por opção e procedimento de conferência combinado.
 - [ ] Plano para pedido confirmado afetado por revogação ou mudança de receita.
@@ -113,8 +122,8 @@ Ativos: alergias (dado sensível), gostos, relação entre quem presenteia e que
 `internal/gift/filter_test.go`, `internal/httpapi/gift_test.go` e `e2e/specs/presentes.spec.mjs`: chaves desligadas
 (404, nada coletado, nada na tela); ator × rota sem sessão, com cookie de loja e de cliente da loja; outra origem; ids de
 outra conta; permissão usada por outra conta, noutro link, sem a conta; @ e ids como contexto; convite próprio, falso,
-vencido, cancelado e usado; limite de tentativas; leitura de alergia por outro e por link; cifra no banco; revogação,
-expiração e chave de desligamento; opção recusada em preço, datas e envio; outra loja no aceite; aceite sem conferência,
+cancelado e usado; limite de tentativas; leitura de alergia por outro e por link; cifra no banco; revogação pelas duas
+pontas e chave de desligamento; migração 061 sem reabrir o vencido; opção recusada em preço, datas e envio; outra loja no aceite; aceite sem conferência,
 com receita mudada e após revogação.
 
 ## Voltar atrás

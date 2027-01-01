@@ -33,10 +33,9 @@ const (
 // which is one of the reasons the functions are off.
 const NoticeVersion = "rascunho-1"
 
-// How long an invitation and a permission last. They are proposals, to be confirmed (decision 0058).
+// An invitation and a permission have no time limit: they last until cancelled, by the owner's decision (0058). An
+// invitation is used once, and only so many may be open.
 const (
-	InviteTTL  = 7 * 24 * time.Hour
-	GrantTTL   = 90 * 24 * time.Hour
 	maxInvites = 5
 	// Self is the choice "for me, taking care of my allergies".
 	Self = "me"
@@ -229,17 +228,15 @@ func (s *Service) Later(ctx context.Context, accountID string) error {
 }
 
 type Invite struct {
-	ID        string    `json:"id"`
-	Label     string    `json:"label"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
 }
 
 // Permission is one end of a permission to choose presents: Name is the other person, as far as they can be told.
 type Permission struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Label     string    `json:"label"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Label string `json:"label"`
 }
 
 // State is what the person sees about themselves. Allergies are read apart (Restriction).
@@ -264,8 +261,8 @@ func permissions(ctx context.Context, q Querier, sql, accountID string) ([]Permi
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Permission])
 }
 
-const receivedSQL = `SELECT g.id::text, ` + calledSQL + `, '', g.expires_at FROM gift_grant g JOIN customer_account a ON a.id = g.owner_id
-	WHERE g.giver_id = $1 AND g.revoked_at IS NULL AND g.expires_at > now() ORDER BY g.created_at`
+const receivedSQL = `SELECT g.id::text, ` + calledSQL + `, '' FROM gift_grant g JOIN customer_account a ON a.id = g.owner_id
+	WHERE g.giver_id = $1 AND g.revoked_at IS NULL ORDER BY g.created_at`
 
 func (s *Service) State(ctx context.Context, accountID string) (State, error) {
 	out := State{Consents: []string{}, Likes: []string{}, Avoids: []string{}, Invites: []Invite{}}
@@ -283,17 +280,17 @@ func (s *Service) State(ctx context.Context, accountID string) (State, error) {
 	if out.Likes, out.Avoids, err = tastes(ctx, s.pool, accountID); err != nil {
 		return out, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id::text, label, expires_at FROM gift_invite
-		WHERE owner_id = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now() ORDER BY created_at`, accountID)
+	rows, err := s.pool.Query(ctx, `SELECT id::text, label FROM gift_invite
+		WHERE owner_id = $1 AND used_at IS NULL AND revoked_at IS NULL ORDER BY created_at`, accountID)
 	if err != nil {
 		return out, err
 	}
 	if out.Invites, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Invite]); err != nil {
 		return out, err
 	}
-	if out.Given, err = permissions(ctx, s.pool, `SELECT g.id::text, `+calledSQL+`, g.label, g.expires_at
+	if out.Given, err = permissions(ctx, s.pool, `SELECT g.id::text, `+calledSQL+`, g.label
 		FROM gift_grant g JOIN customer_account a ON a.id = g.giver_id
-		WHERE g.owner_id = $1 AND g.revoked_at IS NULL AND g.expires_at > now() ORDER BY g.created_at`, accountID); err != nil {
+		WHERE g.owner_id = $1 AND g.revoked_at IS NULL ORDER BY g.created_at`, accountID); err != nil {
 		return out, err
 	}
 	out.Received, err = permissions(ctx, s.pool, receivedSQL, accountID)
@@ -441,14 +438,14 @@ func (s *Service) NewInvite(ctx context.Context, accountID, name string) (Invite
 		}
 		var open int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM gift_invite
-			WHERE owner_id = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()`, accountID).Scan(&open); err != nil {
+			WHERE owner_id = $1 AND used_at IS NULL AND revoked_at IS NULL`, accountID).Scan(&open); err != nil {
 			return err
 		}
 		if open >= maxInvites {
 			return ErrTooMany
 		}
-		return tx.QueryRow(ctx, `INSERT INTO gift_invite (token_hash, owner_id, label, expires_at) VALUES ($1, $2, $3, now() + $4::interval)
-			RETURNING id::text, label, expires_at`, hash(token), accountID, name, InviteTTL).Scan(&out.ID, &out.Label, &out.ExpiresAt)
+		return tx.QueryRow(ctx, `INSERT INTO gift_invite (token_hash, owner_id, label) VALUES ($1, $2, $3)
+			RETURNING id::text, label`, hash(token), accountID, name).Scan(&out.ID, &out.Label)
 	})
 	return out, token, err
 }
@@ -491,7 +488,7 @@ func (s *Service) Redeem(ctx context.Context, giverID, token string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var id, owner, name string
 		err := tx.QueryRow(ctx, `SELECT id::text, owner_id::text, label FROM gift_invite
-			WHERE token_hash = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now() FOR UPDATE`, hash(token)).Scan(&id, &owner, &name)
+			WHERE token_hash = $1 AND used_at IS NULL AND revoked_at IS NULL FOR UPDATE`, hash(token)).Scan(&id, &owner, &name)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && owner == giverID) {
 			return ErrNotFound
 		}
@@ -511,8 +508,7 @@ func (s *Service) Redeem(ctx context.Context, giverID, token string) error {
 		if _, err := tx.Exec(ctx, `UPDATE gift_grant SET revoked_at = now() WHERE owner_id = $1 AND giver_id = $2 AND revoked_at IS NULL`, owner, giverID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO gift_grant (owner_id, giver_id, label, expires_at) VALUES ($1, $2, $3, now() + $4::interval)`,
-			owner, giverID, name, GrantTTL); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO gift_grant (owner_id, giver_id, label) VALUES ($1, $2, $3)`, owner, giverID, name); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE gift_invite SET used_at = now() WHERE id::text = $1`, id)
@@ -562,7 +558,7 @@ func (s *Service) Resolve(ctx context.Context, tx pgx.Tx, accountID, value strin
 			return nil, ErrUnavailable
 		}
 		err := tx.QueryRow(ctx, `SELECT id::text, owner_id::text FROM gift_grant
-			WHERE id::text = $1 AND giver_id = $2 AND revoked_at IS NULL AND expires_at > now()`, value, accountID).Scan(&c.GrantID, &owner)
+			WHERE id::text = $1 AND giver_id = $2 AND revoked_at IS NULL`, value, accountID).Scan(&c.GrantID, &owner)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrUnavailable
 		}

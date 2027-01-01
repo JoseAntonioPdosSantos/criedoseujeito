@@ -305,10 +305,10 @@ func Sweep(ctx context.Context, pool *pgxpool.Pool, store *photos.Store, log *sl
 	var failed error
 	// Invitations and permissions that ended say who knows whom: nothing needs them any more (decision 0058).
 	for _, q := range []string{
-		`DELETE FROM gift_invite WHERE used_at IS NOT NULL OR revoked_at IS NOT NULL OR expires_at <= $1`,
-		`DELETE FROM gift_grant WHERE revoked_at IS NOT NULL OR expires_at <= $1`,
+		`DELETE FROM gift_invite WHERE used_at IS NOT NULL OR revoked_at IS NOT NULL`,
+		`DELETE FROM gift_grant WHERE revoked_at IS NOT NULL`,
 	} {
-		if _, err := pool.Exec(ctx, q, now); err != nil {
+		if _, err := pool.Exec(ctx, q); err != nil {
 			log.Error("retention of gifts failed", "error", err)
 			failed = err
 		}
