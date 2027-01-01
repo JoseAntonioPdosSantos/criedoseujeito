@@ -61,6 +61,8 @@ var reserved = map[string]bool{
 	"privacidade": true, "conta": true, "loja": true, "lojas": true, "vitrine": true, "criedoseujeito": true, "meucake": true, "static": true, "public": true, "status": true, "blog": true,
 	// The assistants' addresses (decision 0066), and the public search between shops (decision 0067).
 	"mcp": true, "oauth": true, "encontre": true,
+	// The supplier's portal (decision 0073) and the developers' pages (0075).
+	"fornecedor": true, "desenvolvedores": true,
 }
 
 // Reserved lists the addresses no new shop takes, in order.
@@ -72,7 +74,7 @@ func Reserved() []string {
 
 // NewlyReserved are the ones reserved after shops could already have them: a shop found at one, now or before,
 // must change its address before the routes of the same name are published.
-var NewlyReserved = []string{"encontre", "mcp", "oauth"}
+var NewlyReserved = []string{"desenvolvedores", "encontre", "fornecedor", "mcp", "oauth"}
 
 // Slugify turns a shop's name into an address: lower case, no accents, words
 // joined by hyphens, at most 60 characters. It may come out empty.

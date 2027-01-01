@@ -37,3 +37,8 @@ Situação: implementado e desligado (`MC_FEATURE_CONNECT=on`).
 - Publicação dos kits, cobrança por uso ou por extensão, catálogo de provedores (logística, fiscal, ERP).
 - Edição de aplicativo registrado (retira e registra de novo) e tela de revisão para a administração.
 - API privada REST para terceiros: o acesso privado é só por MCP.
+
+## Antes de publicar
+
+`fornecedor` e `desenvolvedores` passam a ser endereços reservados: rodar `ferramentas reserved-addresses` e, se houver
+loja em um deles, trocar o endereço dela antes de publicar as rotas.
