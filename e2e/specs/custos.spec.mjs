@@ -289,6 +289,12 @@ test('fichas técnicas: receita com fator de correção, ficha de um componente 
   await rec.getByRole('button', {name: 'Editar receita Massa de teste'}).click();
   await expect(dlg.getByRole('heading', {name: 'Editar receita'})).toBeVisible();
   await expect(dlg.locator('#fs-history li').first()).toContainText('Criada');
+  // Duplicar abre um rascunho não salvo: fechar não cria nada.
+  await dlg.getByRole('button', {name: 'Duplicar'}).click();
+  await expect(dlg.getByLabel('Nome da receita')).toHaveValue('Massa de teste (cópia)');
+  await dlg.getByRole('button', {name: 'Cancelar'}).click();
+  await expect(page.locator('.f-target', {hasText: 'Massa de teste'})).toHaveCount(1);
+  await rec.getByRole('button', {name: 'Editar receita Massa de teste'}).click();
   await dlg.getByRole('button', {name: 'Inativar'}).click();
   await expect(dlg).toBeHidden();
   await expect(page.locator('.f-target', {hasText: 'Massa de teste'})).toHaveCount(0);

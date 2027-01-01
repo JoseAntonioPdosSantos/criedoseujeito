@@ -11,7 +11,7 @@ Situação: implementado.
 - Antes de salvar um preço de insumo, o painel mostra o efeito por produto; salvar abre uma revisão por produto.
 - Importação CSV: prévia, tudo ou nada, o mesmo arquivo uma vez, só altera insumo informado pelo id, recusa texto que
   uma planilha executaria.
-- Exportação CSV só para a dona, com a mesma leitura das telas, sem link público nem cache.
+- Exportação CSV pede o direito de exportação do plano; só para a dona, com a mesma leitura das telas, sem link público nem cache.
 - Fechamento: o estoque final anterior é oferecido como inicial (a pessoa confirma), revisar pede motivo e as versões
   ficam visíveis.
 - Os direitos vêm do plano (decisão 0065): insumos, fichas, controle de custos e simulação. Nenhum preço ou regra

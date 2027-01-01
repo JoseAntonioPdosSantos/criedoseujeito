@@ -15,6 +15,7 @@ import (
 	"criedoseujeito/api/internal/catalog"
 	"criedoseujeito/api/internal/costconfig"
 	"criedoseujeito/api/internal/costing"
+	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/plans"
 	"criedoseujeito/api/internal/scheduling"
@@ -57,6 +58,11 @@ func (s *server) exportCosts(w http.ResponseWriter, r *http.Request, p identity.
 	cur, err := plans.Of(r.Context(), s.Pool, p.TenantID)
 	if err != nil {
 		s.costFail(w, r, err)
+		return
+	}
+	// Taking the data out is a right of its own in the plan (decision 0065).
+	if !cur.Includes(func(f plans.Features) bool { return f.Export }) {
+		comum.Problem(w, r, http.StatusForbidden, "PLAN_FEATURE", "O seu plano não inclui exportação. O que você já cadastrou continua guardado.")
 		return
 	}
 	out := &sheetOut{}

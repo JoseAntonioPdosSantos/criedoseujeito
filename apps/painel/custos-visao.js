@@ -27,7 +27,7 @@ async function range() {
 async function loadGeral() {
   const no = ++V.no, area = $('ov-result'), r = await range();
   if (no !== V.no) return;
-  $('ov-export').href = `/api/v1/shop/costs/export/overview?${new URLSearchParams(r)}`;
+  if ($('ov-export')) $('ov-export').href = `/api/v1/shop/costs/export/overview?${new URLSearchParams(r)}`;
   $('ov-range').textContent = `Pedidos confirmados com entrega de ${br(r.from)} a ${br(r.to)}.`;
   area.setAttribute('aria-busy', 'true');
   if (!V.loaded) area.replaceChildren(el('p', {className: 'hint', textContent: 'Carregando…'}));

@@ -93,6 +93,7 @@ pick(TABS.find(t => '#' + t.id.replace('tab-', '') === location.hash && t.getAtt
 (async () => {
   const {plan} = await api('GET', '/plan'), f = plan.limits.features;
   if (!f) return;
+  if (f.export === false) for (const a of document.querySelectorAll('a[href^="/api/v1/shop/costs/export"], #ov-export')) a.remove();
   const has = {'tab-geral': f.costControl, 'tab-fichas': f.sheets, 'tab-insumos': f.supplies, 'tab-preco': f.costControl && f.simulation !== false, 'tab-cmv': f.costControl};
   const out = TABS.filter(t => has[t.id] === false);
   if (!out.length) return;
