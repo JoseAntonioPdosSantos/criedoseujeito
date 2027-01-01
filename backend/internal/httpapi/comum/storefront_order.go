@@ -26,11 +26,3 @@ func setCustomerCookie(w http.ResponseWriter, session string) {
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 }
-
-// StartProvenSession sets the cookies of who sent the proof from the phone itself (decision 0060).
-func (s *Server) StartProvenSession(w http.ResponseWriter, r *http.Request, session string, customer attendance.Customer) {
-	setCustomerCookie(w, session)
-	if customer.Verified && !customer.Preview {
-		s.confirmedAccountSession(w, r, customer.AccountID, customer.TenantID)
-	}
-}

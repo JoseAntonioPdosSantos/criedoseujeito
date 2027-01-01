@@ -118,8 +118,9 @@ func TestOrderingFromThePublicShop(t *testing.T) {
 	if m := e.do("GET", "/api/v1/public/me", "", session); m.Code != 200 || !strings.Contains(m.Body.String(), "Loja A") {
 		t.Errorf("the shop session: %d %s", m.Code, m.Body)
 	}
-	if got := e.shopsOf(account); len(got) != 1 || got[0] != "loja-a" {
-		t.Errorf("the account's shops: %v", got)
+	// The code of the shop serves to order there: nothing of an account is shown with it.
+	if w := e.account("GET", "/shops", "", account); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "LOGIN_REQUIRED") {
+		t.Errorf("shops by a code alone: %d %s", w.Code, w.Body)
 	}
 	var verified bool
 	if err := e.admin.QueryRow(e.t.Context(), `SELECT phone_verified FROM customer_link WHERE phone = $1`, ana).Scan(&verified); err != nil || !verified {

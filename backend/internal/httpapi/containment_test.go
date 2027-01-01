@@ -35,20 +35,25 @@ func TestContainmentSwitches(t *testing.T) {
 			e.publish(e.login("a@exemplo.test"), 1)
 			owner := e.register("a", ana, "ana@exemplo.test")
 			_, token := e.askLink("a", ana)
-			link, _ := e.enter(token)
+			e.enter(token)
 			p := newPlatform(e)
 			// On when nothing says otherwise.
 			if !e.allShops(owner) {
 				t.Fatal("the space is not on by default")
 			}
-			o, _ := p.offer(proofNew, askConfirm, link)
+			o, _ := p.offer(proofNew, askMove, owner)
 
 			off(t, e, "MC_FEATURE_SPACE", "space")
 			if e.allShops(owner) || !strings.Contains(e.account("GET", "/me", "", owner).Body.String(), `"space":false`) {
 				t.Error("space still on")
 			}
-			for _, call := range [][3]string{{"PUT", "/handle", `{"handle":"ana.doces","permanent":true}`}, {"POST", "/code", ""},
-				{"POST", "/confirm", `{"code":"000000"}`}, {"POST", "/proof/confirm", ""}, {"POST", "/shops/loja-a/open", ""}} {
+			_, otherToken := e.askLink("a", stranger)
+			visitor, _ := e.enter(otherToken)
+			if w := e.account("POST", "/code", "", visitor); w.Code != 503 {
+				t.Errorf("space off, code to a visitor: %d %s", w.Code, w.Body)
+			}
+			for _, call := range [][3]string{{"PUT", "/handle", `{"handle":"ana.doces","permanent":true}`},
+				{"POST", "/shops/loja-a/open", ""}} {
 				if w := e.account(call[0], call[1], call[2], owner); w.Code != 503 {
 					t.Errorf("space off %s %s: %d %s", call[0], call[1], w.Code, w.Body)
 				}
@@ -66,7 +71,7 @@ func TestContainmentSwitches(t *testing.T) {
 			if got := p.writes(ana, o.Message); got != "" {
 				t.Errorf("the platform answered while off: %q", got)
 			}
-			if w := e.do("POST", proofNew, askConfirm, link); w.Code != 503 {
+			if w := e.do("POST", proofNew, askMove, owner); w.Code != 503 {
 				t.Errorf("offered while off: %d", w.Code)
 			}
 			for _, path := range []string{"/proof", "/proof/session"} {
@@ -154,24 +159,23 @@ func TestSensitiveActionsLeaveATrailWithoutPersonalData(t *testing.T) {
 	}
 }
 
-// A link can be forwarded: a session of only a link does not end those of who entered with the password.
-func TestASessionByLinkDoesNotEndTheStrongerOnes(t *testing.T) {
+// A link can be forwarded: a session of only a link ends no session, not even another of a link.
+func TestASessionByLinkEndsNoSession(t *testing.T) {
 	e := setup(t)
 	e.publish(e.login("a@exemplo.test"), 1)
 	owner := e.register("a", ana, "ana@exemplo.test")
 	_, token := e.askLink("a", ana)
 	first, _ := e.enter(token)
 	second, _ := e.enter(token)
-	if w := e.account("DELETE", "/sessions", "", first); w.Code != 204 {
-		t.Fatalf("end: %d %s", w.Code, w.Body)
+	if w := e.account("DELETE", "/sessions", "", first); w.Code != 403 || !strings.Contains(w.Body.String(), "LOGIN_REQUIRED") {
+		t.Fatalf("end by a link: %d %s", w.Code, w.Body)
 	}
-	if w := e.account("GET", "/me", "", owner); w.Code != 200 {
-		t.Errorf("the password session ended: %d", w.Code)
+	for name, c := range map[string]*http.Cookie{"password": owner, "the other link": second} {
+		if w := e.account("GET", "/me", "", c); w.Code != 200 {
+			t.Errorf("the %s session ended: %d", name, w.Code)
+		}
 	}
-	if w := e.account("GET", "/me", "", second); w.Code != 401 {
-		t.Errorf("another link session stayed: %d", w.Code)
-	}
-	// Who entered with the password ends them all, as before.
+	// Who is signed in ends them all.
 	if w := e.account("DELETE", "/sessions", "", owner); w.Code != 204 {
 		t.Fatalf("end: %d", w.Code)
 	}

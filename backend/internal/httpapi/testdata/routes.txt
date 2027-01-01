@@ -299,6 +299,7 @@ usuario DELETE /api/v1/account/privacy/consents/{purpose}
 usuario DELETE /api/v1/account/sessions
 usuario DELETE /api/v1/public/photos/{id}
 usuario GET /api/v1/account/gifts
+usuario GET /api/v1/account/handle/suggestions
 usuario GET /api/v1/account/health
 usuario GET /api/v1/account/me
 usuario GET /api/v1/account/number
@@ -316,7 +317,8 @@ usuario GET /api/v1/public/orders
 usuario GET /api/v1/public/orders/{protocol}/feedback
 usuario GET /api/v1/public/ready
 usuario POST /api/v1/account/code
-usuario POST /api/v1/account/confirm
+usuario POST /api/v1/account/email/confirm
+usuario POST /api/v1/account/email/resend
 usuario POST /api/v1/account/gifts/grants/{id}/block
 usuario POST /api/v1/account/gifts/invites
 usuario POST /api/v1/account/gifts/later
@@ -326,10 +328,12 @@ usuario POST /api/v1/account/logout
 usuario POST /api/v1/account/number
 usuario POST /api/v1/account/number/code
 usuario POST /api/v1/account/number/verify
+usuario POST /api/v1/account/password/check
+usuario POST /api/v1/account/password/forgot
+usuario POST /api/v1/account/password/reset
 usuario POST /api/v1/account/photo
 usuario POST /api/v1/account/privacy/export
 usuario POST /api/v1/account/proof
-usuario POST /api/v1/account/proof/confirm
 usuario POST /api/v1/account/shops/{slug}/open
 usuario POST /api/v1/public/availability
 usuario POST /api/v1/public/orders

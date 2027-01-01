@@ -79,27 +79,15 @@ func TestCustomerAccount(t *testing.T) {
 	// One person, two shops, one account.
 	_, tokenB := e.askLink("b", ana)
 	accB, _ := e.enter(tokenB)
-	e.confirm(acct)
-	if got := e.shopsOf(acct); len(got) != 2 {
-		t.Fatalf("shops of the account: %v", got)
-	}
 	if accB == nil {
 		t.Fatal("no account in the second shop")
 	}
-	// Another person has an account of their own and sees only their shop.
+	if n := e.count(`SELECT count(*) FROM customer_account`); n != 1 {
+		t.Fatalf("accounts: %d", n)
+	}
+	// Another person has a record of their own.
 	_, otherToken := e.askLink("a", "+5581911112222")
 	other, _ := e.enter(otherToken)
-	if got := e.shopsOf(other); len(got) != 1 || got[0] != "loja-a" {
-		t.Errorf("another person's shops: %v", got)
-	}
-	// By a link alone, another address is not even answered about.
-	if w := e.account("POST", "/shops/loja-b/open", "", other); w.Code != http.StatusForbidden {
-		t.Errorf("another shop before the code: %d %s", w.Code, w.Body)
-	}
-	e.confirm(other)
-	if w := e.account("POST", "/shops/loja-b/open", "", other); w.Code != http.StatusNotFound {
-		t.Errorf("a shop where they never ordered: %d %s", w.Code, w.Body)
-	}
 
 	// Without e-mail and password there is no entering by the address alone.
 	if w := e.account("POST", "/login", `{"email":"ana@exemplo.test","password":"segredo-longo-7"}`, nil); w.Code != http.StatusUnauthorized {
@@ -112,7 +100,7 @@ func TestCustomerAccount(t *testing.T) {
 	if code := set(acct, `{"email":"ana@exemplo.test","password":"123"}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("short password: %d", code)
 	}
-	if code := set(acct, `{"email":"nao-e-email","password":"segredo-longo-7"}`); code != http.StatusUnprocessableEntity {
+	if code := set(acct, withCode(acct, `{"email":"nao-e-email","password":"segredo-longo-7"}`)); code != http.StatusUnprocessableEntity {
 		t.Errorf("bad e-mail: %d", code)
 	}
 	if code := set(acct, withCode(acct, `{"email":"ana@exemplo.test","password":"segredo-longo-7"}`)); code != http.StatusNoContent {
@@ -121,14 +109,9 @@ func TestCustomerAccount(t *testing.T) {
 	if code := set(other, withCode(other, `{"email":"ANA@exemplo.test","password":"outra-senha-longa-7"}`)); code != http.StatusConflict {
 		t.Errorf("an e-mail of another account: %d", code)
 	}
+	e.confirmEmail("ana@exemplo.test")
 
-	// Leave, and come back by the address with e-mail and password.
-	if w := e.account("POST", "/logout", "", acct); w.Code != http.StatusNoContent {
-		t.Fatalf("logout: %d", w.Code)
-	}
-	if w := e.account("GET", "/me", "", acct); w.Code != http.StatusUnauthorized {
-		t.Errorf("after logout: %d", w.Code)
-	}
+	// Come back by the address with e-mail and password.
 	if w := e.account("POST", "/login", `{"email":"ana@exemplo.test","password":"errada-errada"}`, nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("wrong password: %d", w.Code)
 	}
@@ -137,6 +120,17 @@ func TestCustomerAccount(t *testing.T) {
 	if w.Code != 200 || pass == nil {
 		t.Fatalf("login: %d %s", w.Code, w.Body)
 	}
+	if got := e.shopsOf(pass); len(got) != 2 {
+		t.Fatalf("shops of the account: %v", got)
+	}
+	if w := e.account("POST", "/logout", "", pass); w.Code != http.StatusNoContent {
+		t.Fatalf("logout: %d", w.Code)
+	}
+	if w := e.account("GET", "/me", "", pass); w.Code != http.StatusUnauthorized {
+		t.Errorf("after logout: %d", w.Code)
+	}
+	w = e.account("POST", "/login", `{"email":"ana@exemplo.test","password":"segredo-longo-7"}`, nil)
+	pass = cookieNamed(w.Result().Cookies(), accountCookie)
 
 	// From the account, into a shop: the shop comes from the account's list.
 	w = e.account("POST", "/shops/loja-a/open", "", pass)
@@ -155,17 +149,13 @@ func TestCustomerAccount(t *testing.T) {
 	if code := set(pass, `{"email":"ana@exemplo.test","password":"nova-senha-longa-7","currentPassword":"segredo-longo-7"}`); code != http.StatusNoContent {
 		t.Errorf("change with it: %d", code)
 	}
-	// A forgotten password is recovered with a new link from the phone, and that
-	// ends the other sessions.
+	// A new link of the phone does not recover a password: that is the e-mail's.
 	acct2, _ := e.enter(token)
-	if code := set(acct2, withCode(acct2, `{"email":"ana@exemplo.test","password":"senha-recuperada-7"}`)); code != http.StatusNoContent {
-		t.Fatalf("reset by link: %d", code)
+	if code := set(acct2, `{"email":"ana@exemplo.test","password":"senha-recuperada-7"}`); code != http.StatusForbidden {
+		t.Errorf("password by a link: %d", code)
 	}
-	if w := e.account("GET", "/me", "", pass); w.Code != http.StatusUnauthorized {
-		t.Errorf("an old session survived the reset: %d", w.Code)
-	}
-	if w := e.account("POST", "/login", `{"email":"ana@exemplo.test","password":"nova-senha-longa-7"}`, nil); w.Code != http.StatusUnauthorized {
-		t.Errorf("the old password still works: %d", w.Code)
+	if w := e.account("GET", "/me", "", pass); w.Code != http.StatusOK {
+		t.Errorf("the session ended: %d", w.Code)
 	}
 
 	// The shop revokes the link: the account no longer opens that shop.
@@ -183,7 +173,7 @@ func TestCustomerAccount(t *testing.T) {
 	if !revoked {
 		t.Fatalf("the link to revoke was not listed: %+v", links)
 	}
-	if w := e.account("POST", "/shops/loja-a/open", "", acct2); w.Code != http.StatusNotFound {
+	if w := e.account("POST", "/shops/loja-a/open", "", pass); w.Code != http.StatusNotFound {
 		t.Errorf("a revoked link opened through the account: %d %s", w.Code, w.Body)
 	}
 }
@@ -241,7 +231,7 @@ func TestAccountPhotoAndDeletion(t *testing.T) {
 	a := e.login("a@exemplo.test")
 	e.publish(a, 1)
 	_, token := e.askLink("a", ana)
-	acct, _ := e.enter(token)
+	acct := e.register("a", ana, "ana@exemplo.test")
 
 	var pic bytes.Buffer
 	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
@@ -286,7 +276,7 @@ func TestAccountPhotoAndDeletion(t *testing.T) {
 	}
 
 	// Deleting the account ends it; the shop's link stays, without the account.
-	if w := e.account("DELETE", "", e.withCode(acct, `{"currentPassword":""}`), acct); w.Code != http.StatusNoContent {
+	if w := e.account("DELETE", "", `{"currentPassword":"`+ownPassword+`"}`, acct); w.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", w.Code, w.Body)
 	}
 	if w := e.account("GET", "/me", "", acct); w.Code != http.StatusUnauthorized {

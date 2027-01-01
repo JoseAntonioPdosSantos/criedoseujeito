@@ -25,7 +25,7 @@ import (
 const ordersPerPage = 10
 
 func (s *server) accountHandle(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.accountOf(w, r)
+	a, _, ok := s.loggedIn(w, r)
 	if !ok || !s.On(w, r, containment.Space) {
 		return
 	}
@@ -35,11 +35,6 @@ func (s *server) accountHandle(w http.ResponseWriter, r *http.Request) {
 		Permanent bool
 	}
 	if !comum.Decode(w, r, &in) {
-		return
-	}
-	// For good, so a link that may have been forwarded is not enough.
-	if !a.AllShops {
-		needCode(w, r)
 		return
 	}
 	if !in.Permanent {
@@ -138,7 +133,7 @@ func readCursor(text string) (time.Time, string, bool) {
 }
 
 func (s *server) accountOrders(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.accountOf(w, r)
+	a, _, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}
@@ -195,7 +190,7 @@ func (s *server) accountOrders(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) accountOrder(w http.ResponseWriter, r *http.Request) {
-	a, _, ok := s.accountOf(w, r)
+	a, _, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}
@@ -228,27 +223,23 @@ func (s *server) accountOrder(w http.ResponseWriter, r *http.Request) {
 	full := forCustomer(order)
 	out := struct {
 		orderSummary
-		DecidedAt *time.Time    `json:"decidedAt"`
-		Note      string        `json:"note"`
-		Zone      string        `json:"zone"`
-		Items     []orderedItem `json:"items"`
-		Ready     []readyItem   `json:"ready"`
-		Erased    bool          `json:"erased"`
-		// What the person wrote is shown only to who entered with the password: a link can be forwarded.
-		Private     bool   `json:"private"`
-		Address     string `json:"address"`
-		CakeMessage string `json:"cakeMessage"`
-		Notes       string `json:"notes"`
-		Repeatable  bool   `json:"repeatable"`
+		DecidedAt   *time.Time    `json:"decidedAt"`
+		Note        string        `json:"note"`
+		Zone        string        `json:"zone"`
+		Items       []orderedItem `json:"items"`
+		Ready       []readyItem   `json:"ready"`
+		Erased      bool          `json:"erased"`
+		Address     string        `json:"address"`
+		CakeMessage string        `json:"cakeMessage"`
+		Notes       string        `json:"notes"`
+		Repeatable  bool          `json:"repeatable"`
 	}{orderSummary: summaryOf(bonds[i], order), DecidedAt: decided, Note: order.Note, Zone: order.Snapshot.Zone,
-		Items: full.Items, Ready: []readyItem{}, Erased: order.Erased, Private: a.Via != account.ViaPassword,
+		Items: full.Items, Ready: []readyItem{}, Erased: order.Erased,
 		Repeatable: bonds[i].Available && (len(full.Ready) > 0 || len(full.Lines) > 0 && len(full.Lines) == len(full.Items))}
 	for _, l := range full.Ready {
 		out.Ready = append(out.Ready, readyItem{cmp.Or(l.Name, "Item"), l.Quantity})
 	}
-	if !out.Private {
-		out.Address, out.CakeMessage, out.Notes = full.Address, full.CakeMessage, full.Notes
-	}
+	out.Address, out.CakeMessage, out.Notes = full.Address, full.CakeMessage, full.Notes
 	comum.WriteJSON(w, http.StatusOK, out)
 }
 
@@ -258,7 +249,7 @@ type readyItem struct {
 }
 
 func (s *server) accountSessions(w http.ResponseWriter, r *http.Request) {
-	a, token, ok := s.accountOf(w, r)
+	a, token, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}
@@ -271,7 +262,7 @@ func (s *server) accountSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) accountEndSessions(w http.ResponseWriter, r *http.Request) {
-	a, token, ok := s.accountOf(w, r)
+	a, token, ok := s.loggedIn(w, r)
 	if !ok {
 		return
 	}

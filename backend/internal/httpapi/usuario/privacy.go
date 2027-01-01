@@ -18,7 +18,7 @@ import (
 // The rights of the person over what the account keeps (readiness round, E-V2-08): seeing it, taking a copy and
 // withdrawing consents. None of it depends on the functions being switched on, and none of it widens what a
 // containment switch closed. All of it asks for a session opened with the password: a link can be forwarded.
-// Deleting the account is where it already was.
+// Deleting the account is where it already was. Until the e-mail is confirmed a copy leaves out other shops.
 
 const ordersPerShop = 500
 

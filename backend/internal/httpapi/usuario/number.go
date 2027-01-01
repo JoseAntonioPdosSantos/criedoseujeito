@@ -30,8 +30,12 @@ func (s *server) passwordSession(w http.ResponseWriter, r *http.Request) (accoun
 	if ok {
 		ok = s.On(w, r, containment.NumberChange)
 	}
-	if ok && a.Via != account.ViaPassword {
+	if ok && !a.LoggedIn() {
 		needPassword(w, r)
+		ok = false
+	}
+	if ok && !a.EmailVerified {
+		needConfirmedEmail(w, r)
 		ok = false
 	}
 	return a, token, ok

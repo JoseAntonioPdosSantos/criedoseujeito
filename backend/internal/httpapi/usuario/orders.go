@@ -133,10 +133,23 @@ func (s *server) customerOrders(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Orders []customerOrder `json:"orders"`
 	}{[]customerOrder{}}
+	full, ok := s.fullHistory(w, r)
+	if !ok {
+		return
+	}
 	err := s.Links.Records(r.Context(), comum.CustomerToken(r), func(tx pgx.Tx, c attendance.Customer) error {
-		orders, err := ordering.OfLink(r.Context(), tx, c.LinkID, time.Now())
+		now := time.Now()
+		orders, err := ordering.OfLink(r.Context(), tx, c.LinkID, now)
 		for _, o := range orders {
-			out.Orders = append(out.Orders, forCustomer(o))
+			mine := forCustomer(o)
+			if !full && !c.Preview {
+				// By a link or code alone: only what is still going on, and never the address (decision 0063).
+				if !ongoing(o.Status, o.Day, now) {
+					continue
+				}
+				mine.Address = ""
+			}
+			out.Orders = append(out.Orders, mine)
 		}
 		return err
 	})

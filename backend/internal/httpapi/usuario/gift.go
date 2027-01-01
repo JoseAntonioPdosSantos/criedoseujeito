@@ -61,7 +61,8 @@ func (s *server) gifted(on func(gift.Features) bool, next giftHandler) http.Hand
 			comum.Problem(w, r, http.StatusNotFound, "NOT_FOUND", "Não encontrado")
 			return
 		}
-		if a, _, ok := s.accountOf(w, r); ok {
+		// A link or code of a shop reaches nothing of this (decision 0063).
+		if a, _, ok := s.accountOf(w, r); ok && !needsPassword(w, r, a) {
 			next(w, r, a, f)
 		}
 	}
@@ -338,6 +339,10 @@ func (s *server) whoChooses(w http.ResponseWriter, r *http.Request) (chooser, bo
 	}
 	if err != nil {
 		s.Fail(w, r, err)
+		return c, false
+	}
+	if !a.LoggedIn() {
+		giftUnavailable(w, r)
 		return c, false
 	}
 	c.account = a

@@ -23,14 +23,15 @@ const (
 	yesMerge = `{"currentPassword":"senha-de-teste-7k2","merge":true}`
 )
 
-// register opens the shop's link of a phone, gives the account a way in of its own and enters with it.
+// register opens the shop's link of a phone, makes the account there (if the phone has none), confirms its
+// e-mail and enters with it.
 func (e *env) register(shop, phone, email string) *http.Cookie {
 	e.t.Helper()
 	_, token := e.askLink(shop, phone)
 	acct, _ := e.enter(token)
-	body := e.withCode(acct, `{"email":"`+email+`","password":"senha-de-teste-7k2"}`)
-	if w := e.account("PUT", "/credentials", body, acct); w.Code != 204 {
-		e.t.Fatalf("credentials: %d %s", w.Code, w.Body)
+	if e.count(`SELECT count(*) FROM customer_account WHERE phone = $1 AND password_hash IS NOT NULL`, phone) == 0 {
+		e.create(acct, email)
+		e.confirmEmail(email)
 	}
 	return e.passwordLogin(email)
 }
@@ -166,9 +167,9 @@ func TestTheNumberChangesAndTheHistoryGoesAlong(t *testing.T) {
 	}
 	// Whoever has the old number now starts from nothing.
 	_, token := e.askLink("a", ana)
-	next, _ := e.enter(token)
-	if got := e.history(next, ""); len(got.Orders) != 0 {
-		t.Errorf("the old number inherited: %+v", got)
+	next, nextShop := e.enter(token)
+	if w := e.do("GET", "/api/v1/public/orders", "", nextShop); w.Code != 200 || !strings.Contains(w.Body.String(), `"orders":[]`) {
+		t.Errorf("the old number inherited: %d %s", w.Code, w.Body)
 	}
 	if body := e.account("GET", "/me", "", next).Body.String(); strings.Contains(body, "ana.doces") || strings.Contains(body, `"hasPassword":true`) || !strings.Contains(body, `"fresh":true`) {
 		t.Errorf("the old number's new account: %s", body)

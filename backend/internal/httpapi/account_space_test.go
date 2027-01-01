@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -38,22 +37,9 @@ func newSpace(t *testing.T) space {
 	}
 	_, tokenA := e.askLink("a", ana)
 	_, tokenB := e.askLink("b", ana)
-	me, shopA := e.enter(tokenA)
+	_, shopA := e.enter(tokenA)
 	_, shopB := e.enter(tokenB)
-	e.confirm(me)
-	return space{e, me, shopA, shopB}
-}
-
-// confirm types the code sent to the phone, as who holds it does, so a session by link sees every shop.
-func (e *env) confirm(c *http.Cookie) {
-	e.t.Helper()
-	var sent struct{ Code string }
-	if err := json.Unmarshal([]byte(e.withCode(c, `{"x":""}`)), &sent); err != nil {
-		e.t.Fatal(err)
-	}
-	if w := e.account("POST", "/confirm", `{"code":"`+sent.Code+`"}`, c); w.Code != 204 {
-		e.t.Fatalf("confirm: %d %s", w.Code, w.Body)
-	}
+	return space{e, e.register("a", ana, "ana@exemplo.test"), shopA, shopB}
 }
 
 // orderIn writes an order straight into a shop, for the link of a phone.
@@ -102,8 +88,7 @@ func TestOrdersOfEveryShopAndOnlyTheOwners(t *testing.T) {
 	s.orderIn("a", ana, "A-VELHO", "RECUSADO", 3*time.Hour, "")
 	// Another person, in shop A, has an order of their own.
 	const bia = "+5581911112222"
-	_, biaToken := s.askLink("a", bia)
-	other, _ := s.enter(biaToken)
+	other := s.register("a", bia, "bia@exemplo.test")
 	s.orderIn("a", bia, "DA-BIA", "ENVIADO", time.Minute, "Rua da Bia, 2")
 
 	w := s.account("GET", "/orders", "", s.me)
@@ -144,9 +129,8 @@ func TestOrdersOfEveryShopAndOnlyTheOwners(t *testing.T) {
 	if code != 200 || !strings.Contains(body, "Bolo de teste") || !strings.Contains(body, `"decidedAt"`) {
 		t.Fatalf("detail: %d %s", code, body)
 	}
-	// Entered by a link, which can be forwarded: what was written is not shown.
-	if !strings.Contains(body, `"private":true`) || strings.Contains(body, "Rua das Flores") || strings.Contains(body, "segredo da") {
-		t.Errorf("a link session read the address or the notes: %s", body)
+	if !strings.Contains(body, "Rua das Flores") {
+		t.Errorf("signed in, the person reads what they wrote: %s", body)
 	}
 	for name, got := range map[string][2]any{
 		"another person's":      {"loja-a/DA-BIA", s.me},
@@ -162,16 +146,7 @@ func TestOrdersOfEveryShopAndOnlyTheOwners(t *testing.T) {
 		}
 	}
 
-	// With e-mail and password the person reads what they wrote.
-	s.wa.online = true
-	if w := s.account("PUT", "/credentials", s.withCode(s.me, `{"email":"ana@exemplo.test","password":"segredo-longo-7"}`), s.me); w.Code != 204 {
-		t.Fatalf("register: %d %s", w.Code, w.Body)
-	}
-	login := s.account("POST", "/login", `{"email":"ana@exemplo.test","password":"segredo-longo-7"}`, nil)
-	pass := cookieNamed(login.Result().Cookies(), accountCookie)
-	if code, body := detail("loja-a/A-NOVO", pass); code != 200 || !strings.Contains(body, "Rua das Flores") || !strings.Contains(body, `"private":false`) {
-		t.Errorf("password session: %d %s", code, body)
-	}
+	pass := s.me
 
 	// Erased by retention: nothing is put back together.
 	s.exec(`UPDATE order_pii SET contact_name = '', phone = '', address = '', notes = '', erased_at = now() WHERE tenant_id = $1`, s.ids["a"])
@@ -231,8 +206,7 @@ func TestOrderHistoryIsPaged(t *testing.T) {
 
 func TestHandle(t *testing.T) {
 	s := newSpace(t)
-	_, biaToken := s.askLink("a", "+5581911112222")
-	bia, _ := s.enter(biaToken)
+	bia := s.register("a", "+5581911112222", "bia@exemplo.test")
 	_, caioToken := s.askLink("a", "+5581922223333")
 	caio, _ := s.enter(caioToken)
 	send := func(c *http.Cookie, body string) (int, string) {
@@ -243,11 +217,10 @@ func TestHandle(t *testing.T) {
 		body, _ := json.Marshal(map[string]any{"handle": handle, "permanent": true})
 		return send(c, string(body))
 	}
-	// For good: a link alone, which can be forwarded, does not choose it.
-	if code, body := set(bia, "bia.doces"); code != http.StatusForbidden || !strings.Contains(body, "CODE_REQUIRED") {
+	// A link alone, which can be forwarded, does not choose it.
+	if code, body := set(caio, "caio.doces"); code != http.StatusForbidden || !strings.Contains(body, "LOGIN_REQUIRED") {
 		t.Errorf("by a link alone: %d %s", code, body)
 	}
-	s.confirm(bia)
 	// Nor without saying it is known to be for good.
 	for _, body := range []string{`{"handle":"ana.silva"}`, `{"handle":"ana.silva","permanent":false}`} {
 		if code, got := send(s.me, body); code != http.StatusUnprocessableEntity || !strings.Contains(got, "CONFIRMATION_REQUIRED") {
@@ -295,13 +268,13 @@ func TestHandle(t *testing.T) {
 		t.Errorf("the answers tell the reasons apart: %q", answers)
 	}
 	// The @ is not a way in, and the deletion of the account does not free it.
-	if w := s.account("POST", "/login", `{"email":"ana.silva","password":"segredo-longo-7"}`, nil); w.Code != http.StatusUnauthorized {
+	if w := s.account("POST", "/login", `{"email":"ana.silva","password":"`+ownPassword+`"}`, nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("login with the handle: %d", w.Code)
 	}
-	if w := s.account("DELETE", "", s.withCode(s.me, `{"currentPassword":""}`), s.me); w.Code != 204 {
+	if w := s.account("DELETE", "", `{"currentPassword":"`+ownPassword+`"}`, s.me); w.Code != 204 {
 		t.Fatalf("delete: %d %s", w.Code, w.Body)
 	}
-	s.confirm(caio)
+	caio = s.create(caio, "caio@exemplo.test")
 	for _, h := range []string{"ana.silva", "anasilva"} {
 		if code, _ := set(caio, h); code != http.StatusConflict {
 			t.Errorf("%s was given after the deletion: %d", h, code)
@@ -339,105 +312,9 @@ func TestTheApplicationCannotChangeAHandle(t *testing.T) {
 	}
 }
 
-// A session opened by a link, which can be forwarded, sees the shop of that link only, until the code.
-func TestASessionByLinkSeesItsShopUntilTheCode(t *testing.T) {
-	s := newSpace(t)
-	s.orderIn("a", ana, "A-UM", "CONFIRMADO", time.Hour, "")
-	s.orderIn("b", ana, "B-UM", "CONFIRMADO", 2*time.Hour, "")
-	s.exec(`UPDATE account_session SET confirmed_at = NULL`)
-	onlyA := func(when string, c *http.Cookie) {
-		t.Helper()
-		if got := protocols(s.history(c, "").Orders); got != "A-UM" {
-			t.Errorf("%s: orders %q", when, got)
-		}
-		if page := s.history(c, "?shop=loja-b"); len(page.Orders) != 0 || page.Next != "" {
-			t.Errorf("%s: filtered by the other shop: %+v", when, page)
-		}
-		if w := s.account("GET", "/orders/loja-b/B-UM", "", c); w.Code != http.StatusNotFound {
-			t.Errorf("%s: detail of the other shop: %d %s", when, w.Code, w.Body)
-		}
-		if w := s.account("GET", "/shops", "", c); w.Code != 200 || strings.Contains(w.Body.String(), "loja-b") {
-			t.Errorf("%s: shops: %d %s", when, w.Code, w.Body)
-		}
-		// Not opened either, which is what ordering again does, and the answer is the same as for no tie at all.
-		other := s.account("POST", "/shops/loja-b/open", "", c)
-		nowhere := s.account("POST", "/shops/nenhuma/open", "", c)
-		if other.Code != http.StatusForbidden || nowhere.Code != http.StatusForbidden || cookieNamed(other.Result().Cookies(), customerCookie) != nil {
-			t.Errorf("%s: open: %d and %d", when, other.Code, nowhere.Code)
-		}
-	}
-	onlyA("before the code", s.me)
-	if w := s.account("GET", "/me", "", s.me); !strings.Contains(w.Body.String(), `"allShops":false`) {
-		t.Errorf("me: %s", w.Body)
-	}
-	if w := s.account("POST", "/shops/loja-a/open", "", s.me); w.Code != 200 {
-		t.Errorf("its own shop: %d %s", w.Code, w.Body)
-	}
-
-	// The code comes from the shop of the session and only it, or from none.
-	s.wa.online = false
-	s.exec(`DELETE FROM phone_code`)
-	if w := s.account("POST", "/code", "", s.me); w.Code != http.StatusServiceUnavailable {
-		t.Errorf("no WhatsApp: %d %s", w.Code, w.Body)
-	}
-	s.wa.online = true
-	w := s.account("POST", "/code", "", s.me)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "loja-a") {
-		t.Fatalf("code: %d %s", w.Code, w.Body)
-	}
-	code := regexp.MustCompile(`é (\d{6})`).FindStringSubmatch(s.wa.sent[len(s.wa.sent)-1])[1]
-	wrong := "000000"
-	if wrong == code {
-		wrong = "111111"
-	}
-	for _, body := range []string{`{"code":""}`, `{"code":"` + wrong + `"}`} {
-		if w := s.account("POST", "/confirm", body, s.me); w.Code != http.StatusForbidden {
-			t.Errorf("confirm with %s: %d", body, w.Code)
-		}
-	}
-	onlyA("after wrong codes", s.me)
-	if w := s.account("POST", "/confirm", `{"code":"`+code+`"}`, s.me); w.Code != 204 {
-		t.Fatalf("confirm: %d %s", w.Code, w.Body)
-	}
-	if got := protocols(s.history(s.me, "").Orders); got != "A-UM B-UM" {
-		t.Errorf("after the code: %q", got)
-	}
-
-	// Not knowing which shop opened it shows nothing and sends nothing.
-	s.exec(`UPDATE account_session SET confirmed_at = NULL, opened_by = NULL`)
-	if got := s.history(s.me, "").Orders; len(got) != 0 {
-		t.Errorf("unknown origin: %+v", got)
-	}
-	s.exec(`DELETE FROM phone_code`)
-	if w := s.account("POST", "/code", "", s.me); w.Code != http.StatusServiceUnavailable {
-		t.Errorf("code with unknown origin: %d", w.Code)
-	}
-
-	// Opening another shop's link on this browser does not add to what the unconfirmed session sees.
-	s.exec(`UPDATE account_session SET opened_by = $1`, s.ids["a"])
-	_, tokenB := s.askLink("b", ana)
-	r := httptest.NewRequest("POST", "/api/v1/public/sessions", strings.NewReader(`{"token":"`+tokenB+`"}`))
-	r.Header.Set("Content-Type", "application/json")
-	r.AddCookie(s.me)
-	out := httptest.NewRecorder()
-	s.handler.ServeHTTP(out, r)
-	after := cookieNamed(out.Result().Cookies(), accountCookie)
-	if after == nil {
-		t.Fatalf("no new session: %d %s", out.Code, out.Body)
-	}
-	if got := protocols(s.history(after, "").Orders); got != "B-UM" {
-		t.Errorf("after the other link: %q", got)
-	}
-	if w := s.account("GET", "/me", "", s.me); w.Code != http.StatusUnauthorized {
-		t.Errorf("the replaced session stayed: %d", w.Code)
-	}
-}
-
 func TestHandleOfTwoAtOnce(t *testing.T) {
 	s := newSpace(t)
-	_, biaToken := s.askLink("a", "+5581911112222")
-	bia, _ := s.enter(biaToken)
-	s.confirm(bia)
+	bia := s.register("a", "+5581911112222", "bia@exemplo.test")
 	codes := make(chan int, 2)
 	for h, c := range map[string]*http.Cookie{"gemeas": s.me, "gerneas": bia} {
 		go func() { codes <- s.account("PUT", "/handle", `{"handle":"`+h+`","permanent":true}`, c).Code }()
@@ -449,12 +326,8 @@ func TestHandleOfTwoAtOnce(t *testing.T) {
 
 func TestSessionsAndLeaving(t *testing.T) {
 	s := newSpace(t)
-	s.wa.online = true
-	if w := s.account("PUT", "/credentials", s.withCode(s.me, `{"email":"ana@exemplo.test","password":"segredo-longo-7"}`), s.me); w.Code != 204 {
-		t.Fatalf("register: %d %s", w.Code, w.Body)
-	}
 	login := func(c ...*http.Cookie) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("POST", "/api/v1/account/login", strings.NewReader(`{"email":"ana@exemplo.test","password":"segredo-longo-7"}`))
+		r := httptest.NewRequest("POST", "/api/v1/account/login", strings.NewReader(`{"email":"ana@exemplo.test","password":"`+ownPassword+`"}`))
 		r.Header.Set("Content-Type", "application/json")
 		for _, each := range c {
 			r.AddCookie(each)
@@ -467,7 +340,7 @@ func TestSessionsAndLeaving(t *testing.T) {
 	// Another device opened a shop through the account.
 	elsewhere := cookieNamed(s.account("POST", "/shops/loja-a/open", "", phone).Result().Cookies(), customerCookie)
 	w := s.account("GET", "/sessions", "", phone)
-	if w.Code != 200 || strings.Count(w.Body.String(), `"via"`) != 2 || strings.Count(w.Body.String(), `"current":true`) != 1 {
+	if w.Code != 200 || strings.Count(w.Body.String(), `"via"`) < 2 || strings.Count(w.Body.String(), `"current":true`) != 1 {
 		t.Fatalf("sessions: %d %s", w.Code, w.Body)
 	}
 	if w := s.account("DELETE", "/sessions", "", phone); w.Code != 204 {
@@ -546,7 +419,8 @@ func TestTheSpaceIsOnlyTheAccounts(t *testing.T) {
 	named := func(name, value string) *http.Cookie { return &http.Cookie{Name: name, Value: value} }
 	routes := []struct{ method, path, body string }{
 		{"PUT", "/handle", `{"handle":"ninguem","permanent":true}`},
-		{"POST", "/confirm", `{"code":"000000"}`},
+		{"GET", "/handle/suggestions", ""},
+		{"POST", "/email/resend", `{}`},
 		{"GET", "/orders", ""},
 		{"GET", "/orders/loja-a/X", ""},
 		{"GET", "/sessions", ""},
