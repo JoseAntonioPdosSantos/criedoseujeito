@@ -81,6 +81,10 @@
     </div>
 
     <section id="view-visao" data-view aria-labelledby="h-visao">
+      <div id="fresh-box" class="confirm-box" hidden>
+        <p><strong>Você já tinha conta com outro número?</strong> Entre nela e troque o número: o seu histórico vem junto.</p>
+        <button id="have-account" type="button" class="button">Já tenho conta</button>
+      </div>
       <h2 id="h-visao" tabindex="-1">Pedidos recentes</h2>
       <ul id="recent" class="orders-list"></ul>
       <p id="recent-empty" class="hint" hidden>Você ainda não tem pedidos aqui.</p>
@@ -174,6 +178,38 @@
         <button id="creds-submit" class="primary">Salvar e-mail e senha</button>
       </form>
 
+      <h3>Trocar meu número</h3>
+      <p class="hint">O seu @, pedidos, consentimentos e permissões continuam. As lojas onde você já pediu passam a ver o número novo, os links antigos deixam de funcionar e as outras sessões são encerradas.</p>
+      <p id="number-state" class="hint" role="status"></p>
+      <button id="number-login" type="button" class="button" hidden>Entrar com e-mail e senha</button>
+      <div id="number-whatsapp" hidden>
+        <button id="number-write" type="button" class="button">Confirmar o número novo pelo WhatsApp</button>
+        <div id="number-proof"></div>
+      </div>
+      <form id="number-code" novalidate hidden>
+        <label>Número novo, com DDD
+          <input id="number-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30">
+        </label>
+        <button id="number-send" type="button" class="button">Enviar código ao número novo</button>
+        <label>Código recebido no número novo
+          <input id="number-typed" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        </label>
+        <button class="button">Confirmar número novo</button>
+      </form>
+      <form id="number-form" novalidate hidden>
+        <p><strong id="number-proven"></strong></p>
+        <div id="number-join" class="confirm-box">
+          <p><strong>O que será juntado</strong></p>
+          <ul id="number-join-list"></ul>
+          <label class="check"><input id="number-merge" type="checkbox"> Quero juntar tudo na minha conta</label>
+        </div>
+        <label>Sua senha
+          <input id="number-password" type="password" autocomplete="current-password" maxlength="200">
+        </label>
+        <button id="number-submit" class="primary">Trocar para este número</button>
+      </form>
+      <p id="number-message" class="message" role="alert"></p>
+
       <h3>Onde a conta está aberta</h3>
       <ul id="sessions" class="sessions"></ul>
       <button id="end-others" type="button" class="button">Encerrar as outras sessões</button>
@@ -214,6 +250,7 @@
 <script src="/assets/campos.js"></script>
 <script src="/assets/prova.js"></script>
 <script src="/assets/presentes.js"></script>
+<script src="/assets/numero.js"></script>
 <script src="/assets/conta.js"></script>
 </body>
 </html>

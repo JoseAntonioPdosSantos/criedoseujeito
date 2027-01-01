@@ -90,6 +90,11 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.HandleFunc("POST /api/v1/account/proof", s.accountProofNew)
 	mux.HandleFunc("GET /api/v1/account/proof", s.accountProofState)
 	mux.HandleFunc("POST /api/v1/account/proof/confirm", s.accountProofConfirm)
+	// "Trocar meu número" (decision 0060).
+	mux.HandleFunc("GET /api/v1/account/number", s.accountNumber)
+	mux.HandleFunc("POST /api/v1/account/number/code", s.accountNumberCode)
+	mux.HandleFunc("POST /api/v1/account/number/verify", s.accountNumberVerify)
+	mux.HandleFunc("POST /api/v1/account/number", s.accountNumberChange)
 	mux.HandleFunc("GET /api/v1/account/sessions", s.accountSessions)
 	mux.HandleFunc("DELETE /api/v1/account/sessions", s.accountEndSessions)
 }

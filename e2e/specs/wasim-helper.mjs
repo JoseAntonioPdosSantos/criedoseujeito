@@ -33,3 +33,9 @@ export async function writes(from, text) {
   expect(res.status).toBe(200);
   return ((await res.json()).replies || []).join('\n');
 }
+
+// The last code a shop sent to a number.
+export const shopCode = async number => {
+  const sent = (await (await fetch(`${SIM}/sent`)).json()) || [];
+  return sent.filter(m => m.startsWith(number + ' ')).pop()?.match(/é (\d{6})/)?.[1];
+};

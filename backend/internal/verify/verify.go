@@ -69,6 +69,7 @@ const (
 	StaffPhone = "STAFF_PHONE"
 	Review     = "REVIEW"
 	Delivery   = "DELIVERY"
+	NewNumber  = "NUMBER" // the number an account is moving to (decision 0060)
 )
 
 // Limits of a code.

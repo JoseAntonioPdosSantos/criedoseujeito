@@ -21,6 +21,7 @@ Implementado e testado com WhatsApp simulado. **Não validado com número real.*
 |---|---|---|
 | Entrar pela vitrine | qualquer número; ele **é** o telefone da conta | sessão da loja e sessão da conta já confirmada |
 | Confirmar sessão por link | só o telefone da conta (com ou sem o nono dígito) | pedidos de todas as lojas e a criação do @ |
+| Número novo (troca) | o número novo; nunca o atual | a troca, que ainda pede a senha |
 
 Regras: só código da plataforma e "SIM" esperado recebem resposta; o resto é ignorado (não há menu). A plataforma nunca
 inicia conversa (`Send` recusa a conexão dela). Número que não possa ser resolvido (LID sem telefone) não entra: falha
@@ -28,6 +29,55 @@ fechada. Mensagens do próprio aparelho e de grupos são ignoradas. O texto é l
 registrado. Um novo código recebido de um número cancela os avisos anteriores dele, para o "SIM" responder ao último que
 foi lido. Cinco envios do número errado queimam o código. Um número recebe no máximo 12 respostas em 15 minutos; uma
 conta pede 10 códigos por hora (30 por endereço); a vitrine, 20 por hora por endereço.
+
+## Trocar meu número
+
+Meu Espaço → Segurança. Exige, juntos: sessão aberta com **e-mail e senha** (link pode ser repassado), a **senha de
+novo** e a **prova do número novo** (mensagem à plataforma; sem conexão dela, código enviado ao número novo pelo canal de
+códigos da plataforma ou pela loja da conta que estiver conectada; sem canal, a troca aparece indisponível). O número da
+plataforma e o atual são recusados.
+
+Numa única transação (`account.MoveNumber`, que percorre todas as lojas, cada uma no seu tenant):
+
+- a conta passa ao número novo e mantém @, pedidos, consentimentos, gostos, alergias e permissões;
+- os vínculos das lojas (`customer_link`) passam ao número novo, sem token: **links antigos, sessões de loja, outras
+  sessões da conta e códigos pendentes acabam**; contatos e fluxos de chat dos dois números são apagados;
+- o telefone usado para avisar sobre pedidos já feitos passa ao novo (`order_pii`), e quem receber o número antigo não
+  herda conta, vínculo, histórico nem conversa;
+- nada apagado (pela loja ou pela retenção, 0008) é reconstruído.
+
+**Junção.** Se o número novo já tem outra conta ou pedidos, nada muda sem confirmação explícita
+(`409 MERGE_CONFIRMATION`), pedida numa tela que mostra o @ da outra conta, lojas e quantidade de pedidos, só depois de
+provado o número. Na junção: pedidos e fotos vão para um vínculo por loja (o outro fica como linha vazia, `merged_into`,
+que a loja não lista; vale o menor limite de pedidos em espera); permissões para presentear dadas à outra conta passam
+para esta; vale o @ desta, ou o da outra se esta não tiver (em qualquer caso nunca vai a terceiros); nome e foto
+preenchem o que faltava; e-mail, senha, sessões, consentimentos, gostos, alergias, convites e autorizações **dadas pela**
+outra conta acabam com ela (não se transfere consentimento).
+
+"Já tenho conta": conta nova, aberta por link, sem senha, sem @ e sem pedidos visíveis oferece, em Meu Espaço, entrar na
+conta antiga e trocar o número.
+
+### Ameaças da troca
+
+| Ameaça | Mitigação | Risco que fica |
+|---|---|---|
+| Link repassado leva a conta para outro número | exige senha, duas vezes | quem tem a senha pode trocar |
+| Golpe: "envie este código" para o atacante mudar o número **da conta dele** para o da vítima e juntar a conta dela | o aviso no WhatsApp diz de quem é a conta que vai receber o número, o final do número atual dela e que os dados deste número serão juntados; só com "SIM" | **alto**: o atacante passa a ter os pedidos e endereços da vítima se ela responder "SIM". É o pior caso do golpe do link |
+| Número novo reatribuído: junta a conta de quem teve o número antes | confirmação mostrando o que será juntado | quem tem o número hoje pode juntar dados do dono anterior; o dono anterior perde a conta |
+| Sequestro do número antigo depois da troca | não herda nada | - |
+| Perder o número antigo **e** não ter senha | nenhuma troca por conta própria | falta um processo de suporte |
+| Trocar para perder rastro | registro `account number changed` (só o id da conta) | o número antigo não é avisado (a plataforma não inicia conversa); sem trilha própria no banco |
+
+## Matriz de permissões
+
+| Ação | Visitante | Sessão por link | Link confirmado | Sessão por senha | Loja | ADMIN | VIEWER/ANALYST |
+|---|---|---|---|---|---|---|---|
+| Entrar pela vitrine escrevendo à plataforma | sim | - | - | - | - | - | - |
+| Ver pedidos de outras lojas, criar @ | não | não | sim | sim | não | não | não |
+| Pedir código de confirmação | não | sim | sim | sim | não | não | não |
+| Trocar o número | não | não | não | sim + senha + prova | não | não | não |
+| Parear/remover o WhatsApp da plataforma | não | não | não | não | não | sim | não |
+| Ver o número atual do cliente | não | só o final | só o final | só o final | sim, dos seus clientes | não | não |
 
 ## Conexão da plataforma
 
@@ -73,6 +123,8 @@ pendência a tratar antes de uso real (também vale para as lojas).
 - [ ] Risco de bloqueio do número pela Meta avaliado (cliente não oficial, 0003).
 - [ ] Texto do aviso e da Política de Privacidade revistos por quem responde juridicamente.
 - [ ] Decidir prazo de limpeza do armazenamento técnico da conexão.
+- [ ] Definir o atendimento de quem perdeu o número e não tem senha, e se a troca deve gerar trilha própria e aviso.
+- [ ] Rever o custo da troca com muitas lojas (uma passagem por loja na mesma transação).
 
 ## API
 
@@ -85,9 +137,13 @@ pendência a tratar antes de uso real (também vale para as lojas).
 | `GET /api/v1/account/proof?purpose=` | `{state}` |
 | `POST /api/v1/account/proof/confirm` | `204`; `403 CODE_REQUIRED` |
 | `GET, POST, DELETE /api/v1/admin/platform-whatsapp` | só `ADMIN` |
+| `GET /api/v1/account/number` | `{available: whatsapp|code|"", proven}`; `403 PASSWORD_REQUIRED` |
+| `POST /api/v1/account/number/code` `{phone}` e `/verify` `{phone, code}` | `204`; `409 USE_WHATSAPP`, `503` |
+| `POST /api/v1/account/number` `{currentPassword, merge}` | `204`; `403 CODE_REQUIRED`/`CURRENT_PASSWORD`, `409 MERGE_CONFIRMATION`/`NUMBER_UNAVAILABLE` |
 
 ## Testes
 
 `httpapi/phoneproof_test.go` (remetente errado, sem "SIM", "SIM" de outro número, vencido, reusado, outra sessão, outro
-navegador, outra loja, inundação, sem conexão, outra origem, perfis da administração), `whatsapp/sessions/platform_test.go`
+navegador, outra loja, inundação, sem conexão, outra origem, perfis da administração), `httpapi/number_test.go` (sessão por
+link, outra conta, sem prova, senha errada, número antigo depois da troca, junção sem confirmação, código por canal), `whatsapp/sessions/platform_test.go`
 e `place_test.go`, `e2e/specs/prova-whatsapp.spec.mjs` com `internal/wasim` (320 px, axe).

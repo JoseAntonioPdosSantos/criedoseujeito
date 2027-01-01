@@ -45,7 +45,7 @@ async function start() {
 
 // The sections of the person's space, by the address after "#". A new one (decision 0057) is a link in the
 // menu, a section with id view-<name> and a line here.
-const VIEWS = {visao: showOverview, pedidos: showOrders, pedido: showOrder, lojas: showShops, perfil: () => {}, seguranca: showSessions, privacidade: () => {}};
+const VIEWS = {visao: showOverview, pedidos: showOrders, pedido: showOrder, lojas: showShops, perfil: () => {}, seguranca: showSecurity, privacidade: () => {}};
 
 const STATUS = {ENVIADO: 'Aguardando a loja', CONFIRMADO: 'Confirmado', RECUSADO: 'Não aceito', EXPIRADO: 'Sem resposta no prazo', CANCELADO: 'Cancelado'};
 const brl = cents => (cents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
@@ -91,6 +91,7 @@ $('confirm-write').onclick = async () => {
 async function home() {
   await refresh();
   waysToConfirm(!!me.direct);
+  $('fresh-box').hidden = !me.fresh;
   await window.Presentes.setup(me.gifts);
   show('home');
   await route(false);
@@ -132,6 +133,7 @@ async function route(moved = true) {
   let [name, ...rest] = location.hash.slice(1).split('/');
   if (!Object.hasOwn(VIEWS, name)) name = 'visao';
   for (const view of document.querySelectorAll('[data-view]')) view.hidden = view.id !== `view-${name}`;
+  if (name !== 'seguranca') Numero.stop();
   const current = name === 'pedido' ? 'pedidos' : name;
   for (const link of $('space-nav').querySelectorAll('a')) {
     if (link.getAttribute('href') === `#${current}`) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
@@ -254,6 +256,10 @@ async function showShops() {
   }));
 }
 
+async function showSecurity() {
+  await Promise.all([showSessions(), Numero.show()]);
+}
+
 async function showSessions() {
   const {sessions} = await call('GET', '/sessions');
   say('sessions-message', '');
@@ -323,6 +329,19 @@ $('login-form').addEventListener('keydown', e => {
   if (!e.repeat) e.currentTarget.querySelector('#login-submit').click();
 });
 
+Numero.setup();
+
+// "Já tenho conta" and the sign-in asked for in Security: after entering, the change of number.
+let moving = false;
+function signInToMove() {
+  moving = true;
+  show('login');
+  say('login-message', 'Entre na sua conta para trocar o número.');
+  $('login-email').focus();
+}
+$('have-account').onclick = signInToMove;
+$('number-login').onclick = signInToMove;
+
 $('login-form').onsubmit = async event => {
   event.preventDefault();
   const email = $('login-email').value.trim(), password = $('login-password').value;
@@ -333,7 +352,8 @@ $('login-form').onsubmit = async event => {
     await call('POST', '/login', {email, password});
     say('login-message', '');
     $('login-password').value = '';
-    if (!wanted || !(await openShop(wanted, true))) await home();
+    if (moving) { moving = false; history.replaceState(null, '', '#seguranca'); await home(); }
+    else if (!wanted || !(await openShop(wanted, true))) await home();
   } catch (e) {
     say('login-message', e.status === 429 ? 'Muitas tentativas. Aguarde alguns minutos.' : e.message, true);
   }

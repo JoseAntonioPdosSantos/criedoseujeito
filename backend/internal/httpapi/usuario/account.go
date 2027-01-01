@@ -1,6 +1,7 @@
 package usuario
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -103,13 +104,37 @@ func (s *server) accountLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) accountMe(w http.ResponseWriter, r *http.Request) {
 	if a, _, ok := s.accountOf(w, r); ok {
+		fresh, err := s.freshAccount(r.Context(), a)
+		if err != nil {
+			s.Fail(w, r, err)
+			return
+		}
 		comum.WriteJSON(w, http.StatusOK, struct {
 			account.Account
 			Gifts bool `json:"gifts,omitempty"`
 			// Direct: the platform can be written to, to prove the phone.
 			Direct bool `json:"direct,omitempty"`
-		}{a, s.choosingOn(r), s.PlatformNumber(r.Context()) != ""})
+			// Fresh: an empty account just made by a link, whose person may already have one under another number.
+			Fresh bool `json:"fresh,omitempty"`
+		}{a, s.choosingOn(r), s.PlatformNumber(r.Context()) != "", fresh})
 	}
+}
+
+// freshAccount is judged only by what this session may see, so it says nothing of other shops.
+func (s *server) freshAccount(ctx context.Context, a account.Account) (bool, error) {
+	if a.Via != account.ViaLink || a.HasPassword || a.Handle != "" {
+		return false, nil
+	}
+	shops, err := s.Accounts.Shops(ctx, a)
+	if err != nil {
+		return false, err
+	}
+	for _, shop := range shops {
+		if shop.Orders > 0 {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func (s *server) accountProfile(w http.ResponseWriter, r *http.Request) {

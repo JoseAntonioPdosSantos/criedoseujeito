@@ -26,6 +26,7 @@ const number = "+5511900000000"
 type sim struct {
 	mu       sync.Mutex
 	platform *whatsapp.Connection
+	sent     []string // what the system tried to send through a shop
 }
 
 func (s *sim) Status(tenantID string) whatsapp.Status {
@@ -74,7 +75,12 @@ func (s *sim) Logout(context.Context, string, string) error {
 	return nil
 }
 
-func (s *sim) Send(context.Context, string, string, string) error { return nil }
+func (s *sim) Send(_ context.Context, _, phone, text string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sent = append(s.sent, phone+" "+text)
+	return nil
+}
 
 func main() {
 	if err := run(context.Background()); err != nil {
@@ -111,6 +117,11 @@ func run(ctx context.Context) error {
 		}
 		s.platform.Status = whatsapp.Status{State: whatsapp.StateConnected, Phone: number}
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /sent", func(w http.ResponseWriter, _ *http.Request) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(s.sent)
 	})
 	// A message reached the platform's number.
 	mux.HandleFunc("POST /message", func(w http.ResponseWriter, r *http.Request) {

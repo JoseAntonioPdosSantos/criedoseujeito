@@ -297,6 +297,7 @@ usuario DELETE /api/v1/public/photos/{id}
 usuario GET /api/v1/account/gifts
 usuario GET /api/v1/account/health
 usuario GET /api/v1/account/me
+usuario GET /api/v1/account/number
 usuario GET /api/v1/account/orders
 usuario GET /api/v1/account/orders/{shop}/{protocol}
 usuario GET /api/v1/account/photo
@@ -316,6 +317,9 @@ usuario POST /api/v1/account/gifts/later
 usuario POST /api/v1/account/gifts/redeem
 usuario POST /api/v1/account/login
 usuario POST /api/v1/account/logout
+usuario POST /api/v1/account/number
+usuario POST /api/v1/account/number/code
+usuario POST /api/v1/account/number/verify
 usuario POST /api/v1/account/photo
 usuario POST /api/v1/account/proof
 usuario POST /api/v1/account/proof/confirm

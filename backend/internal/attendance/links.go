@@ -170,7 +170,7 @@ type Link struct {
 func (l *Links) List(ctx context.Context, tx pgx.Tx) ([]Link, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT id, phone, name, expires_at, revoked_at, last_used_at, erased_at, max_waiting
-		FROM customer_link WHERE NOT preview ORDER BY created_at DESC LIMIT 200`)
+		FROM customer_link WHERE NOT preview AND merged_into IS NULL ORDER BY created_at DESC LIMIT 200`)
 	if err != nil {
 		return nil, err
 	}
