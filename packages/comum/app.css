@@ -532,3 +532,5 @@ button.mn-shop-item .mn-shop-text{flex:1}
 .danger-zone label.check{display:flex;gap:8px;align-items:flex-start}
 .danger-zone label.check input{width:auto;flex:none;margin-top:4px}
 .danger-zone [hidden]{display:none}
+/* A confirmed present held for a new check: it has to be seen before anything else in the card. */
+.gift-alert{margin:10px 0;padding:10px 12px;border:2px solid #8a3b00;border-radius:var(--radius-lg);background:#fff3e8;color:#4a1f00}

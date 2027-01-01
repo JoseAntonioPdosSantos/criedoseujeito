@@ -205,10 +205,31 @@ test.describe('switched on', () => {
     await order.getByRole('button', {name: 'Confirmar'}).click();
     await expect(order).toContainText('Confirmado');
 
-    // Ana takes the permission back: it stops at once on Bia's side.
+    // The shop changes its menu: the confirmed present is held until a person looks again.
+    const {draft} = await api(shop, '/catalog', undefined, 'GET');
+    draft.document.productTypes[0].summary = `Receita nova ${Date.now()}`;
+    const changed = await api(shop, '/catalog', {revision: draft.revision, document: draft.document}, 'PUT');
+    await api(shop, '/catalog/publish', {revision: changed.draft.revision});
+    await shop.reload();
+    await expect(order.locator('.gift-alert')).toContainText('Presente retido');
+    await expect(order.getByRole('button', {name: 'Marcar como entregue'})).toHaveCount(0);
+    expect(await order.textContent()).not.toMatch(/amendoim|Ana/);
+    await checked(shop, 'held present 390');
+    await order.getByRole('button', {name: 'Registrar nova conferência'}).click();
+    await expect(shop.locator('#message')).toContainText('Marque que você conferiu');
+    await order.getByRole('checkbox', {name: /Reconferi/}).check();
+    await order.getByRole('button', {name: 'Registrar nova conferência'}).click();
+    await expect(order.locator('.gift-alert')).toHaveCount(0);
+    await expect(order.getByRole('button', {name: 'Marcar como entregue'})).toBeVisible();
+
+    // Ana blocks Bia: the permission stops at once on Bia's side, and the order is held again.
     await page.reload();
-    await page.getByRole('button', {name: 'Revogar: Bia'}).click();
+    await page.getByRole('button', {name: 'Bloquear: Bia'}).click();
     await expect(page.getByText('Ninguém.', {exact: true})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'Desbloquear: Bia'})).toBeVisible();
+    await checked(page, 'blocked 320');
+    await shop.reload();
+    await expect(order.locator('.gift-alert')).toBeVisible();
     await bia.reload();
     await expect(bia.getByText('A personalização não está mais disponível.', {exact: false})).toBeVisible();
     await expect(bia.getByRole('radio', {name: 'Para Ana'})).toHaveCount(0);

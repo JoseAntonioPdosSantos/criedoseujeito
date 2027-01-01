@@ -49,8 +49,8 @@ window.Presentes = (() => {
     return el('div', {}, el('h3', {textContent: title}),
       rows.length ? el('ul', {className: 'sessions'}, ...rows) : el('p', {className: 'hint', textContent: empty}));
   }
-  const row = (name, note, action, onclick) => el('li', {}, el('strong', {textContent: name}), el('small', {textContent: note}),
-    button(action, run('gift-message', onclick), {'aria-label': `${action}: ${name}`}));
+  const row = (name, note, action, onclick, ...more) => el('li', {}, el('strong', {textContent: name}), el('small', {textContent: note}),
+    button(action, run('gift-message', onclick), {'aria-label': `${action}: ${name}`}), ...more);
 
   function tasteBox(kind, legend, chosen) {
     return el('fieldset', {}, el('legend', {textContent: legend}), el('div', {className: 'checks'},
@@ -109,7 +109,12 @@ window.Presentes = (() => {
       }))),
       list('Quem pode presentear você', 'Ninguém.', state.given.map(g => row(g.name, `${g.label ? g.label + ' · ' : ''}até você revogar`, 'Revogar', async () => {
         await account('DELETE', `/gifts/grants/${g.id}`); await reload();
-      }))),
+      }, button('Bloquear', run('gift-message', async () => {
+        await account('POST', `/gifts/grants/${g.id}/block`); await reload(); say('gift-message', 'Pessoa bloqueada. Ela não consegue aceitar novos convites seus.');
+      }), {disabled: !state.password, 'aria-label': `Bloquear: ${g.name}`})))),
+      state.blocked.length ? list('Bloqueados', '', state.blocked.map(b => row(b.name, b.label || 'Não pode aceitar convites seus', 'Desbloquear', async () => {
+        await account('DELETE', `/gifts/blocks/${b.id}`); await reload();
+      }))) : null,
       list('Para quem você pode presentear', 'Ninguém ainda.', state.received.map(g => row(g.name, 'Até um dos dois cancelar', 'Remover', async () => {
         await account('DELETE', `/gifts/grants/${g.id}`); await reload();
       }))),

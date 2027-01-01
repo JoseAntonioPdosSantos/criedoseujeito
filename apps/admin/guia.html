@@ -56,13 +56,18 @@
 
     <section class="card" aria-labelledby="feedback-title"><h2 id="feedback-title">Retornos das lojas</h2><ul id="feedback" class="shops"></ul></section>
 
+    <section class="card" aria-labelledby="monitor-title"><h2 id="monitor-title">Observado nas fontes</h2>
+      <p class="hint">Avisos para uma pessoa conferir. Nada daqui é publicado nem chega às lojas.</p>
+      <p id="monitor-failing" class="message error" hidden>A última leitura falhou.</p>
+      <ul id="monitor" class="shops"></ul></section>
+
     <section class="card" aria-labelledby="gaps-title"><h2 id="gaps-title">Lacunas conhecidas</h2><ul id="gaps" class="shops"></ul>
       <form id="gap-form" class="sub-form"><label>Âmbito<input name="scope" required maxlength="120"></label><label>O que falta<input name="note" required maxlength="500"></label><button>Registrar</button></form>
     </section>
 
     <section class="card" aria-labelledby="stats-title"><h2 id="stats-title">Uso nos últimos 90 dias</h2><ul id="stats" class="plain"></ul></section>
 
-    <section class="card" aria-labelledby="people-title"><h2 id="people-title">Funções editoriais</h2><p class="hint">Só o perfil administrador concede. O perfil de leitura não recebe função.</p><ul id="people" class="shops"></ul></section>
+    <section class="card" aria-labelledby="people-title"><h2 id="people-title">Funções editoriais</h2><p class="hint">Só o perfil administrador concede, e nunca a si mesmo. O perfil de leitura não recebe função.</p><ul id="people" class="shops"></ul></section>
   </div>
 </main>
 </div>

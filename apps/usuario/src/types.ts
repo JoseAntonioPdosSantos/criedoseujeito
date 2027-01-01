@@ -36,7 +36,7 @@ export interface Preset {
   selection: {quantity: number; tiers?: number; answers: {attr: string; tier?: number; options?: {id: string; quantity?: number}[]; text?: string}[]};
   estimateCents?: number; complete?: boolean;
 }
-export interface Customer { choose?: boolean;  cartKey: string; closed?: boolean; preview?: boolean; shopName: string; name?: string; instagramUrl?: string; instagramLabel?: string; timezone?: string; paused?: string; }
+export interface Customer { choose?: boolean;  cartKey: string; closed?: boolean; preview?: boolean; shopName: string; slug: string; name?: string; instagramUrl?: string; instagramLabel?: string; timezone?: string; paused?: string; }
 export interface CartLine { label: string; amountCents: number | null; }
 export interface Allergens { contains: string[]; mayContain: string[]; unknown: boolean; }
 export interface CartExtra {

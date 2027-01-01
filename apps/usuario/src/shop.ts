@@ -8,6 +8,7 @@ import {family, isDrawn, visual} from './cake';
 import {preview3d} from './preview';
 import {blank, broken, clear, pending, productsOf, resize, sizeOf, slots, tiersOf, typeOf, type Config, type ConfiguredLine, type SizeMode} from './configured';
 import {$, brl, el} from './dom';
+import {haveAccount} from './signin';
 import {lines, setLines, words, type ExtraLine} from './extras';
 import {send, STATUS, type SentOrder} from './order';
 import {simulatedMessage, simulationNote} from './simulated';
@@ -272,6 +273,7 @@ export function createShop(o: ShopOptions) {
       ...allergens(q),
       el('label', {className: 'option accept'}, accept, el('span', {textContent: 'Li o resumo, o valor e os alergênicos deste pedido.'})),
       el('p', {className: 'notice', textContent: 'Sem pagamento agora. O pedido só vale depois que a confeitaria confirmar.'}),
+      haveAccount('cart'),
       el('button', {type: 'button', className: 'primary wide', id: 'send', disabled: sending, textContent: sending ? 'Enviando…' : 'Enviar pedido', onclick: submit}));
     return parts;
   }
@@ -346,6 +348,9 @@ export function createShop(o: ShopOptions) {
 
   return {
     pick(id: string, presetId?: string) { const t = typeOf(doc, id); if (t) pick(t, presetId); },
+    // Back from signing in: a product being built goes on where it was; the cart opens again.
+    resume(id: string) { o.openCake(id); },
+    toCart() { if (lines().length) askCart(); go('cart'); },
     show() { $('home').hidden = false; screen = sent ? 'sent' : 'menu'; paint(); },
     hide() { $('home').hidden = true; },
     // Something changed outside (the cake page): read the cart again.

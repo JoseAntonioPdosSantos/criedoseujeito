@@ -223,13 +223,22 @@ async function load() {
     el('div', {className: 'shop-main'}, el('strong', {textContent: g.scope}), el('small', {textContent: g.note})),
     g.closed ? badge('Resolvida', true) : can(...ROLES.map(r => r[0])) ? button('Dar por resolvida', async () => { await api('DELETE', `/gaps/${g.id}`); await load(); }, {ariaLabel: `Dar por resolvida: ${g.scope}`}) : null), 'Nenhuma lacuna registrada. Isso não é cobertura completa.');
   list('stats', data.stats, s => el('li', {textContent: `${s.slug}: ${{OPENED: 'aberturas', FOLLOWED: 'ações abertas', READ: 'leituras', DISMISSED: 'dispensas', SNOOZED: 'adiamentos'}[s.event]} ${s.n}`}), 'Sem registros.');
+  $('monitor-failing').hidden = !data.monitor.failing;
+  list('monitor', data.monitor.items, m => el('li', {className: 'shop'},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: m.title}), el('small', {textContent: [`versão ${m.version}`, when(m.observedAt), m.note].filter(Boolean).join(' · ')}),
+      el('a', {href: m.url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Abrir fonte oficial', ariaLabel: `Abrir fonte oficial: ${m.title}`})),
+    m.status === 'NEW' && can(...ROLES.map(r => r[0])) ? el('div', {}, ...[['REVIEWED', 'Analisado'], ['DISMISSED', 'Sem relevância']].map(([status, label]) =>
+      button(label, async () => { await api('PUT', `/monitor/${m.id}`, {status, note: ''}); await load(); }, {ariaLabel: `${label}: ${m.title}`})))
+      : badge({NEW: 'Novo', REVIEWED: 'Analisado', DISMISSED: 'Sem relevância'}[m.status], true)), 'Nada observado. O monitor está desligado até haver autorização.');
   list('people', data.people, p => {
-    const boxes = ROLES.map(([k, label]) => el('label', {className: 'check'}, el('input', {type: 'checkbox', value: k, checked: p.roles.includes(k), disabled: data.me.profile !== 'ADMIN' || p.profile === 'VIEWER'}), ' ' + label));
+    // Nobody grants a part to themselves.
+    const grants = data.me.profile === 'ADMIN' && p.id !== data.me.id;
+    const boxes = ROLES.map(([k, label]) => el('label', {className: 'check'}, el('input', {type: 'checkbox', value: k, checked: p.roles.includes(k), disabled: !grants || p.profile === 'VIEWER'}), ' ' + label));
     const form = el('form', {className: 'sub-form', onsubmit: guard(async () => {
       await api('PUT', `/people/${p.id}/roles`, {roles: [...form.querySelectorAll('input:checked')].map(i => i.value)});
       await load();
       say('Funções atualizadas.');
-    })}, ...boxes, data.me.profile === 'ADMIN' && p.profile !== 'VIEWER' ? el('button', {textContent: 'Salvar funções', ariaLabel: `Salvar funções de ${p.email}`}) : null);
+    })}, ...boxes, grants && p.profile !== 'VIEWER' ? el('button', {textContent: 'Salvar funções', ariaLabel: `Salvar funções de ${p.email}`}) : null);
     return el('li', {className: 'shop'}, el('div', {className: 'shop-main'}, el('strong', {textContent: p.email}), el('small', {textContent: p.profile})), form);
   }, 'Ninguém.');
 }

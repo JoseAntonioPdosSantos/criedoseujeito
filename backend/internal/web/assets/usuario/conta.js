@@ -16,6 +16,8 @@ const say = (id, text, error) => { const n = $(id); n.textContent = text; n.clas
 
 // The shop the person came from, if any: after entering, they are taken to it.
 const wanted = new URLSearchParams(location.search).get('loja') || '';
+// "Já tenho conta", asked in a shop: the sign-in is shown even to who came by a link, and then the shop again.
+const signingIn = new URLSearchParams(location.search).get('entrar') === '1';
 
 async function call(method, path, body) {
   const init = {method, headers: {}};
@@ -39,13 +41,18 @@ async function start() {
     $('login-email').focus();
     return;
   }
+  if (signingIn && me.via !== 'PASSWORD') {
+    show('login');
+    $('login-email').focus();
+    return;
+  }
   if (wanted && await openShop(wanted, true)) return;
   await home();
 }
 
 // The sections of the person's space, by the address after "#". A new one (decision 0057) is a link in the
 // menu, a section with id view-<name> and a line here.
-const VIEWS = {visao: showOverview, pedidos: showOrders, pedido: showOrder, lojas: showShops, perfil: () => {}, seguranca: showSecurity, privacidade: () => {}};
+const VIEWS = {visao: showOverview, pedidos: showOrders, pedido: showOrder, lojas: showShops, perfil: () => {}, seguranca: showSecurity, privacidade: showRights};
 
 const STATUS = {ENVIADO: 'Aguardando a loja', CONFIRMADO: 'Confirmado', RECUSADO: 'Não aceito', EXPIRADO: 'Sem resposta no prazo', CANCELADO: 'Cancelado'};
 const brl = cents => (cents / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
@@ -314,6 +321,41 @@ $('confirm-form').onsubmit = async event => {
 };
 
 // repeat: the order to start again from, once inside the shop.
+// The person's rights over what the account keeps. The server asks for the password; this only shows it.
+const PURPOSES = {GIFT: 'Receber surpresas', GIFT_TASTES: 'Usar meus gostos nas surpresas', HEALTH_SELF: 'Usar minhas alergias', HEALTH_GIFT: 'Usar minhas alergias em presentes'};
+async function showRights() {
+  const open = me.via === 'PASSWORD';
+  $('rights').hidden = !open;
+  $('rights-locked').hidden = open;
+  if (!open) return;
+  try {
+    const {consents} = await call('GET', '/privacy');
+    const live = [...new Set(consents.filter(c => !c.revokedAt).map(c => c.purpose))];
+    $('rights-consents').replaceChildren(...(live.length ? live.map(purpose => el('li', {},
+      el('strong', {textContent: PURPOSES[purpose] || purpose}),
+      el('button', {type: 'button', className: 'button', textContent: 'Retirar', 'aria-label': `Retirar autorização: ${PURPOSES[purpose] || purpose}`,
+        onclick: async () => {
+          try {
+            await call('DELETE', `/privacy/consents/${purpose}`);
+            await showRights();
+            say('rights-message', 'Autorização retirada.');
+          } catch (e) { fail('rights-message', e); }
+        }}))) : [el('li', {textContent: 'Nenhuma autorização em vigor.'})]));
+  } catch (e) { fail('rights-message', e); }
+}
+$('export-form').onsubmit = async event => {
+  event.preventDefault();
+  say('rights-message', 'Preparando o arquivo…');
+  try {
+    const copy = await call('POST', '/privacy/export', {password: $('export-password').value});
+    const url = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], {type: 'application/json'}));
+    el('a', {href: url, download: 'meus-dados.json'}).click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    $('export-password').value = '';
+    say('rights-message', copy.partial ? 'Arquivo baixado. Parte dos pedidos ficou de fora.' : 'Arquivo baixado.');
+  } catch (e) { fail('rights-message', e); }
+};
+
 async function openShop(slug, quiet, repeat) {
   try {
     const {url} = await call('POST', `/shops/${encodeURIComponent(slug)}/open`);

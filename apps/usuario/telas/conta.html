@@ -226,6 +226,21 @@
       <p>Para apagar os dados dos pedidos, peça à própria loja. Para conferir ou corrigir o que a conta guarda, use a aba <a href="#perfil">Perfil</a>.</p>
       <p><a href="/privacidade">Política de Privacidade</a></p>
 
+      <div id="rights" hidden>
+        <h3>Autorizações dadas</h3>
+        <ul id="rights-consents" class="sessions"></ul>
+        <h3>Baixar uma cópia dos meus dados</h3>
+        <form id="export-form">
+          <p class="hint">Gera um arquivo com os dados da conta, as autorizações, o que você declarou e os seus pedidos. Guarde em lugar seguro: ele tem informações pessoais.</p>
+          <label>Confirme com a sua senha
+            <input id="export-password" type="password" autocomplete="current-password" required maxlength="200">
+          </label>
+          <button class="button">Baixar meus dados</button>
+        </form>
+      </div>
+      <p id="rights-locked" class="notice" hidden>Para ver autorizações e baixar uma cópia, entre com e-mail e senha: o link do WhatsApp pode ter sido repassado. <a href="#seguranca">Cadastrar em Segurança</a>.</p>
+      <p id="rights-message" class="message" role="status"></p>
+
       <details class="danger-zone">
         <summary>Excluir minha conta</summary>
         <p>Apaga a sua conta, a foto e o acesso por e-mail e senha. Os pedidos continuam com cada loja, que os guarda pelo prazo dela. O link do WhatsApp segue abrindo a loja. O seu @ não passa para outra pessoa: para isso fica guardado, sem prazo, apenas um código calculado a partir dele.</p>

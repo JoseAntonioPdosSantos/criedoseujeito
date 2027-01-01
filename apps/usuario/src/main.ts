@@ -13,6 +13,7 @@ import {claimCart, lines, loadLines, setLines} from './extras';
 import {myOrders, type SentOrder} from './order';
 import {readyMade} from './ready';
 import {createShop} from './shop';
+import {cameBack, setupSignIn} from './signin';
 import type {Catalog, Customer} from './types';
 
 let slug = location.pathname.split('/')[1];
@@ -37,7 +38,7 @@ function stop(code: string) {
     $('message').textContent = 'A confeitaria ainda está preparando o cardápio. Volte em breve.';
     return;
   }
-  const gone = code === 'LINK_UNAVAILABLE';
+  const gone = code === 'LINK_UNAVAILABLE' || code === 'OTHER_SHOP';
   $('shop').textContent = gone ? 'Link indisponível' : 'Não foi possível abrir';
   $('message').textContent = gone
     ? 'Este link não está mais ativo. Peça um novo pelo WhatsApp da confeitaria.'
@@ -54,7 +55,8 @@ function stop(code: string) {
     site.className = 'account-link';
     site.textContent = 'Ver a loja e pedir';
     account.after(site);
-    void records();
+    // Orders come from the session, so they are shown only under the shop it belongs to.
+    if (code !== 'OTHER_SHOP') void records();
   }
 }
 
@@ -102,11 +104,14 @@ async function open() {
     const customer: Customer = token
       ? await json('/api/v1/public/sessions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token})})
       : await json('/api/v1/public/me');
+    // The session is of one shop: under another shop's address nothing of it is shown.
+    if (customer.slug !== slug) { stop('OTHER_SHOP'); return; }
     setViewerZone(customer.timezone);
     // What this device was putting together for someone else is not handed over.
     const choosing = !customer.choose || customer.preview || customer.closed ? '' : await chooseFor(slug);
     // Nor what was put together while choosing for someone else.
     claimCart(slug + (customer.preview ? '~previa' : ''), choosing ? `${customer.cartKey}|${choosing}` : customer.cartKey);
+    setupSignIn(slug, !!customer.preview);
     if (customer.closed) { stop('LINK_UNAVAILABLE'); return; }
     if (customer.preview) {
       // The shop looking at its own page: what is picked here is kept apart.
@@ -198,9 +203,11 @@ async function open() {
     }
     // An earlier order chosen in the person's own space, to be ordered again.
     const asked = new URLSearchParams(location.search).get('repetir');
+    // Back from signing in: the step left behind.
+    const back = cameBack();
     // A shop with a single product, with a drawing, opens straight on it.
     const [first, ...others] = productsOf(menu.document);
-    if (first && !others.length && isDrawn(first) && !first.presets?.length && !lines().length && !asked) {
+    if (first && !others.length && isDrawn(first) && !first.presets?.length && !lines().length && !asked && back !== 'cart') {
       greet(customer.name || '', 'Monte o bolo do seu jeito.');
       openBuilder(first.id);
       return;
@@ -235,6 +242,10 @@ async function open() {
     } else if (wanted) {
       history.replaceState(null, '', location.pathname);
       if (/^[a-z0-9-]{1,40}$/.test(wanted)) shop.pick(wanted, model && /^[a-z0-9-]{1,40}$/.test(model) ? model : undefined);
+    } else if (back === 'cart') {
+      shop.toCart();
+    } else if (back && productsOf(menu.document).some(t => t.id === back && isDrawn(t))) {
+      shop.resume(back);
     } else if (first && !others.length && first.presets?.length) {
       shop.pick(first.id); // a shop of one product with suggestions starts on the choice
     }

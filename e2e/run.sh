@@ -76,6 +76,12 @@ done
 # the shop's guide and its curation
 "$work/bin/ferramentas" create-shop -slug guia -name "Loja do Guia" -email guia@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug guia -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+# readiness: two shops of one customer, one with nothing on sale and one with very many products
+for s in prontidao1 prontidao2 lotada; do
+  "$work/bin/ferramentas" create-shop -slug $s -name "Loja $s" -email $s@exemplo.test >/dev/null
+  "$work/bin/ferramentas" load-catalog -slug $s -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+done
+"$work/bin/ferramentas" create-shop -slug vazia -name "Loja vazia" -email vazia@exemplo.test >/dev/null
 "$work/bin/ferramentas" create-shop -slug confianca -name "Confeitaria Confiança" -email confianca@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug confianca -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 "$work/bin/ferramentas" create-shop -slug mosaico -name "Mosaico" -email mosaico@exemplo.test >/dev/null

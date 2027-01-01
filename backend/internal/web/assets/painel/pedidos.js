@@ -79,6 +79,17 @@ function card(o) {
     box.append(el('p', {textContent: 'Este pedido é um presente. Antes de aceitar, confira os ingredientes, o preparo e o contato cruzado.'}),
       el('label', {}, gift, 'Conferi a composição e o preparo deste presente'));
   }
+  if (o.giftReview) {
+    box.append(el('div', {className: 'gift-alert', role: 'alert'},
+      el('strong', {textContent: 'Presente retido: reconfira antes de produzir ou entregar.'}),
+      el('p', {textContent: 'Algo usado na conferência mudou depois dela. Confira os ingredientes, o preparo e o contato cruzado. Não substitua nada por conta própria: se não der para manter como foi escolhido, cancele e fale com o cliente.'}),
+      el('label', {}, gift, 'Reconferi a composição e o preparo deste presente'),
+      el('button', {type: 'button', textContent: 'Registrar nova conferência', onclick: guard(async () => {
+        await api('POST', `/orders/${o.id}/gift-check`, {giftChecked: gift.checked});
+        await loadOrders();
+        say('Conferência registrada.');
+      })})));
+  }
   const note = el('input', {maxLength: 300});
   const agreed = el('input', {type: 'checkbox'});
   box.append(el('label', {}, 'Recado para o cliente (opcional)', note));
@@ -121,7 +132,7 @@ function delivery(o) {
     el('p', {textContent: d.answer
       ? `Cliente respondeu que ${ANSWERS[d.answer]} (${d.evidence === 'LINK' ? 'pelo link do pedido, sem confirmação de contato' : 'com contato confirmado'}).`
       : 'O cliente ainda não respondeu.'}));
-  if (!d.declaredAt) box.append(el('button', {type: 'button', textContent: 'Marcar como entregue', onclick: guard(async e => {
+  if (!d.declaredAt && !o.giftReview) box.append(el('button', {type: 'button', textContent: 'Marcar como entregue', onclick: guard(async e => {
     e.target.disabled = true;
     await api('POST', `/orders/${o.id}/delivered`);
     await loadOrders();
