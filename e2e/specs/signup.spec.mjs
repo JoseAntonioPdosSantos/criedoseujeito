@@ -27,6 +27,8 @@ async function secondStep(page) {
   await page.getByRole('radio', {name: /Pessoa física/}).check();
   await page.getByLabel('Nome da loja').fill('Loja');
   await page.getByRole('button', {name: 'Continuar'}).click();
+  // The step changes only after the server answers about the address.
+  await expect(page.locator('#step-2')).toBeVisible();
 }
 
 test('a new shop signs up alone and is guided to its first steps', async ({page}) => {
