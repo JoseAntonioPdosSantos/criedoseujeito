@@ -26,6 +26,10 @@ func (s *Service) Block(ctx context.Context, ownerID, permissionID string) error
 		if err != nil {
 			return err
 		}
+		// The permission pointed at may have been replaced by one accepted a moment ago: a blocked person keeps none.
+		if _, err := tx.Exec(ctx, `UPDATE gift_grant SET revoked_at = now() WHERE owner_id = $1 AND giver_id = $2 AND revoked_at IS NULL`, ownerID, giver); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO gift_block (owner_id, blocked_id, label) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, ownerID, giver, name)
 		return err
 	})
