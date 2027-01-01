@@ -47,3 +47,13 @@ leem agora o cálculo corrigido. A ressalva genérica de erro saiu; registros an
   orçamentos e festas, mapa das capacidades do MCP, ensaio de retorno, teste de carga.
 - Custo de pronta entrega continua sem ficha.
 - Aparelho real, Safari, leitor de tela, loja piloto e CI remoto não foram testados.
+
+## Resultados
+
+| Comando | Resultado |
+| --- | --- |
+| `make web` | saiu com 0 |
+| `set -a; . ./.env; set +a; make check` | saiu com 0, 50 pacotes, com `-race` |
+| `sh e2e/run.sh` (completa) | 258 passaram, 1 pulado, nenhuma falha (15,1 min) |
+
+Não publicado em nenhum ambiente, sem push e sem merge.

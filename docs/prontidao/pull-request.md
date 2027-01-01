@@ -243,3 +243,8 @@ Fichas antes completas podem voltar a pendentes. Ver `docs/economics/runbook.md`
 ## Limites e decisões
 
 `docs/economics/relatorio.md` e `docs/economics/rastreabilidade.csv` (30 validados, 14 parciais).
+
+## Resultados desta parte
+
+`make check` saiu com 0 (50 pacotes, com `-race`) e `sh e2e/run.sh` completa teve 258 aprovados, 1 pulado e nenhuma
+falha. CI remoto não verificado. Nada publicado.
