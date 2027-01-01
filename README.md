@@ -106,6 +106,12 @@ reiniciar: `ferramentas switch gifts off` (ou `health`); `ferramentas switch gif
 **Guia da Loja** (decisão 0059) vem desligado: `MC_FEATURE_GUIDE=on` o liga, e não deve ser ligado para lojas reais antes
 de haver revisores jurídico e técnico do conteúdo. Para desligar na hora: `ferramentas switch guide off`.
 
+**Contenção da identidade do cliente** (decisão 0061): o que é de todas as lojas, a confirmação por mensagem à
+plataforma e a troca de número vêm **ligados**. Para desligar, use `MC_FEATURE_SPACE=off`,
+`MC_FEATURE_PLATFORM_PROOF=off` ou `MC_FEATURE_NUMBER_CHANGE=off` (qualquer valor diferente de vazio ou `on` também
+desliga); na hora e em todas as instâncias: `ferramentas switch space|platform-proof|number-change off`, e `env` devolve
+ao que a variável diz. Os pedidos nas lojas e a exclusão da conta continuam.
+
 ## Vendo como o cliente
 
 No painel, em **Enviar um link à mão**, gere um link e abra-o no mesmo computador.

@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/phone"
@@ -67,6 +68,8 @@ type Account struct {
 	// AllShops: the orders of every shop are shown. A session opened by a link, which can be forwarded, only
 	// after the code sent to the phone.
 	AllShops bool `json:"allShops"`
+	// Confirmed is what the session itself showed (a password or a code), whatever the switch says.
+	Confirmed bool `json:"-"`
 	// OpenedBy is the shop whose link opened the session, empty when not known.
 	OpenedBy string `json:"-"`
 }
@@ -169,7 +172,22 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Account, erro
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, ErrNoSession
 	}
-	return a, err
+	if err != nil {
+		return a, err
+	}
+	// The containment switch is applied where the session is read, so every instance and every screen agree.
+	a.Confirmed = a.AllShops
+	if a.AllShops && !containment.On(ctx, s.pool, containment.Space) {
+		a.AllShops = false
+	}
+	return a, nil
+}
+
+// Record keeps that a sensitive action was tried. Never a code, a number, a name or an e-mail.
+func (s *Service) Record(ctx context.Context, accountID, event string, ok bool, requestID string) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO security_event (account_id, event, ok, request_id) VALUES (nullif($1, '')::uuid, $2, $3, $4)`,
+		accountID, event, ok, requestID)
+	return err
 }
 
 // Login checks e-mail and password and opens a session.

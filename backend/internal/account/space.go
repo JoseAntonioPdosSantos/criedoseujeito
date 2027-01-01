@@ -73,14 +73,19 @@ func (s *Service) Sessions(ctx context.Context, id, token string) ([]Session, er
 
 // EndOtherSessions leaves only this browser inside: the other sessions of the account end, and so do the
 // sessions of its shops opened elsewhere. shopToken is the shop session of this browser, if any, which stays.
-func (s *Service) EndOtherSessions(ctx context.Context, id, token, shopToken string) error {
+// A session that showed nothing but a shop's link, which can be forwarded, ends only the others of the same kind
+// and the sessions of that shop: never those of who entered with a password or a code (decision 0061).
+func (s *Service) EndOtherSessions(ctx context.Context, a Account, token, shopToken string) error {
+	all := a.Confirmed
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `DELETE FROM account_session WHERE account_id = $1 AND token_hash <> $2`, id, hash(token)); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM account_session WHERE account_id = $1 AND token_hash <> $2
+			AND ($3 OR via = 'LINK' AND confirmed_at IS NULL)`, a.ID, hash(token), all); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
 			DELETE FROM customer_session c USING account_shop x
-			WHERE x.account_id = $1 AND c.tenant_id = x.tenant_id AND c.link_id = x.link_id AND c.token_hash <> $2`, id, hash(shopToken))
+			WHERE x.account_id = $1 AND c.tenant_id = x.tenant_id AND c.link_id = x.link_id AND c.token_hash <> $2
+			  AND ($3 OR c.tenant_id = nullif($4, '')::uuid)`, a.ID, hash(shopToken), all, a.OpenedBy)
 		return err
 	})
 }

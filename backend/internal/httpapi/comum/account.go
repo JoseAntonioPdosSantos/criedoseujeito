@@ -35,7 +35,8 @@ func (s *Server) startAccountSession(w http.ResponseWriter, r *http.Request, acc
 	}
 	before := AccountToken(r)
 	if have, err := s.Accounts.Authenticate(r.Context(), before); err == nil && have.ID == accountID {
-		if have.Sees(tenantID) {
+		// A session with the password is kept even while the switch leaves it seeing nothing across shops.
+		if have.Sees(tenantID) || have.Via == account.ViaPassword {
 			return
 		}
 		if err := s.Accounts.Logout(r.Context(), before); err != nil {

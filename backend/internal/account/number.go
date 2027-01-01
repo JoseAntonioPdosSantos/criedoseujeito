@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"criedoseujeito/api/internal/phone"
 )
@@ -48,7 +49,7 @@ func (s *Service) NumberPlan(ctx context.Context, a Account, e164 string) (Joine
 		return Joined{}, err
 	}
 	defer tx.Rollback(ctx)
-	m, err := newMove(ctx, tx, a.ID, e164)
+	m, err := newMove(ctx, tx, a.ID, e164, false)
 	if err != nil {
 		return Joined{}, err
 	}
@@ -60,12 +61,12 @@ func (s *Service) NumberPlan(ctx context.Context, a Account, e164 string) (Joine
 // weak says the proof came by a channel that somebody else may read (see httpapi/usuario): with it nothing that
 // holds anything is joined, whatever the person says.
 func (s *Service) MoveNumber(ctx context.Context, a Account, token string, merge bool, prove func(pgx.Tx) (e164 string, weak bool, err error)) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	return s.retry(ctx, func(tx pgx.Tx) error {
 		e164, weak, err := prove(tx)
 		if err != nil {
 			return err
 		}
-		m, err := newMove(ctx, tx, a.ID, e164)
+		m, err := newMove(ctx, tx, a.ID, e164, true)
 		if err != nil {
 			return err
 		}
@@ -84,6 +85,20 @@ func (s *Service) MoveNumber(ctx context.Context, a Account, token string, merge
 	})
 }
 
+// retry runs a transaction again when the database aborted it to break a deadlock or a conflict.
+func (s *Service) retry(ctx context.Context, fn func(pgx.Tx) error) error {
+	var err error
+	for attempt := range 3 {
+		err = pgx.BeginFunc(ctx, s.pool, fn)
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.Code != "40P01" && pg.Code != "40001" {
+			return err
+		}
+		time.Sleep(time.Duration(attempt+1) * 20 * time.Millisecond)
+	}
+	return err
+}
+
 type move struct {
 	tx     pgx.Tx
 	id     string
@@ -95,21 +110,25 @@ type move struct {
 	joined Joined
 }
 
-func newMove(ctx context.Context, tx pgx.Tx, id, e164 string) (*move, error) {
+func newMove(ctx context.Context, tx pgx.Tx, id, e164 string, lock bool) (*move, error) {
 	var current string
-	if err := tx.QueryRow(ctx, `SELECT phone FROM customer_account WHERE id = $1 FOR UPDATE`, id).Scan(&current); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT phone FROM customer_account WHERE id = $1`, id).Scan(&current); err != nil {
 		return nil, err
 	}
 	m := &move{tx: tx, id: id, number: e164, old: phone.Variants(current), new: phone.Variants(e164), joined: Joined{Shops: []string{}}}
 	if slices.Contains(m.old, e164) {
 		return nil, ErrSameNumber
 	}
-	// The same locks a link takes when it is tied to an account, in one order.
-	all := slices.Concat(m.old, m.new)
-	slices.Sort(all)
-	for _, v := range all {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('account' || $1, 0))`, v); err != nil {
+	if lock {
+		if err := m.lock(ctx); err != nil {
 			return nil, err
+		}
+		var still string
+		if err := tx.QueryRow(ctx, `SELECT phone FROM customer_account WHERE id = $1 FOR UPDATE`, id).Scan(&still); err != nil {
+			return nil, err
+		}
+		if still != current {
+			return nil, ErrNumberBusy // it moved while we waited
 		}
 	}
 	rows, err := tx.Query(ctx, `
@@ -133,6 +152,34 @@ func newMove(ctx context.Context, tx pgx.Tx, id, e164 string) (*move, error) {
 		return nil
 	})
 	return m, err
+}
+
+// lock takes, for both numbers, the locks a link takes when it is made (attendance.Links.Ensure) in the same
+// order: the shop's number first, then the account's. Otherwise the two wait for each other in a circle.
+func (m *move) lock(ctx context.Context) error {
+	all := slices.Concat(m.old, m.new)
+	slices.Sort(all)
+	rows, err := m.tx.Query(ctx, `SELECT id::text FROM tenant ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	shops, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, shop := range shops {
+		for _, v := range all {
+			if _, err := m.tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, shop+v); err != nil {
+				return err
+			}
+		}
+	}
+	for _, v := range all {
+		if _, err := m.tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('account' || $1, 0))`, v); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type movingLink struct {
@@ -168,13 +215,6 @@ func (m *move) shop(ctx context.Context, tenantID, name string, apply bool) erro
 		return err
 	}
 	both := slices.Concat(m.old, m.new)
-	if apply {
-		for _, v := range both {
-			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, tenantID+v); err != nil {
-				return err
-			}
-		}
-	}
 	mine := append([]string{m.id}, m.others...)
 	// The first of the list is the link that stays: one that works, the account's own, verified, the last used.
 	rows, err := tx.Query(ctx, `
@@ -268,10 +308,12 @@ func (m *move) shop(ctx context.Context, tenantID, name string, apply bool) erro
 		WHERE id = $1`, keeper.id, m.number, m.id, limit, keeper.name); err != nil {
 		return err
 	}
-	// The shop's notices about the orders already made go to the number of now.
+	// The notices about orders still being served go to the number of now. What is finished keeps the contact it
+	// was made with.
 	if _, err := tx.Exec(ctx, `
 		UPDATE order_pii SET phone = $2 WHERE erased_at IS NULL AND phone = ANY($3)
-		  AND order_id IN (SELECT id FROM customer_order WHERE link_id = $1)`, keeper.id, m.number, m.old); err != nil {
+		  AND order_id IN (SELECT id FROM customer_order WHERE link_id = $1
+		    AND (status = 'ENVIADO' OR status = 'CONFIRMADO' AND day >= current_date - 1))`, keeper.id, m.number, m.old); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `
@@ -284,14 +326,6 @@ func (m *move) shop(ctx context.Context, tenantID, name string, apply bool) erro
 func (m *move) account(ctx context.Context, session []byte) error {
 	tx := m.tx
 	for _, other := range m.others {
-		// Permissions given to the other account to choose presents go along; one this account already has, or
-		// over itself, ends with the other.
-		if _, err := tx.Exec(ctx, `
-			UPDATE gift_grant g SET giver_id = $2 WHERE g.giver_id = $1 AND g.owner_id <> $2
-			  AND (g.revoked_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM gift_grant k
-			       WHERE k.owner_id = g.owner_id AND k.giver_id = $2 AND k.revoked_at IS NULL))`, other, m.id); err != nil {
-			return err
-		}
 		// The @ of this account stays. Without one, it takes the other's: it is the same person's. Either way the
 		// other's is never anybody else's.
 		var handle, name string
@@ -301,7 +335,11 @@ func (m *move) account(ctx context.Context, session []byte) error {
 		if err != nil {
 			return err
 		}
+		// Its consents, tastes, allergies, invitations and permissions go with it: none is carried over.
 		if _, err := tx.Exec(ctx, `DELETE FROM customer_account WHERE id = $1`, other); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO account_tombstone (account_id, merged_into) VALUES ($1, $2)`, other, m.id); err != nil {
 			return err
 		}
 		if handle != "" {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/phoneproof"
 	"criedoseujeito/api/internal/whatsapp"
 )
@@ -16,6 +17,9 @@ import (
 // PlatformNumber is the number people write to, empty while the platform has no connection. Without it nothing of
 // this is offered and the codes sent by the shops go on as before.
 func (s *Server) PlatformNumber(ctx context.Context) string {
+	if !containment.On(ctx, s.Pool, containment.PlatformProof) {
+		return ""
+	}
 	st := s.WhatsApp.Status(ctx, whatsapp.PlatformID)
 	if st.State != whatsapp.StateConnected {
 		return ""

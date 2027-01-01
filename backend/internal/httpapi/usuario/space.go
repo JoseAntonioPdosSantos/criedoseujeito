@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/account"
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/ordering"
@@ -25,7 +26,7 @@ const ordersPerPage = 10
 
 func (s *server) accountHandle(w http.ResponseWriter, r *http.Request) {
 	a, _, ok := s.accountOf(w, r)
-	if !ok {
+	if !ok || !s.On(w, r, containment.Space) {
 		return
 	}
 	var in struct {
@@ -62,6 +63,7 @@ func (s *server) accountHandle(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.Fail(w, r, err)
 	default:
+		s.Record(r, a.ID, "handle.set", true)
 		comum.WriteJSON(w, http.StatusOK, map[string]string{"handle": handle})
 	}
 }
@@ -273,9 +275,10 @@ func (s *server) accountEndSessions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Accounts.EndOtherSessions(r.Context(), a.ID, token, comum.CustomerToken(r)); err != nil {
+	if err := s.Accounts.EndOtherSessions(r.Context(), a, token, comum.CustomerToken(r)); err != nil {
 		s.Fail(w, r, err)
 		return
 	}
+	s.Record(r, a.ID, "sessions.end", true)
 	w.WriteHeader(http.StatusNoContent)
 }

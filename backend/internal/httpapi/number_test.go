@@ -6,10 +6,13 @@ package httpapi_test
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"criedoseujeito/api/internal/mailer"
 )
 
 const (
@@ -237,12 +240,22 @@ func TestTheNewNumberWithAnAccountIsJoinedOnlyWithAYes(t *testing.T) {
 	if !strings.Contains(e.account("GET", "/me", "", owner).Body.String(), `"handle":"ana.doces"`) {
 		t.Error("the old account's @ must prevail")
 	}
-	// The other's @ is nobody's for good, and what others allowed it to do goes along.
+	// The other's @ is nobody's for good, and what others allowed it to do is not carried over: it goes with it.
 	if w := e.account("PUT", "/handle", `{"handle":"ana.nova","permanent":true}`, third); w.Code != 409 {
 		t.Errorf("the joined @ was taken: %d %s", w.Code, w.Body)
 	}
-	if n := e.count(`SELECT count(*) FROM gift_grant g JOIN customer_account a ON a.id = g.giver_id WHERE a.email = 'ana@exemplo.test'`); n != 1 {
-		t.Errorf("the permission did not follow: %d", n)
+	if n := e.count(`SELECT count(*) FROM gift_grant`); n != 0 {
+		t.Errorf("a permission of the joined account stayed: %d", n)
+	}
+	if n := e.count(`SELECT count(*) FROM account_tombstone WHERE merged_into = (SELECT id FROM customer_account WHERE email = 'ana@exemplo.test')`); n != 1 {
+		t.Errorf("tombstone: %d", n)
+	}
+	// Both e-mails are told, with no number and nothing to follow.
+	for _, to := range []string{"ana@exemplo.test", "nova@exemplo.test"} {
+		sent, err := os.ReadFile(mailer.Path(e.mail, to))
+		if err != nil || strings.Contains(string(sent), newAna) || strings.Contains(string(sent), "http") || !strings.Contains(string(sent), "trocado") {
+			t.Errorf("notice to %s: %v %s", to, err, sent)
+		}
 	}
 }
 

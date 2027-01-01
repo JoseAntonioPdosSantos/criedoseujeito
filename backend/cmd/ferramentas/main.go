@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/gift"
 	"criedoseujeito/api/internal/identity"
@@ -301,10 +302,16 @@ func openContracts(ctx context.Context, args []string) error {
 	return nil
 }
 
-// switchFeature turns gifts or health off at once, or gives them back to the environment (decision 0058).
+// The switches that can be turned off at once, by the name typed (decisions 0058 and 0061).
+var switches = map[string]string{
+	"gifts": "gifts", "health": "health", "guide": "guide",
+	"space": containment.Space, "platform-proof": containment.PlatformProof, "number-change": containment.NumberChange,
+}
+
+// switchFeature turns a function off at once, or gives it back to the environment.
 func switchFeature(ctx context.Context, args []string) error {
-	if len(args) != 2 || (args[0] != "gifts" && args[0] != "health" && args[0] != "guide") || (args[1] != "off" && args[1] != "env") {
-		return errors.New("use: ferramentas switch gifts|health|guide off|env")
+	if len(args) != 2 || switches[args[0]] == "" || (args[1] != "off" && args[1] != "env") {
+		return errors.New("use: ferramentas switch gifts|health|guide|space|platform-proof|number-change off|env")
 	}
 	url, err := process.Env("MC_DATABASE_URL")
 	if err != nil {
@@ -315,5 +322,5 @@ func switchFeature(ctx context.Context, args []string) error {
 		return err
 	}
 	defer pool.Close()
-	return gift.Switch(ctx, pool, args[0], args[1] == "off")
+	return gift.Switch(ctx, pool, switches[args[0]], args[1] == "off")
 }

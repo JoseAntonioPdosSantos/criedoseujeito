@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/catalog"
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/phoneproof"
@@ -84,7 +85,7 @@ func (s *server) storefrontProofSession(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	tenantID, found := s.storefrontTenant(w, r)
-	if !found {
+	if !found || !s.On(w, r, containment.PlatformProof) {
 		return
 	}
 	secret := proofSecret(r)

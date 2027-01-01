@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/account"
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/phone"
@@ -26,6 +27,9 @@ import (
 // passwordSession is the account session that may move the number: one opened with the password.
 func (s *server) passwordSession(w http.ResponseWriter, r *http.Request) (account.Account, string, bool) {
 	a, token, ok := s.accountOf(w, r)
+	if ok {
+		ok = s.On(w, r, containment.NumberChange)
+	}
 	if ok && a.Via != account.ViaPassword {
 		needPassword(w, r)
 		ok = false
@@ -252,11 +256,26 @@ func (s *server) accountNumberChange(w http.ResponseWriter, r *http.Request) {
 	}
 	s.ByLogin.Reset("account-change|" + a.ID)
 	platform := s.PlatformNumber(r.Context())
+	// Who is told by e-mail, read before the move: the account that is joined stops existing with it.
+	var emails []string
 	err = s.Accounts.MoveNumber(r.Context(), a, token, in.Merge, func(tx pgx.Tx) (string, bool, error) {
 		p, err := s.Proof.Take(r.Context(), tx, phoneproof.Number, token, a.ID)
+		// A proof by a message does not serve once that proof is switched off.
+		if err == nil && !p.Typed && platform == "" && !containment.On(r.Context(), tx, containment.PlatformProof) {
+			err = phoneproof.ErrNone
+		}
 		if err == nil && p.Phone == platform {
 			err = account.ErrNumberBusy
 		}
+		if err != nil {
+			return "", false, err
+		}
+		rows, err := tx.Query(r.Context(), `SELECT email::text FROM customer_account WHERE email IS NOT NULL AND (id = $1 OR phone = ANY($2))`,
+			a.ID, phone.Variants(p.Phone))
+		if err != nil {
+			return "", false, err
+		}
+		emails, err = pgx.CollectRows(rows, pgx.RowTo[string])
 		return p.Phone, s.byShop(p), err
 	})
 	switch {
@@ -273,8 +292,24 @@ func (s *server) accountNumberChange(w http.ResponseWriter, r *http.Request) {
 	default:
 		// The shop session of this browser ended with its link.
 		clearShopCookie(w)
-		s.Log.Info("account number changed", "requestId", comum.Info(r).ID, "accountId", a.ID)
+		s.Record(r, a.ID, "number.changed", true)
+		s.notice(r, emails)
 		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// notice tells by e-mail, best effort, that a number changed. It carries no number and no link that does anything.
+func (s *server) notice(r *http.Request, emails []string) {
+	if s.Mail == nil {
+		return
+	}
+	for _, email := range emails {
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		if err := s.Mail.Send(ctx, email, "O número da sua conta foi trocado",
+			"O número de WhatsApp de uma conta ligada a este e-mail foi trocado. Se não foi você, fale com o suporte."); err != nil {
+			s.Log.Warn("number change notice not sent", "requestId", comum.Info(r).ID)
+		}
+		cancel()
 	}
 }
 

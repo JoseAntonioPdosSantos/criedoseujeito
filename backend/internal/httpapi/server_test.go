@@ -102,6 +102,7 @@ type env struct {
 	store   *photos.Store
 	dir     string
 	mail    string // where the pictures are kept
+	links   *attendance.Links
 }
 
 // setup creates shops A and B, each with an owner, and an attendant in A.
@@ -135,7 +136,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.Close(ctx) })
-	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}, wa: wa, bot: chat.New(pool, links), pool: pool, store: store, dir: dir, mail: mail}
+	e := &env{t: t, handler: handler, admin: admin, ids: map[string]string{}, wa: wa, bot: chat.New(pool, links), pool: pool, store: store, dir: dir, mail: mail, links: links}
 
 	for _, s := range []string{"a", "b"} {
 		uid := identity.NewUserID()

@@ -11,6 +11,7 @@ import (
 
 	"criedoseujeito/api/internal/account"
 	"criedoseujeito/api/internal/attendance"
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/identity"
 	"criedoseujeito/api/internal/photos"
@@ -46,6 +47,7 @@ func (s *server) accountLogin(w http.ResponseWriter, r *http.Request) {
 	before := comum.AccountToken(r)
 	token, a, err := s.Accounts.Login(r.Context(), in.Email, in.Password)
 	if errors.Is(err, account.ErrCredentials) {
+		s.Record(r, "", "login.password", false)
 		comum.Problem(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "E-mail ou senha incorretos")
 		return
 	}
@@ -54,6 +56,7 @@ func (s *server) accountLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ByLogin.Reset(key)
+	s.Record(r, a.ID, "login.password", true)
 	// The session this browser had ends: a new one is started, never carried over.
 	if err := s.Accounts.Logout(r.Context(), before); err != nil {
 		s.Fail(w, r, err)
@@ -111,12 +114,14 @@ func (s *server) accountMe(w http.ResponseWriter, r *http.Request) {
 		}
 		comum.WriteJSON(w, http.StatusOK, struct {
 			account.Account
+			// Space: what is of every shop is not switched off.
+			Space bool `json:"space"`
 			Gifts bool `json:"gifts,omitempty"`
 			// Direct: the platform can be written to, to prove the phone.
 			Direct bool `json:"direct,omitempty"`
 			// Fresh: an empty account just made by a link, whose person may already have one under another number.
 			Fresh bool `json:"fresh,omitempty"`
-		}{a, s.choosingOn(r), s.PlatformNumber(r.Context()) != "", fresh})
+		}{a, containment.On(r.Context(), s.Pool, containment.Space), s.choosingOn(r), s.PlatformNumber(r.Context()) != "", fresh})
 	}
 }
 
@@ -189,6 +194,7 @@ func (s *server) accountCredentials(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 	default:
 		s.ByLogin.Reset("account-change|" + a.ID)
+		s.Record(r, a.ID, "credentials.set", true)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -278,7 +284,9 @@ func (s *server) accountOpenShop(w http.ResponseWriter, r *http.Request) {
 	// Before the code, only the shop whose link opened the session, with one answer for every other address: it
 	// does not say whether the person has anything there.
 	if (err == nil || errors.Is(err, account.ErrNoShop)) && !a.AllShops && (err != nil || !a.Sees(tenantID)) {
-		needCode(w, r)
+		if s.On(w, r, containment.Space) {
+			needCode(w, r)
+		}
 		return
 	}
 	if errors.Is(err, account.ErrNoShop) {
@@ -335,6 +343,7 @@ func (s *server) accountDelete(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	s.Record(r, a.ID, "account.delete", true)
 	if c, err := s.Links.Session(r.Context(), comum.CustomerToken(r)); err == nil &&
 		slices.ContainsFunc(bonds, func(b account.Bond) bool { return b.LinkID == c.LinkID }) {
 		clearShopCookie(w)

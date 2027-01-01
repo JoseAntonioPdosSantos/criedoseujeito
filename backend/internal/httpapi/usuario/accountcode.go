@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"criedoseujeito/api/internal/account"
+	"criedoseujeito/api/internal/containment"
 	"criedoseujeito/api/internal/db"
 	"criedoseujeito/api/internal/httpapi/comum"
 	"criedoseujeito/api/internal/phonecode"
@@ -51,7 +52,7 @@ func (s *server) proof(r *http.Request, a account.Account, current, code, shop s
 // The shop comes from the session, never from the request.
 func (s *server) accountConfirm(w http.ResponseWriter, r *http.Request) {
 	a, token, ok := s.accountOf(w, r)
-	if !ok {
+	if !ok || !s.On(w, r, containment.Space) {
 		return
 	}
 	var in struct{ Code string }
@@ -81,6 +82,7 @@ func (s *server) accountConfirm(w http.ResponseWriter, r *http.Request) {
 		s.Fail(w, r, err)
 		return
 	}
+	s.Record(r, a.ID, "confirm.shop-code", result == phonecode.OK)
 	if result != phonecode.OK {
 		needCode(w, r)
 		return
@@ -95,7 +97,7 @@ func (s *server) accountConfirm(w http.ResponseWriter, r *http.Request) {
 // accountCode sends a code to the phone of the account, from the WhatsApp of one of its shops.
 func (s *server) accountCode(w http.ResponseWriter, r *http.Request) {
 	a, _, ok := s.accountOf(w, r)
-	if !ok {
+	if !ok || !s.On(w, r, containment.Space) {
 		return
 	}
 	// Before the code, this is only the shop whose link opened the session: without it there is no code, and
