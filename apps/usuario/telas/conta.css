@@ -83,3 +83,9 @@ body.entry main:has(>.space:not([hidden])){max-width:960px}
 .confirm-box{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);padding:4px 14px 10px;margin:8px 0}
 .confirm-box .button{min-height:44px}
 @media (min-width:860px){.space>.confirm-box{grid-column:1/-1}}
+
+/* Entrar e senha usam a tela de acesso da plataforma; aqui só o que é desta página. */
+.inst.auth .forgot button{width:auto;min-height:44px;margin:0;padding:0;border:0;background:none;box-shadow:none;color:var(--plum);font:600 14px var(--font-body);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.inst.auth .forgot.back{justify-content:center;margin-top:12px}
+.inst.auth .notice{margin-top:26px;color:var(--quiet);font-size:14px}
+.inst.auth .notice strong{color:var(--ink-signup)}
