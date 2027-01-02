@@ -152,9 +152,30 @@ async function lookUp() {
   }
 }
 $('cnpj').addEventListener('input', lookUp);
+// The company fields slide open and shut, so what comes below glides instead of jumping. Without motion, they just switch.
+let folding;
+function companyBox(open) {
+  const box = $('company');
+  const closed = box.hidden;
+  if (closed && !open) return;
+  // Picked again on the way, it turns around from where it is.
+  const at = closed ? null : getComputedStyle(box);
+  const now = at && {height: at.height, marginTop: at.marginTop, opacity: at.opacity};
+  folding?.cancel();
+  folding = null;
+  box.inert = !open;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { box.hidden = !open; box.classList.remove('moving'); return; }
+  box.hidden = false;
+  box.classList.add('moving');
+  // The space the grid leaves above the box folds along with it.
+  const shut = {height: '0px', marginTop: `-${getComputedStyle(box.parentElement).rowGap}`, opacity: 0};
+  const full = {height: `${box.offsetHeight}px`, marginTop: '0px', opacity: 1};
+  folding = box.animate([now || shut, open ? full : shut], {duration: 320, easing: 'cubic-bezier(.4,0,.2,1)'});
+  folding.onfinish = () => { box.hidden = !open; box.classList.remove('moving'); };
+}
 for (const radio of $('form').querySelectorAll('input[name=kind]')) radio.onchange = () => {
-  $('company').hidden = kind() !== 'PJ';
   say('');
+  companyBox(kind() === 'PJ');
 };
 
 // ---- the address ----

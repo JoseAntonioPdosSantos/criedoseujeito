@@ -343,3 +343,31 @@ test('the summary of the terms slides open and shut, and can be turned around on
   await heading.click();
   await expect(box).not.toHaveAttribute('open');
 });
+
+test('the company fields slide open and shut when the kind of business changes', async ({page}) => {
+  await page.goto('/cadastro');
+  const box = page.locator('#company');
+  const person = page.getByRole('radio', {name: /Pessoa física/}), company = page.getByRole('radio', {name: /Pessoa jurídica/});
+  const below = () => page.locator('#shopName').evaluate(el => el.getBoundingClientRect().top + scrollY);
+  await person.check();
+  await expect(box).toBeHidden();
+  const closed = await below();
+  await company.check();
+  expect(await box.evaluate(el => el.getAnimations().length)).toBe(1);
+  await expect(box).not.toHaveClass(/moving/);
+  await expect(box).toBeVisible();
+  expect(await below()).toBeGreaterThan(closed + 60);
+  await person.check();
+  await expect(box).toBeHidden();
+  expect(await below()).toBe(closed);
+  // Changed again on the way, it ends where the last choice says.
+  await company.check(); await person.check();
+  await expect(box).toBeHidden();
+  await person.check(); await company.check();
+  await expect(box).not.toHaveClass(/moving/);
+  await expect(page.getByLabel('CNPJ', {exact: true})).toBeEditable();
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await person.check();
+  expect(await box.evaluate(el => el.getAnimations().length)).toBe(0);
+  await expect(box).toBeHidden();
+});

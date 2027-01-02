@@ -155,10 +155,12 @@
 .inst .kind span{display:grid;gap:3px}
 .inst .kind strong{font-size:14px}
 .inst .kind small{color:#6B5F68;font-size:12px;line-height:1.35}
+.inst .field .kind{transition:border-color .2s ease,background-color .2s ease,box-shadow .2s ease}
 .inst .field .kind:has(input:checked){border-color:var(--plum);background:#F6EEF7;box-shadow:0 0 0 1px var(--plum)}
 .inst .field .kind:focus-within{outline:3px solid #B87B61;outline-offset:2px}
 .inst .field .kind input:focus-visible{outline:0}
 .inst fieldset.kinds .message{grid-column:1/-1}
+.inst #company.moving{overflow:hidden;min-height:0}
 .inst .company-state{margin:0;min-height:0;font-size:13px;color:#5C4F59}
 .inst .company-state:empty{display:none}
 .inst .company-state[data-state=invalid],.inst .company-state[data-state=not_found]{color:var(--alert)}
