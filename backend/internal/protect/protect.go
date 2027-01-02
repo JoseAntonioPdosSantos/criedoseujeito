@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -136,8 +137,14 @@ type Protection struct {
 	Other     bool     `json:"other"`
 	// Ended: the authorisation was withdrawn after the shop had confirmed; the care stays until it is delivered.
 	Ended bool `json:"ended"`
+	// Reassess: there was a review, and something it stood on changed since.
+	Reassess bool `json:"reassess"`
+	// ReviewedAt and ReviewedOn are of the review that holds today: when, and over which versions.
+	ReviewedAt *time.Time `json:"reviewedAt,omitempty"`
+	ReviewedOn string     `json:"reviewedOn,omitempty"`
 
-	basis string
+	basis    string
+	versions string
 }
 
 // Status works out where a protected order stands today; nil when the order is not protected.
@@ -200,6 +207,11 @@ func (s *Service) Status(ctx context.Context, tx pgx.Tx, orderID string) (*Prote
 	}
 	sum := sha256.Sum256([]byte(TaxonomyVersion + "|" + raw + "|" + state + "|" + string(lines)))
 	out.basis = hex.EncodeToString(sum[:])
+	var guidance string
+	if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT 'orientação aplicada em ' || to_char(max(activated_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD') || ' (UTC)'
+		FROM regulatory_change WHERE status = 'ACTIVE' HAVING max(activated_at) IS NOT NULL), 'sem orientação aplicada')`).Scan(&guidance); err != nil {
+		return nil, err
+	}
 
 	// The order as chosen has to fit the menu of today without the restricted things.
 	var selections []pricing.ExtraSelection
@@ -213,24 +225,51 @@ func (s *Service) Status(ctx context.Context, tx pgx.Tx, orderID string) (*Prote
 	doc := gift.Filter(v.Document, now)
 	if quote, err := pricing.ComputeCart(&doc, pricing.Cart{Extras: selections}); len(selections) == 0 || err != nil || !quote.Complete {
 		out.State = Blocked
-		return out, nil
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM order_protection_review WHERE order_id::text = $1)`, orderID).Scan(&out.Reassess)
+		return out, err
 	}
-	var decision, basis string
-	err = tx.QueryRow(ctx, `SELECT decision, basis FROM order_protection_review WHERE order_id::text = $1 ORDER BY id DESC LIMIT 1`, orderID).
-		Scan(&decision, &basis)
+	out.versions = fmt.Sprintf("lista de alergênicos %s · cardápio versão %d · %s", TaxonomyVersion, v.Version, guidance)
+	var decision, basis, versions string
+	var at time.Time
+	err = tx.QueryRow(ctx, `SELECT decision, basis, versions, at FROM order_protection_review WHERE order_id::text = $1 ORDER BY id DESC LIMIT 1`, orderID).
+		Scan(&decision, &basis, &versions, &at)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
 		return nil, err
 	case basis == out.basis:
 		out.State = map[string]string{"CAN": Cleared, "CANNOT": Refused, "CLARIFY": Clarify}[decision]
+		out.ReviewedAt, out.ReviewedOn = &at, versions
+	default:
+		out.Reassess = true
 	}
 	return out, nil
+}
+
+// hold keeps still, until the transaction ends, the order and the person whose restriction it carries: a
+// withdrawal or a new declaration cannot land between what is checked and what is done on that check.
+func hold(ctx context.Context, tx pgx.Tx, orderID string) error {
+	var account string
+	err := tx.QueryRow(ctx, `SELECT account_id::text FROM order_protection WHERE order_id::text = $1`, orderID).Scan(&account)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM customer_order WHERE id::text = $1 FOR UPDATE`, orderID); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `SELECT 1 FROM customer_account WHERE id::text = $1 FOR UPDATE`, account)
+	return err
 }
 
 // Gate lets an order be confirmed or handed over: an unprotected one always, a protected one only when cleared.
 // It holds with the function switched off too: what was recorded is still owed.
 func (s *Service) Gate(ctx context.Context, tx pgx.Tx, orderID string) error {
+	if err := hold(ctx, tx, orderID); err != nil {
+		return err
+	}
 	p, err := s.Status(ctx, tx, orderID)
 	if err != nil || p == nil || p.State == Cleared {
 		return err
@@ -269,8 +308,8 @@ func (s *Service) Review(ctx context.Context, tx pgx.Tx, orderID, userID string,
 	if !slices.Contains([]string{"CAN", "CANNOT", "CLARIFY"}, c.Decision) {
 		return ErrReview
 	}
-	// One review of an order at a time.
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM customer_order WHERE id::text = $1 FOR UPDATE`, orderID); err != nil {
+	// One review of an order at a time, over what cannot change while it is recorded.
+	if err := hold(ctx, tx, orderID); err != nil {
 		return err
 	}
 	p, err := s.Status(ctx, tx, orderID)
@@ -283,9 +322,9 @@ func (s *Service) Review(ctx context.Context, tx pgx.Tx, orderID, userID string,
 	if p.State == Withdrawn || c.Decision == "CAN" && (p.State == Blocked || !c.Ingredients || !c.Process || !c.CrossContact) {
 		return ErrReview
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO order_protection_review (tenant_id, order_id, user_id, decision, ingredients, process, cross_contact, basis)
-		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7)`,
-		orderID, userID, c.Decision, c.Ingredients, c.Process, c.CrossContact, p.basis)
+	_, err = tx.Exec(ctx, `INSERT INTO order_protection_review (tenant_id, order_id, user_id, decision, ingredients, process, cross_contact, basis, versions)
+		VALUES (nullif(current_setting('app.tenant_id', true), '')::uuid, $1, $2, $3, $4, $5, $6, $7, $8)`,
+		orderID, userID, c.Decision, c.Ingredients, c.Process, c.CrossContact, p.basis, p.versions)
 	return err
 }
 

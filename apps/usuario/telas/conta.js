@@ -366,7 +366,7 @@ $('resend').onclick = async () => {
 
 // repeat: the order to start again from, once inside the shop.
 // The person's rights over what the account keeps. The server asks for the password; this only shows it.
-const PURPOSES = {GIFT: 'Receber surpresas', GIFT_TASTES: 'Usar meus gostos nas surpresas', HEALTH_SELF: 'Usar minhas alergias', HEALTH_GIFT: 'Usar minhas alergias em presentes'};
+const PURPOSES = {GIFT: 'Receber surpresas', GIFT_TASTES: 'Usar meus gostos nas surpresas', HEALTH_SELF: 'Usar minhas alergias', HEALTH_GIFT: 'Usar minhas alergias em presentes', HEALTH_KITCHEN: 'Avisar a cozinha nos meus pedidos'};
 async function showRights() {
   try {
     const {consents} = await call('GET', '/privacy');

@@ -103,6 +103,8 @@ func Register(mux comum.Mux, base *comum.Server) {
 	mux.Handle("POST /api/v1/admin/guide/versions/{id}/{move}", s.guideOn(s.guideMove))
 	mux.Handle("PUT /api/v1/admin/guide/feedback/{id}", s.guideOn(s.guideTriage))
 	mux.Handle("PUT /api/v1/admin/guide/monitor/{id}", s.guideOn(s.guideMonitorReview))
+	mux.Handle("GET /api/v1/admin/guide/radar", s.guideOn(s.radar))
+	mux.Handle("POST /api/v1/admin/guide/radar/{id}/{decision}", s.guideOn(s.radarDecide))
 	mux.Handle("GET /api/v1/admin/guide/regulatory", s.guideOn(s.regulatoryList))
 	mux.Handle("POST /api/v1/admin/guide/regulatory", s.guideOn(s.regulatoryPropose))
 	mux.Handle("POST /api/v1/admin/guide/regulatory/{id}/impact", s.guideOn(s.regulatoryImpact))

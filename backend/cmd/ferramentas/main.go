@@ -385,7 +385,12 @@ func guideMonitor(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%d novo(s) para a curadoria, %d já conhecido(s), %d recusado(s)\n", result.New, result.Same, result.Refused)
+	dossiers, err := regmonitor.Investigate(ctx, pool)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d novo(s) para a curadoria, %d já conhecido(s), %d recusado(s), %d fonte(s) sem leitura, %d dossiê(s) para revisão humana\n",
+		result.New, result.Same, result.Refused, result.Failed, dossiers)
 	return nil
 }
 

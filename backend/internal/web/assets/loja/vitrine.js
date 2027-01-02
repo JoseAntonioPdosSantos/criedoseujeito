@@ -119,6 +119,20 @@ async function start() {
   show('shop');
   await load(true);
   comeBack();
+  handedOver();
+}
+
+// A product chosen in the search between shops (/encontre) arrives in the address. It goes the same way as pressing
+// it here. Who has not identified themselves yet may do it in another tab, so the choice is also noted for the
+// page that the link opens: only the product's id, for half an hour.
+function handedOver() {
+  const id = new URLSearchParams(location.search).get('produto') || '';
+  if (preview || !/^[a-z0-9-]{1,40}$/.test(id)) return;
+  commit(true); // out of the address, so that coming back does not ask again
+  if (!orderable()) return;
+  if (!entered) try { localStorage.setItem(`mc_escolha:${slug}`, JSON.stringify({value: id, at: Date.now()})); } catch { /* private mode */ }
+  // Without the shop's WhatsApp connected the way on is a conversation, which only a press may open.
+  if (shop.online) order(id);
 }
 
 // Which layout: the server's, or in the preview the one being tried.

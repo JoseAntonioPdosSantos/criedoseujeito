@@ -205,6 +205,56 @@ function sourceItem(s) {
 const none = text => [el('li', {textContent: text})];
 const list = (id, items, render, empty) => $(id).replaceChildren(...(items.length ? items.map(render) : none(empty)));
 
+// ---- the radar (decision 0079) ----
+const KIND = {NEW: 'Documento observado', CHANGED: 'Texto mudou', RECTIFICATION: 'Fala em retificação', CONSULTATION: 'Consulta pública', REVOCATION_MENTIONED: 'Fala em revogação'};
+const PRIORITY = {HIGH: 'alta', MEDIUM: 'média', LOW: 'baixa'};
+const DOSSIER = {DRAFT: 'Aguarda revisão', RETURNED: 'Devolvido', CONFIRMED: 'Confirmado', DISMISSED: 'Descartado', '': 'Sem dossiê ainda'};
+
+function propose(o) {
+  const form = $('regulatory-form');
+  form.elements.itemId.value = o.itemId;
+  form.elements.title.value = o.title;
+  form.elements.analysis.value = [`Origem: ${o.url} (versão ${o.version}).`, o.note && `Revisão do dossiê: ${o.note}`].filter(Boolean).join('\n');
+  $('regulatory-origin').textContent = `Proposta a partir da observação “${o.title}”, versão ${o.version}.`;
+  $('regulatory-origin').hidden = false;
+  form.elements.notice.focus();
+}
+
+function occurrence(o) {
+  const note = el('textarea', {rows: 2, maxLength: 1000});
+  const decide = (decision, label) => button(label, async () => {
+    await api('POST', `/radar/${o.dossierId}/${decision}`, {revision: o.revision, note: note.value});
+    await load();
+    say('Registrado.');
+  }, {ariaLabel: `${label}: ${o.title}, versão ${o.version}`});
+  const f = o.facts, lines = (title, items) => items?.length ? el('div', {}, el('strong', {textContent: title}), el('ul', {className: 'plain'}, ...items.map(t => el('li', {textContent: t})))) : null;
+  const open = (o.status === 'DRAFT' || o.status === 'RETURNED') && can('REVIEWER_LEGAL', 'REVIEWER_TECHNICAL');
+  return el('li', {className: 'shop'},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: o.title}),
+      el('small', {textContent: [KIND[o.kind], `versão ${o.version}`, o.source, o.publishedOn && `data declarada ${o.publishedOn}`, `observado em ${when(o.observedAt)}`, o.priority && `prioridade sugerida ${PRIORITY[o.priority]}`].filter(Boolean).join(' · ')}),
+      el('a', {href: o.url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Abrir fonte oficial', ariaLabel: `Abrir fonte oficial: ${o.title}`})),
+    badge(DOSSIER[o.status], o.status !== 'CONFIRMED'),
+    o.dossierId ? el('details', {className: 'shop-more'}, el('summary', {textContent: 'Dossiê'}),
+      el('p', {className: 'hint', textContent: f.method}),
+      lines('Por que esta prioridade', o.reasons), lines('Trechos novos', f.added), lines('Trechos que saíram', f.removed),
+      lines('Alergênicos citados', f.allergens), lines('Datas citadas (sem conclusão sobre vigência)', f.dates),
+      lines('Tópicos publicados que usam este endereço', f.topics), lines('A responder por uma pessoa', f.questions),
+      o.note ? el('p', {textContent: `Nota da revisão: ${o.note}`}) : null,
+      open ? el('div', {className: 'sub-form'}, el('label', {}, 'O que você conferiu, ou o motivo', note),
+        decide('confirm', 'Confirmar'), decide('return', 'Devolver'), decide('dismiss', 'Descartar')) : null,
+      o.status === 'CONFIRMED' && can('AUTHOR') ? button('Usar em uma proposta', () => propose(o), {ariaLabel: `Usar em uma proposta: ${o.title}`}) : null) : null);
+}
+
+async function radar() {
+  const d = await api('GET', '/radar');
+  list('radar-sources', d.sources, s => el('li', {className: 'shop'},
+    el('div', {className: 'shop-main'}, el('strong', {textContent: `${s.code} · ${s.name}`}),
+      el('small', {textContent: [s.lastAttemptAt ? `última tentativa ${when(s.lastAttemptAt)}` : 'nunca tentada', s.lastSuccessAt ? `última leitura válida ${when(s.lastSuccessAt)}` : 'sem leitura válida', s.lastError].filter(Boolean).join(' · ')})),
+    badge(s.lastError ? 'Falhou' : s.lastSuccessAt ? 'Lida (teste)' : 'Não monitorada', !!s.lastError || !s.lastSuccessAt)), 'Nenhuma fonte.');
+  list('radar-runs', d.runs, r => el('li', {textContent: `${when(r.at)} · ${!r.ok ? 'falhou' : r.partial ? 'parcial' : 'completa'} · ${r.found} novo(s) · ${r.note}`}), 'Nenhuma execução.');
+  list('radar', d.occurrences, occurrence, 'Nada observado. Isso não quer dizer que nada mudou: o monitor está desligado até haver autorização.');
+}
+
 // ---- changes of guidance (decision 0069) ----
 const CHANGE = {DRAFT: 'Rascunho', APPROVED: 'Aprovada', ACTIVE: 'Aplicada', ROLLED_BACK: 'Desfeita', REJECTED: 'Recusada'};
 async function regulatory() {
@@ -223,7 +273,7 @@ async function regulatory() {
       c.status === 'DRAFT' && can('AUTHOR', 'REVIEWER_TECHNICAL') ? button('Simular impacto', async () => { await api('POST', `/regulatory/${c.id}/impact`); await load(); }, {ariaLabel: `Simular impacto: ${c.title}`}) : null,
       c.status === 'DRAFT' && can('REVIEWER_TECHNICAL') && c.proposedBy !== d.me.id ? move(c, 'approve', 'Aprovar') : null,
       c.status === 'DRAFT' && can('REVIEWER_TECHNICAL') ? move(c, 'reject', 'Recusar') : null,
-      c.status === 'APPROVED' && can('PUBLISHER') ? move(c, 'activate', 'Aplicar') : null,
+      c.status === 'APPROVED' && can('PUBLISHER') && c.proposedBy !== d.me.id && c.approvedBy !== d.me.id ? move(c, 'activate', 'Aplicar') : null,
       c.status === 'ACTIVE' && can('PUBLISHER') ? move(c, 'rollback', 'Desfazer') : null)), 'Nenhuma mudança proposta.');
   const form = $('regulatory-form');
   form.hidden = !can('AUTHOR');
@@ -232,8 +282,10 @@ async function regulatory() {
     $('regulatory-allergens').append(...d.allergens.map(a => el('label', {className: 'check'}, el('input', {type: 'checkbox', name: 'allergens', value: a}), ' ' + a)));
     form.onsubmit = guard(async () => {
       const f = new FormData(form);
-      await api('POST', '/regulatory', {title: f.get('title'), analysis: f.get('analysis'), notice: f.get('notice'), allergens: f.getAll('allergens')});
+      await api('POST', '/regulatory', {title: f.get('title'), analysis: f.get('analysis'), notice: f.get('notice'), allergens: f.getAll('allergens'), itemId: f.get('itemId') || null});
       form.reset();
+      form.elements.itemId.value = '';
+      $('regulatory-origin').hidden = true;
       await load();
       say('Proposta registrada.');
     });
@@ -259,12 +311,7 @@ async function load() {
     g.closed ? badge('Resolvida', true) : can(...ROLES.map(r => r[0])) ? button('Dar por resolvida', async () => { await api('DELETE', `/gaps/${g.id}`); await load(); }, {ariaLabel: `Dar por resolvida: ${g.scope}`}) : null), 'Nenhuma lacuna registrada. Isso não é cobertura completa.');
   list('stats', data.stats, s => el('li', {textContent: `${s.slug}: ${{OPENED: 'aberturas', FOLLOWED: 'ações abertas', READ: 'leituras', DISMISSED: 'dispensas', SNOOZED: 'adiamentos'}[s.event]} ${s.n}`}), 'Sem registros.');
   $('monitor-failing').hidden = !data.monitor.failing;
-  list('monitor', data.monitor.items, m => el('li', {className: 'shop'},
-    el('div', {className: 'shop-main'}, el('strong', {textContent: m.title}), el('small', {textContent: [`versão ${m.version}`, when(m.observedAt), m.note].filter(Boolean).join(' · ')}),
-      el('a', {href: m.url, target: '_blank', rel: 'noopener noreferrer', textContent: 'Abrir fonte oficial', ariaLabel: `Abrir fonte oficial: ${m.title}`})),
-    m.status === 'NEW' && can(...ROLES.map(r => r[0])) ? el('div', {}, ...[['REVIEWED', 'Analisado'], ['DISMISSED', 'Sem relevância']].map(([status, label]) =>
-      button(label, async () => { await api('PUT', `/monitor/${m.id}`, {status, note: ''}); await load(); }, {ariaLabel: `${label}: ${m.title}`})))
-      : badge({NEW: 'Novo', REVIEWED: 'Analisado', DISMISSED: 'Sem relevância'}[m.status], true)), 'Nada observado. O monitor está desligado até haver autorização.');
+  await radar();
   await regulatory();
   list('people', data.people, p => {
     // Nobody grants a part to themselves.

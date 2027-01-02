@@ -198,6 +198,8 @@ type Product struct {
 	MayContain []string `json:"pode_conter_declarado_em_opcoes"`
 	Unreviewed int      `json:"opcoes_sem_revisao"`
 	HasPhoto   bool     `json:"tem_foto"`
+	// Customizable is a product the customer chooses something of before ordering.
+	Customizable bool `json:"personalizavel"`
 	// floor is what the product certainly costs at least, from what is published; nil when that cannot be said.
 	// It only takes out of a search what is surely above a budget, and is never shown as a price.
 	floor *int64
@@ -386,7 +388,8 @@ func products(d catalog.Document, photos map[string]bool) []Product {
 			continue
 		}
 		p := Product{ID: t.ID, Name: t.Name, Category: strings.TrimSpace(t.Category), Summary: t.Summary, OnRequest: t.PriceOnRequest,
-			LeadDays: max(t.LeadDays, 1), Contains: []string{}, MayContain: []string{}, HasPhoto: photos[t.ID]}
+			LeadDays: max(t.LeadDays, 1), Contains: []string{}, MayContain: []string{}, HasPhoto: photos[t.ID],
+			Customizable: len(offered.Attributes) > 0}
 		if !t.PriceOnRequest {
 			if t.BaseCents != nil && *t.BaseCents > 0 {
 				p.FromCents = t.BaseCents

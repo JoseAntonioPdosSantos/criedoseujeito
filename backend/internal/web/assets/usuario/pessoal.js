@@ -64,7 +64,8 @@
     const shops = (await call('GET', '/shops')).shops || [];
     const row = f => el('li', {}, el('strong', {textContent: f.gone ? 'Não está mais disponível' : f.productName || f.name}),
       el('small', {textContent: f.gone ? 'A loja ou o produto saiu do ar.' : `${f.productName ? f.name + ' · ' : ''}${f.list === 'WISH' ? 'Lista de desejos' : 'Favorito'}`}),
-      !f.gone && f.slug ? el('a', {href: `/${f.slug}`, textContent: 'Ver a loja', 'aria-label': `Ver a loja ${f.name}`}) : null,
+      !f.gone && f.slug ? el('a', {href: `/${f.slug}${f.product ? `?produto=${encodeURIComponent(f.product)}` : ''}`, textContent: f.product ? 'Ver o produto na loja' : 'Ver a loja',
+        'aria-label': f.product ? `Ver ${f.productName} na loja ${f.name}` : `Ver a loja ${f.name}`}) : null,
       button('Remover', guard('personal-message', async () => { await save('DELETE', `/favorites/${f.id}`); await again(); }), {'aria-label': `Remover: ${f.productName || f.name}`}));
     box.replaceChildren(keep(again), message('personal-message'), list(mine.favorites.map(row), 'Nada guardado ainda.'),
       mine.consents.includes('PERSONAL') && shops.length ? el('form', {onsubmit: guard('personal-message', async () => {

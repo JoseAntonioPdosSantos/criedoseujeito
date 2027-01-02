@@ -56,10 +56,12 @@
 
     <section class="card" aria-labelledby="feedback-title"><h2 id="feedback-title">Retornos das lojas</h2><ul id="feedback" class="shops"></ul></section>
 
-    <section class="card" aria-labelledby="monitor-title"><h2 id="monitor-title">Observado nas fontes</h2>
-      <p class="hint">Avisos para uma pessoa conferir. Nada daqui é publicado nem chega às lojas.</p>
+    <section class="card" aria-labelledby="radar-title"><h2 id="radar-title">Radar Regulatório</h2>
+      <p class="hint">Hoje o sistema lê apenas arquivos de teste: nenhum site oficial é consultado. O dossiê é montado por regras fixas, sem IA, e uma pessoa decide. Nada daqui é publicado nem chega às lojas, e não há afirmação de cobertura completa.</p>
       <p id="monitor-failing" class="message error" hidden>A última leitura falhou.</p>
-      <ul id="monitor" class="shops"></ul></section>
+      <h3>Cobertura por fonte</h3><ul id="radar-sources" class="shops"></ul>
+      <h3>Últimas execuções</h3><ul id="radar-runs" class="plain"></ul>
+      <h3>Observações e dossiês</h3><ul id="radar" class="shops"></ul></section>
 
     <section class="card" aria-labelledby="regulatory-title"><h2 id="regulatory-title">Mudanças de orientação</h2>
       <p class="hint">Autor propõe, o impacto é simulado, outro revisor aprova e o publicador aplica. Aplicada, só pede às lojas que revisem as declarações: nada delas muda sozinho.</p>
@@ -68,6 +70,8 @@
         <label>Título<input name="title" required maxlength="200"></label>
         <label>Análise (origem, o que mudou, o que afeta)<textarea name="analysis" rows="4" required maxlength="4000"></textarea></label>
         <label>Aviso às lojas<textarea name="notice" rows="2" required maxlength="500"></textarea></label>
+        <input type="hidden" name="itemId">
+        <p id="regulatory-origin" class="hint" hidden></p>
         <fieldset id="regulatory-allergens"><legend>Alergênicos afetados</legend></fieldset>
         <button>Registrar proposta</button>
       </form></section>

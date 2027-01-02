@@ -11,6 +11,7 @@ import {chooseFor} from './gift';
 import {again as restoreOrder, pastOrders, setOnlyGoingOn} from './again';
 import {claimCart, lines, loadLines, setLines} from './extras';
 import {myOrders, type SentOrder} from './order';
+import {bringQuote, chosenBefore} from './handoff';
 import {readyMade} from './ready';
 import {createShop} from './shop';
 import {cameBack, setupSignIn} from './signin';
@@ -155,6 +156,9 @@ async function open() {
     const popular = new Set(menu.popular || []);
     const orders = await myOrders();
     const ready = await readyUi;
+    // Read once, whatever happens next; a preview takes nothing of the visitor's.
+    const handed = customer.preview ? '' : chosenBefore(slug);
+    if (!customer.preview) bringQuote(slug);
     loadLines(slug, menu.version, menu.document);
     const builders = new Map<string, ReturnType<typeof createBuilder>>();
     let shop: ReturnType<typeof createShop> | undefined;
@@ -209,6 +213,8 @@ async function open() {
     const asked = new URLSearchParams(location.search).get('repetir');
     // Back from signing in: the step left behind.
     const back = cameBack();
+    // A product chosen outside the shop: in the address, or noted before the person identified themselves.
+    const wanted = new URLSearchParams(location.search).get('produto') || (!asked && !back ? handed : '');
     // A shop with a single product, with a drawing, opens straight on it.
     const [first, ...others] = productsOf(menu.document);
     if (first && !others.length && isDrawn(first) && !first.presets?.length && !lines().length && !asked && back !== 'cart') {
@@ -235,7 +241,6 @@ async function open() {
     $('to-menu').onclick = () => { $('app').hidden = true; $('menu-bar').hidden = true; greet(customer.name || '', ''); shop!.show(); shop!.refresh(); scrollTo({top: 0, behavior: 'auto'}); };
     shop.show();
     // Coming from the shop's public page with a product already chosen.
-    const wanted = new URLSearchParams(location.search).get('produto');
     const model = new URLSearchParams(location.search).get('modelo');
     if (asked) {
       history.replaceState(null, '', location.pathname);

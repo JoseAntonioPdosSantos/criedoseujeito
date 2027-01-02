@@ -25,6 +25,27 @@ func (s *server) regulatoryList(w http.ResponseWriter, r *http.Request, a identi
 	})
 }
 
+// radar is the coverage of the sources, the runs and the queue with its dossiers (decision 0079).
+func (s *server) radar(w http.ResponseWriter, r *http.Request, a identity.Admin) {
+	s.curate(w, r, a, func(tx pgx.Tx, actor guide.Actor) (any, error) {
+		return guide.ReadRadar(r.Context(), tx)
+	})
+}
+
+func (s *server) radarDecide(w http.ResponseWriter, r *http.Request, a identity.Admin) {
+	var in struct {
+		Revision int    `json:"revision"`
+		Note     string `json:"note"`
+	}
+	id, ok := uuidPath(w, r, "id")
+	if !ok || !comum.Decode(w, r, &in) {
+		return
+	}
+	s.curate(w, r, a, func(tx pgx.Tx, actor guide.Actor) (any, error) {
+		return nil, actor.Decide(r.Context(), tx, id, r.PathValue("decision"), in.Revision, in.Note)
+	})
+}
+
 func (s *server) regulatoryPropose(w http.ResponseWriter, r *http.Request, a identity.Admin) {
 	var in guide.Change
 	if !comum.Decode(w, r, &in) {

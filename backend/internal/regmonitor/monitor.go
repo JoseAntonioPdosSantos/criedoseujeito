@@ -41,12 +41,42 @@ var ErrOpen = errors.New("regmonitor: the source failed repeatedly; waiting befo
 // Enabled reads MC_FEATURE_GUIDE_MONITOR, off unless "on".
 func Enabled() bool { return os.Getenv("MC_FEATURE_GUIDE_MONITOR") == "on" }
 
-// Item is a document as the source shows it.
+// ErrBusy: another program is running the monitor now.
+var ErrBusy = errors.New("regmonitor: another run is going on")
+
+// bodyKept is how much of the text of a version is kept, to compare with the next one.
+const bodyKept = 20000
+
+// Item is a document as the source shows it. Source is the code of the source it came from, Published its declared
+// day (YYYY-MM-DD). Error, alone, says that the source could not be read this time.
 type Item struct {
-	URL   string `json:"url"`
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	URL       string `json:"url"`
+	Title     string `json:"title"`
+	Body      string `json:"body"`
+	Source    string `json:"source"`
+	Published string `json:"published"`
+	Error     string `json:"error"`
 }
+
+// kindOf is what the words of a document suggest. It is a hint for who reads it, not a conclusion.
+func kindOf(title, body string, version int) string {
+	text := fold(title + " " + body)
+	switch {
+	case strings.Contains(text, "consulta publica"):
+		return "CONSULTATION"
+	case strings.Contains(text, "retifica"):
+		return "RECTIFICATION"
+	case strings.Contains(text, "revoga"):
+		return "REVOCATION_MENTIONED"
+	case version > 1:
+		return "CHANGED"
+	}
+	return "NEW"
+}
+
+var accents = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i", "ó", "o", "ô", "o", "õ", "o", "ú", "u", "ç", "c")
+
+func fold(s string) string { return accents.Replace(strings.ToLower(s)) }
 
 // Source gives the documents of now.
 type Source interface {
@@ -124,6 +154,7 @@ type Result struct {
 	New     int // queued for a curator
 	Same    int // already known
 	Refused int // outside the official sources, or without a title
+	Failed  int // sources that could not be read: the run is partial
 }
 
 func fetch(ctx context.Context, src Source, wait time.Duration) (items []Item, err error) {
@@ -147,8 +178,25 @@ func fetch(ctx context.Context, src Source, wait time.Duration) (items []Item, e
 // first pause between tries.
 func Run(ctx context.Context, pool *pgxpool.Pool, src Source, wait time.Duration) (Result, error) {
 	var out Result
+	// One run at a time, over all the programs. The lock belongs to the connection, not to a transaction, so that
+	// nothing else is held while the source is read.
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return out, err
+	}
+	defer conn.Release()
+	var mine bool
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtext('regmonitor'))`).Scan(&mine); err != nil {
+		return out, err
+	}
+	if !mine {
+		return out, ErrBusy
+	}
+	defer func() {
+		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtext('regmonitor'))`)
+	}()
 	var open bool
-	err := db.PlatformTx(ctx, pool, func(tx pgx.Tx) error {
+	err = db.PlatformTx(ctx, pool, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT count(*) = $1 AND bool_and(NOT ok) AND max(at) > now() - $2::interval
 			FROM (SELECT ok, at FROM guide_monitor_run ORDER BY id DESC LIMIT $1) last`, breakAfter, breakFor).Scan(&open)
 	})
@@ -165,27 +213,54 @@ func Run(ctx context.Context, pool *pgxpool.Pool, src Source, wait time.Duration
 			return err
 		}
 		slices.SortStableFunc(items, func(a, b Item) int { return strings.Compare(a.URL, b.URL) })
+		// What each source answered: empty is a reading, anything else why it was not read.
+		sources := map[string]string{}
 		for _, i := range items {
+			if i.Error != "" {
+				sources[i.Source] = clean(i.Error, 300)
+				out.Failed++
+				continue
+			}
 			title := clean(i.Title, 200)
 			if !Allowed(i.URL) || title == "" {
 				out.Refused++
 				continue
 			}
-			sum := sha256.Sum256([]byte(title + "\n" + clean(i.Body, maxBytes)))
-			tag, err := tx.Exec(ctx, `INSERT INTO guide_monitor_item (url, title, digest, version)
-				SELECT $1, $2, $3, coalesce(max(version), 0) + 1 FROM guide_monitor_item WHERE url = $1
-				ON CONFLICT (url, digest) DO NOTHING`, i.URL, title, hex.EncodeToString(sum[:]))
-			if err != nil {
+			if _, failed := sources[i.Source]; !failed {
+				sources[i.Source] = ""
+			}
+			body := clean(i.Body, maxBytes)
+			sum := sha256.Sum256([]byte(title + "\n" + body))
+			digest := hex.EncodeToString(sum[:])
+			var version int
+			var known bool
+			if err := tx.QueryRow(ctx, `SELECT coalesce(max(version), 0) + 1, coalesce(bool_or(digest = $2), false) FROM guide_monitor_item WHERE url = $1`,
+				i.URL, digest).Scan(&version, &known); err != nil {
 				return err
 			}
-			if tag.RowsAffected() == 0 {
+			if known {
 				out.Same++
-			} else {
-				out.New++
+				continue
+			}
+			var published *time.Time
+			if day, err := time.Parse(time.DateOnly, i.Published); err == nil {
+				published = &day
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO guide_monitor_item (url, title, digest, version, source, body, kind, published_on)
+				VALUES ($1, $2, $3, $4, (SELECT code FROM guide_monitor_source WHERE code = $5), $6, $7, $8) ON CONFLICT (url, digest) DO NOTHING`,
+				i.URL, title, digest, version, i.Source, clean(body, bodyKept), kindOf(title, body, version), published); err != nil {
+				return err
+			}
+			out.New++
+		}
+		for code, problem := range sources {
+			if _, err := tx.Exec(ctx, `UPDATE guide_monitor_source SET last_attempt_at = now(), last_error = $2,
+				last_success_at = CASE WHEN $2 = '' THEN now() ELSE last_success_at END WHERE code = $1`, code, problem); err != nil {
+				return err
 			}
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO guide_monitor_run (ok, found, note) VALUES (true, $1, $2)`, out.New,
-			fmt.Sprintf("%d conhecidos, %d recusados", out.Same, out.Refused))
+		_, err := tx.Exec(ctx, `INSERT INTO guide_monitor_run (ok, partial, found, note) VALUES (true, $1, $2, $3)`, out.Failed > 0, out.New,
+			fmt.Sprintf("%d conhecidos, %d recusados, %d fontes sem leitura", out.Same, out.Refused, out.Failed))
 		return err
 	})
 	return out, errors.Join(fetchErr, err)

@@ -103,6 +103,10 @@ done
 "$work/bin/ferramentas" create-shop -slug assistente -name "Ateliê do Assistente" -email assistente@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug assistente -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 # the search between shops: the spec reviews the menu and opts in itself
+for s in vitrine1 vitrine2; do
+  "$work/bin/ferramentas" create-shop -slug $s -name "Loja $s" -email $s@exemplo.test >/dev/null
+  "$work/bin/ferramentas" load-catalog -slug $s -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
+done
 "$work/bin/ferramentas" create-shop -slug busca -name "Confeitaria da Busca" -email busca@exemplo.test >/dev/null
 "$work/bin/ferramentas" load-catalog -slug busca -file "$root/docs/product/catalogo-ficticio.json" >/dev/null
 MC_ADMIN_PASSWORD=senha-de-teste-e2e "$work/bin/ferramentas" create-admin -email chefe@exemplo.test >/dev/null
