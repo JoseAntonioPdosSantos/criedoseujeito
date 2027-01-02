@@ -69,7 +69,9 @@ test('off by default: no menu entry, no page, no card and no route', async ({pag
     await expect(page.locator('.guia-context')).toHaveCount(0);
   }
   expect(asked).toEqual([]);
-  expect((await page.goto('/painel/guia')).status()).toBe(404);
+  // A page that is off is an address with nothing behind it: whoever is signed in ends at the first screen.
+  await page.goto('/painel/guia');
+  await expect(page).toHaveURL(/\/painel(#.*)?$/);
   await page.goto('/painel');
   expect(await page.evaluate(async () => (await fetch('/api/v1/shop/guide')).status)).toBe(404);
   await page.context().clearCookies();
@@ -80,7 +82,8 @@ test('off by default: no menu entry, no page, no card and no route', async ({pag
   await login.getByRole('button', {name: 'Entrar'}).click();
   await expect(page.locator('#panel')).toBeVisible();
   await expect(page.getByRole('link', {name: 'Curadoria do Guia'})).toHaveCount(0);
-  expect((await page.goto('/admin/guia')).status()).toBe(404);
+  await page.goto('/admin/guia');
+  await expect(page).toHaveURL(/\/admin(#.*)?$/);
 });
 
 test.describe('with the guide on', () => {

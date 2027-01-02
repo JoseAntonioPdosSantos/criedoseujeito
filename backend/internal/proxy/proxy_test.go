@@ -132,3 +132,78 @@ func TestProxy(t *testing.T) {
 		}
 	}
 }
+
+// A browser that opens an address with nothing behind it ends up at its first screen, or at the sign in.
+func TestUnknownAddressGoesHomeOrToSignIn(t *testing.T) {
+	dir := t.TempDir()
+	socket := func(area string) string { return filepath.Join(dir, area+".sock") }
+	for _, area := range proxy.Areas {
+		listener, err := process.Listen(socket(area))
+		if err != nil {
+			t.Fatal(err)
+		}
+		mux := http.NewServeMux()
+		session := map[string][2]string{
+			"painel": {"/api/v1/shop/me", "__Host-mc_shop"}, "admin": {"/api/v1/admin/me", "__Host-mc_admin"},
+			"usuario": {"/api/v1/account/me", "__Host-mc_account"},
+		}[area]
+		if session[0] != "" {
+			mux.HandleFunc("GET "+session[0], func(w http.ResponseWriter, r *http.Request) {
+				if c, err := r.Cookie(session[1]); err != nil || c.Value != "good" {
+					w.WriteHeader(http.StatusUnauthorized)
+				}
+			})
+		}
+		// What the system says is not found is its own answer, not the router's.
+		mux.HandleFunc("GET /painel/sumiu", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusNotFound)
+		})
+		srv := &http.Server{Handler: mux}
+		go func() { _ = srv.Serve(listener) }()
+		t.Cleanup(func() { _ = srv.Close() })
+	}
+	h := proxy.New(socket, slog.New(slog.DiscardHandler), "")
+	ask := func(method, path, accept string, cookies ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "https://bolos.example"+path, nil)
+		r.Header.Set("Accept", accept)
+		for _, c := range cookies {
+			name, value, _ := strings.Cut(c, "=")
+			r.AddCookie(&http.Cookie{Name: name, Value: value})
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	const page = "text/html,application/xhtml+xml"
+	for _, c := range []struct {
+		path, to string
+		cookies  []string
+	}{
+		{"/", "/login", nil},
+		{"/", "/painel", []string{"__Host-mc_shop=good"}},
+		{"/", "/admin", []string{"__Host-mc_admin=good"}},
+		{"/", "/conta", []string{"__Host-mc_account=good"}},
+		{"/", "/fornecedor", []string{"__Host-mc_supplier=any"}},
+		{"/", "/login", []string{"__Host-mc_shop=over"}},
+		{"/", "/conta", []string{"__Host-mc_shop=over", "__Host-mc_account=good"}},
+		{"/a/b/c", "/", nil},
+		{"/painel/nao-existe", "/", nil},
+		{"/admin/nao-existe", "/", nil},
+		{"/conta/nao-existe", "/", nil},
+	} {
+		w := ask("GET", c.path, page, c.cookies...)
+		if w.Code != http.StatusFound || w.Header().Get("Location") != c.to || w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s %v: %d %q, want %q", c.path, c.cookies, w.Code, w.Header().Get("Location"), c.to)
+		}
+	}
+	for _, c := range [][3]string{
+		{"GET", "/painel/sumiu", page}, {"GET", "/api/v1/shop/nada", page}, {"GET", "/assets/painel/nada.js", page},
+		{"GET", "/.well-known/nada", page}, {"GET", "/", "*/*"}, {"GET", "/painel/nao-existe", "application/json"},
+		{"POST", "/", page},
+	} {
+		if w := ask(c[0], c[1], c[2]); w.Code != http.StatusNotFound {
+			t.Errorf("%v: %d, want 404", c, w.Code)
+		}
+	}
+}
