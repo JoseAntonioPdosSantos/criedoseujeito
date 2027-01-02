@@ -12,7 +12,9 @@ composição geométrica. O modelo aprovado pede o mesmo painel nos dois, mudand
   chave que faz o símbolo montar uma vez por sessão.
 - A composição geométrica saiu de `acesso-admin.css` sem mudar faces nem quadros. O símbolo é o mesmo
   `cs-monograma`, com o atributo `mark`, que recorta o desenho para servir de logotipo.
-- Um par de botões (pausar e reiniciar) comanda as duas animações; o botão próprio do monograma não aparece aqui.
+- Não há botões de animação, aqui nem no monograma sozinho: símbolo e escultura montam uma vez e param. A escultura
+  leva 5,7 s, com o último movimento antes dos 5 s, o limite em que a WCAG 2.2.2 passaria a pedir um botão de pausa.
+  Antes havia um par pausar/reiniciar, e a escultura continuava flutuando.
 - As duas telas usam as mesmas colunas e o mesmo ponto de quebra (900 px). Abaixo dele, o formulário vem primeiro e
   o painel depois. Na administração isso substitui a faixa que ficava acima do formulário.
 - O cadastro (`data-painel="signup"`) usa o mesmo painel, com as frases dele e a lista "Como começar" embaixo, que

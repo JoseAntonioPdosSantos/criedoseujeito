@@ -1,8 +1,8 @@
 // The brand panel of the sign-ins and of the signup:
 // <aside class="marca-painel" data-painel="establishment|administration|signup">. What the page already wrote
 // inside it (the signup's steps) stays there.
-// The symbol is <cs-monograma> (monograma.js) in the corner; the sculpture is drawn by painel-marca.css;
-// one pair of buttons pauses and starts over both.
+// The symbol is <cs-monograma> (monograma.js) in the corner; the sculpture is drawn by painel-marca.css.
+// Both play once and stop.
 (() => {
   'use strict';
   // Only fixed text of ours goes into the page.
@@ -28,11 +28,7 @@
       <cs-monograma mark${screen.once ? ` once="${screen.once}"` : ''}>
         <p class="mp-name"><span>Crie do</span> <b>Seu Jeito</b></p>
         <div class="mp-copy">${screen.words}</div>
-      </cs-monograma>
-      <div class="motion-controls" role="group" aria-label="Controles da animação">
-        <button type="button" data-motion="pause" aria-label="Pausar animação" title="Pausar animação">Ⅱ</button>
-        <button type="button" data-motion="replay" aria-label="Reiniciar animação" title="Reiniciar animação">↺</button>
-      </div>`);
+      </cs-monograma>`);
     const artwork = panel.querySelector('.artwork'), stage = panel.querySelector('.stage');
     const mark = panel.querySelector('cs-monograma');
     if (screen.motion) mark.style.setProperty('--motion', screen.motion);
@@ -46,22 +42,5 @@
     };
     resize();
     new ResizeObserver(resize).observe(artwork);
-
-    const pause = panel.querySelector('[data-motion=pause]');
-    const setPaused = value => {
-      stage.classList.toggle('paused', value);
-      mark.pause?.(value);
-      pause.textContent = value ? '▶' : 'Ⅱ';
-      pause.title = value ? 'Continuar animação' : 'Pausar animação';
-      pause.setAttribute('aria-label', pause.title);
-    };
-    pause.onclick = () => setPaused(!stage.classList.contains('paused'));
-    panel.querySelector('[data-motion=replay]').onclick = () => {
-      setPaused(false);
-      stage.classList.add('reset');
-      void stage.offsetWidth;
-      stage.classList.remove('reset');
-      mark.replay?.();
-    };
   }
 })();

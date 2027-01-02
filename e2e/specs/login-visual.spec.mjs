@@ -24,7 +24,7 @@ const layout = page => page.locator('.marca-painel').evaluate(panel => {
   const stage = panel.querySelector('.stage');
   return {
     panel: [origin.x, origin.width, origin.height].map(Math.round),
-    symbol: box('.mg-art'), name: box('.mp-name'), words: box('.mp-copy'), controls: box('.motion-controls'),
+    symbol: box('.mg-art'), name: box('.mp-name'), words: box('.mp-copy'),
     stage: ['--scale', 'left', 'top'].map(p => p === 'top' ? getComputedStyle(stage).top : stage.style.getPropertyValue(p)),
   };
 });
@@ -46,7 +46,7 @@ test('the two sign-ins show the same panel and differ only in the words', async 
       const now = await layout(page);
       const [, symbolY, , symbolH] = now.symbol, [, wordsY, , wordsH] = now.words;
       expect(symbolY + symbolH, `${path} ${width}: symbol over the words`).toBeLessThan(wordsY);
-      expect(wordsY + wordsH, `${path} ${width}: words over the buttons`).toBeLessThanOrEqual(now.controls[1]);
+      expect(wordsY + wordsH, `${path} ${width}: words inside the panel`).toBeLessThanOrEqual(now.panel[2]);
       // Wide screens put the panel on the left; narrow ones put it after the form.
       const [form, panel] = [await page.locator('form#login-form').boundingBox(), await page.locator('.marca-painel').boundingBox()];
       if (width > 900) expect(panel.x + panel.width).toBeLessThanOrEqual(form.x);
@@ -60,30 +60,19 @@ test('the two sign-ins show the same panel and differ only in the words', async 
 });
 
 for (const {path} of SCREENS) {
-  test(`one pair of buttons pauses and starts over both animations: ${path}`, async ({page}) => {
+  test(`both animations play once and stop, with no buttons: ${path}`, async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page, path);
     await expect.poll(() => running(page, '.marca-painel .stage')).toBeGreaterThan(0);
     await expect.poll(() => running(page, '.marca-painel cs-monograma')).toBeGreaterThan(0);
-    await expect(page.locator('.mg-control')).toBeHidden();
+    await expect(page.locator('.marca-painel button')).toHaveCount(0);
     // The sculpture's rules do not reach the symbol: its pieces keep their own time.
     expect(await page.locator('.marca-painel cs-monograma g.piece').evaluateAll(pieces => [...new Set(pieces.map(p => {
       const style = getComputedStyle(p);
       return `${style.animationName} ${style.animationDuration} ${style.animationIterationCount}`;
     }))])).toEqual(['mg-assemble 2.8s 1']);
-
-    await page.getByRole('button', {name: 'Pausar animação'}).click();
-    await expect.poll(async () => await running(page, '.marca-painel .stage') + await running(page, '.marca-painel cs-monograma')).toBe(0);
-    await page.getByRole('button', {name: 'Continuar animação'}).click();
-    await expect.poll(() => running(page, '.marca-painel .stage')).toBeGreaterThan(0);
-
-    // The symbol plays once and stays; the sculpture goes on floating.
-    const mark = page.locator('.marca-painel cs-monograma');
-    await expect(mark).toHaveJSProperty('state', 'finished', {timeout: 8000});
-    expect(await running(page, '.marca-painel cs-monograma')).toBe(0);
-    await page.getByRole('button', {name: 'Reiniciar animação'}).click();
-    await expect(mark).toHaveJSProperty('state', 'playing');
-    await expect.poll(() => running(page, '.marca-painel cs-monograma')).toBeGreaterThan(0);
+    await expect(page.locator('.marca-painel cs-monograma')).toHaveJSProperty('state', 'finished', {timeout: 8000});
+    await expect.poll(() => running(page, '.marca-painel'), {timeout: 8000}).toBe(0);
   });
 }
 
@@ -91,7 +80,6 @@ test('who asks for less movement sees both sign-ins assembled and still', async 
   await page.emulateMedia({reducedMotion: 'reduce'});
   for (const {path} of SCREENS) {
     await open(page, path);
-    await expect(page.locator('.marca-painel .motion-controls')).toBeHidden();
     await expect(page.locator('.marca-painel .mp-copy h2')).toBeVisible();
     expect(await running(page, '.marca-painel'), path).toBe(0);
   }
@@ -115,24 +103,20 @@ test('the signup shows the same panel, with its own steps under the words', asyn
     await expect.poll(async () => +(await layout(page)).stage[0]).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}`).toBeLessThanOrEqual(0);
     const now = await layout(page), steps = await panel.locator('.how').boundingBox(), at = await panel.boundingBox();
-    const [, wordsY, , wordsH] = now.words, [, buttonsY, , buttonsH] = now.controls;
-    expect(wordsY + wordsH, `${width}: words over the buttons`).toBeLessThanOrEqual(buttonsY);
-    expect(buttonsY + buttonsH, `${width}: buttons over the steps`).toBeLessThanOrEqual(steps.y - at.y);
+    const [, wordsY, , wordsH] = now.words;
+    expect(wordsY + wordsH, `${width}: words over the steps`).toBeLessThanOrEqual(steps.y - at.y);
     // On a wide screen it is the sign-in's panel to the pixel: symbol, sculpture and place.
     if (width > 900) expect([now.panel, now.symbol, now.name, now.stage]).toEqual([signIn.panel, signIn.symbol, signIn.name, signIn.stage]);
   }
   expect(problems).toEqual([]);
 });
 
-test('the signup keeps its panel in view, its own timing and one pair of buttons', async ({page}) => {
+test('the signup keeps its panel in view and its own timing, with no animation buttons', async ({page}) => {
   await page.setViewportSize({width: 1440, height: 700});
   await page.goto('/cadastro');
   const mark = page.locator('.marca-painel cs-monograma');
   expect(await mark.locator('g.piece').first().evaluate(p => getComputedStyle(p).animationDuration)).toBe('4.8s');
-  await page.getByRole('button', {name: 'Pausar animação'}).click();
-  await expect.poll(async () => await running(page, '.marca-painel .stage') + await running(page, '.marca-painel cs-monograma')).toBe(0);
-  await page.getByRole('button', {name: 'Continuar animação'}).click();
-  await expect.poll(() => running(page, '.marca-painel cs-monograma')).toBeGreaterThan(0);
+  await expect(page.locator('.marca-painel button')).toHaveCount(0);
   // The second step is longer than the screen.
   await page.getByText('Pessoa física').click();
   await page.getByLabel('Nome da loja').fill('Loja da Rolagem');

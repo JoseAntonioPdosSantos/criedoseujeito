@@ -11,7 +11,8 @@ O protótipo de login aprovado define a nova tela.
   endpoint, cookie e limites. Sem sessão, a moldura do painel some e a
   tela ocupa tudo, com a identidade da plataforma (nunca a de uma loja).
 - Cadastro, acesso e senha dividem uma folha (`institucional.css`) e a marca (`cs-monograma`). No acesso a montagem dura
-  2,8 s e toca uma vez por sessão do navegador (chave `cs.marca.v1`, só a preferência visual). O cadastro mantém os 4,8 s
+  2,8 s e toca uma vez por sessão do navegador (chave `cs.marca.v1`, só a preferência visual). Não há botão para pausar ou
+  repetir: monta e para. O cadastro mantém os 4,8 s
   e ganha o mesmo texto em duas frases.
 - Recuperação: `POST /api/v1/shop/auth/recover` e `POST /api/v1/shop/auth/reset`; telas `/painel/recuperar` e
   `/painel/redefinir`.

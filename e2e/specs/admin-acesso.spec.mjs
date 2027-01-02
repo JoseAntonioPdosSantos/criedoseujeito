@@ -23,8 +23,6 @@ test('a administração entra pela tela nova, no computador e no celular', async
   await page.getByRole('button', {name: 'Mostrar senha'}).click();
   await expect(password).toHaveAttribute('type', 'text');
   await page.getByRole('button', {name: 'Ocultar senha'}).click();
-  await page.getByRole('button', {name: 'Pausar animação'}).click();
-  await expect(page.getByRole('button', {name: 'Continuar animação'})).toBeVisible();
 
   await page.locator('#login-form').getByLabel('E-mail').fill('chefe@exemplo.test');
   await password.fill('senha-errada-mesmo');

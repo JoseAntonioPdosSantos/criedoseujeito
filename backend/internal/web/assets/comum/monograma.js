@@ -1,6 +1,5 @@
 // The animated monogram: <cs-monograma></cs-monograma>, with monograma.css. Five pieces come together
-// into the C and J and stay. It plays once, when first seen; a small button pauses it, and plays it again
-// only when asked. Elements already inside it with .reveal-title or .reveal-subtitle appear with the drawing.
+// into the C and J and stay. It plays once, when first seen, and stops: there are no buttons. Elements already inside it with .reveal-title or .reveal-subtitle appear with the drawing.
 // With the mark attribute the drawing is cut close to the letters, to be used as a logo.
 // Styles are all in the sheet: the pages allow none inline.
 (() => {
@@ -34,33 +33,21 @@
       <g transform="translate(71 -11)">${pieces}</g></svg>`;
   }
 
-  const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  const STATES = {
-    playing: ['Pausar animação', icon('<path d="M9 5v14M15 5v14"/>')],
-    paused: ['Continuar animação', icon('<path class="solid" d="m8 5 12 7-12 7Z"/>')],
-    finished: ['Reproduzir animação novamente', icon('<path d="M3 11a9 9 0 1 1 2.8 6.5M3 4v7h7"/>')],
-  };
-
   customElements.define('cs-monograma', class extends HTMLElement {
     connectedCallback() {
-      if (this.control) return; // moved, not new: never draw or play again
+      if (this.state) return; // moved, not new: never draw or play again
       const art = document.createElement('div');
       art.className = 'mg-art';
       art.innerHTML = drawing(++count, this.hasAttribute('mark') ? '160 44 400 448' : '0 0 760 506');
       this.prepend(art);
-      this.control = document.createElement('button');
-      this.control.type = 'button';
-      this.control.className = 'mg-control';
-      this.control.onclick = () => this.press();
-      this.append(this.control);
-      this.show('playing');
+      this.state = 'playing';
       // With once="a key", it plays one time per browsing session; after that it is shown already assembled.
       // What is kept is only that it was seen.
       const key = this.getAttribute('once');
       try {
         if (key && sessionStorage.getItem(key)) {
           this.classList.add('seen', 'done');
-          this.show('finished');
+          this.state = 'finished';
           return;
         }
       } catch { /* no storage: it just plays */ }
@@ -76,47 +63,13 @@
       this.watch.observe(this.hasAttribute('mark') ? this : art);
     }
     disconnectedCallback() { this.watch?.disconnect(); }
-    show(state) {
-      const [label, picture] = STATES[state];
-      this.state = state;
-      this.control.ariaLabel = this.control.title = label;
-      this.control.ariaPressed = String(state === 'paused');
-      this.control.innerHTML = picture;
-    }
-    // When the last piece and text arrive, the button offers to play it again.
+    // When the last piece and text arrive, it stays assembled.
     follow() {
       const running = this.getAnimations({subtree: true}).filter(a => a instanceof CSSAnimation);
       Promise.all(running.map(a => a.finished)).then(() => {
-        this.classList.remove('paused');
         this.classList.add('done');
-        this.show('finished');
-      }, () => {}); // cancelled: it was started over
-    }
-    // For a page with its own buttons, which command this and other animations together.
-    pause(value) {
-      if (!this.control || this.state === 'finished') return;
-      this.classList.toggle('paused', value);
-      this.show(value ? 'paused' : 'playing');
-    }
-    replay() {
-      if (!this.control) return;
-      this.classList.add('done');
-      void this.offsetWidth;
-      this.classList.add('seen');
-      this.classList.remove('done', 'paused');
-      this.show('playing');
-      this.follow();
-    }
-    press() {
-      if (this.state === 'finished') {
-        this.classList.remove('done'); // the animations are made again, from the start
-        this.show('playing');
-        this.follow();
-        return;
-      }
-      const pause = this.state === 'playing';
-      this.classList.toggle('paused', pause);
-      this.show(pause ? 'paused' : 'playing');
+        this.state = 'finished';
+      }, () => {}); // cancelled: the page hid it on the way
     }
   });
 })();

@@ -93,7 +93,7 @@ test('a session that ends is told apart from a first visit, and leaving is not',
   await expect(page.locator('#login-status')).toBeEmpty();
 });
 
-test('the brand assembles once a session, and only the button replays it', async ({page}) => {
+test('the brand assembles once a session and stays, with no button', async ({page}) => {
   await page.setViewportSize({width: 1280, height: 800});
   await page.goto('/painel');
   const brand = page.locator('#login cs-monograma');
@@ -110,12 +110,10 @@ test('the brand assembles once a session, and only the button replays it', async
   expect(await running()).toBe(0);
   await page.getByRole('link', {name: 'Esqueci minha senha'}).click();
   await expect(page.locator('cs-monograma')).toHaveJSProperty('state', 'finished');
-  await page.locator('.mg-control').click();
-  await expect.poll(() => page.locator('cs-monograma').evaluate(el => el.getAnimations({subtree: true}).length)).toBeGreaterThan(0);
+  await expect(page.locator('cs-monograma button')).toHaveCount(0);
 
   await page.emulateMedia({reducedMotion: 'reduce'});
   await page.reload();
-  await expect(page.locator('.mg-control')).toBeHidden();
   await expect(page.getByText('transformar.')).toBeVisible();
 });
 
