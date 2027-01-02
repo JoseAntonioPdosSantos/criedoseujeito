@@ -50,6 +50,13 @@ test('the shop has a page at its own name; ordering asks for the phone', async (
 
   await page.goto('/loja-que-nao-existe');
   await expect(page.getByRole('heading', {name: 'Loja não encontrada'})).toBeVisible();
+  // Whoever is not signed in and opens any other address with nothing behind it ends up at the sign in.
+  const stranger = await (await page.context().browser().newContext()).newPage();
+  for (const address of ['/', '/nada/aqui/mesmo']) {
+    await stranger.goto(address);
+    await expect(stranger).toHaveURL(/\/login$/);
+  }
+  await stranger.context().close();
   // The platform's own pages are not shops.
   await page.goto('/conta');
   await expect(page.getByRole('heading', {name: 'Entrar na minha conta'})).toBeVisible();

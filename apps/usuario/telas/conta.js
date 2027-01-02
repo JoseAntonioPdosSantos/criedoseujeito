@@ -36,7 +36,25 @@ async function call(method, path, body) {
 }
 
 const SCREENS = ['loading', 'login', 'forgot', 'reset', 'verify', 'visitor', 'welcome', 'home'];
-const show = which => { for (const id of SCREENS) $(id).hidden = id !== which; };
+// Signing in and the password have the screen of access of the platform; the rest of the account, its own.
+const ACCESS = ['login', 'forgot', 'reset'];
+const show = which => {
+  const access = ACCESS.includes(which);
+  $('gate').hidden = !access;
+  $('entry').hidden = access;
+  document.body.classList.toggle('entry', !access);
+  for (const id of SCREENS) $(id).hidden = id !== which;
+};
+for (const button of document.querySelectorAll('.auth .reveal')) {
+  const input = $(button.getAttribute('aria-controls'));
+  button.onpointerdown = event => event.preventDefault(); // the field keeps the focus
+  button.onclick = () => {
+    const visible = input.type === 'password';
+    input.type = visible ? 'text' : 'password';
+    button.setAttribute('aria-pressed', String(visible));
+    button.setAttribute('aria-label', `${visible ? 'Ocultar' : 'Mostrar'} ${button.dataset.nome}`);
+  };
+}
 let me;
 // The shop of the link this person came by, to go back to it.
 let backTo = '';

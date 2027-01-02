@@ -127,7 +127,7 @@
   .inst .how li{gap:7px;font-size:11px}
 }
 @media (min-width:1024px) and (min-height:1000px){.inst .sheet{max-width:535px}}
-@media (prefers-reduced-motion:reduce){.inst summary svg,.inst details>:not(summary),.inst details[open]>:not(summary),.inst .wide{transition:none;animation:none}}
+@media (prefers-reduced-motion:reduce){.inst summary svg,.inst details>:not(summary),.inst details[open]>:not(summary),.inst .wide,.inst .field input{transition:none;animation:none}}
 
 /* The two steps of the signup and the choice of PF or PJ. */
 .inst.signup .lead{margin-bottom:22px}
